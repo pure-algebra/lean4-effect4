@@ -1,4 +1,8 @@
 import Effect4.Api
+import Effect4.Api.Author
+import Effect4.Api.Codegen
+import Effect4.Program.Authoring.Application
+import Effect4.Program.Authoring.ApplicationService
 import Effect4.Program.Authoring.Declare
 import Effect4.Program.Authoring.Records
 import Effect4.Program.Authoring.Sugar
@@ -9,6 +13,10 @@ import Effect4.Program.TyEq
 
 This file tests `eff_record` and `eff_failure` commands. It checks that declared types
 and constructors match hand-written ones, and verifies the keyword `message` does not collide.
+Section 7 is the canonical order of a declaration's fields (decisions row 451): a declaration
+written out of order is the one written in order, the type is its own normal form, and a
+failure's service module reads back from its print, which the hand-built failure in the written
+order does not (the control).
 -/
 
 set_option autoImplicit false
@@ -21,16 +29,16 @@ open Effect4 Effect4.Program Effect4.Program.Authoring
 
 eff_record Todo where id : .nat, title : .string, done : .bool
 
-/-- Hand-written record fields for comparison. -/
+/-- Hand-written record fields for comparison, in canonical order (decisions row 451). -/
 def handTodoFields : List (String × Bool × Ty) :=
-  [("id", false, .nat), ("title", false, .string), ("done", false, .bool)]
+  [("done", false, .bool), ("id", false, .nat), ("title", false, .string)]
 
 /-- Hand-written record type for comparison. -/
 def handTodoTy : Ty := (Ty.record handTodoFields).normalize
 
 /-- Hand-written record constructor for comparison. -/
 def handTodoMk (id title done : TermSrc) : TermSrc :=
-  record handTodoFields [("id", id), ("title", title), ("done", done)]
+  record handTodoFields [("done", done), ("id", id), ("title", title)]
 
 #guard Todo.fields == handTodoFields
 #guard Todo.ty == handTodoTy
@@ -48,8 +56,8 @@ eff_failure NotFound where id : .nat
 def handNotFoundFields : List (String × Bool × Ty) :=
   [("_tag", false, .lit "NotFound"), ("id", false, .nat)]
 
-/-- Hand-written failure type for comparison. -/
-def handNotFoundTy : Ty := .record handNotFoundFields
+/-- Hand-written failure type for comparison: normalized, as a record's is. -/
+def handNotFoundTy : Ty := (Ty.record handNotFoundFields).normalize
 
 /-- Hand-written failure constructor for comparison. -/
 def handNotFoundMk (id : TermSrc) : TermSrc :=
@@ -152,5 +160,66 @@ def handSetDoneCall : Src NativeOp :=
   (Api.wellTyped · (RowDef.table Notes.rows)) = some true
 #guard (elaborateModule { rows := Notes.rows, main := Notes.setDone (bool true) (nat 3) }).toOption.map
   (Api.wellTyped · (RowDef.table Notes.rows)) = some false
+
+/-! ## 7. The canonical order of a declaration's fields (decisions row 451) -/
+
+eff_record Pair where second : .nat, first : .nat
+eff_failure Short where needed : .nat, available : .nat
+eff_failure Mixed where Zed : .nat, alpha : .nat
+
+-- Finite evaluation: the fields stand in the canonical order, whatever order was written; the
+-- tag's field sorts after a capital and before a small letter.
+#guard Pair.fields == [("first", false, .nat), ("second", false, .nat)]
+#guard Short.fields == [("_tag", false, .lit "Short"), ("available", false, .nat), ("needed", false, .nat)]
+#guard Mixed.fields == [("Zed", false, .nat), ("_tag", false, .lit "Mixed"), ("alpha", false, .nat)]
+-- Finite evaluation: the constructor takes its arguments in the written order and names the
+-- fields in the canonical order.
+#guard (Short.mk (nat 1) (nat 2)) {} [] ==
+  (record Short.fields [("_tag", str "Short"), ("available", nat 2), ("needed", nat 1)]) {} []
+#guard (Pair.mk (nat 1) (nat 2)) {} [] == (record Pair.fields [("first", nat 2), ("second", nat 1)]) {} []
+-- Reader: the declared type is its own normal form, by the declaration's certificate.
+example : Ty.Normal Short.ty := Short.normal
+example : Ty.Normal Pair.ty := Pair.normal
+example : Ty.Normal Mixed.ty := Mixed.normal
+#guard Short.ty == Short.ty.normalize
+-- Control: the same fields in the written order are not a normal form.
+#guard (Ty.record [("_tag", false, .lit "Short"), ("needed", false, .nat), ("available", false, .nat)]).normalize !=
+  Ty.record [("_tag", false, .lit "Short"), ("needed", false, .nat), ("available", false, .nat)]
+
+/-- An application whose one entry raises the failure. -/
+def shortApp : Application NativeOp :=
+  { name := "short"
+    entries := [ { name := "fail", params := [("a", .nat), ("b", .nat)]
+                   body := Short.raise (var "a") (var "b") } ] }
+
+/-- Whether an application's service module reads back from its printed module. -/
+def serviceRoundTrips (app : Application NativeOp) : Option Bool := do
+  let m ← (app.serviceModule "ShortApp").toOption
+  let b ← (Api.Author.build m).toOption
+  let printed ← Api.printModule "short" b.program b.table
+  let q ← (Api.readModule printed b.table).toOption
+  pure (decide (q = b.program))
+
+-- Reader: the declared failure's service module reads back to itself.
+#guard serviceRoundTrips shortApp = some true
+
+/-- The failure built by hand in the written order: the type normalized, the record's fields
+not. -/
+def writtenFields : List (String × Bool × Ty) :=
+  [("_tag", false, .lit "Short"), ("needed", false, .nat), ("available", false, .nat)]
+
+/-- `raise` over the written order. -/
+def writtenRaise (a b : TermSrc) : Src NativeOp :=
+  fail (record writtenFields [("_tag", str "Short"), ("needed", a), ("available", b)])
+
+/-- The same application over the written order. -/
+def writtenApp : Application NativeOp :=
+  { name := "short"
+    entries := [ { name := "fail", params := [("a", .nat), ("b", .nat)]
+                   body := writtenRaise (var "a") (var "b") } ] }
+
+-- Control: the written order prints the same module and reads back as another program, since
+-- the reader takes the printed class's canonical order (the examples estate's gap 1).
+#guard serviceRoundTrips writtenApp = some false
 
 end Test.Program.AuthoringDeclare

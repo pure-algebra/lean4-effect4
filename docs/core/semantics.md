@@ -1073,6 +1073,11 @@ theorem subN_equiv_iff (a b : Ty) : (subN a b = true ∧ subN b a = true) ↔ a.
 - **Equivalence characterization (`subn-equiv-iff`)**: Subtyping equivalence coincides with normal-form equality
   (`subN_equiv_iff` (`src/Effect4/Laws/Program/TypeAlgebra.lean`)).
 - **Normalization idempotence (`normalize-idem`)**: Normalization is idempotent.
+- **Normalization lands in the normal form (`normalize-normal`)**: Every type's normal form is `Ty.Normal`
+  (`normal_normalize`, `src/Effect4/Program/Ty.lean`). A normal record's fields are strictly ascending by their bytes,
+  which is the schema plane's admission condition for a record (`Model.refusalAlg`, `src/Effect4/Schema/Modeled.lean`).
+  A declared record or failure carries this theorem at its own type as its certificate `Name.normal`
+  (`eff_record`, `eff_failure`, `src/Effect4/Program/Authoring/Declare.lean`; decisions row 451).
   (`normalize_idem` (`src/Effect4/Laws/Program/TypeAlgebra.lean`)).
 - **Antisymmetry on canonical types (`sub-antisymm-canonical`)**: `subN` is antisymmetric on canonical representatives.
   (`sub_antisymm_canonical` (`src/Effect4/Laws/Program/TypeAlgebra.lean`)).

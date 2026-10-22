@@ -5,7 +5,7 @@ inputs: tools/ProofGraph/Registry.lean, tools/Tools/Semantics.lean, tools/Driver
 -->
 # Semantics evidence
 
-Effect4 makes 317 claims about Effect's runtime: 306 proved, 2 modulo, 3 goal, 1 refuted, 4 absent, 1 assumed.
+Effect4 makes 318 claims about Effect's runtime: 307 proved, 2 modulo, 3 goal, 1 refuted, 4 absent, 1 assumed.
 
 A claim's evidence comes from its Lean declaration and is never written by hand (decisions row 203). `The open work` lists the planned goals that the remaining claims rest on, and why each waits.
 
@@ -3193,7 +3193,7 @@ Module: `Effect4.Store.Domain.Node`
 
 ## Subtyping Algebra
 
-Preorder laws, normalization, and join-semilattice on CTy. 13 claims: 13 proved.
+Preorder laws, normalization, and join-semilattice on CTy. 14 claims: 14 proved.
 
 | Claim | Role | Status | Evidence |
 | --- | --- | --- | --- |
@@ -3202,6 +3202,7 @@ Preorder laws, normalization, and join-semilattice on CTy. 13 claims: 13 proved.
 | `subn-trans` | transitivity | proved | `Effect4.Program.Ty.subN_trans` |
 | `subn-equiv-iff` | decidability | proved | `Effect4.Program.Ty.subN_equiv_iff` |
 | `normalize-idem` | compatibility | proved | `Effect4.Program.Ty.normalize_idem` |
+| `normalize-normal` | canonicalForms | proved | `Effect4.Program.Ty.normal_normalize` |
 | `sub-antisymm-canonical` | antisymmetry | proved | `Effect4.Program.Ty.sub_antisymm_canonical` |
 | `template-match-complete` | decidability | proved | `Effect4.Program.Bounds.matchB_complete` |
 | `slice-lattice-minimal` | monotonicity | proved | `Effect4.SliceView.lattice_minimal` |
@@ -3271,6 +3272,16 @@ Module: `Effect4.Program.Ty`
 
 ```lean
 ∀ (t : Effect4.Program.Ty), Eq t.normalize.normalize t.normalize
+```
+
+### normalize-normal
+
+Normalization lands in the normal form: every type's normal form is Normal, so a record's fields are strictly ascending by their bytes, the schema plane's admission condition for a record; a declared record or failure (eff_record, eff_failure) carries this theorem at its own type as its certificate Name.normal (decisions row 451); nothing of the reader, the surface schema or the host
+
+Module: `Effect4.Program.Ty`
+
+```lean
+∀ (t : Effect4.Program.Ty), t.normalize.Normal
 ```
 
 ### sub-antisymm-canonical
@@ -7311,7 +7322,7 @@ R1 by concept: each concept its nodes are placed at, by tag or by module. An arr
 
 ```mermaid
 flowchart TB
-  n0["No concept<br/>proved · 32 nodes"]
+  n0["No concept<br/>proved · 33 nodes"]
   n1["Initial Algebras & Folds<br/>proved · 7 nodes"]
   n2["Translation & Simulation<br/>proved · 15 nodes"]
   n3["Store Typing<br/>proved · 19 nodes"]
@@ -7329,8 +7340,8 @@ flowchart TB
   n2 --> n1
   n3 --> n0
   n4 --> n3
-  n4 --> n5
   n4 --> n0
+  n4 --> n5
   n4 --> n6
   n3 --> n5
   n5 --> n0
@@ -7371,12 +7382,12 @@ flowchart TB
 | `memberIn_mono` | proved | — | `hom_eq_cata_ty` |
 | `deferredMake_extension` | proved | — | — |
 | `refMake_extension` | proved | — | — |
-| `syncRow_typed` | proved | — | `fits_normalize`, `subN_trans`, `solve_lookup_of_mem`, `fits_subN`, `termMaps_of_typed`, `matchB_sound`, `hom_eq_cata_ty`, `errOf_payload`, `isPayload_of_hasTy_record`, `normalize_idem`, `subN_refl` |
+| `syncRow_typed` | proved | — | `fits_normalize`, `normal_normalize`, `subN_trans`, `solve_lookup_of_mem`, `fits_subN`, `termMaps_of_typed`, `matchB_sound`, `hom_eq_cata_ty`, `errOf_payload`, `isPayload_of_hasTy_record`, `normalize_idem`, `subN_refl` |
 | `evalTerm_progress` | proved | — | `_mutual` |
-| `normalize_idem` | proved | — | — |
-| `fits_subN` | proved | — | `subN_trans`, `fits_normalize` |
+| `normalize_idem` | proved | — | `normal_normalize` |
+| `fits_subN` | proved | — | `normal_normalize`, `subN_trans`, `fits_normalize` |
 | `subN_refl` | proved | — | — |
-| `fits_normalize` | proved | — | `subN_trans`, `normalize_idem` |
+| `fits_normalize` | proved | — | `normal_normalize`, `subN_trans`, `normalize_idem` |
 | `optionTy_upper` | proved | — | `option_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `Eliminator.lift_upper` |
 | `errOf_payload` | proved | — | — |
 | `isPayload_of_hasTy_record` | proved | — | `handles_of_payloadFieldTy` |
@@ -7397,15 +7408,16 @@ flowchart TB
 | `ReachesQ.step` | proved | — | `ReachesC.step` |
 | `localRunC_of_localRun` | proved | — | `contextStep_fallback`, `not_withFiber` |
 | `of_loopedRows` | proved | — | — |
+| `normal_normalize` | proved | — | — |
 | `subN_trans` | proved | — | — |
 | `solve_lookup_of_mem` | proved | — | — |
 | `termMaps_of_typed` | proved | — | `evalTerm_progress`, `fits_mono` |
 | `matchB_sound` | proved | — | `solve_lookup_of_mem` |
-| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound` |
+| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `normal_normalize`, `causeInputError_upper`, `matchArgsB_sound` |
 | `option_eliminator` | proved | — | `subN_option_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
 | `Eliminator.lift_upper` | proved | — | `subN_refl`, `UnionRule.lift_upper` |
 | `handles_of_payloadFieldTy` | proved | — | — |
-| `decision_preserves` | proved | — | `fits_subN`, `satisfies_empty`, `order_refl`, `fits_mono`, `order_trans`, `mono`, `subN_trans`, `configTyped_frame`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty`, `wake_preserves`, `close_typed`, `seq_typed`, `registrationDone_preserves`, `launch_preserves`, `subN_never`, `guardBind_typed`, `deliver_preserves`, `loop_preserves`, `driveState_lift` |
+| `decision_preserves` | proved | — | `fits_subN`, `satisfies_empty`, `order_refl`, `fits_mono`, `order_trans`, `mono`, `normal_normalize`, `subN_trans`, `configTyped_frame`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty`, `wake_preserves`, `close_typed`, `seq_typed`, `registrationDone_preserves`, `launch_preserves`, `subN_never`, `guardBind_typed`, `deliver_preserves`, `loop_preserves`, `driveState_lift` |
 | `load_typed` | proved | — | `denotesTyped`, `checkModule_eq_check`, `check_complete`, `checkModule_sound`, `satisfies_empty` |
 | `at_append` | proved | — | — |
 | `ReachesC.refl` | proved | — | — |
@@ -7421,7 +7433,7 @@ flowchart TB
 | `causeInputError_upper` | proved | — | `cause_upper`, `cause_mono`, `normalize_idem`, `subN_trans`, `subN_refl`, `UnionRule.lift_upper`, `subN_causeOf_causeUpper`, `subN_exitOf_causeUpper`, `extendAll_eq_some_iff` |
 | `matchArgsB_sound` | proved | — | — |
 | `subN_option_iff` | proved | — | — |
-| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer` |
+| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer`, `normal_normalize` |
 | `satisfies_empty` | proved | — | — |
 | `mono` | proved | — | `order_trans` |
 | `configTyped_frame` | proved | — | `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `order_refl`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty` |
@@ -7432,10 +7444,10 @@ flowchart TB
 | `launch_preserves` | proved | — | `subN_refl`, `fits_subN`, `order_refl`, `fits_mono`, `satisfies_empty`, `order_trans`, `mono`, `satisfies_weaken` |
 | `subN_never` | proved | — | — |
 | `guardBind_typed` | proved | — | — |
-| `deliver_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
-| `loop_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
+| `deliver_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `normal_normalize`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
+| `loop_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `normal_normalize`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
 | `driveState_lift` | proved | — | — |
-| `denotesTyped` | proved | — | `provideLayerArm`, `at_child`, `subN_refl`, `fits_subN`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `invoke_arm`, `fits_iff_membersIn`, `option_eliminator`, `subN_option_iff`, `joinAll_keeps`, `mapM_answer`, `optionTy_upper`, `list_eliminator`, `subN_list_iff`, `listOf_upper`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound`, `withParams_serviceTy`, `scopeParams_below`, `exitOf_upper`, `fits_scope_inv`, `param_arm`, `call_arm` |
+| `denotesTyped` | proved | — | `provideLayerArm`, `at_child`, `subN_refl`, `fits_subN`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `invoke_arm`, `fits_iff_membersIn`, `option_eliminator`, `subN_option_iff`, `joinAll_keeps`, `mapM_answer`, `optionTy_upper`, `list_eliminator`, `subN_list_iff`, `listOf_upper`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound`, `withParams_serviceTy`, `scopeParams_below`, `exitOf_upper`, `fits_scope_inv`, `param_arm`, `call_arm` |
 | `contextStep` | proved | — | — |
 | `foldl_keeps` | proved | — | — |
 | `mapM_cons_eq_some` | proved | — | — |
@@ -7446,7 +7458,7 @@ flowchart TB
 | `subN_exitOf_causeUpper` | proved | — | `subN_trans`, `subN_refl`, `subN_exitOf_iff` |
 | `extendAll_eq_some_iff` | proved | — | — |
 | `le_joinAll` | proved | — | `joinAll_keeps` |
-| `completionStrong_await` | proved | — | `subN_trans` |
+| `completionStrong_await` | proved | — | `normal_normalize`, `subN_trans` |
 | `satisfies_weaken` | proved | — | — |
 | `settle_callback` | proved | — | `fits_subN`, `fits_mono`, `subN_never`, `subN_refl`, `order_refl`, `scopeParams_child`, `at_child`, `order_trans`, `fits_scope_inv`, `seq_typed`, `closeOrder_eq`, `mono`, `satisfies_empty`, `configTyped_frame`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty` |
 | `memoBuild_extension` | proved | — | — |
@@ -7465,7 +7477,7 @@ flowchart TB
 | `satisfies_union` | proved | — | — |
 | `withParams_serviceTy` | proved | — | — |
 | `countdown_parks_positional` | proved | — | `order_refl`, `fits_mono`, `order_trans`, `mono`, `satisfies_empty`, `fits_subN`, `close_typed` |
-| `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
+| `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
 | `invoke_arm` | proved | — | `normalize_idem`, `fits_mono`, `fits_subN`, `order_trans`, `at_child`, `scopeParams_below`, `evalTerm_progress`, `scopeParams_body`, `withParams_defOf` |
 | `exitOf_upper` | proved | — | `exit_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `extendAll_upper` |
 | `param_arm` | proved | — | `normalize_idem`, `fits_mono`, `fits_subN`, `order_trans`, `evalTerm_progress`, `scopeParams_decl`, `withParams_param` |
@@ -7480,11 +7492,11 @@ flowchart TB
 | `exit_eliminator` | proved | — | `subN_exitOf_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
 | `scopeParams_decl` | proved | — | — |
 | `withParams_param` | proved | — | — |
-| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `mapM_total`, `Eliminator.lift_upper` |
+| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `normal_normalize`, `mapM_total`, `Eliminator.lift_upper` |
 | `subN_fiberOf_iff` | proved | — | — |
 | `Eliminator.lift_least` | proved | — | `UnionRule.lift_least` |
 | `mapM_total` | proved | — | `mapM_cons_eq_some` |
-| `UnionRule.lift_least` | proved | — | `subN_trans`, `mapM_source`, `joinAll_le` |
+| `UnionRule.lift_least` | proved | — | `subN_trans`, `normal_normalize`, `mapM_source`, `joinAll_le` |
 | `mapM_source` | proved | — | `mapM_cons_eq_some` |
 | `joinAll_le` | proved | — | `joinAll_all` |
 | `joinAll_all` | proved | — | `foldl_all` |
@@ -7556,12 +7568,12 @@ R3 by concept: each concept its nodes are placed at, by tag or by module. An arr
 ```mermaid
 flowchart TB
   n0["Residual Program Typing<br/>proved · 2 nodes"]
-  n1["No concept<br/>proved · 7 nodes"]
+  n1["No concept<br/>proved · 8 nodes"]
   n2["Store Typing<br/>proved · 26 nodes"]
   n3["Exact Codecs<br/>open · 8 nodes, 2 open"]
   n4["Subtyping Algebra<br/>proved · 30 nodes"]
-  n2 --> n4
   n2 --> n1
+  n2 --> n4
   n1 --> n3
   n3 --> n1
   n4 --> n2
@@ -7569,13 +7581,14 @@ flowchart TB
   n0 --> n3
   n0 --> n2
   n3 --> n2
+  n4 --> n1
 ```
 
 | Node | Status | Rests on | Nearest nodes |
 | --- | --- | --- | --- |
 | `checkInput_eq_none_iff` | proved | — | — |
-| `fits_normalize` | proved | — | `subN_trans`, `normalize_idem` |
-| `fits_subN` | proved | — | `subN_trans`, `fits_normalize` |
+| `fits_normalize` | proved | — | `normal_normalize`, `subN_trans`, `normalize_idem` |
+| `fits_subN` | proved | — | `normal_normalize`, `subN_trans`, `fits_normalize` |
 | `inhabited_iff_fits` | proved | — | `subN_refl` |
 | `hom_eq_cata_ty` | proved | — | — |
 | `decode_iff` | proved | — | — |
@@ -7622,8 +7635,9 @@ flowchart TB
 | `member` | proved | — | — |
 | `codec_roundtrip` | proved | — | `decode_encode`, `member`, `hom_eq_cata_ty`, `normalize_idem` |
 | `memberIn_ref` | proved | — | `memberIn_iff_expansions` |
+| `normal_normalize` | proved | — | — |
 | `subN_trans` | proved | — | — |
-| `normalize_idem` | proved | — | — |
+| `normalize_idem` | proved | — | `normal_normalize` |
 | `subN_refl` | proved | — | — |
 | `option_closed` | proved | — | — |
 | `closed_arms` | proved | — | `closed_tagArms`, `closed_diffTag`, `closed_payloadTy`, `closed_optionTy` |
@@ -7644,7 +7658,7 @@ flowchart TB
 | `foldl_all` | proved | — | — |
 | `foldl_keeps` | proved | — | — |
 | `closed_payloadOf` | proved | — | — |
-| `lift_closed` | proved | — | `closed_join`, `lift_all` |
+| `lift_closed` | proved | — | `normal_normalize`, `closed_join`, `lift_all` |
 | `lift_all` | proved | — | `mapM_source`, `joinAll_all` |
 
 ### R4: State: the world types every cell at any type, with rows as templates
@@ -7667,7 +7681,7 @@ flowchart TB
   n4["Reactive Scheduling<br/>proved · 7 nodes"]
   n5["Initial Algebras & Folds<br/>proved · 12 nodes"]
   n6["Subtyping Algebra<br/>proved · 106 nodes"]
-  n7["No concept<br/>proved · 11 nodes"]
+  n7["No concept<br/>proved · 12 nodes"]
   n8["Exact Codecs<br/>proved · 1 nodes"]
   n2 --> n7
   n2 --> n6
@@ -7694,46 +7708,46 @@ flowchart TB
 | `refMake_extension` | proved | — | — |
 | `deferredMake_extension` | proved | — | — |
 | `memoBuild_extension` | proved | — | — |
-| `fold_typed_atomic_update` | proved | — | `readTerm_printTerm`, `order_refl`, `termMaps_of_typed`, `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound`, `evalTerm_progress` |
+| `fold_typed_atomic_update` | proved | — | `readTerm_printTerm`, `order_refl`, `termMaps_of_typed`, `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `normal_normalize`, `causeInputError_upper`, `matchArgsB_sound`, `evalTerm_progress` |
 | `handle_identity_laws` | proved | — | `fits_mono` |
 | `saved_mask_image_membership` | proved | — | — |
 | `scoped_body_substitution_boundary` | proved | — | `denotesTyped`, `scopeParams_child`, `at_child`, `fits_subN`, `evalTerm_progress`, `at_snoc` |
-| `awaitStep_types` | proved | — | `typed` |
-| `Latch.Model.closeStep_types` | proved | — | `typed` |
-| `flushStep_types` | proved | — | `typed` |
-| `initialStep_types` | proved | — | `typed` |
-| `isOpenStep_types` | proved | — | `typed` |
-| `wakeStep_types` | proved | — | `typed` |
-| `Latch.Model.withdrawStep_types` | proved | — | `typed` |
+| `awaitStep_types` | proved | — | `normal_normalize`, `typed` |
+| `Latch.Model.closeStep_types` | proved | — | `normal_normalize`, `typed` |
+| `flushStep_types` | proved | — | `normal_normalize`, `typed` |
+| `initialStep_types` | proved | — | `normal_normalize`, `typed` |
+| `isOpenStep_types` | proved | — | `normal_normalize`, `typed` |
+| `wakeStep_types` | proved | — | `normal_normalize`, `typed` |
+| `Latch.Model.withdrawStep_types` | proved | — | `normal_normalize`, `typed` |
 | `image_agrees` | proved | — | — |
 | `afterExit_first` | proved | — | `raceCompleteFirst_accepts` |
-| `typed` | proved | — | `candsList_nil`, `cands_var`, `candsList_cons`, `types_ascribe`, `normalize_idem`, `subN_refl`, `matchArgsB_list_var_nat`, `matchArgsB_append`, `matchArgsB_cons_nil`, `lift_member`, `matchArgsB_one_var`, `matchArgsB_two_vars`, `join_eq_right_of_subN`, `matchArgsB_ite` |
+| `typed` | proved | — | `normal_normalize`, `candsList_nil`, `cands_var`, `candsList_cons`, `types_ascribe`, `normalize_idem`, `subN_refl`, `matchArgsB_list_var_nat`, `matchArgsB_append`, `matchArgsB_cons_nil`, `lift_member`, `matchArgsB_one_var`, `matchArgsB_two_vars`, `join_eq_right_of_subN`, `matchArgsB_ite` |
 | `ascribe_untyped` | proved | — | — |
 | `step_keeps_cell` | proved | — | `order_refl`, `termMaps_of_typed` |
-| `types_ascribe` | proved | — | `lift_member`, `normalize_idem` |
-| `available_types` | proved | — | `typed` |
-| `PartitionedSemaphore.initial_types` | proved | — | `typed` |
-| `reserve_types` | proved | — | `typed` |
-| `tryTake_types` | proved | — | `typed` |
+| `types_ascribe` | proved | — | `normal_normalize`, `lift_member`, `normalize_idem` |
+| `available_types` | proved | — | `normal_normalize`, `typed` |
+| `PartitionedSemaphore.initial_types` | proved | — | `normal_normalize`, `typed` |
+| `reserve_types` | proved | — | `normal_normalize`, `typed` |
+| `tryTake_types` | proved | — | `normal_normalize`, `typed` |
 | `Pool.Model.closeStep_types` | proved | — | `typed` |
-| `drainStep_types` | proved | — | `typed` |
-| `Model.initial_types` | proved | — | `matchArgsB_cons_nil`, `matchArgsB_append` |
-| `leaseStep_types` | proved | — | `typed` |
+| `drainStep_types` | proved | — | `normal_normalize`, `typed` |
+| `Model.initial_types` | proved | — | `normal_normalize`, `matchArgsB_cons_nil`, `matchArgsB_append` |
+| `leaseStep_types` | proved | — | `normal_normalize`, `typed` |
 | `lease_enrols_iff` | proved | — | — |
 | `Pool.Model.profile_closed` | proved | — | — |
-| `returnStep_types` | proved | — | `typed` |
+| `returnStep_types` | proved | — | `normal_normalize`, `typed` |
 | `selectStep_types` | proved | — | `typed` |
-| `Pool.Model.withdrawStep_types` | proved | — | `typed` |
-| `close_answers` | proved | — | `Pool.Model.withdrawStep_types`, `check_complete`, `check_sound`, `drainStep_types`, `matchB_modify_use`, `matchB_refOf_var`, `waitRetryAt_answers`, `subN_refl`, `lift_member`, `normalize_idem`, `matchArgsB_two_vars`, `matchArgsB_list_var_nat`, `optionTy_option`, `selectStep_types`, `Pool.Model.closeStep_types` |
-| `Pool.make_types` | proved | — | `normalize_idem`, `check_complete`, `check_sound`, `close_answers`, `Model.initial_types`, `matchB_one_var` |
-| `use_types` | proved | — | `check_complete`, `check_sound`, `subN_refl`, `lift_member`, `normalize_idem`, `matchArgsB_two_vars`, `matchArgsB_list_var_nat`, `optionTy_option`, `selectStep_types`, `matchB_modify_use`, `matchB_refOf_var`, `returnStep_types`, `Pool.Model.withdrawStep_types`, `leaseStep_types`, `waitRetryAt_answers`, `protectedBy_has` |
+| `Pool.Model.withdrawStep_types` | proved | — | `normal_normalize`, `typed` |
+| `close_answers` | proved | — | `Pool.Model.withdrawStep_types`, `check_complete`, `check_sound`, `drainStep_types`, `matchB_modify_use`, `matchB_refOf_var`, `waitRetryAt_answers`, `subN_refl`, `normal_normalize`, `lift_member`, `normalize_idem`, `matchArgsB_two_vars`, `matchArgsB_list_var_nat`, `optionTy_option`, `selectStep_types`, `Pool.Model.closeStep_types` |
+| `Pool.make_types` | proved | — | `normalize_idem`, `normal_normalize`, `check_complete`, `check_sound`, `close_answers`, `Model.initial_types`, `matchB_one_var` |
+| `use_types` | proved | — | `check_complete`, `check_sound`, `subN_refl`, `normal_normalize`, `lift_member`, `normalize_idem`, `matchArgsB_two_vars`, `matchArgsB_list_var_nat`, `optionTy_option`, `selectStep_types`, `matchB_modify_use`, `matchB_refOf_var`, `returnStep_types`, `Pool.Model.withdrawStep_types`, `leaseStep_types`, `waitRetryAt_answers`, `protectedBy_has` |
 | `ascribe_scoped` | proved | — | — |
 | `args` | proved | — | `noApp_args` |
 | `head` | proved | — | — |
 | `above_args` | proved | — | `mem_zip_map_right`, `instance_shape` |
-| `above_prod` | proved | — | — |
+| `above_prod` | proved | — | `normal_normalize` |
 | `admits_normalize` | proved | — | `normalize_idem` |
-| `below_args` | proved | — | — |
+| `below_args` | proved | — | `normal_normalize` |
 | `candsFields_eq` | proved | — | — |
 | `candsItems_eq` | proved | — | — |
 | `candsList_below` | proved | — | `cands_below` |
@@ -7747,27 +7761,27 @@ flowchart TB
 | `comp_co` | proved | — | — |
 | `comp_inv` | proved | — | — |
 | `comp_ne_contra` | proved | — | `comp_inv`, `comp_co` |
-| `covers` | proved | — | `above_args`, `above_prod`, `prod_or_not`, `recovers`, `cands_args`, `args`, `below_args`, `cands_union_right`, `head`, `cands_var` |
+| `covers` | proved | — | `above_args`, `above_prod`, `prod_or_not`, `normal_normalize`, `recovers`, `cands_args`, `args`, `below_args`, `cands_union_right`, `head`, `cands_var` |
 | `instance_shape` | proved | — | — |
 | `instantiate_solve` | proved | — | `lookup_added` |
 | `joinCands_least` | proved | — | `subN_join_least`, `subN_never` |
 | `joinCands_upper` | proved | — | `normalize_idem`, `subN_trans`, `subN_refl` |
 | `join_eq_left_of_subN` | proved | — | `join_eq_right_of_subN` |
-| `join_eq_right_of_subN` | proved | — | `normalize_idem`, `subN_refl`, `subN_join_least` |
+| `join_eq_right_of_subN` | proved | — | `normalize_idem`, `normal_normalize`, `subN_refl`, `subN_join_least` |
 | `lookup_added` | proved | — | `lowers_cons` |
 | `lowers_cons` | proved | — | — |
-| `matchArgsB_append` | proved | — | `candsList_nil`, `cands_var`, `candsList_cons` |
+| `matchArgsB_append` | proved | — | `normal_normalize`, `candsList_nil`, `cands_var`, `candsList_cons` |
 | `matchArgsB_complete` | proved | — | `covers`, `candsList_below`, `solve_between` |
-| `matchArgsB_cons_nil` | proved | — | `candsList_nil`, `cands_var`, `candsList_cons` |
+| `matchArgsB_cons_nil` | proved | — | `normal_normalize`, `candsList_nil`, `cands_var`, `candsList_cons` |
 | `matchArgsB_ite` | proved | — | `normalize_idem`, `candsList_nil`, `cands_var`, `candsList_cons` |
 | `matchArgsB_least` | proved | — | `candsList_below`, `solve_between` |
 | `matchArgsB_list_var_nat` | proved | — | `candsList_nil`, `cands_var`, `candsList_cons` |
 | `matchArgsB_one_var` | proved | — | `cands_var`, `candsList_nil`, `candsList_cons` |
 | `matchArgsB_sound` | proved | — | — |
 | `matchArgsB_two_vars` | proved | — | `candsList_nil`, `cands_var`, `candsList_cons` |
-| `matchArgsN_complete` | proved | — | `admits_normalize`, `matchArgsB_complete` |
-| `matchArgsN_least` | proved | — | `admits_normalize`, `matchArgsB_least` |
-| `matchB_cell_fixed` | proved | — | `matchB_sound` |
+| `matchArgsN_complete` | proved | — | `admits_normalize`, `normal_normalize`, `matchArgsB_complete` |
+| `matchArgsN_least` | proved | — | `admits_normalize`, `normal_normalize`, `matchArgsB_least` |
+| `matchB_cell_fixed` | proved | — | `normal_normalize`, `matchB_sound` |
 | `matchB_complete` | proved | — | `covers`, `cands_below`, `solve_between` |
 | `matchB_least` | proved | — | `cands_below`, `solve_between` |
 | `matchB_modify_use` | proved | — | `cands_var` |
@@ -7783,16 +7797,16 @@ flowchart TB
 | `noAppItems_eq_all` | proved | — | — |
 | `noApp_args` | proved | — | `noAppItems_eq_all`, `noAppFields_eq_all` |
 | `prod_left_cands` | proved | — | `head`, `args`, `cands_var`, `cands_mem_members`, `prod_member_left` |
-| `prod_member_left` | proved | — | — |
-| `prod_member_right` | proved | — | — |
+| `prod_member_left` | proved | — | `normal_normalize` |
+| `prod_member_right` | proved | — | `normal_normalize` |
 | `prod_or_not` | proved | — | — |
 | `prod_right_cands` | proved | — | `head`, `args`, `cands_var`, `cands_mem_members`, `prod_member_right` |
-| `recovers` | proved | — | `mem_zip_self_map`, `cands_args`, `instance_shape`, `mem_varsOf_args`, `prod_right_cands`, `prod_left_cands`, `args`, `prod_or_not`, `head`, `cands_var` |
+| `recovers` | proved | — | `mem_zip_self_map`, `normal_normalize`, `cands_args`, `instance_shape`, `mem_varsOf_args`, `prod_right_cands`, `prod_left_cands`, `args`, `prod_or_not`, `head`, `cands_var` |
 | `solve_between` | proved | — | `joinCands_upper`, `solve_lookup_of_mem`, `mem_lowers`, `joinCands_least`, `instantiate_solve` |
 | `solve_lookup_of_mem` | proved | — | — |
 | `subN_join_least` | proved | — | `normalize_idem` |
 | `subN_never` | proved | — | — |
-| `templateOK_of` | proved | — | — |
+| `templateOK_of` | proved | — | `normal_normalize` |
 | `loop_sync_op` | proved | — | `native_sync_op`, `iteration_below_budget`, `loop_of_iteration` |
 | `native_sync_answer` | proved | — | `native_sync_op` |
 | `native_sync_op` | proved | — | — |
@@ -7807,7 +7821,7 @@ flowchart TB
 | `invoke_arm` | proved | — | `normalize_idem`, `fits_mono`, `fits_subN`, `order_trans`, `at_child`, `scopeParams_below`, `evalTerm_progress`, `scopeParams_body`, `withParams_defOf` |
 | `param_arm` | proved | — | `normalize_idem`, `fits_mono`, `fits_subN`, `order_trans`, `evalTerm_progress`, `scopeParams_decl`, `withParams_param` |
 | `scopeParams_ref` | proved | — | — |
-| `syncRow_typed` | proved | — | `fits_normalize`, `subN_trans`, `solve_lookup_of_mem`, `fits_subN`, `termMaps_of_typed`, `matchB_sound`, `hom_eq_cata_ty`, `errOf_payload`, `isPayload_of_hasTy_record`, `normalize_idem`, `subN_refl` |
+| `syncRow_typed` | proved | — | `fits_normalize`, `normal_normalize`, `subN_trans`, `solve_lookup_of_mem`, `fits_subN`, `termMaps_of_typed`, `matchB_sound`, `hom_eq_cata_ty`, `errOf_payload`, `isPayload_of_hasTy_record`, `normalize_idem`, `subN_refl` |
 | `termMaps_of_typed` | proved | — | `evalTerm_progress`, `fits_mono` |
 | `provide_assoc_conditional` | proved | — | `normalize_idem` |
 | `provide_tensor_interchange` | proved | — | `normalize_idem` |
@@ -7816,57 +7830,57 @@ flowchart TB
 | `scopeParams_child` | proved | — | — |
 | `scopeParams_decl` | proved | — | — |
 | `scopeParams_layer_below` | proved | — | — |
-| `PubSub.initial_types` | proved | — | `typed` |
-| `PubSub.poll_types` | proved | — | `typed` |
-| `slide_types` | proved | — | `typed` |
-| `subscribe_types` | proved | — | `typed` |
-| `tryPublish_types` | proved | — | `typed` |
-| `unsubscribe_types` | proved | — | `typed` |
+| `PubSub.initial_types` | proved | — | `normal_normalize`, `typed` |
+| `PubSub.poll_types` | proved | — | `normal_normalize`, `typed` |
+| `slide_types` | proved | — | `normal_normalize`, `typed` |
+| `subscribe_types` | proved | — | `normal_normalize`, `typed` |
+| `tryPublish_types` | proved | — | `normal_normalize`, `typed` |
+| `unsubscribe_types` | proved | — | `normal_normalize`, `typed` |
 | `ascribe_formed_for_steps` | proved | — | — |
 | `empty_typed` | proved | — | — |
 | `message_nodes_for_steps` | proved | — | — |
 | `offerStep_typed` | proved | — | `offerStep_types` |
-| `offerStep_types` | proved | — | `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
+| `offerStep_types` | proved | — | `normal_normalize`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
 | `offer_nodes_for_steps` | proved | — | `message_nodes_for_steps` |
 | `pollStep_typed` | proved | — | `pollStep_types` |
-| `pollStep_types` | proved | — | `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
+| `pollStep_types` | proved | — | `normal_normalize`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
 | `sizeStep_typed` | proved | — | `typed` |
 | `takeStep_typed` | proved | — | `Queue.Model.takeStep_types` |
-| `Queue.Model.takeStep_types` | proved | — | `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
+| `Queue.Model.takeStep_types` | proved | — | `normal_normalize`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
 | `withdrawOffer_typed` | proved | — | `withdrawOffer_types` |
 | `withdrawOffer_types` | proved | — | `typed` |
 | `withdrawTake_typed` | proved | — | `withdrawTake_types` |
 | `withdrawTake_types` | proved | — | `typed` |
 | `bounded_types` | proved | — | `empty_typed`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `matchB_one_var`, `check_complete`, `check_sound` |
-| `offer_types` | proved | — | `withdrawOffer_types`, `check_complete`, `check_sound`, `optionTy_option`, `lift_member`, `normalize_idem`, `subN_refl`, `matchArgsB_two_vars`, `matchArgsB_list_var_nat`, `offerStep_types`, `matchB_modify_use`, `matchB_refOf_var`, `rowTy_instantiated_formed`, `offer_nodes_for_steps`, `message_nodes_for_steps` |
-| `Queue.poll_types` | proved | — | `check_complete`, `check_sound`, `lift_member`, `normalize_idem`, `subN_refl`, `matchArgsB_two_vars`, `matchArgsB_list_var_nat`, `optionTy_option`, `pollStep_types`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `matchB_modify_use`, `matchB_refOf_var` |
-| `size_types` | proved | — | `lift_member`, `normalize_idem`, `check_complete`, `check_sound`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `matchB_refOf_var` |
-| `Queue.take_types` | proved | — | `withdrawTake_types`, `check_complete`, `check_sound`, `optionTy_option`, `lift_member`, `normalize_idem`, `subN_refl`, `matchArgsB_two_vars`, `matchArgsB_list_var_nat`, `Queue.Model.takeStep_types`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `matchB_modify_use`, `matchB_refOf_var`, `waitRetryAt_answers` |
+| `offer_types` | proved | — | `withdrawOffer_types`, `check_complete`, `check_sound`, `optionTy_option`, `normal_normalize`, `lift_member`, `normalize_idem`, `subN_refl`, `matchArgsB_two_vars`, `matchArgsB_list_var_nat`, `offerStep_types`, `matchB_modify_use`, `matchB_refOf_var`, `rowTy_instantiated_formed`, `offer_nodes_for_steps`, `message_nodes_for_steps` |
+| `Queue.poll_types` | proved | — | `check_complete`, `check_sound`, `normal_normalize`, `lift_member`, `normalize_idem`, `subN_refl`, `matchArgsB_two_vars`, `matchArgsB_list_var_nat`, `optionTy_option`, `pollStep_types`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `matchB_modify_use`, `matchB_refOf_var` |
+| `size_types` | proved | — | `normal_normalize`, `lift_member`, `normalize_idem`, `check_complete`, `check_sound`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `matchB_refOf_var` |
+| `Queue.take_types` | proved | — | `withdrawTake_types`, `check_complete`, `check_sound`, `optionTy_option`, `normal_normalize`, `lift_member`, `normalize_idem`, `subN_refl`, `matchArgsB_two_vars`, `matchArgsB_list_var_nat`, `Queue.Model.takeStep_types`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `matchB_modify_use`, `matchB_refOf_var`, `waitRetryAt_answers` |
 | `modify_callback_answers` | proved | — | `typed`, `check_complete`, `check_sound`, `matchB_modify_use`, `matchB_refOf_var` |
 | `empty_types` | proved | — | — |
 | `Semaphore.Model.profile_closed` | proved | — | — |
-| `releaseStep_types` | proved | — | `typed` |
-| `takeIfAvailableStep_types` | proved | — | `typed` |
-| `Semaphore.Model.takeStep_types` | proved | — | `typed` |
-| `visitStep_types` | proved | — | `typed` |
-| `Semaphore.Model.withdrawStep_types` | proved | — | `typed` |
+| `releaseStep_types` | proved | — | `normal_normalize`, `typed` |
+| `takeIfAvailableStep_types` | proved | — | `normal_normalize`, `typed` |
+| `Semaphore.Model.takeStep_types` | proved | — | `normal_normalize`, `typed` |
+| `visitStep_types` | proved | — | `normal_normalize`, `typed` |
+| `Semaphore.Model.withdrawStep_types` | proved | — | `normal_normalize`, `typed` |
 | `Semaphore.make_types` | proved | — | `empty_types`, `matchB_one_var`, `check_complete`, `check_sound` |
-| `release_types` | proved | — | `check_complete`, `check_sound`, `normalize_idem`, `subN_refl`, `lift_member`, `matchArgsB_two_vars`, `optionTy_option`, `visitStep_types`, `matchB_modify_use`, `matchB_refOf_var`, `matchArgsB_one_var`, `releaseStep_types` |
+| `release_types` | proved | — | `check_complete`, `check_sound`, `normalize_idem`, `subN_refl`, `normal_normalize`, `lift_member`, `matchArgsB_two_vars`, `optionTy_option`, `visitStep_types`, `matchB_modify_use`, `matchB_refOf_var`, `matchArgsB_one_var`, `releaseStep_types` |
 | `takeIfAvailable_types` | proved | — | `takeIfAvailableStep_types`, `check_complete`, `check_sound`, `matchB_modify_use`, `matchB_refOf_var` |
 | `Semaphore.take_types` | proved | — | `Semaphore.Model.withdrawStep_types`, `check_complete`, `check_sound`, `Semaphore.Model.takeStep_types`, `matchB_modify_use`, `matchB_refOf_var`, `waitRetryAt_answers` |
-| `withPermitsIfAvailable_types` | proved | — | `release_types`, `check_sound`, `check_complete`, `normalize_idem`, `matchArgsB_one_var`, `takeIfAvailable_types`, `protectedBy_has`, `sub_antisymm_canonical` |
+| `withPermitsIfAvailable_types` | proved | — | `release_types`, `check_sound`, `check_complete`, `normalize_idem`, `normal_normalize`, `matchArgsB_one_var`, `takeIfAvailable_types`, `protectedBy_has`, `sub_antisymm_canonical` |
 | `withPermits_types` | proved | — | `release_types`, `Semaphore.Model.withdrawStep_types`, `check_complete`, `check_sound`, `Semaphore.Model.takeStep_types`, `matchB_modify_use`, `matchB_refOf_var`, `waitRetryAt_answers`, `protectedBy_has` |
 | `fromDefinitions_declarations` | proved | — | — |
 | `arrayBatch_answers` | proved | — | `modify_callback_answers` |
 | `raceCompleteFirst_accepts` | proved | — | — |
 | `raceCompleteFirst_keeps` | proved | — | — |
-| `get_answers` | proved | — | `lift_member`, `normalize_idem`, `matchB_refOf_var`, `check_complete`, `check_sound` |
+| `get_answers` | proved | — | `normal_normalize`, `lift_member`, `normalize_idem`, `matchB_refOf_var`, `check_complete`, `check_sound` |
 | `make_answers` | proved | — | `check_complete`, `check_sound`, `Semaphore.make_types`, `matchB_one_var` |
-| `modify_answers` | proved | — | `lift_member`, `normalize_idem`, `modify_callback_answers`, `withPermits_types` |
+| `modify_answers` | proved | — | `normal_normalize`, `lift_member`, `normalize_idem`, `modify_callback_answers`, `withPermits_types` |
 | `readTerm_printTerm` | proved | — | — |
-| `fits_subN` | proved | — | `subN_trans`, `fits_normalize` |
+| `fits_subN` | proved | — | `normal_normalize`, `subN_trans`, `fits_normalize` |
 | `list_eliminator` | proved | — | `subN_list_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
-| `normalize_idem` | proved | — | — |
+| `normalize_idem` | proved | — | `normal_normalize` |
 | `subN_trans` | proved | — | — |
 | `subN_refl` | proved | — | — |
 | `subN_list_iff` | proved | — | — |
@@ -7874,20 +7888,21 @@ flowchart TB
 | `mapM_answer` | proved | — | `mapM_cons_eq_some` |
 | `fits_iff_membersIn` | proved | — | `fits_unfold`, `fits_normalize` |
 | `listOf_upper` | proved | — | `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `extendAll_upper` |
-| `fits_normalize` | proved | — | `subN_trans`, `normalize_idem` |
+| `fits_normalize` | proved | — | `normal_normalize`, `subN_trans`, `normalize_idem` |
 | `fits_unfold` | proved | — | — |
+| `normal_normalize` | proved | — | — |
 | `causeInputError_upper` | proved | — | `cause_upper`, `cause_mono`, `normalize_idem`, `subN_trans`, `subN_refl`, `UnionRule.lift_upper`, `subN_causeOf_causeUpper`, `subN_exitOf_causeUpper`, `extendAll_eq_some_iff` |
 | `evalTerm_progress` | proved | — | `_mutual` |
 | `fits_mono` | proved | — | — |
-| `denotesTyped` | proved | — | `provideLayerArm`, `at_child`, `subN_refl`, `fits_subN`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `invoke_arm`, `fits_iff_membersIn`, `option_eliminator`, `subN_option_iff`, `joinAll_keeps`, `mapM_answer`, `optionTy_upper`, `list_eliminator`, `subN_list_iff`, `listOf_upper`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound`, `withParams_serviceTy`, `scopeParams_below`, `exitOf_upper`, `fits_scope_inv`, `param_arm`, `call_arm` |
+| `denotesTyped` | proved | — | `provideLayerArm`, `at_child`, `subN_refl`, `fits_subN`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `invoke_arm`, `fits_iff_membersIn`, `option_eliminator`, `subN_option_iff`, `joinAll_keeps`, `mapM_answer`, `optionTy_upper`, `list_eliminator`, `subN_list_iff`, `listOf_upper`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound`, `withParams_serviceTy`, `scopeParams_below`, `exitOf_upper`, `fits_scope_inv`, `param_arm`, `call_arm` |
 | `at_child` | proved | — | `at_snoc` |
 | `at_snoc` | proved | — | `at_append` |
 | `lift_member` | proved | — | — |
 | `check_complete` | proved | — | — |
 | `check_sound` | proved | — | — |
-| `waitRetryAt_answers` | proved | — | `check_complete`, `check_sound`, `optionTy_option`, `normalize_idem`, `matchArgsB_one_var` |
-| `optionTy_option` | proved | — | `lift_member` |
-| `protectedBy_has` | proved | — | `normalize_idem`, `check_sound`, `check_complete` |
+| `waitRetryAt_answers` | proved | — | `check_complete`, `check_sound`, `optionTy_option`, `normalize_idem`, `matchArgsB_one_var`, `normal_normalize` |
+| `optionTy_option` | proved | — | `normal_normalize`, `lift_member` |
+| `protectedBy_has` | proved | — | `normalize_idem`, `normal_normalize`, `check_sound`, `check_complete` |
 | `iteration_below_budget` | proved | — | — |
 | `loop_of_iteration` | proved | — | — |
 | `mem_addresses_iff` | proved | — | `yieldAt_addressYield`, `mem_foldList_iff`, `addresses_eq_foldList` |
@@ -7898,18 +7913,18 @@ flowchart TB
 | `errOf_payload` | proved | — | — |
 | `isPayload_of_hasTy_record` | proved | — | `handles_of_payloadFieldTy` |
 | `rowTy_instantiated_formed` | proved | — | — |
-| `sub_antisymm_canonical` | proved | — | — |
+| `sub_antisymm_canonical` | proved | — | `normal_normalize` |
 | `foldl_keeps` | proved | — | — |
 | `mapM_cons_eq_some` | proved | — | — |
 | `extendAll_upper` | proved | — | `extendAll_adjoint` |
 | `cause_upper` | proved | — | `subN_causeOf_causeUpper`, `subN_exitOf_causeUpper` |
 | `cause_mono` | proved | — | `subN_exitOf_iff`, `subN_causeOf_causeUpper`, `subN_trans`, `subN_causeOf_iff` |
-| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer` |
+| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer`, `normal_normalize` |
 | `subN_causeOf_causeUpper` | proved | — | — |
 | `subN_exitOf_causeUpper` | proved | — | `subN_trans`, `subN_refl`, `subN_exitOf_iff` |
 | `extendAll_eq_some_iff` | proved | — | — |
-| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound` |
-| `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
+| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `normal_normalize`, `causeInputError_upper`, `matchArgsB_sound` |
+| `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
 | `fiberTy_upper` | proved | — | `fiber_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `extendAll_upper` |
 | `satisfies_weaken` | proved | — | — |
 | `option_eliminator` | proved | — | `subN_option_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
@@ -7931,13 +7946,13 @@ flowchart TB
 | `Eliminator.lift_upper` | proved | — | `subN_refl`, `UnionRule.lift_upper` |
 | `exit_eliminator` | proved | — | `subN_exitOf_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
 | `exists_at_of_mem_foldList` | proved | — | `sizeOf_child_lt`, `foldList_cases` |
-| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `mapM_total`, `Eliminator.lift_upper` |
+| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `normal_normalize`, `mapM_total`, `Eliminator.lift_upper` |
 | `subN_fiberOf_iff` | proved | — | — |
 | `sizeOf_child_lt` | proved | — | — |
 | `foldList_cases` | proved | — | — |
 | `Eliminator.lift_least` | proved | — | `UnionRule.lift_least` |
 | `mapM_total` | proved | — | `mapM_cons_eq_some` |
-| `UnionRule.lift_least` | proved | — | `subN_trans`, `mapM_source`, `joinAll_le` |
+| `UnionRule.lift_least` | proved | — | `subN_trans`, `normal_normalize`, `mapM_source`, `joinAll_le` |
 | `mapM_source` | proved | — | `mapM_cons_eq_some` |
 | `joinAll_le` | proved | — | `joinAll_all` |
 | `joinAll_all` | proved | — | `foldl_all` |
@@ -7987,7 +8002,7 @@ R6 by concept: each concept its nodes are placed at, by tag or by module. An arr
 
 ```mermaid
 flowchart TB
-  n0["No concept<br/>proved · 35 nodes"]
+  n0["No concept<br/>proved · 36 nodes"]
   n1["Host Session Protocol<br/>open · 44 nodes, 1 open"]
   n2["Translation & Simulation<br/>open · 134 nodes, 1 open"]
   n3["Store Typing<br/>proved · 19 nodes"]
@@ -8205,7 +8220,7 @@ flowchart TB
 | `serve_refuses` | proved | — | `eq_uncached`, `checkInput_eq_none_iff`, `programRefusal_none_iff` |
 | `serve_transparent` | proved | — | `checkInput_eq_none_iff`, `programRefusal_none_iff`, `eq_uncached` |
 | `receipt_inert` | proved | — | — |
-| `decision_preserves` | proved | — | `fits_subN`, `satisfies_empty`, `order_refl`, `fits_mono`, `order_trans`, `mono`, `subN_trans`, `configTyped_frame`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty`, `wake_preserves`, `close_typed`, `seq_typed`, `registrationDone_preserves`, `launch_preserves`, `subN_never`, `guardBind_typed`, `deliver_preserves`, `loop_preserves`, `driveState_lift` |
+| `decision_preserves` | proved | — | `fits_subN`, `satisfies_empty`, `order_refl`, `fits_mono`, `order_trans`, `mono`, `normal_normalize`, `subN_trans`, `configTyped_frame`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty`, `wake_preserves`, `close_typed`, `seq_typed`, `registrationDone_preserves`, `launch_preserves`, `subN_never`, `guardBind_typed`, `deliver_preserves`, `loop_preserves`, `driveState_lift` |
 | `load_typed` | proved | — | `denotesTyped`, `checkModule_eq_check`, `check_complete`, `checkModule_sound`, `satisfies_empty` |
 | `order_trans` | proved | — | — |
 | `order_refl` | proved | — | — |
@@ -8236,17 +8251,18 @@ flowchart TB
 | `driveState_lift` | proved | — | — |
 | `evaluatePrim_producer` | proved | — | — |
 | `reached_history` | proved | — | — |
-| `normalize_idem` | proved | — | — |
+| `normalize_idem` | proved | — | `normal_normalize` |
 | `bodyAt_sig` | proved | — | — |
 | `memberIn_mono` | proved | — | `hom_eq_cata_ty` |
 | `eq_uncached` | proved | — | — |
 | `get_exact` | proved | — | — |
 | `bytes_never_change` | proved | — | `commit_grows` |
 | `commit_reads` | proved | — | — |
-| `fits_subN` | proved | — | `subN_trans`, `fits_normalize` |
+| `fits_subN` | proved | — | `normal_normalize`, `subN_trans`, `fits_normalize` |
 | `satisfies_empty` | proved | — | — |
 | `fits_mono` | proved | — | — |
 | `mono` | proved | — | `order_trans` |
+| `normal_normalize` | proved | — | — |
 | `subN_trans` | proved | — | — |
 | `configTyped_frame` | proved | — | `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `order_refl`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty` |
 | `wake_preserves` | proved | — | `order_refl`, `configTyped_frame`, `fits_mono`, `completionStrong_await`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty` |
@@ -8256,9 +8272,9 @@ flowchart TB
 | `launch_preserves` | proved | — | `subN_refl`, `fits_subN`, `order_refl`, `fits_mono`, `satisfies_empty`, `order_trans`, `mono`, `satisfies_weaken` |
 | `subN_never` | proved | — | — |
 | `guardBind_typed` | proved | — | — |
-| `deliver_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
-| `loop_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
-| `denotesTyped` | proved | — | `provideLayerArm`, `at_child`, `subN_refl`, `fits_subN`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `invoke_arm`, `fits_iff_membersIn`, `option_eliminator`, `subN_option_iff`, `joinAll_keeps`, `mapM_answer`, `optionTy_upper`, `list_eliminator`, `subN_list_iff`, `listOf_upper`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound`, `withParams_serviceTy`, `scopeParams_below`, `exitOf_upper`, `fits_scope_inv`, `param_arm`, `call_arm` |
+| `deliver_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `normal_normalize`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
+| `loop_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `normal_normalize`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
+| `denotesTyped` | proved | — | `provideLayerArm`, `at_child`, `subN_refl`, `fits_subN`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `invoke_arm`, `fits_iff_membersIn`, `option_eliminator`, `subN_option_iff`, `joinAll_keeps`, `mapM_answer`, `optionTy_upper`, `list_eliminator`, `subN_list_iff`, `listOf_upper`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound`, `withParams_serviceTy`, `scopeParams_below`, `exitOf_upper`, `fits_scope_inv`, `param_arm`, `call_arm` |
 | `checkModule_eq_check` | proved | — | — |
 | `check_complete` | proved | — | — |
 | `tape_replays` | proved | — | — |
@@ -8271,8 +8287,8 @@ flowchart TB
 | `mem_foldList_iff` | proved | — | `exists_at_of_mem_foldList` |
 | `addresses_eq_foldList` | proved | — | — |
 | `commit_grows` | proved | — | — |
-| `fits_normalize` | proved | — | `subN_trans`, `normalize_idem` |
-| `completionStrong_await` | proved | — | `subN_trans` |
+| `fits_normalize` | proved | — | `normal_normalize`, `subN_trans`, `normalize_idem` |
+| `completionStrong_await` | proved | — | `normal_normalize`, `subN_trans` |
 | `subN_refl` | proved | — | — |
 | `satisfies_weaken` | proved | — | — |
 | `settle_callback` | proved | — | `fits_subN`, `fits_mono`, `subN_never`, `subN_refl`, `order_refl`, `scopeParams_child`, `at_child`, `order_trans`, `fits_scope_inv`, `seq_typed`, `closeOrder_eq`, `mono`, `satisfies_empty`, `configTyped_frame`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty` |
@@ -8287,7 +8303,7 @@ flowchart TB
 | `fiberTy_upper` | proved | — | `fiber_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `extendAll_upper` |
 | `solve_lookup_of_mem` | proved | — | — |
 | `matchB_sound` | proved | — | `solve_lookup_of_mem` |
-| `syncRow_typed` | proved | — | `fits_normalize`, `subN_trans`, `solve_lookup_of_mem`, `fits_subN`, `termMaps_of_typed`, `matchB_sound`, `hom_eq_cata_ty`, `errOf_payload`, `isPayload_of_hasTy_record`, `normalize_idem`, `subN_refl` |
+| `syncRow_typed` | proved | — | `fits_normalize`, `normal_normalize`, `subN_trans`, `solve_lookup_of_mem`, `fits_subN`, `termMaps_of_typed`, `matchB_sound`, `hom_eq_cata_ty`, `errOf_payload`, `isPayload_of_hasTy_record`, `normalize_idem`, `subN_refl` |
 | `withParams_of_none` | proved | — | — |
 | `errOf_payload` | proved | — | — |
 | `isPayload_of_hasTy_record` | proved | — | `handles_of_payloadFieldTy` |
@@ -8301,7 +8317,7 @@ flowchart TB
 | `satisfies_union` | proved | — | — |
 | `withParams_serviceTy` | proved | — | — |
 | `countdown_parks_positional` | proved | — | `order_refl`, `fits_mono`, `order_trans`, `mono`, `satisfies_empty`, `fits_subN`, `close_typed` |
-| `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
+| `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
 | `invoke_arm` | proved | — | `normalize_idem`, `fits_mono`, `fits_subN`, `order_trans`, `at_child`, `scopeParams_below`, `evalTerm_progress`, `scopeParams_body`, `withParams_defOf` |
 | `fits_iff_membersIn` | proved | — | `fits_unfold`, `fits_normalize` |
 | `option_eliminator` | proved | — | `subN_option_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
@@ -8322,7 +8338,7 @@ flowchart TB
 | `child_step` | proved | — | `layersHasTy_cons`, `at_layers_nil`, `at_stmts_nil`, `effTy_map_of_hasTy` |
 | `exists_at_of_mem_foldList` | proved | — | `sizeOf_child_lt`, `foldList_cases` |
 | `closeOrder_eq` | proved | — | — |
-| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound` |
+| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `normal_normalize`, `causeInputError_upper`, `matchArgsB_sound` |
 | `fiber_eliminator` | proved | — | `subN_fiberOf_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
 | `extendAll_upper` | proved | — | `extendAll_adjoint` |
 | `termMaps_of_typed` | proved | — | `evalTerm_progress`, `fits_mono` |
@@ -8333,7 +8349,7 @@ flowchart TB
 | `Eliminator.lift_upper` | proved | — | `subN_refl`, `UnionRule.lift_upper` |
 | `cause_upper` | proved | — | `subN_causeOf_causeUpper`, `subN_exitOf_causeUpper` |
 | `cause_mono` | proved | — | `subN_exitOf_iff`, `subN_causeOf_causeUpper`, `subN_trans`, `subN_causeOf_iff` |
-| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer` |
+| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer`, `normal_normalize` |
 | `subN_causeOf_causeUpper` | proved | — | — |
 | `subN_exitOf_causeUpper` | proved | — | `subN_trans`, `subN_refl`, `subN_exitOf_iff` |
 | `extendAll_eq_some_iff` | proved | — | — |
@@ -8352,10 +8368,10 @@ flowchart TB
 | `subN_exitOf_iff` | proved | — | — |
 | `subN_causeOf_iff` | proved | — | — |
 | `le_joinAll` | proved | — | `joinAll_keeps` |
-| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `mapM_total`, `Eliminator.lift_upper` |
+| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `normal_normalize`, `mapM_total`, `Eliminator.lift_upper` |
 | `Eliminator.lift_least` | proved | — | `UnionRule.lift_least` |
 | `mapM_total` | proved | — | `mapM_cons_eq_some` |
-| `UnionRule.lift_least` | proved | — | `subN_trans`, `mapM_source`, `joinAll_le` |
+| `UnionRule.lift_least` | proved | — | `subN_trans`, `normal_normalize`, `mapM_source`, `joinAll_le` |
 | `mapM_source` | proved | — | `mapM_cons_eq_some` |
 | `joinAll_le` | proved | — | `joinAll_all` |
 | `joinAll_all` | proved | — | `foldl_all` |
@@ -8536,7 +8552,7 @@ R9 by concept: each concept its nodes are placed at, by tag or by module. An arr
 
 ```mermaid
 flowchart TB
-  n0["No concept<br/>proved · 25 nodes"]
+  n0["No concept<br/>proved · 26 nodes"]
   n1["Reactive Scheduling<br/>proved · 2 nodes"]
   n2["Store Typing<br/>proved · 19 nodes"]
   n3["Residual Program Typing<br/>proved · 18 nodes"]
@@ -8576,8 +8592,8 @@ flowchart TB
 | `m7_admitted` | proved | — | `m7_proved`, `lawfulSig_of_admitted` |
 | `countdown_parks_positional` | proved | — | `order_refl`, `fits_mono`, `order_trans`, `mono`, `satisfies_empty`, `fits_subN`, `close_typed` |
 | `evalTerm_progress` | proved | — | `_mutual` |
-| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound` |
-| `decision_preserves` | proved | — | `fits_subN`, `satisfies_empty`, `order_refl`, `fits_mono`, `order_trans`, `mono`, `subN_trans`, `configTyped_frame`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty`, `wake_preserves`, `close_typed`, `seq_typed`, `registrationDone_preserves`, `launch_preserves`, `subN_never`, `guardBind_typed`, `deliver_preserves`, `loop_preserves`, `driveState_lift` |
+| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `normal_normalize`, `causeInputError_upper`, `matchArgsB_sound` |
+| `decision_preserves` | proved | — | `fits_subN`, `satisfies_empty`, `order_refl`, `fits_mono`, `order_trans`, `mono`, `normal_normalize`, `subN_trans`, `configTyped_frame`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty`, `wake_preserves`, `close_typed`, `seq_typed`, `registrationDone_preserves`, `launch_preserves`, `subN_never`, `guardBind_typed`, `deliver_preserves`, `loop_preserves`, `driveState_lift` |
 | `loadsTyped` | proved | — | `denotesTyped`, `checkModule_eq_check`, `check_complete`, `checkModule_sound`, `satisfies_empty` |
 | `m7_of_ledger` | proved | — | `at_snoc`, `order_trans`, `order_refl` |
 | `lawfulSig_of_admitted` | proved | — | `admitSig_ok_iff` |
@@ -8586,10 +8602,10 @@ flowchart TB
 | `order_trans` | proved | — | — |
 | `mono` | proved | — | `order_trans` |
 | `satisfies_empty` | proved | — | — |
-| `fits_subN` | proved | — | `subN_trans`, `fits_normalize` |
+| `fits_subN` | proved | — | `normal_normalize`, `subN_trans`, `fits_normalize` |
 | `close_typed` | proved | — | — |
 | `list_eliminator` | proved | — | `subN_list_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
-| `normalize_idem` | proved | — | — |
+| `normalize_idem` | proved | — | `normal_normalize` |
 | `subN_trans` | proved | — | — |
 | `subN_refl` | proved | — | — |
 | `subN_list_iff` | proved | — | — |
@@ -8597,8 +8613,9 @@ flowchart TB
 | `mapM_answer` | proved | — | `mapM_cons_eq_some` |
 | `fits_iff_membersIn` | proved | — | `fits_unfold`, `fits_normalize` |
 | `listOf_upper` | proved | — | `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `extendAll_upper` |
-| `fits_normalize` | proved | — | `subN_trans`, `normalize_idem` |
+| `fits_normalize` | proved | — | `normal_normalize`, `subN_trans`, `normalize_idem` |
 | `fits_unfold` | proved | — | — |
+| `normal_normalize` | proved | — | — |
 | `causeInputError_upper` | proved | — | `cause_upper`, `cause_mono`, `normalize_idem`, `subN_trans`, `subN_refl`, `UnionRule.lift_upper`, `subN_causeOf_causeUpper`, `subN_exitOf_causeUpper`, `extendAll_eq_some_iff` |
 | `matchArgsB_sound` | proved | — | — |
 | `configTyped_frame` | proved | — | `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `order_refl`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty` |
@@ -8611,10 +8628,10 @@ flowchart TB
 | `launch_preserves` | proved | — | `subN_refl`, `fits_subN`, `order_refl`, `fits_mono`, `satisfies_empty`, `order_trans`, `mono`, `satisfies_weaken` |
 | `subN_never` | proved | — | — |
 | `guardBind_typed` | proved | — | — |
-| `deliver_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
-| `loop_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
+| `deliver_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `normal_normalize`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
+| `loop_preserves` | proved | — | `order_refl`, `satisfies_empty`, `fits_mono`, `order_trans`, `mono`, `satisfies_weaken`, `settle_callback`, `fits_memberIn`, `hasTyIn_iff`, `hom_eq_cata_ty`, `memberIn_mono`, `completionStrong_await`, `memoBuild_extension`, `deferredMake_extension`, `refMake_extension`, `subN_never`, `fits_subN`, `scopeParams_child`, `at_child`, `denotesTyped`, `evalTerm_progress`, `normalize_idem`, `subN_refl`, `scopeParams_below`, `subN_trans`, `fits_normalize`, `fiberTy_upper`, `solve_lookup_of_mem`, `normal_normalize`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `errOf_payload`, `isPayload_of_hasTy_record`, `at_append`, `foreignFinalizer_ambient`, `fits_scope_inv`, `seq_typed`, `closeSeqProtocol`, `configTyped_frame`, `close_typed`, `clause_scoped`, `clause_closeScope`, `scopeParams_ref`, `scopeParams_layer_below`, `satisfies_union`, `withParams_serviceTy`, `guardBind_typed`, `countdown_parks_positional` |
 | `driveState_lift` | proved | — | — |
-| `denotesTyped` | proved | — | `provideLayerArm`, `at_child`, `subN_refl`, `fits_subN`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `invoke_arm`, `fits_iff_membersIn`, `option_eliminator`, `subN_option_iff`, `joinAll_keeps`, `mapM_answer`, `optionTy_upper`, `list_eliminator`, `subN_list_iff`, `listOf_upper`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound`, `withParams_serviceTy`, `scopeParams_below`, `exitOf_upper`, `fits_scope_inv`, `param_arm`, `call_arm` |
+| `denotesTyped` | proved | — | `provideLayerArm`, `at_child`, `subN_refl`, `fits_subN`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `invoke_arm`, `fits_iff_membersIn`, `option_eliminator`, `subN_option_iff`, `joinAll_keeps`, `mapM_answer`, `optionTy_upper`, `list_eliminator`, `subN_list_iff`, `listOf_upper`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound`, `withParams_serviceTy`, `scopeParams_below`, `exitOf_upper`, `fits_scope_inv`, `param_arm`, `call_arm` |
 | `checkModule_eq_check` | proved | — | — |
 | `check_complete` | proved | — | — |
 | `checkModule_sound` | proved | — | `check_sound` |
@@ -8625,11 +8642,11 @@ flowchart TB
 | `extendAll_upper` | proved | — | `extendAll_adjoint` |
 | `cause_upper` | proved | — | `subN_causeOf_causeUpper`, `subN_exitOf_causeUpper` |
 | `cause_mono` | proved | — | `subN_exitOf_iff`, `subN_causeOf_causeUpper`, `subN_trans`, `subN_causeOf_iff` |
-| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer` |
+| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer`, `normal_normalize` |
 | `subN_causeOf_causeUpper` | proved | — | — |
 | `subN_exitOf_causeUpper` | proved | — | `subN_trans`, `subN_refl`, `subN_exitOf_iff` |
 | `extendAll_eq_some_iff` | proved | — | — |
-| `completionStrong_await` | proved | — | `subN_trans` |
+| `completionStrong_await` | proved | — | `normal_normalize`, `subN_trans` |
 | `satisfies_weaken` | proved | — | — |
 | `settle_callback` | proved | — | `fits_subN`, `fits_mono`, `subN_never`, `subN_refl`, `order_refl`, `scopeParams_child`, `at_child`, `order_trans`, `fits_scope_inv`, `seq_typed`, `closeOrder_eq`, `mono`, `satisfies_empty`, `configTyped_frame`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty` |
 | `fits_memberIn` | proved | — | — |
@@ -8642,7 +8659,7 @@ flowchart TB
 | `fiberTy_upper` | proved | — | `fiber_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `extendAll_upper` |
 | `solve_lookup_of_mem` | proved | — | — |
 | `matchB_sound` | proved | — | `solve_lookup_of_mem` |
-| `syncRow_typed` | proved | — | `fits_normalize`, `subN_trans`, `solve_lookup_of_mem`, `fits_subN`, `termMaps_of_typed`, `matchB_sound`, `hom_eq_cata_ty`, `errOf_payload`, `isPayload_of_hasTy_record`, `normalize_idem`, `subN_refl` |
+| `syncRow_typed` | proved | — | `fits_normalize`, `normal_normalize`, `subN_trans`, `solve_lookup_of_mem`, `fits_subN`, `termMaps_of_typed`, `matchB_sound`, `hom_eq_cata_ty`, `errOf_payload`, `isPayload_of_hasTy_record`, `normalize_idem`, `subN_refl` |
 | `withParams_of_none` | proved | — | — |
 | `errOf_payload` | proved | — | — |
 | `isPayload_of_hasTy_record` | proved | — | `handles_of_payloadFieldTy` |
@@ -8656,7 +8673,7 @@ flowchart TB
 | `scopeParams_layer_below` | proved | — | — |
 | `satisfies_union` | proved | — | — |
 | `withParams_serviceTy` | proved | — | — |
-| `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
+| `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
 | `invoke_arm` | proved | — | `normalize_idem`, `fits_mono`, `fits_subN`, `order_trans`, `at_child`, `scopeParams_below`, `evalTerm_progress`, `scopeParams_body`, `withParams_defOf` |
 | `option_eliminator` | proved | — | `subN_option_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
 | `subN_option_iff` | proved | — | — |
@@ -8679,11 +8696,11 @@ flowchart TB
 | `exit_eliminator` | proved | — | `subN_exitOf_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
 | `scopeParams_decl` | proved | — | — |
 | `withParams_param` | proved | — | — |
-| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `mapM_total`, `Eliminator.lift_upper` |
+| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `normal_normalize`, `mapM_total`, `Eliminator.lift_upper` |
 | `subN_fiberOf_iff` | proved | — | — |
 | `Eliminator.lift_least` | proved | — | `UnionRule.lift_least` |
 | `mapM_total` | proved | — | `mapM_cons_eq_some` |
-| `UnionRule.lift_least` | proved | — | `subN_trans`, `mapM_source`, `joinAll_le` |
+| `UnionRule.lift_least` | proved | — | `subN_trans`, `normal_normalize`, `mapM_source`, `joinAll_le` |
 | `mapM_source` | proved | — | `mapM_cons_eq_some` |
 | `joinAll_le` | proved | — | `joinAll_all` |
 | `joinAll_all` | proved | — | `foldl_all` |
@@ -8719,7 +8736,7 @@ flowchart TB
   n3["Exact Codecs<br/>proved · 1 nodes"]
   n4["Store Typing<br/>proved · 33 nodes"]
   n5["Subtyping Algebra<br/>proved · 45 nodes"]
-  n6["No concept<br/>proved · 27 nodes"]
+  n6["No concept<br/>proved · 28 nodes"]
   n7["Reactive Scheduling<br/>proved · 5 nodes"]
   n8["Initial Algebras & Folds<br/>proved · 2 nodes"]
   n0 --> n2
@@ -8729,9 +8746,9 @@ flowchart TB
   n0 --> n5
   n2 --> n8
   n3 --> n6
+  n4 --> n6
   n4 --> n7
   n4 --> n5
-  n4 --> n6
   n5 --> n6
   n0 --> n8
 ```
@@ -8741,10 +8758,10 @@ flowchart TB
 | `andThenEffect_typed` | proved | — | `check_sound`, `check_complete` |
 | `andThenContinuation_typed` | proved | — | `check_sound`, `check_complete` |
 | `andThenThunk_typed` | proved | — | `andThenEffect_typed` |
-| `as_typed` | proved | — | `check_sound`, `check_complete` |
+| `as_typed` | proved | — | `normal_normalize`, `check_sound`, `check_complete` |
 | `asVoid_typed` | proved | — | `as_typed` |
-| `tapContinuation_typed` | proved | — | `normalize_idem`, `check_sound`, `check_complete` |
-| `tapEffect_typed` | proved | — | `normalize_idem`, `check_sound`, `check_complete` |
+| `tapContinuation_typed` | proved | — | `normalize_idem`, `normal_normalize`, `check_sound`, `check_complete` |
+| `tapEffect_typed` | proved | — | `normalize_idem`, `normal_normalize`, `check_sound`, `check_complete` |
 | `ensuring_typed` | proved | — | `check_sound`, `check_complete` |
 | `void_typed` | proved | — | `check_complete`, `check_sound` |
 | `die_typed` | proved | — | `check_complete`, `check_sound` |
@@ -8801,7 +8818,7 @@ flowchart TB
 | `lease_attempt_minted` | proved | — | `lease_attempt` |
 | `Pool.make_makes` | proved | — | — |
 | `return_attempt` | proved | — | `step_keeps_cell`, `returnStep_types`, `step_updates`, `returnStep_agrees` |
-| `return_attempt_minted` | proved | — | `lift_member`, `normalize_idem`, `return_attempt` |
+| `return_attempt_minted` | proved | — | `normal_normalize`, `lift_member`, `normalize_idem`, `return_attempt` |
 | `select_attempt` | proved | — | `step_keeps_cell`, `selectStep_types`, `step_updates`, `selectStep_agrees` |
 | `withdraw_attempt` | proved | — | `step_keeps_cell`, `Pool.Model.withdrawStep_types`, `step_updates`, `Pool.Model.withdrawStep_agrees` |
 | `withdraw_attempt_minted` | proved | — | `withdraw_attempt` |
@@ -8922,38 +8939,39 @@ flowchart TB
 | `arrayStep_agrees` | proved | — | `modify_callback_agrees` |
 | `check_sound` | proved | — | — |
 | `check_complete` | proved | — | — |
-| `normalize_idem` | proved | — | — |
+| `normal_normalize` | proved | — | — |
+| `normalize_idem` | proved | — | `normal_normalize` |
 | `saved_mask_restoration` | proved | — | `at_snoc` |
 | `read_print` | proved | — | `readTerm_printTerm` |
 | `checkInput_eq_none_iff` | proved | — | — |
 | `programRefusal_none_iff` | proved | — | — |
 | `step_keeps_cell` | proved | — | `order_refl`, `termMaps_of_typed` |
 | `closeStep_types` | proved | — | `typed` |
-| `drainStep_types` | proved | — | `typed` |
-| `leaseStep_types` | proved | — | `typed` |
-| `returnStep_types` | proved | — | `typed` |
+| `drainStep_types` | proved | — | `normal_normalize`, `typed` |
+| `leaseStep_types` | proved | — | `normal_normalize`, `typed` |
+| `returnStep_types` | proved | — | `normal_normalize`, `typed` |
 | `lift_member` | proved | — | — |
 | `selectStep_types` | proved | — | `typed` |
-| `Pool.Model.withdrawStep_types` | proved | — | `typed` |
+| `Pool.Model.withdrawStep_types` | proved | — | `normal_normalize`, `typed` |
 | `loop_sync_op` | proved | — | `native_sync_op`, `iteration_below_budget`, `loop_of_iteration` |
-| `offerStep_types` | proved | — | `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
+| `offerStep_types` | proved | — | `normal_normalize`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
 | `withdrawOffer_types` | proved | — | `typed` |
-| `pollStep_types` | proved | — | `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
-| `Queue.Model.takeStep_types` | proved | — | `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
+| `pollStep_types` | proved | — | `normal_normalize`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
+| `Queue.Model.takeStep_types` | proved | — | `normal_normalize`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
 | `withdrawTake_types` | proved | — | `typed` |
 | `denoteBlockB_straight` | proved | — | `denoteRowsB_straight`, `denoteBlockB_loopedDataRows` |
 | `denoteRows_eq_session` | proved | — | `contextStep_fallback`, `localRunC_mono`, `localRunC_agree`, `localRunC_waits`, `terminal`, `denoteRowsB_straight`, `localRunC_compileB`, `PlainHooks.of_loopedRows`, `answer`, `join`, `Leads.trans`, `seg_settles_receipt`, `Leads.refl`, `load_evaluate_receipt`, `flush_Myield_receipt`, `funded_replays` |
 | `denoteRows_straight` | proved | — | — |
-| `releaseStep_types` | proved | — | `typed` |
-| `takeIfAvailableStep_types` | proved | — | `typed` |
-| `Semaphore.Model.takeStep_types` | proved | — | `typed` |
-| `Semaphore.Model.withdrawStep_types` | proved | — | `typed` |
-| `visitStep_types` | proved | — | `typed` |
+| `releaseStep_types` | proved | — | `normal_normalize`, `typed` |
+| `takeIfAvailableStep_types` | proved | — | `normal_normalize`, `typed` |
+| `Semaphore.Model.takeStep_types` | proved | — | `normal_normalize`, `typed` |
+| `Semaphore.Model.withdrawStep_types` | proved | — | `normal_normalize`, `typed` |
+| `visitStep_types` | proved | — | `normal_normalize`, `typed` |
 | `at_snoc` | proved | — | `at_append` |
 | `readTerm_printTerm` | proved | — | — |
 | `order_refl` | proved | — | — |
 | `termMaps_of_typed` | proved | — | `evalTerm_progress`, `fits_mono` |
-| `typed` | proved | — | `candsList_nil`, `cands_var`, `candsList_cons`, `types_ascribe`, `normalize_idem`, `subN_refl`, `matchArgsB_list_var_nat`, `matchArgsB_append`, `matchArgsB_cons_nil`, `lift_member`, `matchArgsB_one_var`, `matchArgsB_two_vars`, `join_eq_right_of_subN`, `matchArgsB_ite` |
+| `typed` | proved | — | `normal_normalize`, `candsList_nil`, `cands_var`, `candsList_cons`, `types_ascribe`, `normalize_idem`, `subN_refl`, `matchArgsB_list_var_nat`, `matchArgsB_append`, `matchArgsB_cons_nil`, `lift_member`, `matchArgsB_one_var`, `matchArgsB_two_vars`, `join_eq_right_of_subN`, `matchArgsB_ite` |
 | `native_sync_op` | proved | — | — |
 | `iteration_below_budget` | proved | — | — |
 | `loop_of_iteration` | proved | — | — |
@@ -8983,14 +9001,14 @@ flowchart TB
 | `candsList_nil` | proved | — | — |
 | `cands_var` | proved | — | — |
 | `candsList_cons` | proved | — | — |
-| `types_ascribe` | proved | — | `lift_member`, `normalize_idem` |
+| `types_ascribe` | proved | — | `normal_normalize`, `lift_member`, `normalize_idem` |
 | `subN_refl` | proved | — | — |
 | `matchArgsB_list_var_nat` | proved | — | `candsList_nil`, `cands_var`, `candsList_cons` |
-| `matchArgsB_append` | proved | — | `candsList_nil`, `cands_var`, `candsList_cons` |
-| `matchArgsB_cons_nil` | proved | — | `candsList_nil`, `cands_var`, `candsList_cons` |
+| `matchArgsB_append` | proved | — | `normal_normalize`, `candsList_nil`, `cands_var`, `candsList_cons` |
+| `matchArgsB_cons_nil` | proved | — | `normal_normalize`, `candsList_nil`, `cands_var`, `candsList_cons` |
 | `matchArgsB_one_var` | proved | — | `cands_var`, `candsList_nil`, `candsList_cons` |
 | `matchArgsB_two_vars` | proved | — | `candsList_nil`, `cands_var`, `candsList_cons` |
-| `join_eq_right_of_subN` | proved | — | `normalize_idem`, `subN_refl`, `subN_join_least` |
+| `join_eq_right_of_subN` | proved | — | `normalize_idem`, `normal_normalize`, `subN_refl`, `subN_join_least` |
 | `matchArgsB_ite` | proved | — | `normalize_idem`, `candsList_nil`, `cands_var`, `candsList_cons` |
 | `cata_blockAlgB_loopedDataRows` | proved | — | — |
 | `localRunC_compileBO` | proved | — | `compilesBO_onExit`, `compilesBO_matchCause`, `compilesBO_catchIf`, `compilesBO_catchCause`, `compilesBO_select`, `compilesBO_bind`, `compilesBO_iterate`, `compilesBO_exit`, `compilesBO_suspend`, `ReachesC.refl`, `denoteRowsB_straight`, `denoteRows_straight`, `answer`, `ReachesC.step` |
@@ -9004,7 +9022,7 @@ flowchart TB
 | `fire_Myield_answer_context` | proved | — | — |
 | `journal_replays` | proved | — | — |
 | `tape_replays` | proved | — | — |
-| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound` |
+| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `normal_normalize`, `causeInputError_upper`, `matchArgsB_sound` |
 | `subN_join_least` | proved | — | `normalize_idem` |
 | `compilesBO_onExit` | proved | — | `ReachesC.trans`, `same`, `ReachesC.refl`, `at_snoc`, `ReachesC.step` |
 | `compilesBO_matchCause` | proved | — | `ReachesC.trans`, `at_snoc`, `ReachesC.step`, `ReachesC.refl` |
@@ -9037,7 +9055,7 @@ flowchart TB
 | `prepend` | proved | — | `ReachesQ.trans` |
 | `drive_receipt_prefix` | proved | — | `drive_receipt_stable` |
 | `ReachesC.contextStep` | proved | — | — |
-| `fits_subN` | proved | — | `subN_trans`, `fits_normalize` |
+| `fits_subN` | proved | — | `normal_normalize`, `subN_trans`, `fits_normalize` |
 | `list_eliminator` | proved | — | `subN_list_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
 | `subN_trans` | proved | — | — |
 | `subN_list_iff` | proved | — | — |
@@ -9045,7 +9063,7 @@ flowchart TB
 | `mapM_answer` | proved | — | `mapM_cons_eq_some` |
 | `fits_iff_membersIn` | proved | — | `fits_unfold`, `fits_normalize` |
 | `listOf_upper` | proved | — | `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `extendAll_upper` |
-| `fits_normalize` | proved | — | `subN_trans`, `normalize_idem` |
+| `fits_normalize` | proved | — | `normal_normalize`, `subN_trans`, `normalize_idem` |
 | `fits_unfold` | proved | — | — |
 | `causeInputError_upper` | proved | — | `cause_upper`, `cause_mono`, `normalize_idem`, `subN_trans`, `subN_refl`, `UnionRule.lift_upper`, `subN_causeOf_causeUpper`, `subN_exitOf_causeUpper`, `extendAll_eq_some_iff` |
 | `matchArgsB_sound` | proved | — | — |
@@ -9063,7 +9081,7 @@ flowchart TB
 | `extendAll_upper` | proved | — | `extendAll_adjoint` |
 | `cause_upper` | proved | — | `subN_causeOf_causeUpper`, `subN_exitOf_causeUpper` |
 | `cause_mono` | proved | — | `subN_exitOf_iff`, `subN_causeOf_causeUpper`, `subN_trans`, `subN_causeOf_iff` |
-| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer` |
+| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer`, `normal_normalize` |
 | `subN_causeOf_causeUpper` | proved | — | — |
 | `subN_exitOf_causeUpper` | proved | — | `subN_trans`, `subN_refl`, `subN_exitOf_iff` |
 | `extendAll_eq_some_iff` | proved | — | — |
@@ -9072,11 +9090,11 @@ flowchart TB
 | `subN_exitOf_iff` | proved | — | — |
 | `subN_causeOf_iff` | proved | — | — |
 | `le_joinAll` | proved | — | `joinAll_keeps` |
-| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `mapM_total`, `Eliminator.lift_upper` |
+| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `normal_normalize`, `mapM_total`, `Eliminator.lift_upper` |
 | `Eliminator.lift_least` | proved | — | `UnionRule.lift_least` |
 | `mapM_total` | proved | — | `mapM_cons_eq_some` |
 | `Eliminator.lift_upper` | proved | — | `subN_refl`, `UnionRule.lift_upper` |
-| `UnionRule.lift_least` | proved | — | `subN_trans`, `mapM_source`, `joinAll_le` |
+| `UnionRule.lift_least` | proved | — | `subN_trans`, `normal_normalize`, `mapM_source`, `joinAll_le` |
 | `mapM_source` | proved | — | `mapM_cons_eq_some` |
 | `joinAll_le` | proved | — | `joinAll_all` |
 | `joinAll_all` | proved | — | `foldl_all` |
@@ -9108,7 +9126,7 @@ R11 by concept: each concept its nodes are placed at, by tag or by module. An ar
 flowchart TB
   n0["Scope Lifetime & Finalization<br/>open · 241 nodes, 2 open"]
   n1["Reactive Scheduling<br/>proved · 5 nodes"]
-  n2["No concept<br/>proved · 12 nodes"]
+  n2["No concept<br/>proved · 13 nodes"]
   n3["Initial Algebras & Folds<br/>proved · 10 nodes"]
   n4["Store Typing<br/>proved · 16 nodes"]
   n5["Subtyping Algebra<br/>proved · 42 nodes"]
@@ -9120,11 +9138,11 @@ flowchart TB
   n0 --> n4
   n0 --> n5
   n0 --> n6
+  n4 --> n2
   n4 --> n5
   n6 --> n5
   n6 --> n4
   n2 --> n4
-  n4 --> n2
   n2 --> n3
   n2 --> n5
   n2 --> n6
@@ -9390,7 +9408,7 @@ flowchart TB
 | `loop_of_iteration` | proved | — | — |
 | `iteration_below_budget` | proved | — | — |
 | `native_sync_op` | proved | — | — |
-| `fits_subN` | proved | — | `subN_trans`, `fits_normalize` |
+| `fits_subN` | proved | — | `normal_normalize`, `subN_trans`, `fits_normalize` |
 | `fits_mono` | proved | — | — |
 | `subN_never` | proved | — | — |
 | `subN_refl` | proved | — | — |
@@ -9406,22 +9424,23 @@ flowchart TB
 | `memberIn_mono` | proved | — | `hom_eq_cata_ty` |
 | `hasTyIn_iff` | proved | — | — |
 | `hom_eq_cata_ty` | proved | — | — |
-| `denotesTyped` | proved | — | `provideLayerArm`, `at_child`, `subN_refl`, `fits_subN`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `invoke_arm`, `fits_iff_membersIn`, `option_eliminator`, `subN_option_iff`, `joinAll_keeps`, `mapM_answer`, `optionTy_upper`, `list_eliminator`, `subN_list_iff`, `listOf_upper`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound`, `withParams_serviceTy`, `scopeParams_below`, `exitOf_upper`, `fits_scope_inv`, `param_arm`, `call_arm` |
+| `denotesTyped` | proved | — | `provideLayerArm`, `at_child`, `subN_refl`, `fits_subN`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `invoke_arm`, `fits_iff_membersIn`, `option_eliminator`, `subN_option_iff`, `joinAll_keeps`, `mapM_answer`, `optionTy_upper`, `list_eliminator`, `subN_list_iff`, `listOf_upper`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound`, `withParams_serviceTy`, `scopeParams_below`, `exitOf_upper`, `fits_scope_inv`, `param_arm`, `call_arm` |
 | `at_append` | proved | — | — |
 | `yieldAt_addressYield` | proved | — | — |
 | `mem_foldList_iff` | proved | — | `exists_at_of_mem_foldList` |
 | `addresses_eq_foldList` | proved | — | — |
+| `normal_normalize` | proved | — | — |
 | `subN_trans` | proved | — | — |
-| `fits_normalize` | proved | — | `subN_trans`, `normalize_idem` |
+| `fits_normalize` | proved | — | `normal_normalize`, `subN_trans`, `normalize_idem` |
 | `guardBind_typed` | proved | — | — |
-| `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
+| `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
 | `fiberTy_upper` | proved | — | `fiber_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `extendAll_upper` |
 | `solve_lookup_of_mem` | proved | — | — |
 | `matchB_sound` | proved | — | `solve_lookup_of_mem` |
-| `syncRow_typed` | proved | — | `fits_normalize`, `subN_trans`, `solve_lookup_of_mem`, `fits_subN`, `termMaps_of_typed`, `matchB_sound`, `hom_eq_cata_ty`, `errOf_payload`, `isPayload_of_hasTy_record`, `normalize_idem`, `subN_refl` |
+| `syncRow_typed` | proved | — | `fits_normalize`, `normal_normalize`, `subN_trans`, `solve_lookup_of_mem`, `fits_subN`, `termMaps_of_typed`, `matchB_sound`, `hom_eq_cata_ty`, `errOf_payload`, `isPayload_of_hasTy_record`, `normalize_idem`, `subN_refl` |
 | `withParams_of_none` | proved | — | — |
 | `evalTerm_progress` | proved | — | `_mutual` |
-| `normalize_idem` | proved | — | — |
+| `normalize_idem` | proved | — | `normal_normalize` |
 | `errOf_payload` | proved | — | — |
 | `isPayload_of_hasTy_record` | proved | — | `handles_of_payloadFieldTy` |
 | `satisfies_weaken` | proved | — | — |
@@ -9447,7 +9466,7 @@ flowchart TB
 | `fiber_eliminator` | proved | — | `subN_fiberOf_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
 | `extendAll_upper` | proved | — | `extendAll_adjoint` |
 | `termMaps_of_typed` | proved | — | `evalTerm_progress`, `fits_mono` |
-| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `causeInputError_upper`, `matchArgsB_sound` |
+| `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `mapM_answer`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `normal_normalize`, `causeInputError_upper`, `matchArgsB_sound` |
 | `handles_of_payloadFieldTy` | proved | — | — |
 | `scopeParams_body` | proved | — | — |
 | `withParams_defOf` | proved | — | — |
@@ -9456,7 +9475,7 @@ flowchart TB
 | `Eliminator.lift_upper` | proved | — | `subN_refl`, `UnionRule.lift_upper` |
 | `cause_upper` | proved | — | `subN_causeOf_causeUpper`, `subN_exitOf_causeUpper` |
 | `cause_mono` | proved | — | `subN_exitOf_iff`, `subN_causeOf_causeUpper`, `subN_trans`, `subN_causeOf_iff` |
-| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer` |
+| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer`, `normal_normalize` |
 | `subN_causeOf_causeUpper` | proved | — | — |
 | `subN_exitOf_causeUpper` | proved | — | `subN_trans`, `subN_refl`, `subN_exitOf_iff` |
 | `extendAll_eq_some_iff` | proved | — | — |
@@ -9470,10 +9489,10 @@ flowchart TB
 | `subN_exitOf_iff` | proved | — | — |
 | `subN_causeOf_iff` | proved | — | — |
 | `le_joinAll` | proved | — | `joinAll_keeps` |
-| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `mapM_total`, `Eliminator.lift_upper` |
+| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `normal_normalize`, `mapM_total`, `Eliminator.lift_upper` |
 | `Eliminator.lift_least` | proved | — | `UnionRule.lift_least` |
 | `mapM_total` | proved | — | `mapM_cons_eq_some` |
-| `UnionRule.lift_least` | proved | — | `subN_trans`, `mapM_source`, `joinAll_le` |
+| `UnionRule.lift_least` | proved | — | `subN_trans`, `normal_normalize`, `mapM_source`, `joinAll_le` |
 | `mapM_source` | proved | — | `mapM_cons_eq_some` |
 | `joinAll_le` | proved | — | `joinAll_all` |
 | `joinAll_all` | proved | — | `foldl_all` |
@@ -9697,7 +9716,7 @@ flowchart TB
   n1["Exact Codecs<br/>proved · 2 nodes"]
   n2["Initial Algebras & Folds<br/>open · 412 nodes, 2 open"]
   n3["Host Session Protocol<br/>proved · 7 nodes"]
-  n4["No concept<br/>proved · 13 nodes"]
+  n4["No concept<br/>proved · 14 nodes"]
   n2 --> n4
   n0 --> n4
   n3 --> n2
@@ -10099,7 +10118,7 @@ flowchart TB
 | `subN_fiberOf_iff` | proved | — | — |
 | `subN_list_iff` | proved | — | — |
 | `subN_option_iff` | proved | — | — |
-| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `mapM_total`, `Eliminator.lift_upper` |
+| `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `normal_normalize`, `mapM_total`, `Eliminator.lift_upper` |
 | `adjoint_le` | proved | — | `adjoint`, `normalize_idem`, `subN_trans`, `subN_refl` |
 | `extendAll_adjoint` | proved | — | `adjoint`, `extendAll_eq_some_iff` |
 | `extendAll_bot` | proved | — | `extendAll_agrees`, `extendAll_never` |
@@ -10125,7 +10144,7 @@ flowchart TB
 | `Eliminator.lift_upper` | proved | — | `subN_refl`, `UnionRule.lift_upper` |
 | `monotone` | proved | — | `subN_refl`, `below_of_upper` |
 | `lift_sound` | proved | — | `lift_transfer` |
-| `below_of_upper` | proved | — | `subN_trans` |
+| `below_of_upper` | proved | — | `normal_normalize`, `subN_trans` |
 | `closed_join` | proved | — | — |
 | `extendAll_agrees` | proved | — | `extendAll_eq_some_iff` |
 | `extendAll_closed` | proved | — | `lift_closed`, `extendAll_eq_some_iff` |
@@ -10145,7 +10164,7 @@ flowchart TB
 | `foldl_join_normalize` | proved | — | `normalize_idem` |
 | `foldl_join_pair` | proved | — | — |
 | `foldl_join_pair_start` | proved | — | `foldl_join_start`, `foldl_join_pair` |
-| `foldl_join_start` | proved | — | `join_normalize_right`, `normalize_idem` |
+| `foldl_join_start` | proved | — | `join_normalize_right`, `normalize_idem`, `normal_normalize` |
 | `foldl_keeps` | proved | — | — |
 | `joinAll_all` | proved | — | `foldl_all` |
 | `joinAll_keeps` | proved | — | `foldl_keeps` |
@@ -10161,23 +10180,23 @@ flowchart TB
 | `liftOne_some` | proved | — | `liftOne_eq_some_iff` |
 | `liftOne_two` | proved | — | — |
 | `lift_all` | proved | — | `mapM_source`, `joinAll_all` |
-| `lift_closed` | proved | — | `closed_join`, `lift_all` |
-| `lift_closed_pair` | proved | — | `closed_join`, `lift_all` |
+| `lift_closed` | proved | — | `normal_normalize`, `closed_join`, `lift_all` |
+| `lift_closed_pair` | proved | — | `normal_normalize`, `closed_join`, `lift_all` |
 | `lift_congr` | proved | — | — |
 | `lift_laws` | proved | — | `lift_transfer`, `UnionRule.lift_mono`, `lift_congr`, `lift_member`, `lift_never` |
-| `UnionRule.lift_least` | proved | — | `subN_trans`, `mapM_source`, `joinAll_le` |
+| `UnionRule.lift_least` | proved | — | `subN_trans`, `normal_normalize`, `mapM_source`, `joinAll_le` |
 | `lift_member` | proved | — | — |
-| `UnionRule.lift_mono` | proved | — | `joinAll_le`, `le_joinAll`, `mapM_answer`, `mapM_total` |
+| `UnionRule.lift_mono` | proved | — | `joinAll_le`, `le_joinAll`, `normal_normalize`, `mapM_answer`, `mapM_total` |
 | `lift_never` | proved | — | — |
-| `lift_transfer` | proved | — | `joinAll_keeps`, `mapM_answer` |
-| `lift_union` | proved | — | `mapM_source`, `joinAll_le`, `le_joinAll`, `mapM_answer`, `mapM_total`, `members_union` |
+| `lift_transfer` | proved | — | `normal_normalize`, `joinAll_keeps`, `mapM_answer` |
+| `lift_union` | proved | — | `mapM_source`, `joinAll_le`, `le_joinAll`, `mapM_answer`, `mapM_total`, `normal_normalize`, `members_union` |
 | `lift_union_eq` | proved | — | `joinAll_normalize`, `normalize_idem`, `subN_equiv_iff`, `lift_union_eq_of`, `subN_trans`, `subN_refl` |
 | `lift_union_eq_of` | proved | — | `lift_union` |
 | `lift_union_eq_of_antisymm` | proved | — | `lift_union_eq_of` |
 | `lift_union_eq_pair` | proved | — | `joinAll_normalize`, `normalize_idem`, `foldl_join_pair`, `subN_equiv_iff`, `lift_union_eq_of`, `subN_trans`, `subN_refl` |
-| `lift_unique` | proved | — | `normalize_idem`, `lift_congr`, `foldl_join_start`, `mapM_cons_eq_some`, `normal_ofMembers` |
-| `lift_unique_pair` | proved | — | `normalize_idem`, `lift_congr`, `foldl_join_pair_start`, `mapM_cons_eq_some`, `normal_ofMembers` |
-| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer` |
+| `lift_unique` | proved | — | `normalize_idem`, `lift_congr`, `normal_normalize`, `foldl_join_start`, `mapM_cons_eq_some`, `normal_ofMembers` |
+| `lift_unique_pair` | proved | — | `normalize_idem`, `lift_congr`, `normal_normalize`, `foldl_join_pair_start`, `mapM_cons_eq_some`, `normal_ofMembers` |
+| `UnionRule.lift_upper` | proved | — | `le_joinAll`, `subN_trans`, `mapM_answer`, `normal_normalize` |
 | `mapM_answer` | proved | — | `mapM_cons_eq_some` |
 | `mapM_cons_eq_some` | proved | — | — |
 | `mapM_source` | proved | — | `mapM_cons_eq_some` |
@@ -10310,8 +10329,8 @@ flowchart TB
 | `moduleHasTy_replace_programFocusAt` | proved | — | `partAt_of_hasTy`, `hasTy_replace_focusAt`, `Program.focusAt_typed`, `replaceAt_eff`, `BodiesHasTy.replace` |
 | `moduleHasTy_sigProgram` | proved | — | `layerHasTy_sigProgram`, `hasTy_sigProgram`, `bodiesHasTy_sigProgram` |
 | `nodeAnswer_replace_kept` | proved | — | `check_complete`, `check_sound`, `replace_envAt` |
-| `optionTy_eq_normal` | proved | — | `liftOne_eq` |
-| `optionTy_option` | proved | — | `lift_member` |
+| `optionTy_eq_normal` | proved | — | `normal_normalize`, `liftOne_eq` |
+| `optionTy_option` | proved | — | `normal_normalize`, `lift_member` |
 | `optionTy_upper` | proved | — | `option_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `Eliminator.lift_upper` |
 | `references_move` | proved | — | `at_replaceAt_above`, `replaceAt_spec`, `properPrefix_append_left`, `lt_append_left`, `rebase_append`, `layerAt_mapRefs`, `prefix_cases`, `at_of_mem_refSites`, `at_append`, `at_mapRefs`, `at_replaceAt_below`, `replaceAt_cons_isBlock` |
 | `Program.refusals_head` | proved | — | `Program.table_head`, `check_sound`, `refusals_of_hasTy` |
@@ -10403,7 +10422,7 @@ flowchart TB
 | `except_ok_bind` | proved | — | — |
 | `except_pure` | proved | — | — |
 | `Program.check_restrict` | proved | — | `cata_eff_congr_on`, `hom_eq_cata_eff` |
-| `normalize_idem` | proved | — | — |
+| `normalize_idem` | proved | — | `normal_normalize` |
 | `check_sound` | proved | — | — |
 | `check_complete` | proved | — | — |
 | `checkModule_eq_check` | proved | — | — |
@@ -10423,6 +10442,7 @@ flowchart TB
 | `partAt_at` | proved | — | `bodyAt_at` |
 | `checkModule_sound` | proved | — | `check_sound` |
 | `bodyAt_at` | proved | — | — |
+| `normal_normalize` | proved | — | — |
 | `subN_equiv_iff` | proved | — | `sub_antisymm_canonical`, `normalize_idem` |
 | `closed_armsIn` | proved | — | `closed_tagArmsIn`, `option_closed`, `liftIn_closed`, `closed_arms` |
 | `closed_setTypeIn` | proved | — | `closed_setOf`, `liftIn_closed` |
@@ -10435,8 +10455,8 @@ flowchart TB
 | `check_ext` | proved | — | `check_sound`, `check_complete` |
 | `candsList_below` | proved | — | `cands_below` |
 | `solve_between` | proved | — | `joinCands_upper`, `solve_lookup_of_mem`, `mem_lowers`, `joinCands_least`, `instantiate_solve` |
-| `covers` | proved | — | `above_args`, `above_prod`, `prod_or_not`, `recovers`, `cands_args`, `args`, `below_args`, `cands_union_right`, `head`, `cands_var` |
-| `sub_antisymm_canonical` | proved | — | — |
+| `covers` | proved | — | `above_args`, `above_prod`, `prod_or_not`, `normal_normalize`, `recovers`, `cands_args`, `args`, `below_args`, `cands_union_right`, `head`, `cands_var` |
+| `sub_antisymm_canonical` | proved | — | `normal_normalize` |
 | `closed_tagArmsIn` | proved | — | `closed_membersIn` |
 | `liftIn_closed` | proved | — | `closed_membersIn`, `mapM_source`, `closed_join`, `joinAll_all` |
 | `cands_below` | proved | — | `args`, `comp_ne_contra`, `cands_args`, `below_args`, `cands_union_right`, `cands_mem_members`, `head`, `cands_var` |
@@ -10446,12 +10466,12 @@ flowchart TB
 | `joinCands_least` | proved | — | `subN_join_least`, `subN_never` |
 | `instantiate_solve` | proved | — | `lookup_added` |
 | `above_args` | proved | — | `mem_zip_map_right`, `instance_shape` |
-| `above_prod` | proved | — | — |
+| `above_prod` | proved | — | `normal_normalize` |
 | `prod_or_not` | proved | — | — |
-| `recovers` | proved | — | `mem_zip_self_map`, `cands_args`, `instance_shape`, `mem_varsOf_args`, `prod_right_cands`, `prod_left_cands`, `args`, `prod_or_not`, `head`, `cands_var` |
+| `recovers` | proved | — | `mem_zip_self_map`, `normal_normalize`, `cands_args`, `instance_shape`, `mem_varsOf_args`, `prod_right_cands`, `prod_left_cands`, `args`, `prod_or_not`, `head`, `cands_var` |
 | `cands_args` | proved | — | `candsItems_eq`, `candsFields_eq`, `comp_inv`, `comp_co` |
 | `args` | proved | — | `noApp_args` |
-| `below_args` | proved | — | — |
+| `below_args` | proved | — | `normal_normalize` |
 | `cands_union_right` | proved | — | — |
 | `head` | proved | — | — |
 | `cands_var` | proved | — | — |
@@ -10473,8 +10493,8 @@ flowchart TB
 | `comp_co` | proved | — | — |
 | `noApp_args` | proved | — | `noAppItems_eq_all`, `noAppFields_eq_all` |
 | `lowers_cons` | proved | — | — |
-| `prod_member_right` | proved | — | — |
-| `prod_member_left` | proved | — | — |
+| `prod_member_right` | proved | — | `normal_normalize` |
+| `prod_member_left` | proved | — | `normal_normalize` |
 | `noAppItems_eq_all` | proved | — | — |
 | `noAppFields_eq_all` | proved | — | — |
 

@@ -855,6 +855,9 @@ def registry : Registry where
     { id := "normalize-idem", concept := "subtyping-algebra", role := .compatibility
       title := "Normalization is idempotent: normalizing a normal type changes nothing"
       pointer := .witness `Effect4.Program.Ty.normalize_idem },
+    { id := "normalize-normal", concept := "subtyping-algebra", role := .canonicalForms
+      title := "Normalization lands in the normal form: every type's normal form is Normal, so a record's fields are strictly ascending by their bytes, the schema plane's admission condition for a record; a declared record or failure (eff_record, eff_failure) carries this theorem at its own type as its certificate Name.normal (decisions row 451); nothing of the reader, the surface schema or the host"
+      pointer := .witness `Effect4.Program.Ty.normal_normalize },
     { id := "sub-antisymm-canonical", concept := "subtyping-algebra", role := .antisymmetry
       title := "Subtyping is antisymmetric on canonical types: two canonical types each below the other are equal"
       pointer := .witness `Effect4.Program.Ty.sub_antisymm_canonical
