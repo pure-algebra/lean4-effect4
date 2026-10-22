@@ -68,13 +68,15 @@ def schemasName (service : String) : String := service ++ "Schemas"
 /-- The name of a service's decoding layer: `SLive`. -/
 def liveName (service : String) : String := service ++ "Live"
 
-/-- An entry's closure in the decoding layer: `(a1: T1, …, p, …) =>
-Effect.flatMap(Effect.orDie(Schema.decodeUnknownEffect(SSchemas.m.input)([a1, …])), (an+1) =>
-a0.m(an+1[0], …, p, …))`, and `() => a0.m(p, …)` with no argument. The argument types are the
+/-- An entry's closure in the decoding layer, under the method's key `k` (`Names.methodKey`):
+`(a1: T1, …, p, …) =>
+Effect.flatMap(Effect.orDie(Schema.decodeUnknownEffect(SSchemas.k.input)([a1, …])), (an+1) =>
+a0.k(an+1[0], …, p, …))`, and `() => a0.k(p, …)` with no argument. The argument types are the
 program's closure's (`methodClosure`); a program parameter passes as it is, typed by
 `paramType`. -/
 def entryClosure (sig : Signature NativeOp) (service : String) (e : Entry) :
     Except PrintRefusal (String × TypeScript.Expr) := do
+  let key := Names.methodKey e.method
   let n := e.args.length
   let params ← ((argNames n).zip e.args).mapM fun (a, t) => do
     let r ← typeRefOf t sig.keyNames
@@ -83,18 +85,18 @@ def entryClosure (sig : Signature NativeOp) (service : String) (e : Entry) :
   let programs := (e.definition.params.zip fns).map fun (q, f) =>
     ({ name := q.name, type := some f } : TypeScript.Parameter)
   let call (args : List TypeScript.Expr) : TypeScript.Expr :=
-    .method (.ident (Var.name 0)) e.method (args ++ e.definition.params.map fun q => .ident q.name)
+    .method (.ident (Var.name 0)) key (args ++ e.definition.params.map fun q => .ident q.name)
   let decoded := Var.name (n + 1)
   let body := match n with
     | 0 => call []
     | _ => .call (.ident "Effect.flatMap")
         [.call (.ident "Effect.orDie")
           [.call (.call (.ident "Schema.decodeUnknownEffect")
-              [.member (.member (.ident (schemasName service)) e.method) "input"])
+              [.member (.member (.ident (schemasName service)) key) "input"])
             [.arr ((argNames n).map .ident)]],
          .lambda [{ name := decoded }]
           (call ((List.range n).map fun i => .index (.ident decoded) (.int (Int.ofNat i))))]
-  pure (e.method, .lambda (params ++ programs) body)
+  pure (key, .lambda (params ++ programs) body)
 
 /-- **A data service's surface**: its Schemas and its decoding layer (`SSchemas`, `SLive`); `none`
 when the service is no data service, or its entries do not resolve. -/
@@ -107,7 +109,8 @@ def serviceSurface (sig : Signature NativeOp) (defs : List DefDecl) (sv : Servic
     [{ doc := ["The Schemas of " ++ sv.name ++ "'s methods: each method's arguments as one tuple, " ++
           "its answer and its error."]
        name := schemasName sv.name
-       value := .objectWith .plain ((entries.zip schemas).map fun (e, s) => .property e.method s) },
+       value := .objectWith .plain ((entries.zip schemas).map fun (e, s) =>
+         .property (Names.methodKey e.method) s) },
      { doc := [sv.name ++ " from its program's layer, each method's arguments decoded at entry by " ++
           "its Schema; a failed decode dies."]
        name := liveName sv.name

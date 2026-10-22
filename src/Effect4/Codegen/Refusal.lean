@@ -85,12 +85,12 @@ inductive PrintRefusal
   the service it names (`serviceFault`). -/
   | strayMethod (definition service : String)
   /-- A service that does not print, by its name: its initial program is missing, takes a request
-  or a program; it has no method, two with one name, or one whose name is no plain key; or its
-  name or its layer's is a definition's or carries a layer path (`serviceFaultOf`). -/
+  or a program; it has no method or two with one name; or its name or its layer's is a
+  definition's or carries a layer path (`serviceFaultOf`). -/
   | service (name : String)
-  /-- A method of a service that does not print, by the service and the method: its definition is
-  missing, or its request is not the service's state and the method's arguments
-  (`serviceFaultOf`). -/
+  /-- A method of a service that does not print, by the service and the method: its name has no
+  spelling (`Codegen.Names.methodAdmitted`), its definition is missing, or its request is not the
+  service's state and the method's arguments (`serviceFaultOf`). -/
   | serviceMethod (service method : String)
   /-- An application that declares services or named types, by how many of each, refused at the
   root by the certified faces (`Api.targetSupport`). They print at the rows' signature alone, which

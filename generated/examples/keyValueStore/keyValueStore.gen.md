@@ -56,20 +56,20 @@ lake exe effect4 inspect --what relations, the program keyValueStore
 | 0.1.1.1.1.1.0.1.1.0 | `def:5` [KeyValueStoreApp_put](#calls:node:def:5) | eff | !? | perform | call listCacheInvalidate | perform |
 | 0.1.1.1.1.1.0.1.1.1 | `def:5` [KeyValueStoreApp_put](#calls:node:def:5) | eff | ─● | succeed |  | succeed |
 | 0.1.1.1.1.1.1 | `defs` definitions | effs | · | cons |  | cons |
-| 0.1.1.1.1.1.1.0 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | ─▶ | bind |  | bind |
-| 0.1.1.1.1.1.1.0.0 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | ─● | succeed |  | succeed |
-| 0.1.1.1.1.1.1.0.1 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | ─▶ | bind |  | bind |
-| 0.1.1.1.1.1.1.0.1.0 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | ⌜ ⌟ | provide |  | provideContext |
-| 0.1.1.1.1.1.1.0.1.0.0 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | ─▶ | bind |  | bind |
-| 0.1.1.1.1.1.1.0.1.0.0.0 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | ─● | succeed |  | succeed |
-| 0.1.1.1.1.1.1.0.1.0.0.1 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | ─▶ | bind |  | bind |
-| 0.1.1.1.1.1.1.0.1.0.0.1.0 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | !? | perform | row Storage.remove | perform |
-| 0.1.1.1.1.1.1.0.1.0.0.1.1 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | ⑂ | select |  | select |
-| 0.1.1.1.1.1.1.0.1.0.0.1.1.0 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | ─● | succeed |  | succeed |
-| 0.1.1.1.1.1.1.0.1.0.0.1.1.1 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | × | fail |  | fail |
-| 0.1.1.1.1.1.1.0.1.1 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | ─▶ | bind |  | bind |
-| 0.1.1.1.1.1.1.0.1.1.0 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | !? | perform | call listCacheInvalidate | perform |
-| 0.1.1.1.1.1.1.0.1.1.1 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | eff | ─● | succeed |  | succeed |
+| 0.1.1.1.1.1.1.0 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | ─▶ | bind |  | bind |
+| 0.1.1.1.1.1.1.0.0 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | ─● | succeed |  | succeed |
+| 0.1.1.1.1.1.1.0.1 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | ─▶ | bind |  | bind |
+| 0.1.1.1.1.1.1.0.1.0 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | ⌜ ⌟ | provide |  | provideContext |
+| 0.1.1.1.1.1.1.0.1.0.0 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | ─▶ | bind |  | bind |
+| 0.1.1.1.1.1.1.0.1.0.0.0 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | ─● | succeed |  | succeed |
+| 0.1.1.1.1.1.1.0.1.0.0.1 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | ─▶ | bind |  | bind |
+| 0.1.1.1.1.1.1.0.1.0.0.1.0 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | !? | perform | row Storage.remove | perform |
+| 0.1.1.1.1.1.1.0.1.0.0.1.1 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | ⑂ | select |  | select |
+| 0.1.1.1.1.1.1.0.1.0.0.1.1.0 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | ─● | succeed |  | succeed |
+| 0.1.1.1.1.1.1.0.1.0.0.1.1.1 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | × | fail |  | fail |
+| 0.1.1.1.1.1.1.0.1.1 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | ─▶ | bind |  | bind |
+| 0.1.1.1.1.1.1.0.1.1.0 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | !? | perform | call listCacheInvalidate | perform |
+| 0.1.1.1.1.1.1.0.1.1.1 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | eff | ─● | succeed |  | succeed |
 | 0.1.1.1.1.1.1.1 | `defs` definitions | effs | · | cons |  | cons |
 | 0.1.1.1.1.1.1.1.0 | `def:7` [KeyValueStoreApp_entries](#calls:node:def:7) | eff | ─▶ | bind |  | bind |
 | 0.1.1.1.1.1.1.1.0.0 | `def:7` [KeyValueStoreApp_entries](#calls:node:def:7) | eff | ─● | succeed |  | succeed |
@@ -92,7 +92,7 @@ lake exe effect4 inspect --what relations, the program keyValueStore
 | 3 | KeyValueStoreAppContext | init of `KeyValueStoreApp` | 0.1.1.1.0 |
 | 4 | KeyValueStoreApp_lookup | method `lookup` of `KeyValueStoreApp` | 0.1.1.1.1.0 |
 | 5 | KeyValueStoreApp_put | method `put` of `KeyValueStoreApp` | 0.1.1.1.1.1.0 |
-| 6 | KeyValueStoreApp_remove | method `remove` of `KeyValueStoreApp` | 0.1.1.1.1.1.1.0 |
+| 6 | KeyValueStoreApp_delete | method `delete` of `KeyValueStoreApp` | 0.1.1.1.1.1.1.0 |
 | 7 | KeyValueStoreApp_entries | method `entries` of `KeyValueStoreApp` | 0.1.1.1.1.1.1.1.0 |
 
 ## Rows
@@ -112,8 +112,8 @@ lake exe effect4 inspect --what relations, the program keyValueStore
 | 0.1.1.1.1.0.1.0.1.0 | `def:4` [KeyValueStoreApp_lookup](#calls:node:def:4) | row | `row:0` [Storage.read](#calls:node:row:0) | 0 | 0.1.1.1.1.0.1.0.1.0 |
 | 0.1.1.1.1.1.0.1.0.0.1.1 | `def:5` [KeyValueStoreApp_put](#calls:node:def:5) | row | `row:1` [Storage.write](#calls:node:row:1) | 1 | 0.1.1.1.1.1.0.1.0.0.1.1 |
 | 0.1.1.1.1.1.0.1.1.0 | `def:5` [KeyValueStoreApp_put](#calls:node:def:5) | def | `def:2` [listCacheInvalidate](#calls:node:def:2) | 0.1.1.0 | 0.1.1.1.1.1.0.1.1.0 |
-| 0.1.1.1.1.1.1.0.1.0.0.1.0 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | row | `row:2` [Storage.remove](#calls:node:row:2) | 2 | 0.1.1.1.1.1.1.0.1.0.0.1.0 |
-| 0.1.1.1.1.1.1.0.1.1.0 | `def:6` [KeyValueStoreApp_remove](#calls:node:def:6) | def | `def:2` [listCacheInvalidate](#calls:node:def:2) | 0.1.1.0 | 0.1.1.1.1.1.1.0.1.1.0 |
+| 0.1.1.1.1.1.1.0.1.0.0.1.0 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | row | `row:2` [Storage.remove](#calls:node:row:2) | 2 | 0.1.1.1.1.1.1.0.1.0.0.1.0 |
+| 0.1.1.1.1.1.1.0.1.1.0 | `def:6` [KeyValueStoreApp_delete](#calls:node:def:6) | def | `def:2` [listCacheInvalidate](#calls:node:def:2) | 0.1.1.0 | 0.1.1.1.1.1.1.0.1.1.0 |
 | 0.1.1.1.1.1.1.1.0.1.0.0.0 | `def:7` [KeyValueStoreApp_entries](#calls:node:def:7) | row | `row:3` [Storage.entries](#calls:node:row:3) | 3 | 0.1.1.1.1.1.1.1.0.1.0.0.0 |
 
 ## Handlers
@@ -121,7 +121,7 @@ lake exe effect4 inspect --what relations, the program keyValueStore
 | service | state | init | clauses | requires | forwards | rows |
 | --- | --- | --- | --- | --- | --- | --- |
 | ListCache | Ref.Ref\<Option.Option\<ReadonlyArray\<{ readonly key: string; readonly value: string }\>\>\> | 0 | get@1/0, invalidate@2/0 |  |  |  |
-| KeyValueStoreApp | readonly \[Context.Context\<"k32_6"\>, Ref.Ref\<Option.Option\<ReadonlyArray\<{ readonly key: string; readonly value: string }\>\>\>\] | 3 | lookup@4/1, put@5/2, remove@6/1, entries@7/0 | k32_6 |  | Storage.read, Storage.write, Storage.remove, Storage.entries |
+| KeyValueStoreApp | readonly \[Context.Context\<"k32_6"\>, Ref.Ref\<Option.Option\<ReadonlyArray\<{ readonly key: string; readonly value: string }\>\>\>\] | 3 | lookup@4/1, put@5/2, delete@6/1, entries@7/0 | k32_6 |  | Storage.read, Storage.write, Storage.remove, Storage.entries |
 
 boundary
 
@@ -160,7 +160,7 @@ flowchart TB
   n2["KeyValueStoreAppContext<br/>definition ─▶ · bind"]
   n3["KeyValueStoreApp_lookup<br/>definition ─▶ · bind"]
   n4["KeyValueStoreApp_put<br/>definition ─▶ · bind"]
-  n5["KeyValueStoreApp_remove<br/>definition ─▶ · bind"]
+  n5["KeyValueStoreApp_delete<br/>definition ─▶ · bind"]
   n6["KeyValueStoreApp_entries<br/>definition ─▶ · bind"]
   n7["listCacheMake<br/>definition !? · perform"]
   n8[["Storage.read<br/>row !?"]]

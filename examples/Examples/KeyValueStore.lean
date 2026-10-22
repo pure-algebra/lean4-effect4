@@ -46,8 +46,9 @@ def lookup (key : TermSrc) : Src NativeOp := eff do
 /-- `put(key, value)`: the key holds the value. -/
 def put (key value : TermSrc) : Src NativeOp := Storage.write (pair key value)
 
-/-- `remove(key)`: a missing key fails with the key. -/
-def remove (key : TermSrc) : Src NativeOp := eff do
+/-- `delete(key)`: a missing key fails with the key. The method is authored as the plain word,
+and the generated module spells its key `delete_` (decisions row 449 (6), gap 2). -/
+def delete (key : TermSrc) : Src NativeOp := eff do
   let removed ← Storage.remove key
   if removed then succeed unit else MissingKey.raise key
 
@@ -62,7 +63,7 @@ def entriesCache : Application.Imposed NativeOp where
   block := Effect4.Ref.Cache.block Entry.ty StorageError.ty
   stateTy := Effect4.Ref.Cache.cellTy Entry.ty
   make := "listCacheMake"
-  around := [("entries", readingThrough), ("put", invalidatingAfter), ("remove", invalidatingAfter)]
+  around := [("entries", readingThrough), ("put", invalidatingAfter), ("delete", invalidatingAfter)]
 
 /-! ## The application -/
 
@@ -75,7 +76,7 @@ def application : Application NativeOp :=
       [ { name := "lookup", params := [("key", .string)], body := lookup (var "key") }
       , { name := "put", params := [("key", .string), ("value", .string)]
           body := put (var "key") (var "value") }
-      , { name := "remove", params := [("key", .string)], body := remove (var "key") }
+      , { name := "delete", params := [("key", .string)], body := delete (var "key") }
       , { name := "entries", body := entries } ] }
 
 end Examples.KeyValueStore

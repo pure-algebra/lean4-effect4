@@ -10,8 +10,8 @@
 // nowhere else: a family whose constructors are exactly `nil` and `cons head tail` is
 // ReadonlyArray<head>; a family whose constructors are all nullary is a union of string literals.
 // Nat is number, Option is `| null`, List is ReadonlyArray.
-export const names = {"serviceKeyMembers":["Service","Identifier","key","of","context","use","useSync","pipe","toString","toJSON","length","name","prototype","defaultValue","make","constructor","hasOwnProperty","isPrototypeOf","propertyIsEnumerable","toLocaleString","valueOf","__proto__","__defineGetter__","__defineSetter__","__lookupGetter__","__lookupSetter__"],"reservedExtra":["arguments","eval","undefined","NaN","Infinity"]} as const
-export const stamp = "0x238d42bf9da3080a"
+export const names = {"serviceKeyMembers":["Service","Identifier","key","of","context","use","useSync","pipe","toString","toJSON","length","name","prototype","defaultValue","make","constructor","hasOwnProperty","isPrototypeOf","propertyIsEnumerable","toLocaleString","valueOf","__proto__","__defineGetter__","__defineSetter__","__lookupGetter__","__lookupSetter__"],"reservedExtra":["arguments","eval","undefined","NaN","Infinity"],"hazardKeys":["__proto__","await","break","case","catch","class","const","continue","debugger","default","delete","do","else","enum","export","extends","false","finally","for","function","if","import","in","instanceof","let","new","null","return","super","switch","this","throw","true","try","typeof","var","void","while","with","yield","interface","implements","package","private","protected","public","static"]} as const
+export const stamp = "0xc2247b3dbb3ebe9a"
 const fnv1a64 = (s: string): string => {
   let h = 14695981039346656037n
   for (const byte of new TextEncoder().encode(s)) h = ((h ^ BigInt(byte)) * 1099511628211n) & 0xffffffffffffffffn

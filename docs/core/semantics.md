@@ -806,6 +806,11 @@ theorem ofSchema_exact (r : Representation) : ∀ t, ofSchema r = some t → nor
   Their roles are compatibility and adequacy, respectively. They serve R8's service reading and printer compatibility.
   TypeScript success is domain success and TypeScript's naming conditions. Domain success gives readable service entries.
   Neither property names the refusal the printer reports, target compilation or host behavior.
+- **A service method's key (`method-key-embedding`, row 449 (6) gap 2)**: an authored method name prints as its key. The key reads back as the name with no context.
+  `Names.methodKey` and `Names.methodName` are the pair in `src/Effect4/Codegen/Names.lean`; `Program.methodKey_embedding` states the two laws in `src/Effect4/Laws/Codegen/Services.lean`.
+  A hazard, a reserved word of TypeScript or `__proto__`, carries the suffix `_`. Every other name is its own key.
+  The pair is an exact embedding on the names that `Names.methodAdmitted` accepts, with the identity as its normaliser. A name that a hazard spells is refused by the method.
+  Its role is compatibility. It serves R8 as the step of the service reading at a method, and says nothing of tsgo's acceptance.
 - **The tool wire's JSON profile (`codec-profile-retains-value`, seams S3b)**: a successful guarded JSON write
   reads back as the original canonical value. `Tool.CodecProfile.write_read` states it in
   `src/Effect4/Laws/Tool/CodecProfile.lean`. The profile refuses an option whose item can print null.

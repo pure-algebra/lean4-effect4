@@ -1076,22 +1076,23 @@ def passedName : Expr → Option String
   | .ident x => some x
   | _ => none
 
-/-- A method's closure in a service's layer: its name, the name of the definition it calls, and
-its arity, the number of its arguments. The closure is the printer's whole: its parameters are
-`a1` to `an`, then the definition's programs by their names, and it passes its definition exactly
-the state and its arguments (`methodRequest`), then each program as it is (slice HO-5). So the
-arity is the parameters less the programs passed on. Any other closure refuses, since its call
-answers otherwise (Codex's CO6B-READ). Its parameters' type annotations are not read: they are
-erased in the run. -/
+/-- A method's closure in a service's layer: its name, read off its key (`Names.methodName`, the
+inverse of the printer's `Names.methodKey`), the name of the definition it calls, and its arity,
+the number of its arguments. The closure is the printer's whole: its parameters are `a1` to `an`,
+then the definition's programs by their names, and it passes its definition exactly the state and
+its arguments (`methodRequest`), then each program as it is (slice HO-5). So the arity is the
+parameters less the programs passed on. Any other closure refuses, since its call answers
+otherwise (Codex's CO6B-READ), and so does a key that no admitted name spells. Its parameters'
+type annotations are not read: they are erased in the run. -/
 def readServiceMethod : String × Expr → Option (String × String × Nat)
-  | (m, .lambda params (.call (.ident d) (arg :: passed)) none) =>
-    match passed.mapM passedName with
-    | some names =>
+  | (k, .lambda params (.call (.ident d) (arg :: passed)) none) =>
+    match Effect4.Codegen.Names.methodName k, passed.mapM passedName with
+    | some m, some names =>
       if decide (params.map (·.name) = argNames (params.length - names.length) ++ names) &&
           isMethodRequest (argNames (params.length - names.length)) arg then
         some (m, d, params.length - names.length)
       else none
-    | none => none
+    | _, _ => none
   | _ => none
 
 /-- A service's layer (`printService`): its name, its initial program's name, and its methods.

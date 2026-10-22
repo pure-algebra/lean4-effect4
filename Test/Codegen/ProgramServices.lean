@@ -6,8 +6,8 @@ import Effect4.Laws.Codegen.Services
 /-!
 # ProgramServices — controls for the domain and TypeScript profiles of service roles
 
-The program domain accepts a reserved target name. Both profiles refuse a malformed method
-request. The target also refuses collisions between generated key and layer names.
+The program domain accepts a method name with no target spelling, which the target refuses by
+the method. Both profiles refuse a malformed method request. The target also refuses collisions between generated key and layer names.
 These finite controls concern role formation and target names, not service execution.
 -/
 
@@ -28,9 +28,12 @@ def block (service method : String) : List DefDecl :=
 #guard (servicesOf (block "Counter" "read")).map (fun sv => (sv.name, sv.init, sv.methods)) =
   [("Counter", 0, [("read", 1, 0)])]
 
--- control: a target-reserved method name is formed in the program domain
-#guard serviceFaultIn anyName (block "Counter" "delete") = none
-#guard serviceFault (block "Counter" "delete") = some (.service "Counter")
+-- control: a method name with no spelling is formed in the program domain, and the target refuses
+-- it by the service and the method (decisions row 449 (6), gap 2)
+#guard serviceFaultIn anyName (block "Counter" "bad-name") = none
+#guard serviceFault (block "Counter" "bad-name") = some (.serviceMethod "Counter" "bad-name")
+-- reader: a target-reserved method name is spelled, so both profiles accept it
+#guard serviceFault (block "Counter" "delete") = none
 
 /-- A request whose type differs from the state at arity zero. -/
 def malformed : List DefDecl :=
@@ -69,8 +72,8 @@ example : (Effect4.Codegen.entriesOf (block "Counter" "read")
     ⟨"Counter", 0, [("read", 1, 0)]⟩).isSome = true :=
   entriesOf_isSome (by rfl) (by decide)
 
--- control: duplicate definition names take precedence over a reserved method name
-#guard serviceFault (block "Counter" "delete" ++
+-- control: duplicate definition names take precedence over a method name with no spelling
+#guard serviceFault (block "Counter" "bad-name" ++
     [{ name := "CounterInit", request := .unit, answer := .unit }]) =
   some (.serviceName "CounterInit")
 

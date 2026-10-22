@@ -109,23 +109,30 @@ def anyName : NameProfile where
   method _ := true
   collides _ _ := false
 
+/-- One method's fault under a profile: its name is one the profile refuses, its definition is
+missing, or its request is not the state and its arguments. The refusal names the service and
+the method (`PrintRefusal.serviceMethod`). -/
+def methodFaultOfIn (p : NameProfile) (defs : List DefDecl) (service : String) (state : Ty)
+    (x : String × Nat × Nat) : Option PrintRefusal :=
+  if !p.method x.1 then some (.serviceMethod service x.1)
+  else match defs[x.2.1]? with
+    | some d =>
+      if (methodArgs state d x.2.2).isSome then none
+      else some (.serviceMethod service x.1)
+    | none => some (.serviceMethod service x.1)
+
 /-- One service's fault under a profile: `serviceFaultOf` with its name checks read from the
-profile. -/
+profile. A fault of the service names the service; a fault of one of its methods names the
+service and the method (`methodFaultOfIn`). -/
 def serviceFaultOfIn (p : NameProfile) (defs : List DefDecl) (sv : Service) : Option PrintRefusal :=
   match defs[sv.init]? with
   | none => some (.service sv.name)
   | some init =>
     if init.request ≠ .unit || !init.params.isEmpty then some (.service sv.name)
-    else if !(sv.methods.map (·.1)).Nodup || sv.methods.isEmpty ||
-        sv.methods.any (fun x => !p.method x.1) then some (.service sv.name)
+    else if !(sv.methods.map (·.1)).Nodup || sv.methods.isEmpty then some (.service sv.name)
     else if p.collides defs sv.name then
       some (.service sv.name)
-    else sv.methods.findSome? fun (m, j, n) =>
-      match defs[j]? with
-      | some d =>
-        if (methodArgs init.answer d n).isSome then none
-        else some (.serviceMethod sv.name m)
-      | none => some (.serviceMethod sv.name m)
+    else sv.methods.findSome? (methodFaultOfIn p defs sv.name init.answer)
 
 /-- **A block's service fault under a profile**: `serviceFault` with its name checks read from
 the profile. -/
