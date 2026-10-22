@@ -7,7 +7,8 @@ import Effect4.Library.Ref.Cache
 
 The storage is a service of four host rows. The API reads, writes and deletes one key, and lists
 every entry. The library's Ref cache (`Effect4.Ref.Cache.block`) is imposed on the service:
-`entries` reads through it, and each write or removal empties it after it succeeds.
+`entries` reads through it, and each write or removal empties it after it succeeds, by the
+library's two wrappers (`Effect4.Ref.Cache.readingThrough`, `Effect4.Ref.Cache.invalidatingAfter`).
 -/
 
 set_option autoImplicit false
@@ -16,6 +17,7 @@ namespace Examples.KeyValueStore
 
 open Effect4 Effect4.Program Effect4.Program.Authoring
 open Effect4.Program.Authoring.Atom (pair)
+open Effect4.Ref.Cache (readingThrough invalidatingAfter)
 
 /-! ## The data -/
 
@@ -54,16 +56,8 @@ def entries : Src NativeOp := Storage.entries unit
 
 /-! ## The cache -/
 
-/-- `entries`' method reads through the cache, with the entry's program as the loader. -/
-def readingThrough (cache : TermSrc) (body : Src NativeOp) : Src NativeOp :=
-  Def.invokeWith "listCacheGet" [cache] [fun _ => body]
-
-/-- A write's method empties the cache after the entry's program succeeds. A failure skips it. -/
-def invalidatingAfter (cache : TermSrc) (body : Src NativeOp) : Src NativeOp :=
-  bindWith body fun answer =>
-    andThen (Def.invoke "listCacheInvalidate" [cache]) (succeed answer)
-
-/-- The cache at the entries' types. -/
+/-- The cache at the entries' types: `entries` reads through it, with the entry's program as the
+loader, and `put` and `remove` empty it. -/
 def entriesCache : Application.Imposed NativeOp where
   block := Effect4.Ref.Cache.block Entry.ty StorageError.ty
   stateTy := Effect4.Ref.Cache.cellTy Entry.ty

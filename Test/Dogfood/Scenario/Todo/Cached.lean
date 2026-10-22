@@ -51,10 +51,10 @@ namespace Test.Dogfood.Scenario.Todo.Cached
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Authoring Effect4.Program.Denote
 open Effect4.Store (Image)
 open Effect4.Run (reactorHost)
-open Effect4.Ref.Cache (invalidateBody getBody invalidate_get)
+open Effect4.Ref.Cache (invalidateBody getBody invalidate_get readingThrough)
 open Test.Dogfood.Scenario.Todo (repository Repo todo todoOf addAt listAt)
 open Examples.Todo (application)
-open Examples.CachedTodo (listCache readingThrough)
+open Examples.CachedTodo (listCache)
 open Test.Dogfood.Bank (refCache milk observe)
 open Test.Dogfood.ApplicationDefs (prefixBlock)
 

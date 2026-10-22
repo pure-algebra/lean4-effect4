@@ -1,6 +1,7 @@
 module
 
 public import Effect4.Program.Authoring.Ascribe
+public import Effect4.Program.Authoring.Sugar
 
 /-!
 # Ref.Cache — a cache of a list beside storage, as a definition block
@@ -14,7 +15,8 @@ library's service blocks (`Semaphore.serviceDefs`, `src/Effect4/Library/Semaphor
 * `get` reads through the cache. A held list answers at once. An empty cache runs the loader
   once, holds the list that it loads and answers it. A failure of the loader is the answer, and
   the cache stays empty;
-* `invalidate` empties the cache. An application calls it after each write to storage.
+* `invalidate` empties the cache. An application calls it after each write to storage, by
+  `invalidatingAfter` below.
 
 **The loader is a program parameter of `get`** (decisions row 340, slice HO-1). The caller
 passes storage's read at each call, so the block calls no host row and names no application.
@@ -28,8 +30,14 @@ The agreement law is `cache_agrees` (`src/Effect4/Laws/Library/Ref/Cache.lean`).
 
 It prints as the Effect service `ListCache`: the closure of `get` takes the loader and passes it
 on (`printServices`, `src/Effect4/Codegen/Print.lean`, slice HO-5). A caller invokes `get` with
-its loader by `Def.invokeWith` (`src/Effect4/Program/Authoring.lean`). What it lacks today: a read
-back of its module, since the header reader reads no `Ref.Ref<…>` column.
+its loader by `Def.invokeWith` (`src/Effect4/Program/Authoring.lean`); `readingThrough` below
+does so for an application's method. What it lacks today: a read back of its module, since the
+header reader reads no `Ref.Ref<…>` column.
+
+**The two wrappers** `readingThrough` and `invalidatingAfter` are the block's face in an
+application: each is a method wrapper for `Application.Imposed.around`
+(`src/Effect4/Program/Authoring/Application.lean`), taking the cache's bound state term and the
+entry's program (decisions row 449 (6), gap 5).
 -/
 
 @[expose] public section
@@ -96,5 +104,19 @@ no main of its own (`docs/research/2026-10-13-emitted-services/README.md`, quest
 def block (A E : Ty) : NativeEff :=
   .defs (decls A E) (.cons (makeBody A) (.cons getBody (.cons invalidateBody .nil)))
     (.succeed (.lit .unit)) .nil
+
+/-! ## The wrappers: the block's face in an application's `Application.Imposed.around` -/
+
+open Effect4.Program.Authoring
+
+/-- A read's method reads through the cache: `get` at the cache's cell, with the entry's program
+as its loader. -/
+def readingThrough (cache : TermSrc) (body : Src NativeOp) : Src NativeOp :=
+  Def.invokeWith "listCacheGet" [cache] [fun _ => body]
+
+/-- A write's method empties the cache after the entry's program succeeds. A failure skips it. -/
+def invalidatingAfter (cache : TermSrc) (body : Src NativeOp) : Src NativeOp :=
+  bindWith body fun answer =>
+    andThen (Def.invoke "listCacheInvalidate" [cache]) (succeed answer)
 
 end Effect4.Ref.Cache
