@@ -26,7 +26,7 @@
     {"language": "lean",
      "kind": "code",
      "body":
-     "/-- The cache at the entries' types: `entries` reads through it, with the entry's program as the\nloader, and `put` and `remove` empty it. -/\ndef entriesCache : Application.Imposed NativeOp where\n  block := Effect4.Ref.Cache.block Entry.ty StorageError.ty\n  stateTy := Effect4.Ref.Cache.cellTy Entry.ty\n  make := \"listCacheMake\"\n  around := [(\"entries\", readingThrough), (\"put\", invalidatingAfter), (\"remove\", invalidatingAfter)]"},
+     "/-- The cache at the entries' types: `entries` reads through it, with the entry's program as the\nloader, and `put` and `remove` empty it. -/\ndef entriesCache : Application.Imposed NativeOp where\n  block := Effect4.Ref.Cache.block Entry.ty StorageError.ty\n  stateTy := Effect4.Ref.Cache.cellTy Entry.ty\n  make := \"listCacheMake\"\n  around := [(\"entries\", readingThrough), (\"put\", invalidatingAfter), (\"delete\", invalidatingAfter)]"},
     {"line":
      [{"code": "lookup"},
       {"text": " reads one key. The cache has no read by key, so "},
@@ -53,7 +53,7 @@
        [{"text":
          "readonly [Context.Context<\"k32_6\">, Ref.Ref<Option.Option<ReadonlyArray<{ readonly key: string; readonly value: string }>>>]"}],
        [{"text": "3"}],
-       [{"text": "lookup@4/1, put@5/2, remove@6/1, entries@7/0"}],
+       [{"text": "lookup@4/1, put@5/2, delete@6/1, entries@7/0"}],
        [{"text": "k32_6"}],
        [{"text": ""}],
        [{"text":
@@ -93,13 +93,13 @@
        [{"text": "0.1.1.0"}],
        [{"text": "0.1.1.1.1.1.0.1.1.0"}]],
       [[{"text": "0.1.1.1.1.1.1.0.1.0.0.1.0"}],
-       [{"code": "def:6"}, {"text": " "}, {"code": "KeyValueStoreApp_remove"}],
+       [{"code": "def:6"}, {"text": " "}, {"code": "KeyValueStoreApp_delete"}],
        [{"text": "row"}],
        [{"code": "row:2"}, {"text": " "}, {"code": "Storage.remove"}],
        [{"text": "2"}],
        [{"text": "0.1.1.1.1.1.1.0.1.0.0.1.0"}]],
       [[{"text": "0.1.1.1.1.1.1.0.1.1.0"}],
-       [{"code": "def:6"}, {"text": " "}, {"code": "KeyValueStoreApp_remove"}],
+       [{"code": "def:6"}, {"text": " "}, {"code": "KeyValueStoreApp_delete"}],
        [{"text": "def"}],
        [{"code": "def:2"}, {"text": " "}, {"code": "listCacheInvalidate"}],
        [{"text": "0.1.1.0"}],

@@ -16,7 +16,7 @@ def entriesCache : Application.Imposed NativeOp where
   block := Effect4.Ref.Cache.block Entry.ty StorageError.ty
   stateTy := Effect4.Ref.Cache.cellTy Entry.ty
   make := "listCacheMake"
-  around := [("entries", readingThrough), ("put", invalidatingAfter), ("remove", invalidatingAfter)]
+  around := [("entries", readingThrough), ("put", invalidatingAfter), ("delete", invalidatingAfter)]
 ```
 
 `lookup` reads one key. The cache has no read by key, so `lookup` stands outside it and asks the storage every time.
@@ -33,7 +33,7 @@ The store's handlers: the cache's and the application's.
 | service | state | init | clauses | requires | forwards | rows |
 | --- | --- | --- | --- | --- | --- | --- |
 | ListCache | Ref.Ref\<Option.Option\<ReadonlyArray\<{ readonly key: string; readonly value: string }\>\>\> | 0 | get@1/0, invalidate@2/0 |  |  |  |
-| KeyValueStoreApp | readonly \[Context.Context\<"k32_6"\>, Ref.Ref\<Option.Option\<ReadonlyArray\<{ readonly key: string; readonly value: string }\>\>\>\] | 3 | lookup@4/1, put@5/2, remove@6/1, entries@7/0 | k32_6 |  | Storage.read, Storage.write, Storage.remove, Storage.entries |
+| KeyValueStoreApp | readonly \[Context.Context\<"k32_6"\>, Ref.Ref\<Option.Option\<ReadonlyArray\<{ readonly key: string; readonly value: string }\>\>\>\] | 3 | lookup@4/1, put@5/2, delete@6/1, entries@7/0 | k32_6 |  | Storage.read, Storage.write, Storage.remove, Storage.entries |
 
 The store's calls: three definitions wrapped, one host row called directly by `lookup`.
 
@@ -43,8 +43,8 @@ The store's calls: three definitions wrapped, one host row called directly by `l
 | 0.1.1.1.1.0.1.0.1.0 | `def:4` `KeyValueStoreApp_lookup` | row | `row:0` `Storage.read` | 0 | 0.1.1.1.1.0.1.0.1.0 |
 | 0.1.1.1.1.1.0.1.0.0.1.1 | `def:5` `KeyValueStoreApp_put` | row | `row:1` `Storage.write` | 1 | 0.1.1.1.1.1.0.1.0.0.1.1 |
 | 0.1.1.1.1.1.0.1.1.0 | `def:5` `KeyValueStoreApp_put` | def | `def:2` `listCacheInvalidate` | 0.1.1.0 | 0.1.1.1.1.1.0.1.1.0 |
-| 0.1.1.1.1.1.1.0.1.0.0.1.0 | `def:6` `KeyValueStoreApp_remove` | row | `row:2` `Storage.remove` | 2 | 0.1.1.1.1.1.1.0.1.0.0.1.0 |
-| 0.1.1.1.1.1.1.0.1.1.0 | `def:6` `KeyValueStoreApp_remove` | def | `def:2` `listCacheInvalidate` | 0.1.1.0 | 0.1.1.1.1.1.1.0.1.1.0 |
+| 0.1.1.1.1.1.1.0.1.0.0.1.0 | `def:6` `KeyValueStoreApp_delete` | row | `row:2` `Storage.remove` | 2 | 0.1.1.1.1.1.1.0.1.0.0.1.0 |
+| 0.1.1.1.1.1.1.0.1.1.0 | `def:6` `KeyValueStoreApp_delete` | def | `def:2` `listCacheInvalidate` | 0.1.1.0 | 0.1.1.1.1.1.1.0.1.1.0 |
 | 0.1.1.1.1.1.1.1.0.1.0.0.0 | `def:7` `KeyValueStoreApp_entries` | row | `row:3` `Storage.entries` | 3 | 0.1.1.1.1.1.1.1.0.1.0.0.0 |
 
 ## The rate limiter: a semaphore with no block

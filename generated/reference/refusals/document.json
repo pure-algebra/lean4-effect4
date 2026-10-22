@@ -232,13 +232,16 @@
       [[{"code": "PrintRefusal.service"}],
        [{"code": "name"}],
        [{"text":
-         "A service that does not print, by its name: its initial program is missing, takes a request or a program; it has no method, two with one name, or one whose name is no plain key; or its name or its layer's is a definition's or carries a layer path ("},
+         "A service that does not print, by its name: its initial program is missing, takes a request or a program; it has no method or two with one name; or its name or its layer's is a definition's or carries a layer path ("},
         {"code": "serviceFaultOf"},
         {"text": ")."}]],
       [[{"code": "PrintRefusal.serviceMethod"}],
        [{"code": "service method"}],
        [{"text":
-         "A method of a service that does not print, by the service and the method: its definition is missing, or its request is not the service's state and the method's arguments ("},
+         "A method of a service that does not print, by the service and the method: its name has no spelling ("},
+        {"code": "Codegen.Names.methodAdmitted"},
+        {"text":
+         "), its definition is missing, or its request is not the service's state and the method's arguments ("},
         {"code": "serviceFaultOf"},
         {"text": ")."}]],
       [[{"code": "PrintRefusal.declarations"}],
