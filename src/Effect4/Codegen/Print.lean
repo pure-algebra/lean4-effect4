@@ -297,31 +297,29 @@ def methodRequest (args : List String) : TypeScript.Expr :=
   | [] => .ident (Var.name 0)
   | _ => .call (.ident "pair") [.ident (Var.name 0), argTuple args]
 
-/-- A method's name, written as a plain key of the layer's object and a plain member of the
-key's shape: a target identifier other than `__proto__`, which a literal would read as the
-prototype (the record policy's plain key, `Codegen.Record.keyForm`; Codex's CO6B-KEYS). -/
-def plainMethodName (m : String) : Bool := TypeScript.targetIdentifier m && m != "__proto__"
-
 /-- Every name that a block's services declare: each service's key and its layer. -/
 def serviceNames (services : List Service) : List String :=
   services.flatMap fun sv => [sv.name, sv.name ++ "Layer"]
 
 /-- **The TypeScript printer's profile**: each field is the corresponding check of
-`serviceFault`, written as it is written there. -/
+`serviceFault`, written as it is written there. A method's name is one the spelling admits
+(`Names.methodAdmitted`): it prints as its key (`Names.methodKey`), a plain key of the layer's
+object and a plain member of the key's shape, and the key reads back as the name
+(`Names.methodName`; decisions row 449 (6), gap 2). -/
 def tsProfile : NameProfile where
   defNameFault defs := if (servicesOf defs).isEmpty then none else repeatOf (defs.map (·.name))
   serviceConsts s := [s, s ++ "Layer"]
-  method := plainMethodName
+  method := Effect4.Codegen.Names.methodAdmitted
   collides defs s := defs.any (·.name == s) || defs.any (·.name == s ++ "Layer") ||
     (LayerTerm.readRefName s).isSome || (LayerTerm.readRefName (s ++ "Layer")).isSome
 
 /-- Why one service does not print, if it does not: its initial program is missing, takes a
 request other than `unit`, or takes a program, which the layer has none to pass; it has no
-method, two with one name, or one whose name is no plain key (`plainMethodName`); its name or its
-layer's name is a definition's or carries a layer path; or a method's request is not the state and
-its arguments. A method that takes programs prints, and its closure passes them on (slice HO-5).
-The refusal names the service (`PrintRefusal.service`), or the service and the method at fault
-(`PrintRefusal.serviceMethod`). -/
+method or two with one name; its name or its layer's name is a definition's or carries a layer
+path; a method's name has no spelling (`Names.methodAdmitted`); or a method's request is not the
+state and its arguments. A method that takes programs prints, and its closure passes them on
+(slice HO-5). The refusal names the service (`PrintRefusal.service`), or the service and the
+method at fault (`PrintRefusal.serviceMethod`). -/
 def serviceFaultOf (defs : List DefDecl) (sv : Service) : Option PrintRefusal :=
   serviceFaultOfIn tsProfile defs sv
 
@@ -350,11 +348,11 @@ def methodType (sig : Signature Op) (service method : String) (state : Ty) (d : 
   | some r => .ok (.function (params ++ (d.params.map (·.name)).zip fns) r)
   | none => .error (.serviceMethod service method)
 
-/-- A method's closure in its service's layer: `(a1: T1, …, p: …, …) => d(pair(a0, …), p, …)`.
-The closure takes the definition's programs after its arguments and passes them on unchanged
-(slice HO-5): a method that takes none is `(a1: T1, …) => d(pair(a0, …))`. Refused by the
-service and the method where its definition is missing or its request is not the state and its
-arguments. -/
+/-- A method's closure in its service's layer, under the method's key (`Names.methodKey`):
+`(a1: T1, …, p: …, …) => d(pair(a0, …), p, …)`. The closure takes the definition's programs after
+its arguments and passes them on unchanged (slice HO-5): a method that takes none is
+`(a1: T1, …) => d(pair(a0, …))`. Refused by the service and the method where its definition is
+missing or its request is not the state and its arguments. -/
 def methodClosure (sig : Signature Op) (service : String) (init : DefDecl) (defs : List DefDecl)
     (x : String × Nat × Nat) : Except PrintRefusal (String × TypeScript.Expr) := do
   let some d := defs[x.2.1]? | .error (.serviceMethod service x.1)
@@ -363,18 +361,18 @@ def methodClosure (sig : Signature Op) (service : String) (init : DefDecl) (defs
     let r ← typeRefOf p.2 sig.keyNames
     .ok ({ name := p.1, type := some r } : TypeScript.Parameter)
   let fns ← d.params.mapM (paramType sig)
-  .ok (x.1, TypeScript.Expr.lambda
+  .ok (Effect4.Codegen.Names.methodKey x.1, TypeScript.Expr.lambda
     (params ++ (d.params.zip fns).map fun q => ({ name := q.1.name, type := some q.2 } :
       TypeScript.Parameter))
     (.call (.ident d.name) (methodRequest (argNames x.2.2) :: d.params.map fun q => .ident q.name)))
 
-/-- A method's field in its service's shape, refused by the service and the method where its
-definition is missing. -/
+/-- A method's field in its service's shape, under the method's key (`Names.methodKey`), refused
+by the service and the method where its definition is missing. -/
 def methodField (sig : Signature Op) (service : String) (init : DefDecl) (defs : List DefDecl)
     (x : String × Nat × Nat) : Except PrintRefusal TypeScript.TypeRef.Field := do
   let some d := defs[x.2.1]? | .error (.serviceMethod service x.1)
   let t ← methodType sig service x.1 init.answer d x.2.2
-  .ok { name := x.1, readonly := true, type := t }
+  .ok { name := Effect4.Codegen.Names.methodKey x.1, readonly := true, type := t }
 
 /-- **A service's key**: `const name = Context.Service<"identity", { fields }>("identity")`, the
 one form of a service key that a module declares. rc.112's `Context.Service<Identifier, Shape>`

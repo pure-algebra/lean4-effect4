@@ -148,10 +148,48 @@ def one : NativeEff := .succeed (.lit (.nat 1))
 #guard (Api.printModule "main" (counter (initRequest := .nat) (main := one))).isNone
 -- a method whose request is not the state
 #guard (Api.printModule "main" (counter (getTy := .string) (main := one))).isNone
--- a method whose name is no plain key: a literal would read `__proto__` as the prototype, and
--- `bad-name` is no identifier (Codex's CO6B-KEYS)
-#guard [counter (getName := "__proto__"), counter (getName := "bad-name")].all fun p =>
+-- a method whose name has no spelling: `bad-name` is no identifier (Codex's CO6B-KEYS), and
+-- `delete_` is the key that the hazard `delete` spells, so it would read back as `delete`; the
+-- refusal names the service and the method (decisions row 449 (6), gap 2)
+#guard [counter (getName := "bad-name"), counter (getName := "delete_")].all fun p =>
   (Api.check p).isOk && (Api.printModule "main" p).isNone
+#guard (["bad-name", "delete_"].map fun m => match Api.emitModule "main" (counter (getName := m)) [] with
+  | .error (.print why) => some why
+  | _ => none) = [some (.serviceMethod "Counter" "bad-name"), some (.serviceMethod "Counter" "delete_")]
+
+/-! ## A method named by a hazard (decisions row 449 (6), gap 2)
+
+An author writes the method as the plain word; the printer spells its key with the suffix `_`
+(`Names.methodKey`), and the reader gives the name back (`Names.methodName`). The lines are
+finite evaluations of the printed text and of the round trip; the law is `methodKey_embedding`,
+and the round trip's is `Api.printModule_roundTrip`. -/
+
+-- the reserved word `delete` and the prototype key `__proto__` print under their keys, in the
+-- shape and in the layer
+#guard (Api.printModule "main" (counter (getName := "delete"))).map
+    (fun m => String.join (m.decls.drop 3 |>.map (TypeScript.Render.decl TypeScript.house0))) =
+  some ("export const Counter = Context.Service<\"Counter\", { readonly delete_: () => " ++
+    "Effect.Effect<number, never, never>; readonly add: (a1: number) => " ++
+    "Effect.Effect<number, never, never> }>(\"Counter\")\n" ++
+    "export const CounterLayer = Layer.effect(Counter, Effect.map(counterMake(), (a0) => {\n" ++
+    "  return { delete_: () => counterGet(a0), add: (a1: number) => counterAdd(pair(a0, a1)) }\n" ++
+    "}))\n" ++
+    "export const main: Effect.Effect<number, never, never> = counterMake()\n")
+#guard (Api.printModule "main" (counter (getName := "__proto__"))).map
+    (fun m => m.decls.filterMap fun d => match d with
+      | .const c => match c.value with
+        | .call (.ident "Layer.effect") [_, .call _ [_, .arrowBlock _ [.ret (.object closures)] _]] =>
+          some (closures.map (·.1))
+        | _ => none
+      | _ => none) = some [["__proto___", "add"]]
+-- each reads back to the program, roles included, inside the readable domain
+#guard ["delete", "__proto__"].all fun m =>
+  roundTrips (counter (getName := m)) && blockReadable [] (nativeSignature []) (counter (getName := m))
+-- every hazard's key is a plain key: what tsgo sees is an identifier, which no theorem states
+#guard Effect4.Codegen.Names.hazardKeys.all fun h =>
+  Effect4.Codegen.Names.plainKey (Effect4.Codegen.Names.methodKey h)
+-- control: a bare hazard is no key the reader accepts, so a hand-written `delete` key refuses
+#guard Effect4.Codegen.Names.methodName "delete" = none
 
 /-- Two services whose names collide: the second's key is the first's layer (Codex's
 CO6B-NAMES). -/

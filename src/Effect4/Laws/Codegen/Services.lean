@@ -17,6 +17,11 @@ three facts that the round trip of a block uses (`readModuleWith_printModuleWith
 - that information gives each definition its role (`roleOf_servicesOf`), at a block whose
   services print, so whose names are distinct when it has a service (`serviceFault`).
 
+A method prints under its key and reads back under its name (`Names.methodKey`,
+`Names.methodName`, `src/Effect4/Codegen/Names.lean`): the pair is an exact embedding on the
+names the spelling admits (`methodKey_embedding`, the claim `method-key-embedding`), and its
+retraction is the step of the layer reading at a method (`readServiceMethods_ok`).
+
 Placement: concept `exact-codecs`, compatibility: steps of the claim `module-defs-round-trip`;
 requirement R8. They say nothing of tsgo or of rc.112.
 -/
@@ -96,6 +101,105 @@ theorem index_eq_of_name {defs : List DefDecl} (nodup : (defs.map (·.name)).Nod
   have hjl : j < (defs.map (·.name)).length := by rw [List.length_map]; exact hj'
   exact (List.getElem_inj (h₀ := hil) (h₁ := hjl) nodup).mp
     (by rw [List.getElem_map, List.getElem_map]; exact hname)
+
+/-! ## The method spelling
+
+An authored method name prints as its key, and the key reads back as the name
+(`Names.methodKey`, `Names.methodName`): a hazard, a reserved word of TypeScript or `__proto__`,
+carries the suffix `_`, and every other name is its own key. On the names the spelling admits
+(`Names.methodAdmitted`) the pair is an exact embedding with the identity as its normaliser. -/
+
+section Spelling
+
+open Effect4.Codegen.Names
+
+/-- A target identifier is no reserved word, by the last conjunct of `targetIdentifier`. -/
+theorem targetIdentifier_not_reserved {k : String} (h : TypeScript.targetIdentifier k = true) :
+    TypeScript.reservedIdentifiers.contains k = false := by
+  unfold TypeScript.targetIdentifier at h
+  split at h
+  · cases h
+  · simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+    exact h.2
+
+/-- A plain key is no hazard: it is no reserved word and not `__proto__`. -/
+theorem plainKey_not_hazard {k : String} (h : plainKey k = true) : hazardKeys.contains k = false := by
+  unfold plainKey at h
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+  cases hc : hazardKeys.contains k with
+  | false => rfl
+  | true =>
+    rcases List.mem_cons.mp (List.contains_iff_mem.mp hc) with heq | hmem
+    · exact absurd heq h.2
+    · have hr := List.contains_iff_mem.mpr hmem
+      rw [targetIdentifier_not_reserved h.1] at hr
+      cases hr
+
+/-- **The retraction**: an admitted name's key reads back as the name. The step of
+`readServiceMethods_ok` at a method. -/
+theorem methodName_methodKey {m : String} (h : methodAdmitted m = true) :
+    methodName (methodKey m) = some m := by
+  unfold methodAdmitted at h
+  simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.any_eq_false,
+    decide_eq_true_eq] at h
+  obtain ⟨hform, hfree⟩ := h
+  unfold methodKey methodName
+  cases hc : hazardKeys.contains m with
+  | true =>
+    simp only [↓reduceIte]
+    cases hf : hazardKeys.find? (fun h => decide (h ++ "_" = m ++ "_")) with
+    | none =>
+      exact absurd (decide_eq_true rfl) (List.find?_eq_none.mp hf m (List.contains_iff_mem.mp hc))
+    | some h' =>
+      have hp := List.find?_some hf
+      rw [(String.append_left_inj _).mp (of_decide_eq_true hp)]
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [List.find?_eq_none.mpr fun x hx => by rw [decide_eq_false (hfree x hx)]; exact Bool.false_ne_true]
+    rcases hform with hplain | hhaz
+    · rw [if_pos hplain]
+    · rw [hc] at hhaz
+      cases hhaz
+
+/-- **Exactness**: a key that reads back as a name is that name's key, on the nose. -/
+theorem methodKey_of_methodName {k m : String} (h : methodName k = some m) : k = methodKey m := by
+  unfold methodName at h
+  cases hf : hazardKeys.find? (fun h => decide (h ++ "_" = k)) with
+  | some h' =>
+    rw [hf] at h
+    cases h
+    unfold methodKey
+    rw [List.contains_iff_mem.mpr (List.mem_of_find?_eq_some hf), if_pos rfl]
+    have hp := List.find?_some hf
+    exact (of_decide_eq_true hp).symm
+  | none =>
+    rw [hf] at h
+    cases hp : plainKey k with
+    | false =>
+      rw [hp] at h
+      simp only [Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
+    | true =>
+      rw [hp] at h
+      simp only [↓reduceIte, Option.some.injEq] at h
+      subst h
+      unfold methodKey
+      rw [plainKey_not_hazard hp]
+      rfl
+
+/-- **A service method's key is an exact embedding of its name**: the retraction on the admitted
+names, and exactness with the identity as its normaliser.
+
+Placement: concept `exact-codecs`, compatibility claim `method-key-embedding`, requirement R8.
+The consumers are the layer reading at a method (`readServiceMethods_ok`, a step of
+`module-defs-round-trip`) and the readers of `Test/Codegen/ServicesPrint.lean`.
+This establishes nothing of tsgo's acceptance of a key or of rc.112's run. -/
+@[semantics "exact-codecs" (requirement := R8)]
+theorem methodKey_embedding :
+    (∀ m, methodAdmitted m = true → methodName (methodKey m) = some m) ∧
+      ∀ k m, methodName k = some m → k = methodKey m :=
+  ⟨fun _ h => methodName_methodKey h, fun _ _ h => methodKey_of_methodName h⟩
+
+end Spelling
 
 /-! ## What the printer prints -/
 
@@ -202,18 +306,20 @@ theorem mapM_passedName : ∀ (qs : List ParamDecl),
     rw [List.map_cons, List.mapM_cons, mapM_passedName qs]
     rfl
 
-/-- The closures of a printed layer read back as its methods' information: the arity is the
+/-- The closures of a printed layer read back as its methods' information, at methods whose
+names the spelling admits, so whose keys read back (`methodName_methodKey`): the arity is the
 closure's parameters less the programs that it passes on (slice HO-5). -/
 theorem readServiceMethods_ok {sig : Signature Op} {service : String} {defs : List DefDecl}
     {init : DefDecl} :
     ∀ {methods : List (String × Nat × Nat)} {closures : List (String × TypeScript.Expr)},
+      (∀ x ∈ methods, Effect4.Codegen.Names.methodAdmitted x.1 = true) →
       methods.mapM (methodClosure sig service init defs) = .ok closures →
         closures.mapM readServiceMethod =
           some (methods.map fun x => (x.1, ((defs[x.2.1]?).map (·.name)).getD "", x.2.2))
-  | [], closures, h => by
+  | [], closures, _, h => by
     cases h
     rfl
-  | x :: rest, closures, h => by
+  | x :: rest, closures, hadm, h => by
     rw [List.mapM_cons] at h
     obtain ⟨c, hc, tail⟩ := bind_eq_ok.mp h
     obtain ⟨cs, hcs, heq⟩ := bind_eq_ok.mp tail
@@ -264,21 +370,27 @@ theorem readServiceMethods_ok {sig : Signature Op} {service : String} {defs : Li
           rw [List.length_append, List.length_map, List.length_zip, hfnslen, Nat.min_self, hlen,
             List.length_map, Nat.add_sub_cancel]
         have hread : readServiceMethod
-            (m, .lambda (params ++ (d.params.zip fns).map fun q =>
+            (Effect4.Codegen.Names.methodKey m,
+              .lambda (params ++ (d.params.zip fns).map fun q =>
                 ({ name := q.1.name, type := some q.2 } : TypeScript.Parameter))
               (.call (.ident d.name) (methodRequest (argNames n) :: d.params.map fun q =>
                 .ident q.name)) none) =
             some (m, d.name, n) := by
-          simp only [readServiceMethod, mapM_passedName, hcount, List.map_append, hnames, hpassed,
+          simp only [readServiceMethod, methodName_methodKey (hadm (m, j, n) List.mem_cons_self),
+            mapM_passedName, hcount, List.map_append, hnames, hpassed,
             isMethodRequest_methodRequest, decide_true, Bool.and_self, ↓reduceIte]
-        rw [List.mapM_cons, readServiceMethods_ok hcs, hread]
+        rw [List.mapM_cons,
+          readServiceMethods_ok (fun y hy => hadm y (List.mem_cons_of_mem _ hy)) hcs, hread]
         simp only [hd, Option.map_some, Option.getD_some, List.map_cons]
         rfl
 
 /-- **A printed service**: its key and its layer, both plain service constants named for the
-service; the key is the service's key, and the layer reads back as the service's information. -/
+service; the key is the service's key, and the layer reads back as the service's information, at
+a service whose methods' names the spelling admits. -/
 theorem printService_ok {sig : Signature Op} {defs : List DefDecl} {sv : Service}
-    {cs : List TypeScript.ConstDecl} (h : printService sig defs sv = .ok cs) :
+    {cs : List TypeScript.ConstDecl}
+    (hadm : ∀ x ∈ sv.methods, Effect4.Codegen.Names.methodAdmitted x.1 = true)
+    (h : printService sig defs sv = .ok cs) :
     ∃ key layer, cs = [key, layer] ∧ key.type = none ∧ key.exported = true ∧
       layer.type = none ∧ layer.exported = true ∧ isServiceConst key = true ∧
       isServiceConst layer = true ∧ key.name = sv.name ∧ layer.name = sv.name ++ "Layer" ∧
@@ -302,7 +414,7 @@ theorem printService_ok {sig : Signature Op} {defs : List DefDecl} {sv : Service
     · show (if decide ((({ name := Var.name 0 } : TypeScript.Parameter)) = { name := Var.name 0 })
         then (closures.mapM readServiceMethod).map (fun methods => (sv.name, init.name, methods))
         else none) = _
-      rw [decide_eq_true rfl, if_pos rfl, readServiceMethods_ok hclosures]
+      rw [decide_eq_true rfl, if_pos rfl, readServiceMethods_ok hadm hclosures]
       simp only [serviceInfo, hinit, Option.map_some, Option.getD_some]
 
 /-! ## What a block whose services print satisfies -/
@@ -408,6 +520,29 @@ theorem serviceFaultOf_names {defs : List DefDecl} {sv : Service}
             | some _ =>
               exact absurd (by simp only [hr, Option.isSome_some, Bool.or_true]) hnames
 
+/-- A service that prints has methods whose names the spelling admits. -/
+theorem serviceFaultOf_methods {defs : List DefDecl} {sv : Service}
+    (h : serviceFaultOf defs sv = none) :
+    ∀ x ∈ sv.methods, Effect4.Codegen.Names.methodAdmitted x.1 = true := by
+  unfold serviceFaultOf serviceFaultOfIn at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · split at h
+      · cases h
+      · split at h
+        · cases h
+        · intro x hx
+          have hm := List.findSome?_eq_none_iff.mp h x hx
+          unfold methodFaultOfIn at hm
+          cases ha : Effect4.Codegen.Names.methodAdmitted x.1 with
+          | true => rfl
+          | false =>
+            rw [show tsProfile.method x.1 = Effect4.Codegen.Names.methodAdmitted x.1 from rfl,
+              ha] at hm
+            simp only [Bool.not_false, ↓reduceIte, reduceCtorEq] at hm
+
 /-- The printed constants of services that print, each plain, a service constant and free of a
 layer path; their layers read back as the services' information. -/
 theorem printServiceList_ok {sig : Signature Op} {defs : List DefDecl} :
@@ -425,7 +560,8 @@ theorem printServiceList_ok {sig : Signature Op} {defs : List DefDecl} :
     obtain ⟨cs, hcs, tail⟩ := bind_eq_ok.mp h
     obtain ⟨gs, hgs, heq⟩ := bind_eq_ok.mp tail
     cases heq
-    obtain ⟨key, layer, rfl, kt, ke, lt, le, ks, ls, kn, ln, kk, lr⟩ := printService_ok hcs
+    obtain ⟨key, layer, rfl, kt, ke, lt, le, ks, ls, kn, ln, kk, lr⟩ :=
+      printService_ok (serviceFaultOf_methods (faults sv List.mem_cons_self)) hcs
     obtain ⟨knames, lnames⟩ := serviceFaultOf_names (faults sv List.mem_cons_self)
     obtain ⟨hrest, hread⟩ :=
       printServiceList_ok (fun sv' h' => faults sv' (List.mem_cons_of_mem _ h')) hgs
@@ -655,28 +791,37 @@ theorem names_sublist (services : List Service) :
 
 /-- **TypeScript's naming conditions** on a block's services, beside role formation: no
 definition name repeats in a block with a service, no service constant repeats (a key or a
-layer), every method name is a plain key, and no service's constants collide with the block. -/
+layer), every method name is one the spelling admits (`Names.methodAdmitted`), and no service's
+constants collide with the block. -/
 def tsNames (defs : List DefDecl) : Prop :=
   tsProfile.defNameFault defs = none ∧
   repeatOf ((servicesOf defs).flatMap fun sv => tsProfile.serviceConsts sv.name) = none ∧
   ∀ sv ∈ servicesOf defs,
-    sv.methods.any (fun x => !plainMethodName x.1) = false ∧
+    sv.methods.any (fun x => !Effect4.Codegen.Names.methodAdmitted x.1) = false ∧
     tsProfile.collides defs sv.name = false
 
-/-- The domain's profile refuses no method name.
-A step of `serviceFaultIn_tsProfile_iff`, the consumer for `service-view-printed`. -/
-theorem any_not_anyName (methods : List (String × Nat × Nat)) :
-    methods.any (fun x => !anyName.method x.1) = false := by
-  rw [List.any_eq_false]
-  intro x _ hx
-  simp only [anyName, Bool.not_true, Bool.false_eq_true] at hx
+/-- One method: the printer's check is formation and the spelling's admission.
+A step of `serviceFaultOfIn_tsProfile_iff`. -/
+theorem methodFaultOfIn_tsProfile_iff (defs : List DefDecl) (service : String) (state : Ty)
+    (x : String × Nat × Nat) :
+    methodFaultOfIn tsProfile defs service state x = none ↔
+      methodFaultOfIn anyName defs service state x = none ∧
+        Effect4.Codegen.Names.methodAdmitted x.1 = true := by
+  unfold methodFaultOfIn
+  rw [show anyName.method x.1 = true from rfl,
+    show tsProfile.method x.1 = Effect4.Codegen.Names.methodAdmitted x.1 from rfl]
+  cases Effect4.Codegen.Names.methodAdmitted x.1 with
+  | true => simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, and_true]
+  | false =>
+    simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte, reduceCtorEq,
+      and_false]
 
 /-- One service: the printer's check is formation and the two naming conditions.
 A step of `serviceFaultIn_tsProfile_iff`, the consumer for `service-view-printed`. -/
 theorem serviceFaultOfIn_tsProfile_iff (defs : List DefDecl) (sv : Service) :
     serviceFaultOfIn tsProfile defs sv = none ↔
       serviceFaultOfIn anyName defs sv = none ∧
-        sv.methods.any (fun x => !plainMethodName x.1) = false ∧
+        sv.methods.any (fun x => !Effect4.Codegen.Names.methodAdmitted x.1) = false ∧
         tsProfile.collides defs sv.name = false := by
   unfold serviceFaultOfIn
   cases hinit : defs[sv.init]? with
@@ -687,22 +832,26 @@ theorem serviceFaultOfIn_tsProfile_iff (defs : List DefDecl) (sv : Service) :
     | true => simp
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [any_not_anyName]
-      show _ ↔ (if (!(sv.methods.map (·.1)).Nodup || sv.methods.isEmpty || false) = true then _
-        else if false = true then _ else _) = none ∧ _
-      simp only [Bool.or_false, Bool.false_eq_true, ↓reduceIte]
       cases hshape : (!(sv.methods.map (·.1)).Nodup || sv.methods.isEmpty) with
       | true => simp
       | false =>
-        simp only [Bool.false_or, Bool.false_eq_true, ↓reduceIte]
-        rw [show tsProfile.method = plainMethodName from rfl]
-        cases hplain : sv.methods.any (fun x => !plainMethodName x.1) with
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [show anyName.collides defs sv.name = false from rfl]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        cases hcoll : tsProfile.collides defs sv.name with
         | true => simp
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          cases hcoll : tsProfile.collides defs sv.name with
-          | true => simp
-          | false => simp
+          simp only [Bool.false_eq_true, ↓reduceIte, and_true, List.findSome?_eq_none_iff,
+            List.any_eq_false, Bool.not_eq_true', Bool.not_eq_false]
+          constructor
+          · intro h
+            exact ⟨fun x hx => ((methodFaultOfIn_tsProfile_iff defs sv.name init.answer x).mp
+                (h x hx)).1,
+              fun x hx => ((methodFaultOfIn_tsProfile_iff defs sv.name init.answer x).mp
+                (h x hx)).2⟩
+          · rintro ⟨hform, hadm⟩ x hx
+            exact (methodFaultOfIn_tsProfile_iff defs sv.name init.answer x).mpr
+              ⟨hform x hx, hadm x hx⟩
 
 /-- **The printer's check is formation and naming**: the TypeScript profile's check succeeds
 exactly when the program domain's does and TypeScript's naming conditions hold (`tsNames`). The
@@ -801,6 +950,9 @@ theorem entriesOf_isSome {defs : List DefDecl} (h : serviceFaultIn anyName defs 
                 intro x hx
                 obtain ⟨m, j, n⟩ := x
                 have hm := hall (m, j, n) hx
+                unfold methodFaultOfIn at hm
+                rw [show anyName.method m = true from rfl] at hm
+                simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hm
                 dsimp only at hm ⊢
                 split at hm
                 · rename_i d hd

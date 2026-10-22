@@ -43,8 +43,9 @@ Writes nine library files and one test fixture, all `GENERATED`, none ever edite
   dual-call metadata and unambiguous lambda shapes, as stamped literal data.
 * `names.gen.ts` — the name tables the reader of a module file checks names against, as stamped
   literal data: the members of an rc.112 service key that a row service's accessor may not take
-  (`serviceKeyMembers`, `Codegen/RowServices.lean`), and the ambient values that a binding name
-  may not take (`Codegen.Names.reservedExtra`).
+  (`serviceKeyMembers`, `Codegen/RowServices.lean`), the ambient values that a binding name
+  may not take (`Codegen.Names.reservedExtra`), and the hazards a service method's key spells
+  (`Codegen.Names.hazardKeys`).
 * `wire.gen.ts` — the canonical byte writer for every closed-world family, with an
   explicit work stack and frame-length patching instead of recursive concatenation.
 * `templates.gen.ts` — the table of printed clauses (`Effect4.Codegen.Templates.table`), each
@@ -857,12 +858,15 @@ def emitTable (name data : String) : String :=
   s!"if (fnv1a64(JSON.stringify({name})) !== stamp) throw new Error({lit (name ++ " table stamp mismatch; regenerate")})\n"
 
 /-- The name tables of `names.gen.ts`: the members of a service key, which an accessor would
-shadow (`Effect4.Program.serviceKeyMembers`), and the ambient values a binding name excludes
-(`Effect4.Codegen.Names.reservedExtra`). One owner each, in Lean; `ts/eff/read.ts` imports them. -/
+shadow (`Effect4.Program.serviceKeyMembers`), the ambient values a binding name excludes
+(`Effect4.Codegen.Names.reservedExtra`), and the hazards a service method's key spells with the
+suffix `_` (`Effect4.Codegen.Names.hazardKeys`). One owner each, in Lean; `ts/eff/read.ts`
+imports them. -/
 def emitNames : String :=
   emitTable "names" (obj
     [("serviceKeyMembers", arr (Effect4.Program.serviceKeyMembers.map lit)),
-     ("reservedExtra", arr (Effect4.Codegen.Names.reservedExtra.map lit))])
+     ("reservedExtra", arr (Effect4.Codegen.Names.reservedExtra.map lit)),
+     ("hazardKeys", arr (Effect4.Codegen.Names.hazardKeys.map lit))])
 
 def emitTaxonomy : String :=
   let rows := Effect4.Ingest.Code.all.map fun c => obj

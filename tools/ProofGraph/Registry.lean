@@ -827,6 +827,9 @@ def registry : Registry where
     { id := "service-view", concept := "exact-codecs", role := .adequacy
       title := "When the domain services have no fault, every service has readable entries; no target compiler or host observation claim"
       pointer := .witness `Effect4.Program.entriesOf_isSome },
+    { id := "method-key-embedding", concept := "exact-codecs", role := .compatibility
+      title := "A service method's authored name prints as its key and the key reads back as the name with no context: the retraction on the admitted names (a plain key or a hazard, and no key that a hazard spells) and exactness with the identity as normaliser; a hazard is a reserved word of TypeScript or __proto__, spelled with the suffix _ (decisions row 449 (6), gap 2); R8; nothing of tsgo's acceptance of a key"
+      pointer := .witness `Effect4.Program.methodKey_embedding },
     { id := "program-digest-exact", concept := "exact-codecs", role := .compatibility
       title := "A program files in the store under kind program (Content (Eff NativeOp), generated), so two programs with one address are equal or a digest collision (address_eq_or_collision at programs); nothing of a piece's key, which moves with its depth (the MCP note's ruling 3)"
       pointer := .witness `Effect4.Store.address_eq_or_collision },

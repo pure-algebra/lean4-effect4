@@ -2850,6 +2850,23 @@ const reservedExtra: ReadonlyArray<string> = nameTables.reservedExtra
 /** A binding name (Lean `Names.binderName`): a target identifier that is no ambient value. */
 const bindingName = (name: string): boolean => targetIdentifier(name) && !reservedExtra.includes(name)
 
+/** The identifier-shaped names that no plain key may spell (Lean `Names.hazardKeys`, generated):
+ * TypeScript's reserved words and `__proto__`. A service method named by one prints under the
+ * suffix `_`. */
+const hazardKeys: ReadonlyArray<string> = nameTables.hazardKeys
+
+/** A plain key of an object literal (Lean `Names.plainKey`): a target identifier other than
+ * `__proto__`. */
+const plainKey = (k: string): boolean => targetIdentifier(k) && k !== "__proto__"
+
+/** The authored method name of a printed key (Lean `Names.methodName`), the inverse of the
+ * printer's `Names.methodKey`: the hazard that spells it, or the key itself when it is a plain
+ * key. */
+const methodName = (k: string): string | undefined => {
+  const hazard = hazardKeys.find((h) => `${h}_` === k)
+  return hazard !== undefined ? hazard : plainKey(k) ? k : undefined
+}
+
 /** A spelling `Ns.method` as its namespace and its method (Lean `serviceParts`): a binding name,
  * one dot, and a property name, which may be a keyword. */
 const serviceParts = (spelling: string): readonly [string, string] | undefined => {
@@ -3118,7 +3135,8 @@ const isMethodRequest = (arity: number, e: Node): boolean => {
 }
 
 /** A service's layer (Lean `readServiceLayer`): `Layer.effect(S, Effect.map(init(), (a0) => {
- * return { m: (a1, …, p, …) => d(pair(a0, …), p, …), … } }))`. A closure takes its arguments, then
+ * return { k: (a1, …, p, …) => d(pair(a0, …), p, …), … } }))`, each closure under its method's
+ * key, which reads back as the method's name (`methodName`). A closure takes its arguments, then
  * its definition's programs, which it passes on by name (Lean `readServiceMethod`, slice HO-5): its
  * arity is its parameters less those programs. A closure's parameters' annotations are not read:
  * they are erased in the run. */
@@ -3145,7 +3163,8 @@ const readServiceLayer = (c: Declaration): ServiceInfo | undefined => {
   const methods: Array<readonly [string, string, number]> = []
   for (const p of listAt(object, "properties") ?? []) {
     if (!isNode(p) || p.type !== "Property" || p.kind !== "init" || p.method === true || p.shorthand === true) return undefined
-    const m = propertyKey(p)
+    const key = propertyKey(p)
+    const m = key === undefined ? undefined : methodName(key)
     const closure = nodeAt(p, "value")
     if (m === undefined || closure?.type !== "ArrowFunctionExpression" || closure.async === true || closure.typeParameters ||
         closure.expression !== true || closure.returnType) return undefined
