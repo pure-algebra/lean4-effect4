@@ -31,9 +31,9 @@ A refusal names the JSON path and the reason (`DocumentRefusal`, `Effect4/Schema
 
 What it does not establish:
 
-- that the reader admits every writer image at some depth: the planned goal `ofJson_image`
-  (`Effect4/Laws/Schema/DocumentJson.lean`). `depth` is the public reader's bound: a deeper
-  document is refused `tooDeep`, which says nothing about whether it is an image;
+- that the public reader admits every writer image: `depth` is its bound, and a deeper document is
+  refused `tooDeep`, which says nothing about whether it is an image. At some depth every image is
+  admitted (`ofJson_complete` and `document_complete`, `Effect4/Laws/Schema/DocumentJson.lean`);
 - that the answer is the written representation: a non-finite enum or key number is written as
   its name, so only the canonical NaN reads back to its own bits;
 - rc.112's field admission: rc.112's codec admits fewer documents than this reader (a `Suspend`

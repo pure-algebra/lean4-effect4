@@ -478,14 +478,233 @@ theorem Doc.commit_single_sound {o : Oracle} {d next : Doc} {snap : Snap}
       rw [hepath] at hk
       exact hk.2.1
 
-/-- An entry's immediate revert restores its prior program and retains appended hole rows. -/
+/-! ## A revert restores the program
+
+An action's ledger entry holds, for each edit, the sub-program that the edit replaced. Restoring the
+entry's items from the last gives back the program that the action read. -/
+
+namespace DocInternal
+open Effect4.Program.Check
+
+/-- One undo item at the program: the replaced sub-program back at its address. -/
+def UndoItem.restore (p : NativeEff) (item : UndoItem) : Option NativeEff :=
+  ((Node.eff p).replaceAt item.path (.eff item.before)).bind Node.eff?
+
+/-- An accepted feed records the item that restores the program it read. A step of
+`source-document-revert`; its consumers are `batch_restores` and `undoItems_restores`. -/
 @[semantics "initial-algebras-folds" (requirement := R14)]
-proof_goal Doc.revert_program {o : Oracle} {before after back : Doc} {snap : Snap}
+theorem record_restores {o : Oracle} {policy : FeedPolicy} {s next : SourceSession} {e : Edit}
+    {step : Edit.Step} (h : (s.feed o policy e).value = .ok (next, step)) :
+    (record next step).foldlM UndoItem.restore next.sketch.program = some s.sketch.program := by
+  obtain ⟨-, same, still, moved⟩ := SourceSession.feed_keeps h
+  rcases SourceSession.feed_ok_cases h with ⟨-, -, hr⟩ | ⟨old, c, found, hedit, hr⟩
+  · cases hr; rfl
+  · have replaced : step.replaced = some old := by
+      rcases hr with hr | ⟨_, _, _, _, _, _, _, _, hr⟩ <;> cases hr <;> rfl
+    obtain ⟨q, put⟩ := Sketch.edit_replaceAt hedit
+    obtain ⟨there, -, back⟩ := Node.replaceAt_spec put
+    unfold record
+    rw [replaced, same, moved c hedit, there]
+    simp only [List.foldlM_cons, List.foldlM_nil, UndoItem.restore, back _ found, Option.bind_some,
+      Node.eff?, bind, pure]
+
+/-- A step records at most one item, so its order is its reverse. A step of
+`source-document-revert`. -/
+@[semantics "initial-algebras-folds" (requirement := R14)]
+theorem record_reverse (s : SourceSession) (step : Edit.Step) :
+    (record s step).reverse = record s step := by
+  unfold record
+  split <;> rfl
+
+/-- What two runs of feeds leave, undone from the last, is where the first started. A step of
+`source-document-revert`. -/
+@[semantics "initial-algebras-folds" (requirement := R14)]
+theorem restores_append {p q r : NativeEff} {xs ys : List UndoItem}
+    (first : xs.reverse.foldlM UndoItem.restore q = some p)
+    (later : ys.reverse.foldlM UndoItem.restore r = some q) :
+    (xs ++ ys).reverse.foldlM UndoItem.restore r = some p := by
+  rw [List.reverse_append, List.foldlM_append, later]
+  exact first
+
+/-- A batch's ledger entry, read from the last item, restores the program the batch read. A step of
+`source-document-revert`; its consumer is `apply_restores`. -/
+@[semantics "initial-algebras-folds" (requirement := R14)]
+theorem batch_restores {o : Oracle} {policy : FeedPolicy} :
+    ∀ (items : List (Place × Change)) (s : SourceSession) (index : Nat) (fresh : Fresh),
+      (batch o policy s index items).value = .ok fresh →
+      fresh.entry.items.reverse.foldlM UndoItem.restore fresh.session.sketch.program =
+        some s.sketch.program
+  | [], s, index, fresh, h => by cases h; rfl
+  | (place, change) :: rest, s, index, fresh, h => by
+    unfold batch at h
+    split at h
+    · cases h
+    · split at h
+      · cases h
+      · rw [Checked.bind_value] at h
+        split at h
+        · cases h
+        · next hfeed =>
+          rw [Checked.bind_value] at h
+          split at h
+          · cases h
+          · next later hlater =>
+            cases h
+            refine restores_append ?_ (batch_restores rest _ _ later hlater)
+            rw [record_reverse]
+            exact record_restores hfeed
+
+/-- A revert's own ledger entry restores the program it read, so a revert reverts. A step of
+`source-document-revert`; its consumer is `apply_restores`. -/
+@[semantics "initial-algebras-folds" (requirement := R14)]
+theorem undoItems_restores {o : Oracle} {policy : FeedPolicy} :
+    ∀ (items : List UndoItem) (s : SourceSession) (index : Nat) (fresh : Fresh),
+      (undoItems o policy s index items).value = .ok fresh →
+      fresh.entry.items.reverse.foldlM UndoItem.restore fresh.session.sketch.program =
+        some s.sketch.program
+  | [], s, index, fresh, h => by cases h; rfl
+  | item :: rest, s, index, fresh, h => by
+    unfold undoItems at h
+    split at h
+    · cases h
+    · rw [Checked.bind_value] at h
+      split at h
+      · cases h
+      · next hfeed =>
+        rw [Checked.bind_value] at h
+        split at h
+        · cases h
+        · next later hlater =>
+          cases h
+          refine restores_append ?_ (undoItems_restores rest _ _ later hlater)
+          rw [record_reverse]
+          exact record_restores hfeed
+
+/-- Undoing a list of items restores each at the program and keeps the hole rows. A step of
+`source-document-revert`. -/
+@[semantics "initial-algebras-folds" (requirement := R14)]
+theorem undoItems_program {o : Oracle} {policy : FeedPolicy} :
+    ∀ (items : List UndoItem) (s : SourceSession) (index : Nat) (fresh : Fresh),
+      (undoItems o policy s index items).value = .ok fresh →
+      items.foldlM UndoItem.restore s.sketch.program = some fresh.session.sketch.program ∧
+        fresh.session.sketch.holes = s.sketch.holes
+  | [], s, index, fresh, h => by cases h; exact ⟨rfl, rfl⟩
+  | item :: rest, s, index, fresh, h => by
+    unfold undoItems at h
+    split at h
+    · cases h
+    · next hplace =>
+      rw [Checked.bind_value] at h
+      split at h
+      · cases h
+      · next next step hfeed =>
+        rw [Checked.bind_value] at h
+        split at h
+        · cases h
+        · next later hlater =>
+          cases h
+          obtain ⟨program, holes⟩ := undoItems_program rest _ _ later hlater
+          have there : (Node.eff s.sketch.program).at_ item.path = some (.eff item.product) := by
+            simp only [Place.resolve] at hplace
+            split at hplace
+            · assumption
+            · cases hplace
+          obtain ⟨p, put⟩ := Node.replaceAt_eff item.before there
+          have same := (SourceSession.feed_keeps hfeed).2.2.2 _ (Sketch.fillAt_of_replaceAt put)
+          rw [same] at program holes
+          refine ⟨?_, holes⟩
+          rw [List.foldlM_cons]
+          simp only [UndoItem.restore, put, Option.bind_some, Node.eff?, bind]
+          exact program
+
+/-- **Every accepted action leaves the ledger entry that undoes it**, at the program: a commit, a
+draft and a revert alike. A step of `source-document-revert`. -/
+@[semantics "initial-algebras-folds" (requirement := R14)]
+theorem apply_restores {o : Oracle} {st : State} {action : DocAction} {fresh : Fresh}
+    (h : (apply o st action).value = .ok fresh) :
+    fresh.entry.items.reverse.foldlM UndoItem.restore fresh.session.sketch.program =
+      some st.session.sketch.program := by
+  cases action with
+  | commit items policy =>
+    cases items with
+    | nil => cases h
+    | cons item rest => exact batch_restores _ _ _ _ h
+  | draft edit =>
+    simp only [apply] at h
+    rw [Checked.bind_value] at h
+    split at h
+    · cases h
+    · next hfeed =>
+      cases h
+      dsimp only
+      rw [record_reverse]
+      exact record_restores hfeed
+  | revert index =>
+    simp only [apply] at h
+    split at h
+    · cases h
+    · exact undoItems_restores _ _ _ _ h
+
+/-- The replayed state holds one ledger entry for each accepted action. A step of
+`source-document-revert`: the entry at the history's length is the next action's. -/
+@[semantics "initial-algebras-folds" (requirement := R14)]
+theorem replayState_entries (origin : DocOrigin) :
+    ∀ (n : Nat) (history : List DocAction) (st : State), history.length = n →
+      replayState origin history = .ok st → st.entries.length = history.length := by
+  intro n
+  induction n with
+  | zero =>
+    intro history st size h
+    cases history with
+    | nil => cases h; rfl
+    | cons _ _ => cases size
+  | succ n ih =>
+    intro history st size h
+    rcases List.eq_nil_or_concat history with rfl | ⟨earlier, last, rfl⟩
+    · cases size
+    · rw [List.concat_eq_append] at size h ⊢
+      rw [replayState_snoc] at h
+      cases before : replayState origin earlier with
+      | error why => rw [before] at h; cases h
+      | ok st' =>
+        rw [before] at h
+        have count := ih earlier st' (by simpa only [List.length_append, List.length_cons,
+          List.length_nil, Nat.zero_add, Nat.add_right_cancel_iff] using size) before
+        change advance st' (apply Oracle.uncached st' last).value = .ok st at h
+        cases answered : (apply Oracle.uncached st' last).value with
+        | error why => rw [answered] at h; cases h
+        | ok fresh =>
+          rw [answered] at h
+          cases h
+          simp only [List.length_append, List.length_cons, List.length_nil, count]
+
+end DocInternal
+
+open DocInternal in
+/-- **An immediate revert restores the program** (the pointer of `source-document-revert`): the
+revert of the action just accepted gives the program before it, for a commit, a draft or a revert,
+under every policy. The hole rows that the action appended stay, because a row's index is its
+name. It needs no coherence, and it says nothing of a revert after later actions. -/
+@[semantics "initial-algebras-folds" (requirement := R14)]
+theorem Doc.revert_program {o : Check.Oracle} {before after back : Doc} {snap : Snap}
     {action : DocAction} {receipt inverse : Receipt}
-    (hc : before.session.Coherent)
     (ha : (before.step o snap action).value = .ok (after,receipt))
     (hr : (after.step o after.snap (.revert before.history.length)).value = .ok (back,inverse)) :
     back.session.sketch.program = before.session.sketch.program ∧
-      back.session.sketch.holes = after.session.sketch.holes
+      back.session.sketch.holes = after.session.sketch.holes := by
+  obtain ⟨-, fresh, applied, origin, history, session, -⟩ := Doc.step_ok ha
+  obtain ⟨-, undone, reverted, -, -, last, -⟩ := Doc.step_ok hr
+  have entries : after.runtime.entries = before.runtime.entries ++ [fresh.entry] := by
+    have replay := sealRuntime before applied
+    rw [← origin, ← history, after.replayedState] at replay
+    exact congrArg State.entries (Except.ok.inj replay)
+  have count := replayState_entries before.origin _ before.history before.runtime rfl before.replayedState
+  simp only [apply] at reverted
+  rw [entries, ← count, List.getElem?_concat_length] at reverted
+  obtain ⟨program, holes⟩ := undoItems_program _ _ _ _ reverted
+  have undo := apply_restores applied
+  rw [← session] at undo
+  rw [last]
+  exact ⟨Option.some.inj (program.symm.trans undo), holes⟩
 
 end Effect4.Program

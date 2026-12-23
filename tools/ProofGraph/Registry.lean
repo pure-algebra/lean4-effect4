@@ -720,7 +720,7 @@ def registry : Registry where
       title := "rc.112's persisted Schema JSON, read into a representation, is that JSON modulo normJ; nothing of rc.112's field admission, which admits fewer documents, or of the bridge's preparation"
       pointer := .witness `Effect4.Representation.ofJson_exact },
     { id := "document-json-complete", concept := "exact-codecs", role := .compatibility
-      title := "A JSON value whose normal form is a writer's image is admitted at some nesting bound with that normal form, modulo the planned goal ofJson_image; nothing at the public reader's fixed bound"
+      title := "A JSON value whose normal form is a writer's image is admitted at some nesting bound with that normal form, for a representation, a document and a multi-document alike; nothing at the public reader's fixed bound"
       pointer := .witness `Effect4.Schema.DocumentJson.ofJson_complete },
     { id := "collection-term-print-read", concept := "exact-codecs", role := .compatibility
       title := "Every scoped, unannotated term whose payload classes are covered reads back after structural printing, records and static tuple indices included"

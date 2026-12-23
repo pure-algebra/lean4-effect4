@@ -382,15 +382,50 @@ theorem support_of_positive {Op : Type} (sig : Signature Op) (program : Eff Op)
   rw [supportB_eq]
   exact hasTy_sigProgram (check_sound sig program env [] ty hp)
 
+/-- The part `key` refuses on its own with `why`: a part is its own key, and a module's key is one of
+its dependencies, whose answer is read at the dependency's place. -/
 def ExplanationReplays (input key : CheckInput) (why : TypeRefusal) : Prop :=
   match input with
   | .part .. => key = input ∧ (run key).result = .error why
   | .module .. => ∃ dependency ∈ Internal.deps input,
       dependency.input = key ∧ locatedResult dependency (run key) = .error why
 
+/-- **An explanation names a check that fails on its own**: the part an explanation gives, checked
+again, refuses with the explanation's refusal at the part's place. The pointer of
+`checker-explanation-replays`. The trace holds each dependency's answer in order, so the first that
+matches is a dependency, and the oracle agrees with the uncached check there. It says nothing of an
+explanation with no part, whose refusal no single dependency gives. -/
 @[semantics "initial-algebras-folds" (requirement := R14)]
-proof_goal explain_replays (o : Oracle) (input : CheckInput) (explanation : Explanation)
+theorem explain_replays (o : Oracle) (input : CheckInput) (explanation : Explanation)
     (key : CheckInput) (he : (explain o input).value = some explanation)
-    (hp : explanation.part = some key) : ExplanationReplays input key explanation.refusal
+    (hp : explanation.part = some key) : ExplanationReplays input key explanation.refusal := by
+  have answer := Checked.ask_value o input
+  unfold explain at he
+  dsimp only [Checked.bind'] at he
+  rw [Checked.pure_value] at he
+  split at he
+  · cases he
+  · next why failed =>
+    cases he
+    cases input with
+    | part sig env program =>
+      cases hp
+      exact ⟨rfl, by rw [← answer]; exact failed⟩
+    | module app holes program =>
+      obtain ⟨⟨dependency, entry⟩, found, rfl⟩ := Option.map_eq_some_iff.mp hp
+      have located := List.find?_some (p := fun x : Internal.Dep × (CheckInput × Verdict) =>
+        decide (locatedResult x.1 x.2.2 = .error why)) found
+      have member : (dependency, entry) ∈ (Internal.deps (.module app holes program)).zip
+        ((Internal.deps (.module app holes program)).map fun d => (d.input, o.ask d.input)) :=
+        List.mem_of_find?_eq_some found
+      have paired := List.zip_map' (f := id) (g := fun d : Internal.Dep => (d.input, o.ask d.input))
+        (l := Internal.deps (.module app holes program))
+      rw [List.map_id] at paired
+      rw [paired] at member
+      obtain ⟨d, hd, same⟩ := List.mem_map.mp member
+      cases same
+      refine ⟨d, hd, rfl, ?_⟩
+      have := of_decide_eq_true located
+      rwa [o.agrees] at this
 
 end Effect4.Program.Check

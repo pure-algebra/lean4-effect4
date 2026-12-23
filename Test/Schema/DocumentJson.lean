@@ -78,8 +78,8 @@ def refusal (path : List String) (reason : DocumentReason) {α : Type} : Read α
 #guard Representation.ofJson (node "UniqueSymbol" [("symbol", s "Symbol(é)")]) =
   .ok (.uniqueSymbol none [] ⟨"é"⟩)
 
--- a finite evaluation of the open goal `ofJson_image`: the document that reaches every tag and
--- both checks is admitted at the public bound
+-- a finite evaluation at the public bound, where `document_complete` says nothing: the document that
+-- reaches every tag and both checks is admitted
 #guard (Document.ofJson Test.Codegen.SchemaGenerationCoverage.document.toJson).toBool
 
 /-! ## The preparation: the table, the order, substitution, union shape -/
@@ -160,7 +160,7 @@ def observed : List (List (Option Ty)) :=
       some (.exitOf (.union todoRecord .null) sqlError)]
   , [some .int, some .bool, some sqlError, some (.exitOf .bool sqlError)] ]
 
--- a finite evaluation of the open goal `ofJson_image`: every document rc.112 wrote is admitted
+-- a finite evaluation at the public bound: every document rc.112 wrote is admitted
 #guard match (Lean.Json.parse fixtureText).toOption.bind (Tools.JsonBridge.ofLeanJson 4096) with
   | some j =>
     ((arrOf (fieldOf j "rpcs")).all fun rpc => parts.all fun p =>

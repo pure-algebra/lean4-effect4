@@ -294,6 +294,142 @@ theorem sortE_perm (es : List (String × Json)) : (sortE es).Perm es := by
   have := step es []
   rwa [List.nil_append] at this
 
+/-! ## The normal form is normal, and a field of it is the field's normal form
+
+`document-json-complete` reads both: the persisted-document reader reads normal forms alone, and
+writes back what it read. -/
+
+/-- Entries in key order: no later key is below an earlier one. -/
+def SortedE (l : List (String × Json)) : Prop :=
+  l.Pairwise fun a b => Field.ltKey (keyBytes b.1) (keyBytes a.1) = false
+
+/-- "Not below" is transitive: the order on keys is total. -/
+theorem notBelow_trans {a b c : List Nat} (hba : Field.ltKey b a = false)
+    (hcb : Field.ltKey c b = false) : Field.ltKey c a = false := by
+  cases h : Field.ltKey c a with
+  | false => rfl
+  | true =>
+    by_cases hab : a = b
+    · subst hab; rw [h] at hcb; exact hcb
+    · have below := Field.ltKey_total (fun same => hab same.symm) hba
+      rw [Field.ltKey_trans h below] at hcb
+      exact hcb
+
+/-- An insertion keeps the order. A step of `sortE_sorted`. -/
+theorem insertE_sorted (e : String × Json) : ∀ {l : List (String × Json)}, SortedE l →
+    SortedE (insertE e l)
+  | [], _ => List.pairwise_singleton _ _
+  | f :: fs, h => by
+    unfold insertE
+    obtain ⟨head, tail⟩ := List.pairwise_cons.mp h
+    split
+    · next below =>
+      refine List.pairwise_cons.mpr ⟨fun g hg => ?_, h⟩
+      have first := Field.ltKey_asymm below
+      rcases List.mem_cons.mp hg with rfl | later
+      · exact first
+      · exact notBelow_trans first (head g later)
+    · next above =>
+      refine List.pairwise_cons.mpr ⟨fun g hg => ?_, insertE_sorted e tail⟩
+      rcases List.mem_cons.mp ((insertE_perm e fs).mem_iff.mp hg) with rfl | later
+      · exact Bool.eq_false_iff.mpr above
+      · exact head g later
+
+/-- The sort orders the entries. A step of `normJ_idem`. -/
+theorem sortE_sorted (es : List (String × Json)) : SortedE (sortE es) := by
+  suffices ∀ (es acc : List (String × Json)), SortedE acc →
+      SortedE (es.foldl (fun acc e => insertE e acc) acc) from this es [] List.Pairwise.nil
+  intro es
+  induction es with
+  | nil => exact fun _ h => h
+  | cons e es ih => exact fun acc h => ih _ (insertE_sorted e h)
+
+/-- An entry below no other goes last. A step of `sortE_of_sorted`. -/
+theorem insertE_last (e : String × Json) : ∀ {l : List (String × Json)},
+    (∀ f ∈ l, Field.ltKey (keyBytes e.1) (keyBytes f.1) = false) → insertE e l = l ++ [e]
+  | [], _ => rfl
+  | f :: fs, h => by
+    unfold insertE
+    rw [h f List.mem_cons_self]
+    simp only [Bool.false_eq_true, ↓reduceIte, List.cons_append]
+    rw [insertE_last e fun g hg => h g (List.mem_cons_of_mem f hg)]
+
+/-- Sorting sorted entries changes nothing. -/
+theorem sortE_of_sorted {es : List (String × Json)} (h : SortedE es) : sortE es = es := by
+  suffices ∀ (es acc : List (String × Json)), SortedE (acc ++ es) →
+      es.foldl (fun acc e => insertE e acc) acc = acc ++ es from this es [] h
+  intro es
+  induction es with
+  | nil => intro acc _; exact (List.append_nil acc).symm
+  | cons e es ih =>
+    intro acc h
+    have before := (List.pairwise_append.mp h).2.2
+    rw [List.foldl_cons, insertE_last e fun f hf => before f hf e List.mem_cons_self,
+      ih _ (by rwa [List.append_assoc]), List.append_assoc]
+    rfl
+
+/-- An insertion reads the keys alone. A step of `sortE_map`. -/
+theorem insertE_map (f : Json → Json) (e : String × Json) : ∀ l : List (String × Json),
+    (insertE e l).map (fun e => (e.1, f e.2)) =
+      insertE (e.1, f e.2) (l.map fun e => (e.1, f e.2))
+  | [] => rfl
+  | g :: gs => by
+    unfold insertE
+    simp only [List.map_cons]
+    split <;> simp only [List.map_cons, insertE_map f e gs]
+
+/-- Sorting reads the keys alone, so it commutes with a map of the values. -/
+theorem sortE_map (f : Json → Json) (es : List (String × Json)) :
+    (sortE es).map (fun e => (e.1, f e.2)) = sortE (es.map fun e => (e.1, f e.2)) := by
+  suffices ∀ (es acc : List (String × Json)),
+      (es.foldl (fun acc e => insertE e acc) acc).map (fun e => (e.1, f e.2)) =
+        (es.map fun e => (e.1, f e.2)).foldl (fun acc e => insertE e acc)
+          (acc.map fun e => (e.1, f e.2)) from this es []
+  intro es
+  induction es with
+  | nil => exact fun _ => rfl
+  | cons e es ih => intro acc; rw [List.foldl_cons, ih, insertE_map]; rfl
+
+mutual
+/-- **The normal form is normal**: `normJ` is idempotent. -/
+theorem normJ_idem : ∀ j : Json, normJ (normJ j) = normJ j
+  | .arr js => by rw [normJ_arr, normJ_arr, List.map_map]; exact congrArg _ (normJs_idem js)
+  | .obj es => by
+    rw [normJ_obj, normJ_obj, sortE_map, normEs_idem es, sortE_of_sorted (sortE_sorted _)]
+  | .null | .bool _ | .number _ | .str _ => rfl
+theorem normJs_idem : ∀ js : List Json, js.map (normJ ∘ normJ) = js.map normJ
+  | [] => rfl
+  | j :: js => by rw [List.map_cons, List.map_cons, Function.comp, normJ_idem j, normJs_idem js]
+theorem normEs_idem : ∀ es : List (String × Json),
+    (es.map fun e => (e.1, normJ e.2)).map (fun e => (e.1, normJ e.2)) =
+      es.map fun e => (e.1, normJ e.2)
+  | [] => rfl
+  | (k, j) :: es => by simp only [List.map_cons, normJ_idem j, normEs_idem es]
+end
+
+/-- A field of the normal form is the field's normal form, where no key repeats. -/
+theorem lookup_normJ {es : List (String × Json)} (once : (es.map Prod.fst).Nodup) (k : String) :
+    List.lookup k (sortE (es.map fun e => (e.1, normJ e.2))) = (List.lookup k es).map normJ := by
+  have order := sortE_perm (es.map fun e => (e.1, normJ e.2))
+  have keys : ((es.map fun e => (e.1, normJ e.2)).map Prod.fst) = es.map Prod.fst := by
+    rw [List.map_map]; rfl
+  have sorted : ((sortE (es.map fun e => (e.1, normJ e.2))).map Prod.fst).Nodup :=
+    (order.map Prod.fst).nodup_iff.mpr (keys ▸ once)
+  cases found : List.lookup k es with
+  | some v =>
+    exact Constructive.List.lookup_of_mem_nodup sorted (order.mem_iff.mpr
+      (List.mem_map_of_mem (f := fun e : String × Json => (e.1, normJ e.2))
+        (Constructive.List.lookup_mem es k v found)))
+  | none =>
+    cases there : List.lookup k (sortE (es.map fun e => (e.1, normJ e.2))) with
+    | none => rfl
+    | some w =>
+      obtain ⟨⟨k', v⟩, member, same⟩ := List.mem_map.mp
+        (order.mem_iff.mp (Constructive.List.lookup_mem _ k w there))
+      cases same
+      rw [Constructive.List.lookup_of_mem_nodup once member] at found
+      cases found
+
 /-! ## The object reader is order-blind: `fields?` and `payload?` commute with `N_J` -/
 
 /-- The value of a list's only entry. -/
