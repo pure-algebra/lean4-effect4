@@ -1318,10 +1318,6 @@ def emitPayloadOrders (rs : List Row) (orders : List PayloadOrder) : List String
   for (_, i) in orders.zipIdx do
     s := s ++ [s!"  case case{i+1} => intro _; exact ⟨rfl, rfl⟩"]
   s := s ++ [s!"  case case{orders.length+1} => intro h; exact Bool.noConfusion h", ""]
-  for order in orders do
-    s := s ++ [s!"theorem payloadRule_{order.head} (available promised) :",
-      s!"    payloadRule (.{order.head} available) (.{order.head} promised) =",
-      s!"      decide ({order.relation} promised available) := rfl", ""]
   s := s ++ ["theorem payloadRule_sub {a b : Ty} (h : payloadRule a b = true) : sub a b = true := by",
     "  revert h", "  fun_cases payloadRule a b"]
   for (order, i) in orders.zipIdx do
@@ -1395,14 +1391,6 @@ def emitPayloadOrders (rs : List Row) (orders : List PayloadOrder) : List String
     s := s ++ [s!"  case case{i+1} available promised =>", "    intro hab hba",
       s!"    rw [{order.subLaw}] at hba; exact payloadRule_antisymm hab hba"]
   s := s ++ [s!"  case case{orders.length+1} => intro hab _; exact Bool.noConfusion hab", ""]
-  for side in ["left", "right"] do
-    let arg := if side == "left" then "a" else "b"
-    s := s ++ [s!"theorem payloadRule_leaf_{side} \{a b : Ty} \{head : LeafHead}",
-      s!"    (h : leafHead {arg} = some head) : payloadRule a b = false := by",
-      "  revert h", "  fun_cases payloadRule a b"]
-    for (_, i) in orders.zipIdx do
-      s := s ++ [s!"  case case{i+1} => intro h; cases h"]
-    s := s ++ [s!"  case case{orders.length+1} => intro _; rfl", ""]
   s := s ++ ["theorem payloadRule_sameHead {a b : Ty} (hh : sameHead a b = true) :",
     "    payloadRule a a = payloadRule a b := by", "  revert hh", "  fun_cases sameHead a b"]
   let matched := rs.filter fun r => !notCongruent.any (fun pair => pair.1 == r.ctor.name)

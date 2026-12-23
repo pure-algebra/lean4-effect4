@@ -58,7 +58,9 @@ Each item keeps its record. None starts before the finish line.
   4c landed.
 - **One failure spelling** (row 451 (4)).
 - **The minimal authoring root** (row 450 (5)).
-- **The typed-editing concept and the 480-line law cut** (row 446 (6)).
+- **The typed-editing concept** (row 446 (6)).
+- **The proof graph's next folds** (row 453 (7)): the host-free loop agreement, C4b, and the results that no
+  claim needs.
 - **The view kit's pare-back** (row 447 (4) and (5)).
 - **Deferred designs**: the store and the log, the carrier packages, the exchange (`coherence.md`
   §9.2).

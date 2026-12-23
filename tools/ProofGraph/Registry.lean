@@ -428,6 +428,9 @@ def registry : Registry where
     { id := "answer-flow-history", concept := "store-typing", role := .preservation
       title := "A per-fiber frame predicate that each command keeps, given its local facts at each arm, holds through every admitted history of a program of the direct lexical fragment (PlaceFunding.NativeFlow.history), and a place ledger whose debit reads it stays funded (LocalOn.history_funded); nothing of a crew's answer-class model, its local facts, progress or a host observation"
       pointer := .witness `Effect4.Program.PlaceFunding.NativeFlow.history },
+    { id := "handles-minted", concept := "store-typing", role := .preservation
+      title := "Every handle that a replayed machine holds names an object the machine allocated, for every raw program, fuel and tape, when the loaded machine's handles are allocated and each host answer names handles of the machine that it meets; a cause's interruptor is outside (E4-HANDLE-CE-002), and nothing of typing"
+      pointer := .witness `Effect4.Program.handles_minted },
     -- 2. residual-program-typing
     { id := "instantiated-formation", concept := "residual-program-typing", role := .compatibility
       title := "Successful row template use checks instantiated map keys and deferred error columns"
@@ -570,6 +573,9 @@ def registry : Registry where
     { id := "pool-drain-waits", concept := "scope-lifetime-finalization", role := .inversion
       title := "The closer's step of Pool's model answers that the pool is drained exactly when no lease is outstanding, it enrols the closer exactly otherwise, and it changes the waiters alone (a helper of pool-close-waits; one transition: no wait along a run, no progress of the closer and no finalizer's run; decisions rows 268 and 276)"
       pointer := .witness `Effect4.Pool.Model.drain_waits },
+    { id := "fork-ledger-static-sites", concept := "scope-lifetime-finalization", role := .simulation
+      title := "Each fork of the machine (fork, forkIn, forkScoped with an ambient scope, a race's entrant) appends one ledger record: the new fiber, its parent, its daemon flag and the site that the program names; nothing of a forkScoped with no scope"
+      pointer := .witness `Effect4.Api.supervision_static_origins },
     -- 4. reactive-scheduling
     { id := "machine-typed-not-halted", concept := "reactive-scheduling", role := .inversion
       title := "No halted machine configuration satisfies the MachineTyped invariant"
@@ -673,6 +679,9 @@ def registry : Registry where
     { id := "pool-select-takes-first", concept := "reactive-scheduling", role := .inversion
       title := "One selection of Pool's model takes the first waiters of the state that it finds, at most its count, and it changes the waiters alone (a helper of pool-wake-selection; one selection, no run and no liveness)"
       pointer := .witness `Effect4.Pool.Model.select_takes_first },
+    { id := "replay-fuel-refines", concept := "reactive-scheduling", role := .monotonicity
+      title := "More command fuel refines a replay on every tape from one machine: a frontier's trace is a prefix, and a finished or stuck result is unchanged; no progress"
+      pointer := .witness `Effect4.Machine.replay_obs_mono },
     -- 5. exact-codecs
     { id := "type-metadata-exact", concept := "exact-codecs", role := .compatibility
       title := "Structural TypeScript metadata retains the exact stored Ty declaration"
@@ -1082,6 +1091,9 @@ def registry : Registry where
     { id := "source-session-undo", concept := "initial-algebras-folds", role := .compatibility
       title := "An edit of a sketch as written, then the edit that puts back the old sub-program, restores a coherent source session exactly; nothing of undoing a run (decisions row 373 (7))"
       pointer := .witness `Effect4.Program.SourceSession.feed_undo },
+    { id := "rows-meaning-control-instance", concept := "initial-algebras-folds", role := .fundamentalProperty
+      title := "The budgeted meaning with host rows is the control algebra's instance at the rows' signature, by equality of folds; the other five call-tree meanings have the same connector (decisions row 344)"
+      pointer := .witness `Effect4.Program.Denote.denoteRowsB_eq_ctl },
     -- 8. context-requirements
     { id := "layer-provide-assoc-conditional", concept := "context-requirements", role := .compatibility
       title := "Provide associates when keys read from the inner layer remain provided by the middle or required by the inner"
@@ -1119,6 +1131,9 @@ def registry : Registry where
     { id := "build-total", concept := "context-requirements", role := .progress
       title := "Build totality: under a typed leaf semantics, a layer the checker types builds under every context satisfying its requirement row, and the built context satisfies its output row (restored, decisions row 147)"
       pointer := .witness `Effect4.Program.Provision.build_total },
+    { id := "fresh-layer-map-isolated", concept := "context-requirements", role := .preservation
+      title := "Store steps that run through a fresh memo map leave it isolated: an entry that its region reads has its owner in that region, and every earlier map is unchanged; nothing of a program-level provideLayer that selects another map (DI-71)"
+      pointer := .witness `Effect4.Program.LayerSharing.fresh_never_shares },
     -- 9. host-session-protocol
     { id := "checker-ask-value", concept := "host-session-protocol", role := .compatibility
       title := "Every certified oracle's ask returns exactly the uncached checker's verdict, and semantic traces hold answers, not invocation counts; no admission, native execution or progress claim"
