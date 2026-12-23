@@ -55,7 +55,7 @@ theorem serviceDefs_mem {app : Application NativeOp} {service : String}
   cases h
   rcases List.mem_cons.mp hd with rfl | hd
   · exact .inl rfl
-  · obtain ⟨e, he, hf⟩ := mapM_ok_mem hm d hd
+  · obtain ⟨e, he, hf⟩ := Constructive.List.mapM_ok_source hm d hd
     obtain ⟨t, ht, hf⟩ := bind_ok hf
     cases hf
     exact .inr ⟨e, he, t, ht, rfl⟩
@@ -113,7 +113,7 @@ theorem serviceDefs_of_refused {app : Application NativeOp} {service : String}
   | ok defs =>
     unfold serviceDefs at h
     obtain ⟨methods, hm, _⟩ := bind_ok h
-    obtain ⟨d, hd⟩ := mapM_ok_each hm e he
+    obtain ⟨d, -, hd⟩ := Constructive.List.mapM_ok_answer hm e he
     obtain ⟨t, ht, _⟩ := bind_ok hd
     rw [hr] at ht
     cases ht

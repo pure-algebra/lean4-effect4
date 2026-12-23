@@ -92,26 +92,13 @@ abbrev ReadsAll (srcs : List TermSrc) (env : Env) (path : List Nat) (vals : List
     (vs : List Val) : Prop :=
   ListRel (fun src v => Reads src env path vals v) srcs vs
 
-theorem mapM_loop_ok {α β ε : Type} (f : α → Except ε β) :
-    ∀ (xs : List α) (ys acc : List β), ListRel (fun x y => f x = .ok y) xs ys →
-      List.mapM.loop f xs acc = .ok (acc.reverse ++ ys)
-  | [], _, acc, h => by
-    cases h
-    show Except.ok acc.reverse = _
-    rw [List.append_nil]
-  | x :: xs, _, acc, h => by
-    cases h with
-    | cons hx rest =>
-      rename_i y ys
-      show (f x >>= fun b => List.mapM.loop f xs (b :: acc)) = _
-      rw [hx]
-      show List.mapM.loop f xs (y :: acc) = _
-      rw [mapM_loop_ok f xs ys (y :: acc) rest, List.reverse_cons, List.append_assoc]
-      rfl
-
+/-- A list whose elements are related to their answers is read to the answers. -/
 theorem mapM_ok {α β ε : Type} (f : α → Except ε β) (xs : List α) (ys : List β)
-    (h : ListRel (fun x y => f x = .ok y) xs ys) : xs.mapM f = .ok ys :=
-  mapM_loop_ok f xs ys [] h
+    (h : ListRel (fun x y => f x = .ok y) xs ys) : xs.mapM f = .ok ys := by
+  refine Constructive.List.mapM_ok_iff.mpr ?_
+  induction h with
+  | nil => rfl
+  | cons answer _ rest => rw [List.map_cons, List.map_cons, answer, rest]
 
 theorem evalTerms_ok (vals : List Val) :
     ∀ (ts : List Term) (vs : List Val), ListRel (fun t v => evalTerm vals t = some v) ts vs →

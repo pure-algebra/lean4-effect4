@@ -66,7 +66,7 @@ theorem app_scopedAt (atom : String) {args : List TermSrc} {env : Env} {path : L
   cases accepted
   apply termsOfList_scoped
   intro v member
-  obtain ⟨a, member, ha⟩ := mapM_ok_mem hvs v member
+  obtain ⟨a, member, ha⟩ := Constructive.List.mapM_ok_source hvs v member
   exact h a member v ha
 
 theorem field_scopedAt {target : TermSrc} {env : Env} {path : List Nat}
@@ -87,7 +87,7 @@ theorem record_scopedAt (fs : List (String × Bool × Ty)) {present : List (Stri
   cases accepted
   apply termsOfList_scoped
   intro v member
-  obtain ⟨x, member, hx⟩ := mapM_ok_mem hvs v member
+  obtain ⟨x, member, hx⟩ := Constructive.List.mapM_ok_source hvs v member
   exact h x member v hx
 
 theorem recordSet_scopedAt {target value : TermSrc} {env : Env} {path : List Nat}

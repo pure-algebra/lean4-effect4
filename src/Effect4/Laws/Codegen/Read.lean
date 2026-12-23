@@ -597,18 +597,9 @@ theorem invokedDef_some {sig : Signature Op} {spell : String → List RowArg →
 
 /-- Exactness of the functions' bodies: what reads as a list of functions of these binders is
 the bodies, each written back. A step of `read_exact`'s invocation arm. -/
-theorem mapM_read_exact (n : Nat) (bs : List Nat) :
-    ∀ (fns bodies : List Expr), fns.mapM (Binders.read n bs) = some bodies →
-      bodies.map (Binders.write n bs) = fns
-  | [], bodies, h => by
-    simp only [List.mapM_nil, pure, Option.some.injEq] at h
-    subst h
-    rfl
-  | f :: fs, bodies, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, pure,
-      Option.some.injEq] at h
-    obtain ⟨b, hb, rest, hrest, rfl⟩ := h
-    simp only [List.map_cons, Binders.read_exact n bs f b hb, mapM_read_exact n bs fs rest hrest]
+theorem mapM_read_exact (n : Nat) (bs : List Nat) (fns bodies : List Expr)
+    (h : fns.mapM (Binders.read n bs) = some bodies) : bodies.map (Binders.write n bs) = fns :=
+  (Constructive.List.mapM_exact (fun f b read => (Binders.read_exact n bs f b read).symm) h).symm
 
 /-- **An accepted invocation prints** (decisions row 340, slice HO-3b): the node `buildRow`
 accepted at the invocation's row folds to the row's printer on its folded arguments

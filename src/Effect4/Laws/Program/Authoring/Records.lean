@@ -17,7 +17,7 @@ theorem record_scoped (fields : List (String × Bool × Ty)) {present : List (St
   simp only [Term.scoped]
   apply termsOfList_scoped
   intro value member
-  obtain ⟨entry, member, resolved⟩ := mapM_ok_mem elaborated value member
+  obtain ⟨entry, member, resolved⟩ := Constructive.List.mapM_ok_source elaborated value member
   exact (scopeProof entry member).holds env path value resolved
 
 /-- Required field access retains the target's resolved scope. -/

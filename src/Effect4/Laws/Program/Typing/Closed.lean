@@ -314,7 +314,7 @@ theorem liftIn_closed {decls : TyDecls} (hdecls : ∀ d ∈ decls, d.2.closed = 
   obtain ⟨answers, hanswers, rfl⟩ := Option.map_eq_some_iff.mp typed
   refine UnionRule.joinAll_all (Q := fun a : Ty => a.closed = true) rfl UnionRule.closed_join
     fun c hc => ?_
-  obtain ⟨m, hm, hrule⟩ := UnionRule.mapM_source hanswers c hc
+  obtain ⟨m, hm, hrule⟩ := Constructive.List.mapM_source hanswers c hc
   exact member (closed_membersIn hdecls closed m hm) hrule
 
 /-- The field read under a table of closed bodies keeps closed types closed. -/

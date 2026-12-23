@@ -271,7 +271,7 @@ theorem fits_liftIn_transfer {α : Type} [UnionRule.Answer α] {w : World} {decl
   rw [UnionRule.liftIn_eq] at typed
   obtain ⟨answers, hanswers, rfl⟩ := Option.map_eq_some_iff.mp typed
   obtain ⟨m, hm, hfit⟩ := (fits_iff_membersIn hw t v).mp fit
-  obtain ⟨c, hc, hrule⟩ := UnionRule.mapM_answer hanswers m hm
+  obtain ⟨c, hc, hrule⟩ := Constructive.List.mapM_answer hanswers m hm
   exact UnionRule.joinAll_keeps (fun a b => left a b) (fun a b => right a b) hc
     (member hm hrule hfit)
 

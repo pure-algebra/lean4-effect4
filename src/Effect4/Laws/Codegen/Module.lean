@@ -368,21 +368,9 @@ theorem readModule_printModule {sig : Signature Op}
 /-- A property every successful element of a traversal carries, carried to the list. -/
 private theorem mapM_ok_forall {α β ε : Type} (f : α → Except ε β) (P : β → Prop)
     (step : ∀ a d, f a = .ok d → P d) (l : List α) {ds : List β}
-    (h : l.mapM f = .ok ds) : ∀ d ∈ ds, P d := by
-  induction l generalizing ds with
-  | nil =>
-    cases h
-    intro d mem
-    cases mem
-  | cons a rest ih =>
-    simp only [List.mapM_cons] at h
-    obtain ⟨b, hb, htail⟩ := bind_eq_ok.mp h
-    obtain ⟨bs, hbs, heq⟩ := bind_eq_ok.mp htail
-    cases heq
-    intro d mem
-    rcases List.mem_cons.mp mem with rfl | rest'
-    · exact step a d hb
-    · exact ih hbs d rest'
+    (h : l.mapM f = .ok ds) : ∀ d ∈ ds, P d := fun d mem => by
+  obtain ⟨a, _, answer⟩ := Constructive.List.mapM_ok_source h d mem
+  exact step a d answer
 
 /-- Every emitted layer declaration is plain: no annotation, exported. -/
 private theorem printCaptured_plain {sig : Signature Op} {history : History Op}

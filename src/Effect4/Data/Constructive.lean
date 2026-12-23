@@ -455,6 +455,125 @@ theorem decide_length_zero {α : Type} : ∀ (l : List α), decide (l.length = 0
   | [] => rfl
   | _ :: _ => rfl
 
+/-! ### Reading a list element by element
+
+`xs.mapM f` answers `ys` exactly when `f` answers each element of `xs` with the element of `ys` at
+its place. Stated as an equation of two maps (`mapM_some_iff`, `mapM_ok_iff`), the law needs no
+relation of lists, and each fact about a list reader is a fact about `map`: that it is exact, that
+it retracts a writer, that it keeps the length. Every reader and writer of a list in the tree rests
+on these laws. -/
+
+/-- **A list is read exactly when each element is**, for a reader that may answer `none`. -/
+theorem mapM_some_iff {α β : Type} {f : α → Option β} : ∀ {xs : List α} {ys : List β},
+    xs.mapM f = some ys ↔ xs.map f = ys.map some
+  | [], ys => by
+    cases ys <;> simp only [List.mapM_nil, List.map_nil, List.map_cons, pure, Option.some.injEq,
+      reduceCtorEq]
+  | x :: xs, ys => by
+    rw [List.mapM_cons]
+    cases answer : f x with
+    | none =>
+      cases ys <;> simp only [List.map_cons, List.map_nil, answer, bind, Option.bind_none,
+        reduceCtorEq, List.cons.injEq, false_and]
+    | some y =>
+      cases ys with
+      | nil =>
+        cases xs.mapM f <;> simp only [bind, Option.bind_some, Option.bind_none, pure,
+          Option.some.injEq, reduceCtorEq, List.map_cons, List.map_nil]
+      | cons z zs =>
+        have law := mapM_some_iff (f := f) (xs := xs) (ys := zs)
+        cases later : xs.mapM f with
+        | none =>
+          rw [later] at law
+          simp only [bind, Option.bind_some, Option.bind_none, List.map_cons, answer,
+            List.cons.injEq, ← law, reduceCtorEq, and_false]
+        | some ys =>
+          rw [later, Option.some.injEq] at law
+          simp only [bind, Option.bind_some, pure, List.map_cons, answer, List.cons.injEq, ← law,
+            Option.some.injEq]
+
+/-- **A list is read exactly when each element is**, for a reader that may refuse. -/
+theorem mapM_ok_iff {α β ε : Type} {f : α → Except ε β} : ∀ {xs : List α} {ys : List β},
+    xs.mapM f = .ok ys ↔ xs.map f = ys.map .ok
+  | [], ys => by
+    cases ys <;> simp only [List.mapM_nil, List.map_nil, List.map_cons, pure, Except.pure,
+      Except.ok.injEq, reduceCtorEq]
+  | x :: xs, ys => by
+    rw [List.mapM_cons]
+    cases answer : f x with
+    | error e =>
+      cases ys <;> simp only [List.map_cons, List.map_nil, answer, bind, Except.bind,
+        reduceCtorEq, List.cons.injEq, false_and]
+    | ok y =>
+      cases ys with
+      | nil =>
+        cases xs.mapM f <;> simp only [bind, Except.bind, pure, Except.pure,
+          Except.ok.injEq, reduceCtorEq, List.map_cons, List.map_nil]
+      | cons z zs =>
+        have law := mapM_ok_iff (f := f) (xs := xs) (ys := zs)
+        cases later : xs.mapM f with
+        | error e =>
+          rw [later] at law
+          simp only [bind, Except.bind, List.map_cons, answer,
+            List.cons.injEq, ← law, reduceCtorEq, and_false]
+        | ok ys =>
+          rw [later, Except.ok.injEq] at law
+          simp only [bind, Except.bind, pure, Except.pure, List.map_cons, answer, List.cons.injEq,
+            ← law, Except.ok.injEq]
+
+/-- Two images of one list, element by element: what `p` reads of an input is what `g` reads of its
+answer. With `p` a normaliser and `g` a writer, it is a reader's exactness. -/
+theorem map_of_answers {α β γ δ : Type} {f : α → γ} {k : β → γ} {p : α → δ} {g : β → δ} :
+    ∀ {xs : List α} {ys : List β}, xs.map f = ys.map k →
+      (∀ x ∈ xs, ∀ y ∈ ys, f x = k y → p x = g y) → xs.map p = ys.map g
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => nomatch h
+  | _ :: _, [], h, _ => nomatch h
+  | x :: xs, y :: ys, h, each => by
+    obtain ⟨head, tail⟩ := List.cons.inj h
+    rw [List.map_cons, List.map_cons, each x List.mem_cons_self y List.mem_cons_self head,
+      map_of_answers tail fun a ha b hb =>
+        each a (List.mem_cons_of_mem x ha) b (List.mem_cons_of_mem y hb)]
+
+/-- **A list reader is exact when its element reader is.** -/
+theorem mapM_exact {α β : Type} {read : α → Option β} {write : β → α}
+    (each : ∀ x y, read x = some y → x = write y) {xs : List α} {ys : List β}
+    (h : xs.mapM read = some ys) : xs = ys.map write := by
+  have := map_of_answers (p := id) (g := write) (mapM_some_iff.mp h) fun x _ y _ => each x y
+  rwa [List.map_id] at this
+
+/-- **A list reader retracts a list writer when its element reader does.** -/
+theorem mapM_retract {α β : Type} {write : α → β} {read : β → Option α} {xs : List α}
+    (each : ∀ x ∈ xs, read (write x) = some x) : (xs.map write).mapM read = some xs :=
+  mapM_some_iff.mpr (by rw [List.map_map]; exact List.map_congr_left each)
+
+/-- Each element of an answered list has its answer among the answers. -/
+theorem mapM_answer {α β : Type} {f : α → Option β} {xs : List α} {ys : List β}
+    (h : xs.mapM f = some ys) (x : α) (hx : x ∈ xs) : ∃ y ∈ ys, f x = some y := by
+  obtain ⟨y, hy, same⟩ := List.mem_map.mp (mapM_some_iff.mp h ▸ List.mem_map_of_mem (f := f) hx)
+  exact ⟨y, hy, same.symm⟩
+
+/-- Each answer is the answer of an element. -/
+theorem mapM_source {α β : Type} {f : α → Option β} {xs : List α} {ys : List β}
+    (h : xs.mapM f = some ys) (y : β) (hy : y ∈ ys) : ∃ x ∈ xs, f x = some y :=
+  List.mem_map.mp (mapM_some_iff.mp h ▸ List.mem_map_of_mem (f := some) hy)
+
+/-- Each element of a list that is not refused has its answer among the answers. -/
+theorem mapM_ok_answer {α β ε : Type} {f : α → Except ε β} {xs : List α} {ys : List β}
+    (h : xs.mapM f = .ok ys) (x : α) (hx : x ∈ xs) : ∃ y ∈ ys, f x = .ok y := by
+  obtain ⟨y, hy, same⟩ := List.mem_map.mp (mapM_ok_iff.mp h ▸ List.mem_map_of_mem (f := f) hx)
+  exact ⟨y, hy, same.symm⟩
+
+/-- Each answer of a list that is not refused is the answer of an element. -/
+theorem mapM_ok_source {α β ε : Type} {f : α → Except ε β} {xs : List α} {ys : List β}
+    (h : xs.mapM f = .ok ys) (y : β) (hy : y ∈ ys) : ∃ x ∈ xs, f x = .ok y :=
+  List.mem_map.mp (mapM_ok_iff.mp h ▸ List.mem_map_of_mem (f := Except.ok) hy)
+
+/-- A list that is not refused keeps its length. -/
+theorem mapM_ok_length {α β ε : Type} {f : α → Except ε β} {xs : List α} {ys : List β}
+    (h : xs.mapM f = .ok ys) : ys.length = xs.length := by
+  simpa only [List.length_map] using (congrArg List.length (mapM_ok_iff.mp h)).symm
+
 end List
 
 end Effect4.Constructive

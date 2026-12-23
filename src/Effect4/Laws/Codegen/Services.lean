@@ -210,19 +210,6 @@ def serviceInfo (defs : List DefDecl) (sv : Service) :
   (sv.name, ((defs[sv.init]?).map (·.name)).getD "",
     sv.methods.map fun x => (x.1, ((defs[x.2.1]?).map (·.name)).getD "", x.2.2))
 
-/-- A list that `mapM` maps without failing keeps its length. -/
-theorem length_of_mapM_ok {α β ε : Type} {f : α → Except ε β} :
-    ∀ {l : List α} {r : List β}, l.mapM f = .ok r → r.length = l.length
-  | [], r, h => by
-    cases h
-    rfl
-  | a :: l, r, h => by
-    rw [List.mapM_cons] at h
-    obtain ⟨b, -, rest⟩ := bind_eq_ok.mp h
-    obtain ⟨bs, hbs, heq⟩ := bind_eq_ok.mp rest
-    cases heq
-    exact congrArg Nat.succ (length_of_mapM_ok hbs)
-
 /-- `arity` argument types read off a request. -/
 theorem length_methodArgTys : ∀ (n : Nat) (t : Ty) {tys : List Ty},
     methodArgTys n t = some tys → tys.length = n
@@ -263,18 +250,11 @@ theorem length_methodArgs {state : Ty} {d : DefDecl} {n : Nat} {tys : List Ty}
 /-- The names of what `mapM` builds, when each built value is named by the first component of its
 input. A step of `readServiceMethods_ok`: a closure's parameters are named `a1` to `an`. -/
 theorem names_of_mapM {f : String × Ty → Except PrintRefusal TypeScript.Parameter}
-    (hf : ∀ p q, f p = .ok q → q.name = p.1) :
-    ∀ {l : List (String × Ty)} {params : List TypeScript.Parameter},
-      l.mapM f = .ok params → params.map (·.name) = l.map (·.1)
-  | [], params, h => by
-    cases h
-    rfl
-  | p :: l, params, h => by
-    rw [List.mapM_cons] at h
-    obtain ⟨q, hq, rest⟩ := bind_eq_ok.mp h
-    obtain ⟨qs, hqs, heq⟩ := bind_eq_ok.mp rest
-    cases heq
-    simp only [List.map_cons, hf p q hq, names_of_mapM hf hqs]
+    (hf : ∀ p q, f p = .ok q → q.name = p.1) {l : List (String × Ty)}
+    {params : List TypeScript.Parameter} (h : l.mapM f = .ok params) :
+    params.map (·.name) = l.map (·.1) :=
+  (Constructive.List.map_of_answers (Constructive.List.mapM_ok_iff.mp h)
+    fun p _ q _ built => (hf p q built).symm).symm
 
 /-- The tuple of a nonempty list of arguments is recognized as that tuple. A step of
 `readServiceMethods_ok`. -/
@@ -346,7 +326,7 @@ theorem readServiceMethods_ok {sig : Signature Op} {service : String} {defs : Li
         have hargs : (argNames n).length = n := by
           simp only [argNames, List.length_map, List.length_range]
         have hlen : params.length = n := by
-          rw [length_of_mapM_ok hparams, List.length_zip, length_methodArgs htys, hargs,
+          rw [Constructive.List.mapM_ok_length hparams, List.length_zip, length_methodArgs htys, hargs,
             Nat.min_self]
         have hnames : params.map (·.name) = argNames n := by
           rw [names_of_mapM (fun p q hpq => by
@@ -354,7 +334,7 @@ theorem readServiceMethods_ok {sig : Signature Op} {service : String} {defs : Li
               cases heq
               rfl) hparams,
             List.map_fst_zip (by rw [hargs, length_methodArgs htys]; exact Nat.le_refl n)]
-        have hfnslen : fns.length = d.params.length := length_of_mapM_ok hfns
+        have hfnslen : fns.length = d.params.length := Constructive.List.mapM_ok_length hfns
         have hfst : (d.params.zip fns).map Prod.fst = d.params :=
           List.map_fst_zip (by rw [hfnslen]; exact Nat.le_refl _)
         have hpassed : ((d.params.zip fns).map fun q =>

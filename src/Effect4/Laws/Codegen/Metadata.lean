@@ -20,17 +20,8 @@ theorem readByte_writeByte (b : UInt8) : readByte (writeByte b) = some b := by
   simp only [writeByte, readByte]
   rw [if_pos (UInt8.toNat_lt b), UInt8.ofNat_toNat]
 
-theorem readByteList_writeByteList (bs : Bytes) :
-    (bs.map writeByte).mapM readByte = some bs := by
-  induction bs with
-  | nil => rfl
-  | cons b bs ih =>
-    simp only [List.map_cons, List.mapM_cons, readByte_writeByte, ih,
-      Option.bind_eq_bind, Option.bind_some]
-    rfl
-
 theorem readBytes_writeBytes (bs : Bytes) : readBytes (writeBytes bs) = some bs :=
-  readByteList_writeByteList bs
+  Constructive.List.mapM_retract fun b _ => readByte_writeByte b
 
 theorem readNat_writeNat (n : Nat) : readNat (writeNat n) = some n := by
   simp only [writeNat, readNat, readBytes_writeBytes, Option.bind_eq_bind, Option.bind_some]
@@ -52,23 +43,11 @@ theorem readByte_exact (e : Expr) (b : UInt8) (h : readByte e = some b) :
     · exact nomatch h
   · exact nomatch h
 
-theorem readByteList_exact : ∀ (es : List Expr) (bs : Bytes),
-    es.mapM readByte = some bs → bs.map writeByte = es
-  | [], _, h => by
-    cases h
-    rfl
-  | e :: es, _, h => by
-    simp only [List.mapM_cons] at h
-    obtain ⟨b, hb, h⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨bs, hbs, h⟩ := Option.bind_eq_some_iff.mp h
-    cases h
-    simp only [List.map_cons, readByte_exact e b hb, readByteList_exact es bs hbs]
-
 theorem readBytes_exact (e : Expr) (bs : Bytes) (h : readBytes e = some bs) :
     writeBytes bs = e := by
   unfold readBytes at h
   split at h
-  · next es => exact congrArg Expr.arr (readByteList_exact es bs h)
+  · next es => exact congrArg Expr.arr (Constructive.List.mapM_exact (fun e b read => (readByte_exact e b read).symm) h).symm
   · exact nomatch h
 
 theorem readNat_exact (e : Expr) (n : Nat) (h : readNat e = some n) : writeNat n = e := by

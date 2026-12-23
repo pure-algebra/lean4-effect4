@@ -1776,12 +1776,9 @@ theorem defName_not_reserved (hl : LawfulSpelling sig spell) {j : Nat} {d : DefD
   cases named
 
 /-- The functions' bodies of written functions are the bodies. -/
-theorem mapM_read_write (n : Nat) (bs : List Nat) :
-    ∀ (bodies : List Expr), (bodies.map (Binders.write n bs)).mapM (Binders.read n bs) = some bodies
-  | [] => rfl
-  | b :: rest => by
-    simp only [List.map_cons, List.mapM_cons, Binders.read_write, mapM_read_write n bs rest,
-      Option.bind_eq_bind, Option.bind_some, pure]
+theorem mapM_read_write (n : Nat) (bs : List Nat) (bodies : List Expr) :
+    (bodies.map (Binders.write n bs)).mapM (Binders.read n bs) = some bodies :=
+  Constructive.List.mapM_retract fun body _ => Binders.read_write n bs body
 
 /-- **The invocation reads its image back** (decisions row 340, slice HO-3b): the printed name
 spells the invocation of the definition (`invokedDef_of_def`), the request reads back as the

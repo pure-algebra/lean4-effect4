@@ -124,23 +124,6 @@ theorem termsOfList_scoped {n : Nat} {ts : List Term} (h : ∀ t ∈ ts, Term.sc
     simp only [termsOfList, Terms.scoped, Bool.and_eq_true]
     exact ⟨h t (by simp), ih fun u hu => h u (by simp [hu])⟩
 
-theorem mapM_ok_mem {α β ε : Type} {f : α → Except ε β} :
-    ∀ {l : List α} {ys : List β}, l.mapM f = .ok ys → ∀ y ∈ ys, ∃ a ∈ l, f a = .ok y := by
-  intro l
-  induction l with
-  | nil => intro ys h y hy; cases h; simp at hy
-  | cons a as ih =>
-    intro ys h y hy
-    simp only [List.mapM_cons] at h
-    obtain ⟨b, hb, h⟩ := bind_ok h
-    obtain ⟨bs, hbs, h⟩ := bind_ok h
-    cases h
-    simp only [List.mem_cons] at hy
-    rcases hy with rfl | hy
-    · exact ⟨a, by simp, hb⟩
-    · obtain ⟨a', ha', hf⟩ := ih hbs y hy
-      exact ⟨a', by simp [ha'], hf⟩
-
 /-- A refusal of `mapM` over `Except` is the refusal of one element. -/
 theorem mapM_error_mem {α β ε : Type} {f : α → Except ε β} :
     ∀ {l : List α} {r : ε}, l.mapM f = .error r → ∃ a ∈ l, f a = .error r := by
@@ -167,21 +150,6 @@ theorem mapM_error_mem {α β ε : Type} {f : α → Except ε β} :
         rw [hrest] at h
         cases h
 
-/-- A successful `mapM` over `Except` succeeds at each element. -/
-theorem mapM_ok_each {α β ε : Type} {f : α → Except ε β} :
-    ∀ {l : List α} {ys : List β}, l.mapM f = .ok ys → ∀ a ∈ l, ∃ b, f a = .ok b := by
-  intro l
-  induction l with
-  | nil => intro ys _ a ha; cases ha
-  | cons a as ih =>
-    intro ys h a' ha'
-    simp only [List.mapM_cons] at h
-    obtain ⟨b, hb, h⟩ := bind_ok h
-    obtain ⟨bs, hbs, _⟩ := bind_ok h
-    rcases List.mem_cons.mp ha' with rfl | ha'
-    · exact ⟨b, hb⟩
-    · exact ih hbs a' ha'
-
 /-- An atom's arguments share its scope. -/
 theorem app_scoped (atom : String) {args : List TermSrc} (h : ∀ a ∈ args, a.Scoped) :
     (app atom args).Scoped := by
@@ -192,7 +160,7 @@ theorem app_scoped (atom : String) {args : List TermSrc} (h : ∀ a ∈ args, a.
   simp only [Term.scoped]
   apply termsOfList_scoped
   intro v hv
-  obtain ⟨a, ha, hfa⟩ := mapM_ok_mem hvs v hv
+  obtain ⟨a, ha, hfa⟩ := Constructive.List.mapM_ok_source hvs v hv
   exact (h a ha).holds env p v hfa
 
 /-- A declared layer by name is a reference, and a reference is closed. -/

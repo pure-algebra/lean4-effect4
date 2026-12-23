@@ -1,5 +1,6 @@
 module
 
+public import Effect4.Data.Constructive
 public import Effect4.Store.Domain.Shape
 public import Effect4.Schema.OfShape
 public import Effect4.Store.Carrier.Image
@@ -505,23 +506,12 @@ section Containers
 
 variable {α : Type} [Canonical α]
 
-theorem mapM_ofVal_map_toVal (xs : List α) : (xs.map toVal).mapM (ofVal (α := α)) = some xs := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => simp [List.mapM_cons, ofVal_toVal, ih]
+theorem mapM_ofVal_map_toVal (xs : List α) : (xs.map toVal).mapM (ofVal (α := α)) = some xs :=
+  Constructive.List.mapM_retract fun x _ => ofVal_toVal x
 
-theorem mapM_ofVal_exact : ∀ (vs : List Val) (xs : List α),
-    vs.mapM (ofVal (α := α)) = some xs → vs = xs.map toVal
-  | [], xs, h => by
-    simp only [List.mapM_nil] at h
-    injection h with h
-    subst h
-    rfl
-  | v :: vs, xs, h => by
-    simp only [List.mapM_cons, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
-    obtain ⟨a, ha, as, has, hx⟩ := h
-    subst hx
-    rw [List.map_cons, ← ofVal_exact ha, ← mapM_ofVal_exact vs as has]
+theorem mapM_ofVal_exact (vs : List Val) (xs : List α)
+    (h : vs.mapM (ofVal (α := α)) = some xs) : vs = xs.map toVal :=
+  Constructive.List.mapM_exact (fun _ _ read => ofVal_exact read) h
 
 instance instCanonicalList : Canonical (List α) where
   shape := ⟨.list (shape α).root, (shape α).defs⟩

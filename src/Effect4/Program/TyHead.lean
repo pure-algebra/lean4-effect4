@@ -231,16 +231,11 @@ theorem Ty.membersIn_of_noRefs {decls : TyDecls} {t : Ty}
   | cons _ _ => exact Ty.headMembers_of_noRefs h
 
 /-- An answered read of a list answers at each element. -/
-theorem UnionRule.mapM_isSome {β γ : Type} {f : β → Option γ} :
-    ∀ {xs : List β} {ys : List γ}, xs.mapM f = some ys → ∀ x ∈ xs, (f x).isSome = true
-  | [], _, _, _, hx => absurd hx List.not_mem_nil
-  | x :: xs, ys, h, y, hy => by
-    simp only [List.mapM_cons, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
-    obtain ⟨a, ha, rest, hrest, _⟩ := h
-    rcases List.mem_cons.mp hy with rfl | hy
-    · rw [ha]
-      rfl
-    · exact UnionRule.mapM_isSome hrest y hy
+theorem UnionRule.mapM_isSome {β γ : Type} {f : β → Option γ} {xs : List β} {ys : List γ}
+    (h : xs.mapM f = some ys) (x : β) (hx : x ∈ xs) : (f x).isSome = true := by
+  obtain ⟨_, _, answer⟩ := Constructive.List.mapM_answer h x hx
+  rw [answer]
+  rfl
 
 /-- No union member that a rule answers at is a declared reference, where the rule refuses every
 reference. -/

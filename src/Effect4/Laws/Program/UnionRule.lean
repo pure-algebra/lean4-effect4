@@ -57,7 +57,7 @@ The laws, in order:
 `never`, the member rule at one union member and the join at a union (`lift_unique`, at the
 carrier `Ty`). `UnionRule.Answer` is its algebra: a least answer and a join.
 
-Three parts carry the proofs: a list read element by element (`mapM_answer`, `mapM_source`,
+Three parts carry the proofs: a list read element by element (`Constructive.List.mapM_answer`, `Constructive.List.mapM_source`,
 `mapM_total`), the join of a list (`joinAll_keeps`, `joinAll_all`), and the order of a carrier
 (`AnswerOrder`, `le_joinAll`, `joinAll_le`).
 
@@ -106,33 +106,6 @@ theorem mapM_cons_eq_some {β γ : Type} {f : β → Option γ} {x : β} {xs : L
     exact ⟨y, rest, hy, hrest, rfl⟩
   · rintro ⟨y, rest, hy, hrest, rfl⟩
     exact ⟨y, hy, rest, hrest, rfl⟩
-
-/-- Each element of an answered list has its answer among the answers. A step of `lift_mono`,
-`lift_transfer` and `lift_upper`. -/
-@[semantics "subtyping-algebra" (requirement := R14)]
-theorem mapM_answer {β γ : Type} {f : β → Option γ} :
-    ∀ {xs : List β} {ys : List γ}, xs.mapM f = some ys → ∀ x ∈ xs, ∃ y ∈ ys, f x = some y
-  | [], _, _, _, hx => absurd hx List.not_mem_nil
-  | _ :: _, _, h, x, hx => by
-    obtain ⟨y, rest, hy, hrest, rfl⟩ := mapM_cons_eq_some.mp h
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact ⟨y, List.mem_cons_self, hy⟩
-    · obtain ⟨z, hz, hxz⟩ := mapM_answer hrest x hx
-      exact ⟨z, List.mem_cons_of_mem _ hz, hxz⟩
-
-/-- Each answer is the answer of an element. A step of `lift_all` and `lift_least`. -/
-@[semantics "subtyping-algebra" (requirement := R14)]
-theorem mapM_source {β γ : Type} {f : β → Option γ} :
-    ∀ {xs : List β} {ys : List γ}, xs.mapM f = some ys → ∀ y ∈ ys, ∃ x ∈ xs, f x = some y
-  | [], _, h, y, hy => by
-    cases h
-    exact absurd hy List.not_mem_nil
-  | _ :: _, _, h, y, hy => by
-    obtain ⟨z, rest, hz, hrest, rfl⟩ := mapM_cons_eq_some.mp h
-    rcases List.mem_cons.mp hy with rfl | hy
-    · exact ⟨_, List.mem_cons_self, hz⟩
-    · obtain ⟨x, hx, hxy⟩ := mapM_source hrest y hy
-      exact ⟨x, List.mem_cons_of_mem _ hx, hxy⟩
 
 /-- A list whose every element is answered is answered, and a property of each element's answer
 holds of every answer. A step of `lift_mono`, its one consumer. -/
@@ -343,7 +316,7 @@ theorem lift_mono [AnswerOrder α] {lower upper : Ty → Option α} (below : Bel
   obtain ⟨lowers, hlowers, hbelow⟩ := mapM_total (f := lower)
     (P := fun a => le a (joinAll answers)) (xs := s.normalize.members) fun x hx => by
       obtain ⟨y, hy, hxy⟩ := hmembers x hx
-      obtain ⟨c, hc, hrule⟩ := mapM_answer hanswers y hy
+      obtain ⟨c, hc, hrule⟩ := Constructive.List.mapM_answer hanswers y hy
       obtain ⟨a, ha, hac⟩ := below ((Ty.normal_normalize s).members hx)
         ((Ty.normal_normalize t).members hy) (Ty.members_isMember hx) (Ty.members_isMember hy)
         hxy hrule
@@ -368,7 +341,7 @@ theorem lift_transfer {V : Type} {In : V → Ty → Prop} {P : V → α → Prop
     {t : Ty} {a : α} {v : V} (typed : lift rule t = some a) (fit : In v t) : P v a := by
   obtain ⟨answers, hanswers, rfl⟩ := Option.map_eq_some_iff.mp typed
   obtain ⟨m, hm, hfit⟩ := members (normal fit)
-  obtain ⟨c, hc, hrule⟩ := mapM_answer hanswers m hm
+  obtain ⟨c, hc, hrule⟩ := Constructive.List.mapM_answer hanswers m hm
   exact joinAll_keeps (fun a b => left a b) (fun a b => right a b) hc
     (member ((Ty.normal_normalize t).members hm) (Ty.members_isMember hm) hrule hfit)
 
@@ -421,7 +394,7 @@ theorem lift_all {Q : α → Prop} (bot : Q Answer.bot)
     {a : α} (typed : lift rule t = some a) : Q a := by
   obtain ⟨answers, hanswers, rfl⟩ := Option.map_eq_some_iff.mp typed
   refine joinAll_all bot join fun c hc => ?_
-  obtain ⟨m, hm, hrule⟩ := mapM_source hanswers c hc
+  obtain ⟨m, hm, hrule⟩ := Constructive.List.mapM_source hanswers c hc
   exact member m hm hrule
 
 /-- The join of two closed types is closed: the join is the normal form of their union, and a
@@ -483,7 +456,7 @@ theorem lift_upper [AnswerOrder α] {rule : Ty → Option α} {C : α → Ty}
   obtain ⟨answers, hanswers, rfl⟩ := Option.map_eq_some_iff.mp typed
   refine (Ty.OrderProof.sub_iff_members Ty.sub_trans _ _).mpr fun x hx => ?_
   have hnormal := (Ty.normal_normalize t).members hx
-  obtain ⟨c, hc, hrule⟩ := mapM_answer hanswers x hx
+  obtain ⟨c, hc, hrule⟩ := Constructive.List.mapM_answer hanswers x hx
   have hbelow : Ty.subN x (C (joinAll answers)) = true :=
     Ty.subN_trans (member hnormal (Ty.members_isMember hx) hrule) (mono (le_joinAll hc))
   have hraw : Ty.sub x (C (joinAll answers)).normalize = true := by
@@ -507,7 +480,7 @@ theorem lift_least [AnswerOrder α] {rule : Ty → Option α} {C : α → Ty}
     le a b := by
   obtain ⟨answers, hanswers, rfl⟩ := Option.map_eq_some_iff.mp typed
   refine joinAll_le fun c hc => ?_
-  obtain ⟨x, hx, hrule⟩ := mapM_source hanswers c hc
+  obtain ⟨x, hx, hrule⟩ := Constructive.List.mapM_source hanswers c hc
   have hnormal := (Ty.normal_normalize t).members hx
   have hmember : Ty.subN x t = true := by
     unfold Ty.subN
@@ -727,9 +700,9 @@ theorem lift_union [AnswerOrder α] {rule : Ty → Option α} (mono : Below rule
       (P := fun c => le c (Answer.join (joinAll as) (joinAll bs)))
       (xs := (Ty.union s t).normalize.members) fun k hk => by
         rcases hkept k hk with hk | hk
-        · obtain ⟨x, hx, hrule⟩ := mapM_answer has k hk
+        · obtain ⟨x, hx, hrule⟩ := Constructive.List.mapM_answer has k hk
           exact ⟨x, hrule, AnswerOrder.trans (le_joinAll hx) (AnswerOrder.le_join_left _ _)⟩
-        · obtain ⟨x, hx, hrule⟩ := mapM_answer hbs k hk
+        · obtain ⟨x, hx, hrule⟩ := Constructive.List.mapM_answer hbs k hk
           exact ⟨x, hrule, AnswerOrder.trans (le_joinAll hx) (AnswerOrder.le_join_right _ _)⟩
     refine ⟨joinAll cs, Option.map_eq_some_iff.mpr ⟨cs, hcs, rfl⟩, joinAll_le hbelow, ?_⟩
     -- each side's answer is below the union's: a dropped member is below a kept one
@@ -738,9 +711,9 @@ theorem lift_union [AnswerOrder α] {rule : Ty → Option α} (mono : Below rule
         le (joinAll xs) (joinAll cs) := by
       intro xs ms hxs hms
       refine joinAll_le fun x hx => ?_
-      obtain ⟨m, hm, hrule⟩ := mapM_source hxs x hx
+      obtain ⟨m, hm, hrule⟩ := Constructive.List.mapM_source hxs x hx
       obtain ⟨k, hk, hmk⟩ := hcover m (hms m hm).2
-      obtain ⟨y, hy, hruleK⟩ := mapM_answer hcs k hk
+      obtain ⟨y, hy, hruleK⟩ := Constructive.List.mapM_answer hcs k hk
       obtain ⟨x', hx', hle⟩ := mono (hms m hm).1 (hnormalK k hk)
         ((hms m hm).2.elim Ty.members_isMember Ty.members_isMember) (Ty.members_isMember hk)
         hmk hruleK
@@ -759,7 +732,7 @@ theorem lift_union [AnswerOrder α] {rule : Ty → Option α} (mono : Below rule
       obtain ⟨xs, hxs, -⟩ := mapM_total (f := rule) (P := fun _ => True) (xs := ms)
         fun m hm => by
           obtain ⟨k, hk, hmk⟩ := hcover m (hms m hm).2
-          obtain ⟨y, -, hruleK⟩ := mapM_answer hcs k hk
+          obtain ⟨y, -, hruleK⟩ := Constructive.List.mapM_answer hcs k hk
           obtain ⟨x, hx, -⟩ := mono (hms m hm).1 (hnormalK k hk)
             ((hms m hm).2.elim Ty.members_isMember Ty.members_isMember) (Ty.members_isMember hk)
             hmk hruleK
@@ -1310,7 +1283,6 @@ theorem extend_closed {rule : Ty → Option Ty}
   · exact lift_closed (fun _ _ closed answered => member closed answered)
       (liftOne_some lifted) closed
 
-
 section ConvertedEliminator
 
 variable [AnswerOrder α] {rule : Ty → Option α} {C : α → Ty}
@@ -1453,7 +1425,6 @@ theorem Eliminator.extend_laws (e : Eliminator rule C) :
     fun refused two => extend_two refused two⟩
 
 end ConvertedEliminator
-
 
 /-! ## The full fallback with a raw answer
 

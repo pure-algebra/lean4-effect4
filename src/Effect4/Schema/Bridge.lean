@@ -599,17 +599,6 @@ theorem reservedFree_tuple (items : List Ty) :
   simp only [reservedProfileAlg, List.length_map, List.all_map, Function.comp_def]
   rfl
 
-/-- Pointwise successful reconstruction lifts to an ordered child list. -/
-private theorem mapM_retract {α β : Type} (write : α → β) (read : β → Option α)
-    (values : List α) (h : ∀ value ∈ values, read (write value) = some value) :
-    (values.map write).mapM read = some values := by
-  induction values with
-  | nil => rfl
-  | cons value values ih =>
-    rw [List.map_cons, List.mapM_cons, h value List.mem_cons_self,
-      ih (fun item hi => h item (List.mem_cons_of_mem value hi))]
-    rfl
-
 /-- Outside arity two, the plain array reader uses the tuple branch. -/
 private theorem ofSchema_tuple (ann : Annotations) (elements : List Element)
     (hne : elements.length ≠ 2) :
@@ -681,10 +670,10 @@ theorem ofSchema_schema (t : Ty) (h : t.closed = true) (hr : reservedFree t = tr
   | record fields ih =>
     rw [Ty.closed, Ty.closedFields_eq_all] at h
     rw [reservedFree_record] at hr
-    have hread := mapM_retract
-      (fun field : String × Bool × Ty => Schema.property field.1 (schema field.2.2) field.2.1)
-      (fun property => readProperty property.name property.isOptional property.isMutable
-        property.annotations (ofSchema property.type)) fields (by
+    have hread := Constructive.List.mapM_retract
+      (write := fun field : String × Bool × Ty => Schema.property field.1 (schema field.2.2) field.2.1)
+      (read := fun property => readProperty property.name property.isOptional property.isMutable
+        property.annotations (ofSchema property.type)) (xs := fields) (by
           intro field hf
           obtain ⟨name, optional, ty⟩ := field
           have ht := ih (name, optional, ty) hf
@@ -712,10 +701,10 @@ theorem ofSchema_schema (t : Ty) (h : t.closed = true) (hr : reservedFree t = tr
     rw [Ty.closed, Ty.closedItems_eq_all] at h
     rw [reservedFree_tuple, Bool.and_eq_true] at hr
     have hne : items.length ≠ 2 := of_decide_eq_true hr.1
-    have hread := mapM_retract
-      (fun item => Schema.element (schema item))
-      (fun element => readElement element.isOptional element.annotations (ofSchema element.type))
-      items (by
+    have hread := Constructive.List.mapM_retract
+      (write := fun item => Schema.element (schema item))
+      (read := fun element => readElement element.isOptional element.annotations (ofSchema element.type))
+      (xs := items) (by
         intro item hi
         have ht := ih item hi (List.all_eq_true.mp h _ hi) (List.all_eq_true.mp hr.2 _ hi)
         change (if false = false ∧ normAnn none = none then ofSchema (schema item) else none) = _
@@ -801,26 +790,6 @@ theorem ofSchema_schema (t : Ty) (h : t.closed = true) (hr : reservedFree t = tr
 theorem ofSchema_schema_cty (t : CTy) (h : t.toRaw.closed = true)
     (hr : reservedFree t.toRaw = true) : ofSchema (schema t.toRaw) = some t.toRaw :=
   ofSchema_schema t.toRaw h hr
-
-/-- Lift a successful child reader's reconstruction equation to the ordered list. -/
-private theorem mapM_reconstruct {α β : Type} (read : α → Option β) (write : β → α)
-    (norm : α → α) (xs : List α) (ys : List β)
-    (pointwise : ∀ x ∈ xs, ∀ y, read x = some y → norm x = write y)
-    (h : xs.mapM read = some ys) : xs.map norm = ys.map write := by
-  induction xs generalizing ys with
-  | nil => rw [List.mapM_nil] at h; cases h; rfl
-  | cons x xs ih =>
-    rw [List.mapM_cons] at h
-    cases hx : read x with
-    | none => rw [hx] at h; exact nomatch h
-    | some y =>
-      cases hxs : xs.mapM read with
-      | none => rw [hx, hxs] at h; exact nomatch h
-      | some rest =>
-        rw [hx, hxs] at h
-        cases h
-        rw [List.map_cons, List.map_cons, pointwise x List.mem_cons_self y hx,
-          ih rest (fun a ha => pointwise a (List.mem_cons_of_mem x ha)) hxs]
 
 /-- A successful plain property read retains its name and optional flag. -/
 private theorem readProperty_exact (p : PropertySignature) (field : String × Bool × Ty)
@@ -997,11 +966,8 @@ theorem ofSchema_exact (r : Representation) : ∀ t, ofSchema r = some t → nor
     rw [schema_record, Schema.struct, normS_objects, hann]
     simp only [List.map_nil, List.map_map]
     congr 1
-    exact mapM_reconstruct
-      (fun p => readProperty p.name p.isOptional p.isMutable p.annotations (ofSchema p.type))
-      (fun field => Schema.property field.1 (schema field.2.2) field.2.1)
-      (fun p => normProperty (PropertySignatureOf.map normS p)) properties fields
-      (fun p hp field hf => readProperty_exact p field (ih p hp) hf) hfields
+    exact Constructive.List.map_of_answers (Constructive.List.mapM_some_iff.mp hfields)
+      fun p hp field _ hf => readProperty_exact p field (ih p hp) hf
   case case42 => intro t h; exact nomatch h
   case case43 ann keyAnn value hann ih =>
     intro t h
@@ -1018,11 +984,8 @@ theorem ofSchema_exact (r : Representation) : ∀ t, ofSchema r = some t → nor
     rw [schema_tuple, Schema.tuple, normS_arrays, hann.1]
     simp only [List.map_nil, List.map_map]
     congr 1
-    exact mapM_reconstruct
-      (fun e => readElement e.isOptional e.annotations (ofSchema e.type))
-      (fun ty => Schema.element (schema ty))
-      (fun e => normElement (ElementOf.map normS e)) elements items
-      (fun e he ty ht => readElement_exact e ty (ih e he) ht) hitems
+    exact Constructive.List.map_of_answers (Constructive.List.mapM_some_iff.mp hitems)
+      fun e he ty _ ht => readElement_exact e ty (ih e he) ht
   case case46 => intro t h; exact nomatch h
   case case47 ann hann => intro t h; cases h; rw [normS_null, hann]; rfl
   case case48 => intro t h; exact nomatch h
