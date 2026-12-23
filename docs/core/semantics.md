@@ -709,7 +709,7 @@ waiter type. `wake_preserves` uses both arguments at the actual machine step, an
 Its source is de Vilhena and Pottier, *A Separation Logic for Effect Handlers*, §3.3 and §4.2.4 (audit P8). Our ordinary Lean predicates do not implement that paper's Iris resource
 algebra or separation logic; the displayed theorem premises are the local contract.
 
-Registration completion adds a pending record at one race key. `ObsViewOff` and
+Registration completion adds a pending record at one race key. `ViewAt` and
 `configTyped_rupdate_park` permit that one lookup change while transporting countdown
 correlations at other keys. Decisions row 134(d) supplies the stored and queued observer
 exclusions. `registrationDone_preserves` combines this transport, race payload typing and
@@ -728,7 +728,7 @@ All saved-stack judgments are factored through a unified typed-path relation (`C
 - `Contracts.FramePath Edge` is a Prop-valued typed-path relation over frame lists, interpreting composition through existential middle types.
 - It provides generic identity (`nil`), append (`append`), splitting (`split`), and transport along edge implications (`map`).
 - `HostStack` and `PositionStack` instantiate it over `HostEdge` and `PositionEdge` respectively.
-- The unchanged `StackAccepts` is connected by the two conversion theorems (`framePath_of_stackAccepts`, `stackAccepts_of_framePath`).
+- `StackAccepts` is that path over the ordinary frame arrows (`FrameAccepts`), by definition.
 - Conversions (`positionStack_of_host`, `hostStack_of_stackAccepts`) and Kripke-monotonicity transports (`hostStack_mono`, `positionStack_mono`) are derived as single functorial edge maps (`FramePath.map`).
 
 

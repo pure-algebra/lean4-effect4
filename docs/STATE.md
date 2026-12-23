@@ -59,7 +59,7 @@ Each item keeps its record. None starts before the finish line.
 - **One failure spelling** (row 451 (4)).
 - **The minimal authoring root** (row 450 (5)).
 - **The typed-editing concept** (row 446 (6)).
-- **The proof graph's next folds** (rows 453 (7) and 454 (7)): the host-free loop agreement and C4b. The results
+- **The proof graph's next folds** (row 453 (7)): the host-free loop agreement and C4b. The results
   that no claim needs wait too.
 - **The view kit's pare-back** (row 447 (4) and (5)).
 - **Deferred designs**: the store and the log, the carrier packages, the exchange (`coherence.md`
