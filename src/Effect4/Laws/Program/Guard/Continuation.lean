@@ -28,20 +28,6 @@ theorem requestOf_update_unparked_eq {m : NativeMachine} {f : NFiber}
     rfl
   · exact requestOf_update_other m g fiber token same
 
-theorem interruptedAt_update_reframe {m : NativeMachine} {f : NFiber}
-    (lookup : m.fiber? f.id = some f) (frame : NFrame)
-    (deferred : frame.deferredInterrupt = f.frame.deferredInterrupt)
-    (cause : frame.interruptedCause = f.frame.interruptedCause)
-    (fiber : FiberId) (before : InterruptedAt m fiber) :
-    InterruptedAt (m.update { f with frame := frame }) fiber := by
-  by_cases same : f.id = fiber
-  · obtain ⟨old, found, interrupted⟩ := before
-    have equal : old = f := Option.some.inj (found.symm.trans (same ▸ lookup))
-    subst old
-    refine ⟨{ f with frame := frame }, fiber_lookup_update_self found _ same, ?_⟩
-    simpa only [Interrupted, RunFiber.interruptPending, frameCore, deferred, cause] using interrupted
-  · exact interruptedAt_update_other m { f with frame := frame } same before
-
 theorem guardQueue_update_active (p : NativeEff) (table : RowTable)
     {m : NativeMachine} {f : NFiber} {rest : List NCmd}
     (state : GuardState m) (lookup : m.fiber? f.id = some f)
@@ -158,21 +144,6 @@ theorem reservedKeys_driveStep_afterInterrupt (p : NativeEff) (table : RowTable)
   · simp only [driveStep]; split <;> exact Nat.le_refl _
   · exact requestOf_driveStep_afterInterrupt p table m host yielding kind rest authority
 
-theorem interruptedAt_driveStep_afterInterrupt (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (host : FiberId) (yielding : Bool) (kind : ParkKind) (rest : List NCmd)
-    (fiber : FiberId) (before : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.afterInterrupt host yielding kind) rest).1 fiber := by
-  letI := evaluatorFor p table
-  cases lookup : m.fiber? host with
-  | none => simpa only [driveStep, lookup] using before
-  | some f =>
-    have found : m.fiber? f.id = some f := by simpa only [fiber_id_of_lookup lookup] using lookup
-    simp only [driveStep, lookup, settle, settleOutcome]
-    exact interruptedAt_update_reframe found
-      { f.frame with current := asVoidCode (interpOf p table) (awaitCode (interpOf p table) m kind) }
-      rfl rfl fiber before
-
 theorem registrationQueue_driveStep_afterInterrupt (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (host : FiberId) (yielding : Bool) (kind : ParkKind) (rest : List NCmd)
     (registration : RegistrationQueue (.afterInterrupt host yielding kind :: rest)) :
@@ -253,21 +224,6 @@ theorem reservedKeys_driveStep_closeParAwait (p : NativeEff) (table : RowTable)
   apply reservedKeys_of_same_requests reserved
   · simp only [driveStep]; split <;> exact Nat.le_refl _
   · exact requestOf_driveStep_closeParAwait p table m host yielding fibers rest authority
-
-theorem interruptedAt_driveStep_closeParAwait (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (host : FiberId) (yielding : Bool) (fibers : List FiberId) (rest : List NCmd)
-    (fiber : FiberId) (before : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.closeParAwait host yielding fibers) rest).1 fiber := by
-  letI := evaluatorFor p table
-  cases lookup : m.fiber? host with
-  | none => simpa only [driveStep, lookup] using before
-  | some f =>
-    have found : m.fiber? f.id = some f := by simpa only [fiber_id_of_lookup lookup] using lookup
-    simp only [driveStep, lookup, settle, settleOutcome]
-    exact interruptedAt_update_reframe found
-      { f.frame with current := (interpOf p table).parkCode (.awaitAll fibers), stack := Prim.iterator (interpOf p table).closeDoneName (interpOf p table).voidValue :: f.frame.stack }
-      rfl rfl fiber before
 
 theorem registrationQueue_driveStep_closeParAwait (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (host : FiberId) (yielding : Bool) (fibers : List FiberId) (rest : List NCmd)

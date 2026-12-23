@@ -182,22 +182,6 @@ theorem raceHostsPreserved_settle {m : NativeMachine} (id : FiberId) (rest : Lis
   refine ⟨next, ?_, host⟩
   simpa only [RunMachine.race?, races_settle] using lookup
 
-theorem guardQueue_settle_rest (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (id : FiberId) (rest : List NCmd) (it : NIter)
-    (state : GuardState m) (executing : ActiveAt m it.fiber.id)
-    (queue : GuardQueue p table m rest) (registration : RegistrationQueue rest)
-    (freshOwner : it.fiber.id ∉ rest.filterMap (commandOwner m))
-    (controls : ControlsAway m it.machine it.fiber.id)
-    (races : RaceHostsPreserved m it.machine) (next : m.nextToken ≤ it.machine.nextToken)
-    (freshPark : FreshPark m it)
-    (requests : ∀ fiber token request, requestOf it.machine fiber token = some request →
-      requestOf m fiber token = some request) :
-    GuardQueue p table (settle id rest it).1 rest := by
-  exact guardQueue_transport_away_reserved p table state executing queue registration freshOwner
-    (controlsAway_settle id rest it it.fiber.id rfl controls)
-    (raceHostsPreserved_settle id rest it races)
-    (reservedKeys_settle m id rest it _ queue.keys next freshPark requests)
-
 theorem guardQueue_fresh_transport (p : NativeEff) (table : RowTable)
     {m n : NativeMachine} {commands : List NCmd} {target : FiberId}
     (queue : GuardQueue p table m commands) (races : RaceHostsPreserved m n)
@@ -252,32 +236,5 @@ theorem settle_commands_rest_cases (id : FiberId) (rest : List NCmd) (it : NIter
     split
     · exact Or.inl rfl
     · exact outcome _
-
-theorem guardQueue_settle (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (id : FiberId) (rest : List NCmd) (it : NIter)
-    (state : GuardState m) (executing : ActiveAt m it.fiber.id)
-    (queue : GuardQueue p table m rest) (registration : RegistrationQueue rest)
-    (freshOwner : it.fiber.id ∉ rest.filterMap (commandOwner m))
-    (controls : ControlsAway m it.machine it.fiber.id)
-    (races : RaceHostsPreserved m it.machine) (next : m.nextToken ≤ it.machine.nextToken)
-    (freshPark : FreshPark m it)
-    (requests : ∀ fiber token request, requestOf it.machine fiber token = some request →
-      requestOf m fiber token = some request)
-    (front : GuardQueue p table (settle id [] it).1 (settle id [] it).2)
-    (owns : ∀ owner ∈ (settle id [] it).2.filterMap (commandOwner (settle id [] it).1),
-      owner = it.fiber.id) :
-    GuardQueue p table (settle id rest it).1 (settle id rest it).2 := by
-  have tail := guardQueue_settle_rest p table m id rest it state executing queue registration
-    freshOwner controls races next freshPark requests
-  have front' : GuardQueue p table (settle id rest it).1 (settle id [] it).2 :=
-    (settle_machine_rest id rest it) ▸ front
-  have owns' : ∀ owner ∈ (settle id [] it).2.filterMap (commandOwner (settle id rest it).1),
-      owner = it.fiber.id := (settle_machine_rest id rest it) ▸ owns
-  have fresh := guardQueue_fresh_transport p table queue
-    (raceHostsPreserved_settle id rest it races) freshOwner
-  have joined := guardQueue_append_owned p table it.fiber.id front' tail owns' fresh
-  rcases settle_commands_rest_cases id rest it with stopped | continues
-  · rw [stopped]; exact guardQueue_nil p table _
-  · rw [continues]; exact joined
 
 end Effect4.Program.Guard.SettleQueue

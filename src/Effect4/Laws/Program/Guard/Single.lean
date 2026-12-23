@@ -295,19 +295,6 @@ theorem held_foldLift (p : NativeEff) (table : RowTable) (fiber : FiberId) (toke
     · have he : c = .drainDue := List.mem_singleton.mp hc
       exact he ▸ True.intro
 
-/-- A dispatcher snapshot keeps `Held`: the fold lift (`held_foldLift`) at `fireFold_lift`. -/
-theorem held_fireFold (p : NativeEff) (table : RowTable) (fuel : Nat) (owner : FiberId)
-    (tasks : List NTask) (acc : NativeMachine × Bool)
-    {fiber : FiberId} {token : Nat} {request : NativeOp × Val}
-    (h : Held acc.1 fiber token request)
-    (safe : ∀ task ∈ tasks, (fiber, token) ∉ taskKeys task) :
-    letI := evaluatorFor p table
-    Held (tasks.foldl (fireStep (interpOf p table) fuel owner) acc).1 fiber token request := by
-  letI := evaluatorFor p table
-  obtain ⟨_, _, held⟩ := (held_foldLift p table fiber token request).fireFold_lift fuel owner
-    tasks () acc h (fun _ => safe)
-  exact held
-
 /-- A `fire` keeps `Held`: the fold lift (`held_foldLift`) at `fireState_lift`. -/
 theorem held_fireState (p : NativeEff) (table : RowTable) (fuel : Nat)
     {m : NativeMachine} {fiber : FiberId} {token : Nat} {request : NativeOp × Val}

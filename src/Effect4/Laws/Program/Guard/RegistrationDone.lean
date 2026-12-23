@@ -130,22 +130,6 @@ theorem requestOf_park_internal (m : NativeMachine) (f : NFiber) (frame : NFrame
       { ({ f with frame := frame } : NFiber).park ⟨token, none, [], [], Resume.void, false⟩ with running := false }
       rfl code fiber offered
 
-theorem interruptedAt_park_internal (m : NativeMachine) (f : NFiber) (frame : NFrame)
-    (token : Nat) (yielding : Bool) (rest : List NCmd)
-    (lookup : m.fiber? f.id = some f)
-    (deferred : frame.deferredInterrupt = f.frame.deferredInterrupt)
-    (cause : frame.interruptedCause = f.frame.interruptedCause)
-    (fiber : FiberId) (before : InterruptedAt m fiber) :
-    InterruptedAt (settle f.id rest
-      ⟨m, ({ f with frame := frame } : NFiber).park ⟨token, none, [], [], Resume.void, false⟩,
-        yielding, .parked, [], []⟩).1 fiber := by
-  apply interruptedAt_settle _ _ _ fiber before
-  intro same
-  obtain ⟨old, found, interrupted⟩ := before
-  have eq : old = f := Option.some.inj (found.symm.trans (same ▸ lookup))
-  subst old
-  simpa only [Interrupted, RunFiber.interruptPending, frameCore, RunFiber.park, deferred, cause] using interrupted
-
 theorem guardState_driveStep_registrationDone (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (rid : Nat) (yielding : Bool) (rest : List NCmd)
     (state : GuardState m) (authority : CommandAuthority p table m (.registrationDone rid yielding)) :
@@ -262,36 +246,6 @@ theorem reservedKeys_driveStep_registrationDone (p : NativeEff) (table : RowTabl
     all_goals repeat' split
     all_goals exact Nat.le_refl _
   · exact requestOf_driveStep_registrationDone p table m rid yielding rest authority
-
-theorem interruptedAt_driveStep_registrationDone (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (rid : Nat) (yielding : Bool) (rest : List NCmd)
-    (fiber : FiberId) (before : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.registrationDone rid yielding) rest).1 fiber := by
-  letI := evaluatorFor p table
-  cases hr : m.race? rid with
-  | none => simpa only [driveStep, hr] using before
-  | some race =>
-    let base : NativeMachine := m.updateRace { race with registering := false }
-    simp only [driveStep, hr, RunMachine.updateRace, RunMachine.fiber?]
-    cases hf : m.fibers.find? (fun f => f.id = race.host) with
-    | none => exact before
-    | some f =>
-      have lookup : base.fiber? f.id = some f := by
-        change m.fiber? f.id = some f
-        simpa only [fiber_id_of_lookup (show m.fiber? race.host = some f from hf)] using
-          (show m.fiber? race.host = some f from hf)
-      cases accepted : race.state.accepted with
-      | some exit =>
-        simp only [settle, settleOutcome]
-        exact interruptedAt_update_reframe lookup
-          { f.frame with current := (interpOf p table).raceSettle rid race.state.cleanupNeeded exit }
-          rfl rfl fiber before
-      | none =>
-        let name := (interpOf p table).cancelName ((interpOf p table).raceCancelName rid) f.id race.token
-        let frame := { f.frame with stack := Prim.asyncFinalizer name :: f.frame.stack }
-        exact interruptedAt_park_internal (base.emit [RunEvent.parkedOn f.id race.token]) f frame
-          race.token yielding rest lookup rfl rfl fiber before
 
 theorem registrationQueue_driveStep_registrationDone (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (rid : Nat) (yielding : Bool) (rest : List NCmd)

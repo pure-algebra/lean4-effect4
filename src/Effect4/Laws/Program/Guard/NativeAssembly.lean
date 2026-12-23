@@ -232,39 +232,6 @@ theorem requestOrInterrupted_settle_iteration (p : NativeEff) (table : RowTable)
   · exact requestOrInterrupted_settle_other id rest _ fiber token request other retained
   · exact Or.inr (interruptedAt_settle id rest _ fiber interrupted (fun same => False.elim (other same)))
 
-theorem interruptedAt_at_lookup {m : NativeMachine} {f : NFiber} {fiber : FiberId}
-    (lookup : m.fiber? f.id = some f) (same : f.id = fiber) (before : InterruptedAt m fiber) :
-    Interrupted f := by
-  obtain ⟨g, hg, interrupted⟩ := before
-  have eq : f = g := Option.some.inj (lookup.symm.trans (same ▸ hg))
-  exact eq ▸ interrupted
-
-theorem interruptedAt_settle_native (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) (id : FiberId) (rest : List NCmd)
-    (state : GuardState m) (lookup : m.fiber? f.id = some f)
-    (fiber : FiberId) (before : InterruptedAt m fiber) :
-    InterruptedAt (settle id rest (evaluateNative p m f yielding table)).1 fiber := by
-  have links := Effect4.Program.Guard.NativeStateLinks.evaluateNative_links p table m f yielding
-  apply interruptedAt_settle id rest _ fiber (links.interrupted fiber before)
-  intro same
-  have eq : f.id = fiber := (Effect4.Program.Guard.Interruption.evaluateNative_id p table m f yielding).symm.trans same
-  exact Effect4.Program.Guard.Interruption.evaluateNative_interrupted p table m f yielding
-    (state.deferredCause f (List.mem_of_find?_eq_some lookup)) (interruptedAt_at_lookup lookup eq before)
-
-theorem interruptedAt_settle_iteration (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) (id : FiberId) (rest : List NCmd)
-    (state : GuardState m) (lookup : m.fiber? f.id = some f)
-    (fiber : FiberId) (before : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (settle id rest (iteration (interpOf p table) m f yielding)).1 fiber := by
-  letI := evaluatorFor p table
-  have links := Effect4.Program.Guard.NativeStateLinks.iteration_links p table m f yielding
-  apply interruptedAt_settle id rest _ fiber (links.interrupted fiber before)
-  intro same
-  have eq : f.id = fiber := (Effect4.Program.Guard.Interruption.iteration_id p table m f yielding).symm.trans same
-  exact Effect4.Program.Guard.Interruption.iteration_interrupted p table m f yielding
-    (state.deferredCause f (List.mem_of_find?_eq_some lookup)) (interruptedAt_at_lookup lookup eq before)
-
 theorem guardState_driveStep_loop (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (target : FiberId) (yielding : Bool) (rest : List NCmd)
     (state : GuardState m) (authority : CommandAuthority p table m (.loop target yielding)) :
@@ -299,19 +266,6 @@ theorem requestOrInterrupted_driveStep_loop (p : NativeEff) (table : RowTable)
   have lookup : m.fiber? f.id = some f := by simpa only [fiber_id_of_lookup hf] using hf
   simpa only [driveStep, hf] using requestOrInterrupted_settle_iteration p table m f yielding target rest
     lookup park fiber token request before
-
-theorem interruptedAt_driveStep_loop (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (target : FiberId) (yielding : Bool) (rest : List NCmd)
-    (state : GuardState m) (fiber : FiberId) (before : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.loop target yielding) rest).1 fiber := by
-  letI := evaluatorFor p table
-  cases hf : m.fiber? target with
-  | none => simpa only [driveStep, hf] using before
-  | some f =>
-    have lookup : m.fiber? f.id = some f := by simpa only [fiber_id_of_lookup hf] using hf
-    simpa only [driveStep, hf] using interruptedAt_settle_iteration p table m f yielding target rest
-      state lookup fiber before
 
 theorem registrationQueue_driveStep_loop (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (target : FiberId) (yielding : Bool) (rest : List NCmd)
@@ -360,19 +314,6 @@ theorem requestOrInterrupted_driveStep_deliver (p : NativeEff) (table : RowTable
   have lookup : m.fiber? f.id = some f := by simpa only [fiber_id_of_lookup hf] using hf
   simpa only [driveStep, hf] using requestOrInterrupted_settle_native p table m f yielding target rest
     lookup park fiber token request before
-
-theorem interruptedAt_driveStep_deliver (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (target : FiberId) (yielding : Bool) (rest : List NCmd)
-    (state : GuardState m) (fiber : FiberId) (before : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.deliver target yielding) rest).1 fiber := by
-  letI := evaluatorFor p table
-  cases hf : m.fiber? target with
-  | none => simpa only [driveStep, hf] using before
-  | some f =>
-    have lookup : m.fiber? f.id = some f := by simpa only [fiber_id_of_lookup hf] using hf
-    simpa only [driveStep, hf] using interruptedAt_settle_native p table m f yielding target rest
-      state lookup fiber before
 
 theorem registrationQueue_driveStep_deliver (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (target : FiberId) (yielding : Bool) (rest : List NCmd)

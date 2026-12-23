@@ -251,7 +251,7 @@ theorem command (root : NativeEff) (table : RowTable) (interp : NInterp)
         · exact held
         · split
           · exact held
-          · exact fields (interferes (Interferes.launchEntrant interp raceId machine _ _ []) held) rfl (Nat.le_refl _)
+          · exact fields (interferes ((InterferesWithLookup.launchEntrant interp raceId machine _ _ []).backward) held) rfl (Nat.le_refl _)
   | enrollRace raceId child =>
     simp only [driveStep]
     split

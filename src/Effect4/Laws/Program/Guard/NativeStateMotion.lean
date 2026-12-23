@@ -7,11 +7,6 @@ set_option maxHeartbeats 1200000
 namespace Effect4.Program.Guard.NativeStateMotion
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Guard
 
-theorem modify_nextId (m : NativeMachine) (fiber : FiberId) (update : NFiber → NFiber) :
-    (m.modify fiber update).nextId = m.nextId := by
-  unfold RunMachine.modify
-  split <;> rfl
-
 theorem evaluateNative_nextId (p : NativeEff) (table : RowTable) (m : NativeMachine)
     (f : NFiber) (yielding : Bool) :
     m.nextId ≤ (evaluateNative p m f yielding table).machine.nextId :=

@@ -132,12 +132,6 @@ theorem iteration_id (p : NativeEff) (table : RowTable)
       f.id :=
   (Moves.iteration_footprint p table (interpOf p table) m f yielding).id
 
-theorem evaluatePrim_exit (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) :
-    (evaluatePrim interp m f yielding).fiber.exit =
-      f.exit :=
-  (Moves.evaluatePrim_footprint interp m f yielding).exit
-
 theorem evaluateNative_exit (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) :
     (evaluateNative p m f yielding table).fiber.exit =
@@ -156,44 +150,5 @@ def Interrupted (f : NFiber) : Prop := f.interruptPending = true ∨ f.exit.isSo
 
 def DeferredCause (f : NFiber) : Prop :=
   f.frame.deferredInterrupt = true → f.frame.interruptedCause.isSome = true
-
-theorem interrupted_iff_recorded_or_exit (f : NFiber) (consistent : DeferredCause f) :
-    Interrupted f ↔ f.frame.interruptedCause.isSome = true ∨ f.exit.isSome = true := by
-  simp only [Interrupted, RunFiber.interruptPending, FiberCore.deferredInterrupt,
-    FiberCore.interruptedCause, Bool.or_eq_true]
-  constructor
-  · intro h
-    rcases h with (hd | hc) | he
-    · exact Or.inl (consistent hd)
-    · exact Or.inl hc
-    · exact Or.inr he
-  · intro h
-    rcases h with hc | he
-    · exact Or.inl (Or.inr hc)
-    · exact Or.inr he
-
-theorem interrupted_of_recorded_or_exit (f : NFiber)
-    (h : f.frame.interruptedCause.isSome = true ∨ f.exit.isSome = true) : Interrupted f := by
-  rcases h with hc | he
-  · exact Or.inl (by simp [RunFiber.interruptPending, FiberCore.interruptedCause, hc])
-  · exact Or.inr he
-
-theorem evaluateNative_interrupted (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool)
-    (consistent : DeferredCause f) (h : Interrupted f) :
-    Interrupted (evaluateNative p m f yielding table).fiber := by
-  apply interrupted_of_recorded_or_exit
-  rw [evaluateNative_interruptedCause, evaluateNative_exit]
-  exact (interrupted_iff_recorded_or_exit f consistent).mp h
-
-theorem iteration_interrupted (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool)
-    (consistent : DeferredCause f) (h : Interrupted f) :
-    letI := evaluatorFor p table
-    Interrupted (iteration (interpOf p table) m f yielding).fiber := by
-  letI := evaluatorFor p table
-  apply interrupted_of_recorded_or_exit
-  rw [iteration_interruptedCause, iteration_exit]
-  exact (interrupted_iff_recorded_or_exit f consistent).mp h
 
 end Effect4.Program.Guard.Interruption

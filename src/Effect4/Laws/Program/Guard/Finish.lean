@@ -142,29 +142,6 @@ theorem interruptedAt_update {m : NativeMachine} {f : NFiber}
     simp only [fiber_lookup_update, hold, Option.map_some, fiber_id_of_lookup hold,
       Ne.symm he, ↓reduceIte]
 
-theorem interruptedAt_exitFiber (p : NativeEff) (table : RowTable)
-    {m : NativeMachine} {f : NFiber} (state : GuardState m)
-    (hf : m.fiber? f.id = some f) (exit : ExitV) {fiber : FiberId}
-    (before : InterruptedAt m fiber) :
-    InterruptedAt (exitFiber (interpOf p table) m { f with running := false } exit).1 fiber := by
-  unfold exitFiber
-  split
-  · apply interruptedAt_update hf (childExitFiber p table f exit) rfl _ before
-    intro h
-    exact Effect4.Program.Guard.Interruption.interrupted_of_recorded_or_exit _
-      ((Effect4.Program.Guard.Interruption.interrupted_iff_recorded_or_exit f
-        (state.deferredCause f (List.mem_of_find?_eq_some hf))).mp h)
-  · have base : InterruptedAt ((m.update (f.publish exit)).emit [RunEvent.exited f.id exit]) fiber :=
-      interruptedAt_update hf (f.publish exit) rfl (fun _ => Or.inr rfl) before
-    cases ho : f.observers with
-    | nil =>
-      have lookup : ((m.update (f.publish exit)).emit [RunEvent.exited f.id exit]).fiber?
-          (f.publish exit).id = some (f.publish exit) := fiber_lookup_update_self hf _ rfl
-      have clear := interruptedAt_cleared p table lookup fiber base
-      simpa only [exitFiber.exitStore, RunFiber.publish, ho] using clear
-    | cons o os =>
-      simpa only [exitFiber.exitStore, RunFiber.publish, ho] using base
-
 theorem guardState_driveStep_finish (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (target : FiberId) (exit : ExitV) (rest : List NCmd)
     (state : GuardState m) (authority : CommandAuthority p table m (.finish target exit)) :
@@ -197,17 +174,5 @@ theorem reservedKeys_driveStep_finish (p : NativeEff) (table : RowTable)
   obtain ⟨f, hf, _, park⟩ := authority
   simpa only [driveStep, hf] using reservedKeys_exitFiber p table
     (by simpa only [fiber_id_of_lookup hf] using hf) park exit reserved
-
-theorem interruptedAt_driveStep_finish (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (target : FiberId) (exit : ExitV) (rest : List NCmd)
-    (state : GuardState m) (fiber : FiberId) (before : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.finish target exit) rest).1 fiber := by
-  letI := evaluatorFor p table
-  cases hf : m.fiber? target with
-  | none => simpa only [driveStep, hf] using before
-  | some f =>
-    simpa only [driveStep, hf] using interruptedAt_exitFiber p table state
-      (by simpa only [fiber_id_of_lookup hf] using hf) exit before
 
 end Effect4.Program.Guard.Finish

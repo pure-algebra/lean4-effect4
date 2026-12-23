@@ -2772,35 +2772,6 @@ theorem reservedKeys_driveStep_exitDone (p : NativeEff) (table : RowTable)
   · cases hf : m.fiber? target <;> simp only [driveStep, hf] <;> exact Nat.le_refl _
   · exact requestOf_driveStep_exitDone p table m target rest
 
-theorem interruptedAt_cleared (p : NativeEff) (table : RowTable)
-    {m : NativeMachine} {f : NFiber} (hf : m.fiber? f.id = some f) (fiber : FiberId)
-    (h : InterruptedAt m fiber) :
-    InterruptedAt (m.update (f.cleared (interpOf p table))) fiber := by
-  obtain ⟨old, hold, interrupted⟩ := h
-  by_cases he : old.id = f.id
-  · have hlookup : m.fiber? f.id = some old := by
-      simpa only [← he, fiber_id_of_lookup hold] using hold
-    have heq : old = f := Option.some.inj (hlookup.symm.trans hf)
-    subst old
-    refine ⟨f.cleared (interpOf p table), ?_, interrupted⟩
-    simp only [fiber_lookup_update, hold, Option.map_some, RunFiber.cleared, ↓reduceIte]
-  · refine ⟨old, ?_, interrupted⟩
-    simp only [fiber_lookup_update, hold, Option.map_some, RunFiber.cleared, he, ↓reduceIte]
-
-theorem interruptedAt_driveStep_exitDone (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (target : FiberId) (rest : List NCmd) (fiber : FiberId)
-    (h : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.exitDone target) rest).1 fiber := by
-  letI := evaluatorFor p table
-  cases hf : m.fiber? target with
-  | none => simpa only [driveStep, hf] using h
-  | some f =>
-    simpa only [driveStep, hf] using interruptedAt_cleared p table (f := f)
-      (by simpa only [fiber_id_of_lookup hf] using hf) fiber h
-
--- Child tracking changes no guard observation.
-
 theorem guardState_modify_view {m : NativeMachine} (state : GuardState m)
     (target : FiberId) (k : NFiber → NFiber)
     (valid : ∀ f ∈ m.fibers, FiberGuardState m (k f))
@@ -2913,11 +2884,6 @@ theorem requestOf_trackedChild (m : NativeMachine) (parent child fiber : FiberId
   rw [requestOf_modify_view _ child fiber token (fun f => { f with observers := f.observers ++ [.untrackChild parent] }) (fun _ => ⟨rfl, rfl, rfl⟩),
     requestOf_modify_view m parent fiber token (fun f => { f with children := f.children ++ [child] }) (fun _ => ⟨rfl, rfl, rfl⟩)]
 
-theorem interruptedAt_trackedChild {m : NativeMachine} (parent child fiber : FiberId)
-    (h : InterruptedAt m fiber) : InterruptedAt (trackedChild m parent child) fiber :=
-  interruptedAt_modify_view child (fun f => { f with observers := f.observers ++ [.untrackChild parent] }) (fun _ => rfl) (fun _ h => h) fiber
-    (interruptedAt_modify_view parent (fun f => { f with children := f.children ++ [child] }) (fun _ => rfl) (fun _ h => h) fiber h)
-
 theorem guardState_driveStep_trackChild (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (parent child : FiberId) (rest : List NCmd) (state : GuardState m) :
     letI := evaluatorFor p table
@@ -2974,22 +2940,6 @@ theorem requestOf_driveStep_trackChild (p : NativeEff) (table : RowTable)
     split
     · rfl
     · exact requestOf_trackedChild m parent child fiber token
-
-theorem interruptedAt_driveStep_trackChild (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (parent child : FiberId) (rest : List NCmd) (fiber : FiberId)
-    (h : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.trackChild parent child) rest).1 fiber := by
-  letI := evaluatorFor p table
-  cases hf : m.fiber? child with
-  | none => simpa only [driveStep, hf] using h
-  | some f =>
-    simp only [driveStep, hf]
-    split
-    · exact h
-    · exact interruptedAt_trackedChild parent child fiber h
-
--- Scope linking preserves guard ownership.
 
 theorem scopeLinkFiber_guardStores (p : NativeEff) (table : RowTable)
     (mode : Supervision.ScopeMode) (scope : Nat) (fiber : FiberId)
@@ -3098,51 +3048,6 @@ theorem requestOrInterrupted_linkScope (p : NativeEff) (table : RowTable)
               target fiber token
               (fun f => { f with observers := f.observers ++ [.dropScopeFinalizer scope key] })
               (fun _ => ⟨rfl, rfl, rfl⟩)).trans hrequest
-
-theorem interruptedAt_linkScope (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) (fiber : FiberId)
-    (h : InterruptedAt m fiber) :
-    InterruptedAt (linkScope (interpOf p table) m mode scope target who extra).1 fiber := by
-  unfold linkScope linkScopeEdits
-  cases hs : (interpOf p table).scopeStatus scope m.state with
-  | none =>
-        dsimp only [applyFiberEdits, List.foldl]
-        exact h
-  | some status =>
-    cases status with
-    | some exit =>
-      simp only []
-      cases hf : m.fiber? target with
-      | none =>
-        dsimp only [applyFiberEdits, List.foldl]
-        exact h
-      | some f =>
-        dsimp only [applyFiberEdits, List.foldl, applyFiberEdit]
-        rw [RunMachine.fiber?_emit, hf]
-        exact interruptedAt_update_interruptRecord p table hf who extra fiber h
-    | none =>
-      simp only []
-      cases hf : m.fiber? target with
-      | none =>
-        dsimp only [applyFiberEdits, List.foldl]
-        exact h
-      | some f =>
-        simp only []
-        split
-        · dsimp only [applyFiberEdits, List.foldl]
-          exact h
-        · cases hl : (interpOf p table).scopeLinkFiber mode scope target m.state with
-          | none =>
-        dsimp only [applyFiberEdits, List.foldl]
-        exact h
-          | some result =>
-            rcases result with ⟨state, key⟩
-            dsimp only [applyFiberEdits, List.foldl, applyFiberEdit, RunMachine.observe]
-            rw [RunMachine.modify_emit]
-            exact interruptedAt_modify_view target
-              (fun f => { f with observers := f.observers ++ [.dropScopeFinalizer scope key] })
-              (fun _ => rfl) (fun _ h => h) fiber h
 
 theorem guardQueue_halt (p : NativeEff) (table : RowTable)
     {m : NativeMachine} {rest : List NCmd} (queue : GuardQueue p table m rest) (why : Stuck) :
@@ -3351,15 +3256,6 @@ theorem requestOrInterrupted_driveStep_link (p : NativeEff) (table : RowTable)
     requestOf after fiber token = some request ∨ InterruptedAt after fiber :=
   requestOrInterrupted_linkScope p table m mode scope target who extra fiber token request hrequest
 
-theorem interruptedAt_driveStep_link (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) (rest : List NCmd)
-    (fiber : FiberId) (h : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.link mode scope target who extra) rest).1 fiber :=
-  interruptedAt_linkScope p table m mode scope target who extra fiber h
-
--- Spawn-agent checked spawn/launchEntrant/forkFinalizers helpers.
 abbrev spawnAppend (m : NativeMachine) (child : NFiber) : NativeMachine :=
   { m with fibers := m.fibers ++ [child], nextId := m.nextId + 1 }
 
@@ -3381,12 +3277,6 @@ theorem requestOf_spawnAppend (m : NativeMachine) (child : NFiber)
     simp only [requestOf, RunMachine.fiber?, List.find?_append, hf,
       Option.none_or, List.find?_cons, List.find?_nil]
     split <;> simp [idle, guard]
-
-theorem interruptedAt_spawnAppend {m : NativeMachine} (child : NFiber)
-    {fiber : FiberId} (hi : InterruptedAt m fiber) :
-    InterruptedAt (spawnAppend m child) fiber := by
-  obtain ⟨f, hf, hi⟩ := hi
-  exact ⟨f, fiber_lookup_spawnAppend_old m child hf, hi⟩
 
 theorem controlsPreserved_spawnAppend (m : NativeMachine) (child : NFiber) :
     ControlsPreserved m (spawnAppend m child) := by
@@ -3496,12 +3386,6 @@ theorem requestOf_spawn (p : NativeEff) (table : RowTable) (m : NativeMachine)
       requestOf m fiber token :=
   requestOf_spawnAppend m (spawnedChild p table m parent code options site) rfl fiber token
 
-theorem interruptedAt_spawn (p : NativeEff) (table : RowTable) {m : NativeMachine}
-    (parent : NFiber) (code : NCode) (options : Supervision.ForkOptions)
-    {fiber : FiberId} (hi : InterruptedAt m fiber) (site : List Nat := []) :
-    InterruptedAt (spawn (interpOf p table) m parent code options site).1 fiber :=
-  interruptedAt_spawnAppend (spawnedChild p table m parent code options site) hi
-
 theorem guardState_spawn (p : NativeEff) (table : RowTable) {m : NativeMachine}
     (state : GuardState m) (parent : NFiber) (code : NCode)
     (sites : raceSites code = []) (options : Supervision.ForkOptions) (site : List Nat := []) :
@@ -3531,12 +3415,6 @@ theorem requestOf_launchEntrant (p : NativeEff) (table : RowTable) (m : NativeMa
     requestOf (launchEntrant (interpOf p table) raceId m host code site).1 fiber token =
       requestOf m fiber token :=
   requestOf_spawn p table m host code ⟨true, true, .interruptible⟩ fiber token site
-
-theorem interruptedAt_launchEntrant (p : NativeEff) (table : RowTable) {m : NativeMachine}
-    (raceId : Nat) (host : NFiber) (code : NCode) {fiber : FiberId}
-    (hi : InterruptedAt m fiber) (site : List Nat := []) :
-    InterruptedAt (launchEntrant (interpOf p table) raceId m host code site).1 fiber :=
-  interruptedAt_spawn p table host code ⟨true, true, .interruptible⟩ hi site
 
 theorem guardState_launchEntrant (p : NativeEff) (table : RowTable) {m : NativeMachine}
     (state : GuardState m) (raceId : Nat) (host : NFiber) (code : NCode)

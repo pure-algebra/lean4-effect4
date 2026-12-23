@@ -66,11 +66,6 @@ inductive FrameEdit : NFrame → NFrame → Prop
   | pushIterator (f : NFrame) (name : EffName) (cursor : Val) :
       FrameEdit f { f with stack := Prim.iterator name cursor :: f.stack }
 
-/-- The original interrupt view is the fresh-cause structural edit. -/
-theorem FrameEdit.interrupted (interp : NInterp) (g : NFiber) (who : Option FiberId)
-    (extra : ReasonAnnotations Ann) : FrameEdit g.frame (interruptRecord interp who extra g).1.frame :=
-  .interruptCause g (Machine.interruptCause interp who extra g.id)
-
 /-- Words of frame edits. -/
 inductive FrameEdits : NFrame → NFrame → Prop
   /-- No edit. -/
@@ -89,15 +84,30 @@ theorem FrameEdits.trans {f g h : NFrame} (a : FrameEdits f g) (b : FrameEdits g
 theorem FrameEdits.single {f g : NFrame} (e : FrameEdit f g) : FrameEdits f g :=
   .tail (.refl f) e
 
-/-- An edit of another fiber edits its frame by a word of frame edits. -/
-theorem OtherEdits.frames {g h : NFiber} (w : OtherEdits g h) : FrameEdits g.frame h.frame := by
-  induction w with
-  | refl => exact .refl _
-  | tail _ e ih =>
-    cases e with
-    | observe => exact ih
-    | filterObservers => exact ih
-    | interruptCause cause => exact .tail ih (.interruptCause _ cause)
+/-- A recorded interrupt cause is never cleared: a move keeps it, and an interrupt extends it. -/
+theorem FrameEdit.recorded {f g : NFrame} (edit : FrameEdit f g)
+    (held : f.interruptedCause.isSome = true) : g.interruptedCause.isSome = true := by
+  cases edit with
+  | move step => exact Guard.Interruption.move_interruptedCause step ▸ held
+  | interruptCause fiber cause =>
+    unfold interruptWithCause
+    dsimp only [FiberCore.interruptedCause, FiberCore.recordCause, FiberCore.interruptible,
+      FiberCore.setDeferred, FiberCore.answerWith, FiberCore.failure, frameCore]
+    split
+    · exact held
+    · split
+      · split <;> rfl
+      · rfl
+  | setDeferred => exact held
+  | clearStack => exact held
+  | pushIterator => exact held
+
+/-- A word keeps a recorded cause. Consumer: `Transport.recorded`. -/
+theorem FrameEdits.recorded {f g : NFrame} (word : FrameEdits f g)
+    (held : f.interruptedCause.isSome = true) : g.interruptedCause.isSome = true := by
+  induction word with
+  | refl => exact held
+  | tail _ edit ih => exact edit.recorded ih
 
 /-- **The machine's frames follow**: the id counter does not go back, and every fiber of `m'` is a
 fiber of `m` with the same id whose frame moved by a word of edits, or a new one. -/
@@ -107,20 +117,6 @@ structure FramesFollow (m m' : NativeMachine) : Prop where
   /-- Every fiber's frame followed from an old one, or the fiber is new. -/
   fibers : ∀ g' ∈ m'.fibers,
     (∃ g ∈ m.fibers, g.id = g'.id ∧ FrameEdits g.frame g'.frame) ∨ m.nextId ≤ g'.id.value
-
-/-- No command. -/
-theorem FramesFollow.refl (m : NativeMachine) : FramesFollow m m :=
-  ⟨Nat.le_refl _, fun g' mem => .inl ⟨g', mem, rfl, .refl _⟩⟩
-
-/-- Commands compose. -/
-theorem FramesFollow.trans {m m' m'' : NativeMachine} (a : FramesFollow m m')
-    (b : FramesFollow m' m'') : FramesFollow m m'' := by
-  refine ⟨Nat.le_trans a.nextId b.nextId, fun g'' mem => ?_⟩
-  rcases b.fibers g'' mem with ⟨g', mem', id', w'⟩ | fresh
-  · rcases a.fibers g' mem' with ⟨g, memOld, id, w⟩ | fresh'
-    · exact .inl ⟨g, memOld, id.trans id', w.trans w'⟩
-    · exact .inr (id' ▸ fresh')
-  · exact .inr (Nat.le_trans a.nextId fresh)
 
 /-- The command edits that do not clear a stack.
 Consumer: live fibers in `Transport`; the frame machine's own finishing move remains explicit. -/
@@ -283,6 +279,8 @@ theorem OtherEdits.transport {allowClear : Prop} {f g : NFiber} (w : OtherEdits 
 The parameter distinguishes raw clearing from the guarded live word. -/
 structure Transports (allowClear : Prop) (m m' : NativeMachine) : Prop where
   nextId : m.nextId ≤ m'.nextId
+  /-- No command removes a fiber. -/
+  present : ∀ f ∈ m.fibers, ∃ g ∈ m'.fibers, g.id = f.id
   births : ∃ born : Nat → Birth, ∀ g' ∈ m'.fibers,
     (∃ g ∈ m.fibers, Transport allowClear g g') ∨
     (m.nextId ≤ g'.id.value ∧ g'.id.value < m'.nextId ∧
@@ -302,7 +300,8 @@ theorem Transports.fibers {allowClear : Prop} {m m' : NativeMachine}
 
 /-- No command transports every existing fiber to itself. -/
 theorem Transports.refl (allowClear : Prop) (m : NativeMachine) : Transports allowClear m m :=
-  ⟨Nat.le_refl _, fun _ => Birth.empty, fun g mem => .inl ⟨g, mem, .refl _ _⟩⟩
+  ⟨Nat.le_refl _, fun f mem => ⟨f, mem, rfl⟩, fun _ => Birth.empty,
+    fun g mem => .inl ⟨g, mem, .refl _ _⟩⟩
 
 /-- Command transport composes through the two adjacent allocation intervals. -/
 theorem Transports.trans {allowClear : Prop} {m m' m'' : NativeMachine}
@@ -310,8 +309,11 @@ theorem Transports.trans {allowClear : Prop} {m m' m'' : NativeMachine}
     Transports allowClear m m'' := by
   obtain ⟨first, rows⟩ := a.births
   obtain ⟨second, rows'⟩ := b.births
-  refine ⟨Nat.le_trans a.nextId b.nextId, fun n => if n < m'.nextId then first n else second n,
-    fun last member => ?_⟩
+  refine ⟨Nat.le_trans a.nextId b.nextId, fun f member => ?_,
+    fun n => if n < m'.nextId then first n else second n, fun last member => ?_⟩
+  · obtain ⟨g, member', same⟩ := a.present f member
+    obtain ⟨h, member'', same'⟩ := b.present g member'
+    exact ⟨h, member'', same'.trans same⟩
   rcases rows' last member with ⟨middle, member', word'⟩ | ⟨lower, upper, word⟩
   · rcases rows middle member' with ⟨initial, before, word⟩ | ⟨lower, upper, word⟩
     · exact .inl ⟨initial, before, word.trans word'⟩
@@ -339,10 +341,15 @@ theorem Transports.liveOld {m m' : NativeMachine} (h : Transports False m m')
   · exact False.elim (Nat.not_le_of_lt old born.1)
 
 /-- Evaluation interference has no clearing edit and retains the same birth table. -/
-theorem Transports.ofInterferes {allowClear : Prop} {m m' : NativeMachine} (h : Interferes m m') :
-    Transports allowClear m m' := by
-  obtain ⟨born, rows⟩ := h.births
-  refine ⟨h.nextId, born, fun g mem => ?_⟩
+theorem Transports.ofInterferes {allowClear : Prop} {m m' : NativeMachine}
+    (h : InterferesWithLookup m m') : Transports allowClear m m' := by
+  obtain ⟨born, rows⟩ := h.backward.births
+  refine ⟨h.backward.nextId, fun f member => ?_, born, fun g mem => ?_⟩
+  · cases found : m.fiber? f.id with
+    | none => exact absurd (decide_eq_true rfl) (List.find?_eq_none.mp found f member)
+    | some old =>
+      obtain ⟨g, seen, _⟩ := h.lookup f.id old found
+      exact ⟨g, List.mem_of_find?_eq_some seen, RunMachine.id_of_fiber? seen⟩
   rcases rows g mem with ⟨f, before, edits⟩ | ⟨lower, upper, edits⟩
   · exact .inl ⟨f, before, edits.transport⟩
   · exact .inr ⟨lower, upper, edits.transport⟩
@@ -358,7 +365,8 @@ theorem Transports.maskAged {m m' : NativeMachine} (h : Transports False m m') :
   · exact .inr ⟨lower, upper, fun live => word.maskLater.2.2 live _ rfl⟩
 
 /-- Evaluation interference specializes through the same mask instance. -/
-theorem Interferes.maskAged {m m' : NativeMachine} (h : Interferes m m') : MaskAged m m' :=
+theorem InterferesWithLookup.maskAged {m m' : NativeMachine} (h : InterferesWithLookup m m') :
+    MaskAged m m' :=
   (Transports.ofInterferes (allowClear := False) h).maskAged
 
 /-- Forget the live and initialized-frame witnesses. -/
@@ -374,17 +382,29 @@ theorem Transports.thenSame {allowClear : Prop} {m m' m'' : NativeMachine}
     (h : Transports allowClear m m') (fibers : m''.fibers = m'.fibers)
     (nextId : m'.nextId ≤ m''.nextId) : Transports allowClear m m'' := by
   obtain ⟨born, rows⟩ := h.births
-  refine ⟨Nat.le_trans h.nextId nextId, born, fun g member => ?_⟩
+  refine ⟨Nat.le_trans h.nextId nextId, fibers ▸ h.present, born, fun g member => ?_⟩
   rcases rows g (fibers ▸ member) with old | ⟨lower, upper, word⟩
   · exact .inl old
   · exact .inr ⟨lower, Nat.lt_of_lt_of_le upper nextId, word⟩
+
+/-- Writing a fiber keeps every id present. -/
+theorem Transports.presentUpdate {allowClear : Prop} {m m' : NativeMachine}
+    (h : Transports allowClear m m') (t : NFiber) :
+    ∀ f ∈ m.fibers, ∃ g ∈ (m'.update t).fibers, g.id = f.id := by
+  intro f member
+  obtain ⟨g, member', same⟩ := h.present f member
+  refine ⟨if g.id = t.id then t else g, List.mem_map_of_mem member', ?_⟩
+  split
+  · rename_i equal
+    exact equal.symm.trans same
+  · exact same
 
 /-- Write a transported fiber from the original machine; no birth witness changes. -/
 theorem Transports.thenWrite {allowClear : Prop} {m m' : NativeMachine} {t : NFiber}
     (h : Transports allowClear m m') (source : ∃ g ∈ m.fibers, Transport allowClear g t) :
     Transports allowClear m (m'.update t) := by
   obtain ⟨born, rows⟩ := h.births
-  refine ⟨h.nextId, born, fun g' mem => ?_⟩
+  refine ⟨h.nextId, h.presentUpdate t, born, fun g' mem => ?_⟩
   unfold RunMachine.update at mem
   obtain ⟨g, memMid, eq⟩ := List.mem_map.mp mem
   split at eq
@@ -396,7 +416,7 @@ theorem Transports.thenUpdate {allowClear : Prop} {m m' : NativeMachine} {t t' :
     (h : Transports allowClear m m') (mem : t ∈ m'.fibers) (edit : Transport allowClear t t') :
     Transports allowClear m (m'.update t') := by
   obtain ⟨born, rows⟩ := h.births
-  refine ⟨h.nextId, born, fun g' member => ?_⟩
+  refine ⟨h.nextId, h.presentUpdate t', born, fun g' member => ?_⟩
   unfold RunMachine.update at member
   obtain ⟨g, before, same⟩ := List.mem_map.mp member
   split at same
@@ -446,16 +466,11 @@ theorem Transports.thenArm {allowClear : Prop} {m m' : NativeMachine}
   h.thenSame rfl (Nat.le_refl _)
 
 /-- A race's entrant is a spawn. -/
-theorem Interferes.launchEntrant (interp : NInterp) (raceId : Nat) (m : NativeMachine)
+theorem InterferesWithLookup.launchEntrant (interp : NInterp) (raceId : Nat) (m : NativeMachine)
     (host : NFiber) (program : NCode) (site : List Nat) :
-    Interferes m (Machine.launchEntrant interp raceId m host program site).1 := by
-  unfold Machine.launchEntrant
-  have spawned := Interferes.spawn interp m host program
-    ⟨true, true, Supervision.MaskMode.interruptible⟩ site
-  rcases split : Machine.spawn interp m host program
-      ⟨true, true, Supervision.MaskMode.interruptible⟩ site with ⟨m1, parent, child⟩
-  rw [split] at spawned
-  exact spawned
+    InterferesWithLookup m (Machine.launchEntrant interp raceId m host program site).1 :=
+  (Births.spawn interp m host program
+    ⟨true, true, Supervision.MaskMode.interruptible⟩ site).interference
 
 /-- Settle writes the evaluated fiber, retaining its joint frame transport. -/
 theorem settleOutcome_transports {allowClear : Prop} {m : NativeMachine} {f : NFiber}
@@ -486,7 +501,7 @@ theorem settle_transports {allowClear : Prop} {m : NativeMachine} {f : NFiber}
   · exact settleOutcome_transports mem id rest it machine fiber
   · have installed := machine.thenWrite ⟨f, mem, fiber⟩
     have changed := installed.trans
-      (Transports.ofInterferes (InterferesWithLookup.fiberEdits it.edits _).backward)
+      (Transports.ofInterferes (InterferesWithLookup.fiberEdits it.edits _))
     dsimp only
     split
     · exact changed.thenHalt _
@@ -502,7 +517,7 @@ theorem loop_transports {allowClear : Prop} (root : NativeEff) (table : RowTable
       (settle id rest (iteration (evaluator := evaluatorFor root table) interp m f yielding)).1 := by
   have footprint := iteration_footprint root table interp m f yielding
   exact settle_transports mem id rest _
-    (.ofInterferes (iteration_interferes root table interp m f yielding))
+    (.ofInterferes (iteration_interference root table interp m f yielding))
     (.edit footprint.id footprint.exit (.ofMoves footprint.frame))
 
 /-- A native delivery supplies the same joint transport. -/
@@ -512,7 +527,7 @@ theorem deliver_transports {allowClear : Prop} (root : NativeEff) (table : RowTa
     Transports allowClear m (settle id rest (evaluateNative root m f yielding table)).1 := by
   have footprint := evaluateNative_footprint root table m f yielding
   exact settle_transports mem id rest _
-    (.ofInterferes (evaluateNative_interferes root table m f yielding))
+    (.ofInterferes (evaluateNative_interference root table m f yielding))
     (.edit footprint.id footprint.exit (.ofMoves footprint.frame))
 
 /-- Interrupt each target through the same clearing-free record edit. -/
@@ -693,7 +708,7 @@ theorem driveStep_transports {allowClear : Prop} (root : NativeEff) (table : Row
         · exact .refl _ _
         · split
           · exact .refl _ _
-          · exact ((Transports.ofInterferes (Interferes.launchEntrant _ _ _ _ _ _)).thenUpdateRace _).thenEmit _
+          · exact ((Transports.ofInterferes (InterferesWithLookup.launchEntrant _ _ _ _ _ _)).thenUpdateRace _).thenEmit _
   | enrollRace raceId child =>
     simp only [driveStep]
     split
@@ -764,7 +779,7 @@ theorem driveStep_transports {allowClear : Prop} (root : NativeEff) (table : Row
         (.edit rfl rfl (.tail (.single (.pushIterator _ _ _)) (.move (.answer _ _))))
   | link mode scope target interruptor extra =>
     simp only [driveStep]
-    exact .ofInterferes (Interferes.linkScope _ _ _ _ _ _ _)
+    exact .ofInterferes (InterferesWithLookup.linkScope _ _ _ _ _ _ _)
   | drainDue =>
     simp only [driveStep]
     exact drainOwed_transports _ _ ((Transports.refl _ m).thenState _)

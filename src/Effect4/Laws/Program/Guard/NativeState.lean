@@ -109,16 +109,6 @@ theorem StateStep.storeFresh {m : NativeMachine} (state : GuardState m)
     StateStep m {m with state := stores, nextToken := m.nextToken + 1} :=
   ⟨guardState_storeFresh state stores fiber keys, Nat.le_succ _, fun _ _ _ h => h, races_same rfl⟩
 
-theorem StateStep.observer {m : NativeMachine} (state : GuardState m)
-    (target : FiberId) (observer : Observer) (keys : ReservedKeys m (observerKeys observer)) :
-    StateStep m (m.modify target fun f => {f with observers := f.observers ++ [observer]}) := by
-  refine ⟨guardState_addObserver state target observer keys, ?_, ?_,
-    races_same (Effect4.Program.Guard.FrameOwned.modify_races m target _)⟩
-  · unfold RunMachine.modify
-    split <;> exact Nat.le_refl _
-  · intro fiber token request h
-    rwa [requestOf_addObserver] at h
-
 theorem StateStep.registerRace {m : NativeMachine} (state : GuardState m)
     (f : NFiber) (yielding : Bool) (id : Nat) :
     StateStep m (registerRace m f yielding id).machine := by
@@ -211,20 +201,6 @@ theorem StateStep.countdownEdits (p : NativeEff) (table : RowTable) (completed)
     cases target with
     | none => exact .grow state
     | some pair => exact (StateStep.grow state).emit _
-
-theorem StateStep.countdown (p : NativeEff) (table : RowTable) (completed)
-    {m : NativeMachine} (state : GuardState m) (f : NFiber) (targets : List FiberId)
-    (resumeWith : Resume EffName) (failFast : Bool) :
-    StateStep m (countdownPark (interpAt p completed table) m f targets resumeWith failFast).1 := by
-  unfold countdownPark countdownParkEdits
-  dsimp only
-  split
-  · exact .grow state
-  · dsimp only [applyFiberEdits, List.foldl, applyFiberEdit, RunMachine.observe]
-    rw [RunMachine.modify_emit]
-    exact ((StateStep.grow state).trans
-      (.observer (guardState_increaseTokens state _ (Nat.le_succ _)) _ (.countdown f.id m.nextToken)
-        (reservedKeys_fresh state f.id))).emit _
 
 theorem storeKeys_registerDeferred (stores : Stores) (cell : DeferredKey)
     (fiber : FiberId) (token : Nat) :
@@ -356,14 +332,6 @@ theorem StateStep.forkFinalizers (p : NativeEff) (table : RowTable) (completed)
       (sites code (List.mem_cons_self ..)) ⟨true, true, .inherit⟩
     exact step.trans (ih step.state (fun c hc => sites c (List.mem_cons_of_mem _ hc)))
 
-theorem StateStep.interruptRecord (p : NativeEff) (table : RowTable) (completed)
-    {m : NativeMachine} {f : NFiber} (state : GuardState m)
-    (hf : m.fiber? f.id = some f) (who : Option FiberId) (extra : ReasonAnnotations Ann) :
-    StateStep m (m.update (interruptRecord (interpAt p completed table) who extra f).1) := by
-  change StateStep m (m.update (Effect4.Machine.interruptRecord (interpOf p table) who extra f).1)
-  exact ⟨guardState_interruptRecord p table state hf who extra, Nat.le_refl _,
-    requestOf_interruptRecord_subset p table hf who extra, races_same rfl⟩
-
 theorem StateStep.linkScopeEdits (p : NativeEff) (table : RowTable) (completed)
     {m : NativeMachine} (state : GuardState m) (mode : Supervision.ScopeMode)
     (scope : Nat) (target : FiberId) (who : Option FiberId) (extra : ReasonAnnotations Ann) :
@@ -394,24 +362,6 @@ theorem StateStep.linkScopeEdits (p : NativeEff) (table : RowTable) (completed)
             exact (StateStep.emit (⟨guardState_scopeLinkFiber p table state mode scope target linked,
               Nat.le_refl _, fun _ _ _ h => h, races_same rfl⟩ : StateStep m {m with state := stores}) _)
 
-theorem StateStep.linkScope (p : NativeEff) (table : RowTable) (completed)
-    {m : NativeMachine} (state : GuardState m) (mode : Supervision.ScopeMode)
-    (scope : Nat) (target : FiberId) (who : Option FiberId) (extra : ReasonAnnotations Ann) :
-    StateStep m (linkScope (interpAt p completed table) m mode scope target who extra).1 := by
-  have step := StateStep.linkScopeEdits p table completed state mode scope target who extra
-  refine ⟨guardState_linkScope p table state mode scope target who extra, ?_, ?_, ?_⟩
-  · unfold Effect4.Machine.linkScope
-    rw [(RunMachine.applyFiberEdits_shape _ _).1]
-    exact step.tokens
-  · exact fun fiber token request h => step.requests fiber token request
-      (Messages.requestOf_fiberEdits_subset _ _ fiber token request h)
-  · intro id race found
-    obtain ⟨next, seen, same⟩ := step.races id race found
-    refine ⟨next, ?_, same⟩
-    unfold Effect4.Machine.linkScope
-    rw [(RunMachine.applyFiberEdits_shape _ _).1]
-    exact seen
-
 theorem StateStep.startAfter {m n : NativeMachine} (h : StateStep m n)
     (f : NFiber) (child : FiberId) (immediate : Bool) :
     StateStep m (Effect4.Machine.start n f child immediate).1 := h.trans (.start h.state f child immediate)
@@ -423,11 +373,6 @@ theorem stepFrame_step (p : NativeEff) (table : RowTable) (completed)
   dsimp only
   split <;> exact NativeStep.empty ((StateStep.refl state).emit _) rfl
 
-theorem stepFrame_state (p : NativeEff) (table : RowTable) (completed)
-    {m : NativeMachine} (state : GuardState m) (f : NFiber) (yielding : Bool) :
-    StateStep m (evaluatePrim.stepFrame (interpAt p completed table) m f yielding).machine :=
-  (stepFrame_step p table completed state f yielding).state
-
 theorem finalizerOr_step (p : NativeEff) (table : RowTable) (completed)
     {m : NativeMachine} (state : GuardState m) (f : NFiber) (yielding : Bool) (exit : ExitV) :
     NativeStep m (evaluatePrim.finalizerOr (interpAt p completed table) m f yielding exit) := by
@@ -436,11 +381,6 @@ theorem finalizerOr_step (p : NativeEff) (table : RowTable) (completed)
   all_goals
     aesop (add safe 90 apply [stepFrame_step])
       (add safe 50 apply [NativeStep.raw, StateStep.emit, StateStep.refl])
-
-theorem finalizerOr_state (p : NativeEff) (table : RowTable) (completed)
-    {m : NativeMachine} (state : GuardState m) (f : NFiber) (yielding : Bool) (exit : ExitV) :
-    StateStep m (evaluatePrim.finalizerOr (interpAt p completed table) m f yielding exit).machine :=
-  (finalizerOr_step p table completed state f yielding exit).state
 
 theorem interruptAs_state (p : NativeEff) (table : RowTable) (completed)
     {m : NativeMachine} (state : GuardState m) (f : NFiber) (yielding : Bool)
@@ -612,14 +552,6 @@ theorem StateStep.registerAsync (p : NativeEff) (table : RowTable) (completed)
       nextToken := m.nextToken + 1} := by
   exact StateStep.storeFresh state _ fiber
     (registerAsync_state p table completed m.state name fiber m.nextToken)
-
-theorem StateStep.countdown_result (p : NativeEff) (table : RowTable) (completed)
-    {m : NativeMachine} (state : GuardState m) (f : NFiber) (targets : List FiberId)
-    (resumeWith : Resume EffName) (failFast : Bool) (after : NativeMachine) (next : NFiber)
-    (parked : Bool)
-    (h : countdownPark (interpAt p completed table) m f targets resumeWith failFast =
-      (after, next, parked)) : StateStep m after := by
-  simpa only [h] using StateStep.countdown p table completed state f targets resumeWith failFast
 
 theorem StateStep.countdownEdits_result (p : NativeEff) (table : RowTable) (completed)
     {m : NativeMachine} (state : GuardState m) (f : NFiber) (targets : List FiberId)

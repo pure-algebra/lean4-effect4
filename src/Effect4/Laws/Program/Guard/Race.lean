@@ -105,30 +105,6 @@ theorem reservedKeys_driveStep_launch (p : NativeEff) (table : RowTable)
     repeat' first | exact Nat.le_refl _ | split
   · exact requestOf_driveStep_launch p table m raceId rest
 
-theorem interruptedAt_driveStep_launch (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (raceId : Nat) (rest : List NCmd) (fiber : FiberId)
-    (interrupted : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.launch raceId) rest).1 fiber := by
-  letI := evaluatorFor p table
-  cases hr : m.race? raceId with
-  | none => simpa only [driveStep, hr] using interrupted
-  | some race =>
-    cases hp : race.programs with
-    | nil => simpa only [driveStep, hr, hp] using interrupted
-    | cons program more =>
-      simp only [driveStep, hr, hp]
-      split
-      · exact interrupted
-      · cases hh : m.fiber? race.host with
-        | none => exact interrupted
-        | some host =>
-          change InterruptedAt
-            (launchEntrant (interpOf p table) raceId m host program
-              (race.nextSite.getD [])).1 fiber
-          exact interruptedAt_launchEntrant p table raceId host program interrupted
-            (race.nextSite.getD [])
-
 theorem registrationQueue_driveStep_launch (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (raceId : Nat) (rest : List NCmd)
     (registration : RegistrationQueue (.launch raceId :: rest)) :
@@ -237,19 +213,6 @@ theorem reservedKeys_driveStep_enrollRace (p : NativeEff) (table : RowTable)
   apply reservedKeys_of_same_requests reserved
   · rw [nextToken_driveStep_enrollRace]; exact Nat.le_refl _
   · exact requestOf_driveStep_enrollRace p table m raceId child rest
-
-theorem interruptedAt_driveStep_enrollRace (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (raceId : Nat) (child : FiberId) (rest : List NCmd)
-    (fiber : FiberId) (interrupted : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.enrollRace raceId child) rest).1 fiber := by
-  letI := evaluatorFor p table
-  simp only [driveStep]
-  repeat' first
-    | exact interrupted
-    | exact interruptedAt_addObserver child (.raceCallback raceId) interrupted
-    | exact interruptedAt_fireObserver p table _ child _ [] (.raceCallback raceId) fiber interrupted
-    | split
 
 theorem registrationQueue_driveStep_enrollRace (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (raceId : Nat) (child : FiberId) (rest : List NCmd)

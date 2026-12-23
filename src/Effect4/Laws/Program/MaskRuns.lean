@@ -89,7 +89,7 @@ theorem evaluateNative_keepsMask (root : NativeEff) (table : RowTable)
       · exact (evaluatePrim_keepsMask _ m f y).2.2.1
     · exact (evaluatePrim_keepsMask _ m f y).2.2.1
   have footprint := Moves.evaluateNative_footprint root table m f y
-  exact ⟨(Moves.evaluateNative_interferes root table m f y).maskAged,
+  exact ⟨(Moves.evaluateNative_interference root table m f y).maskAged,
     ⟨footprint.id, fun live => footprint.exit.symm.trans live,
       fun _ base held => Moves.evaluateNative_maskChain base root table m f y held⟩,
     pending, fun _ finished =>

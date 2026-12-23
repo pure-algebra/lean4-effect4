@@ -646,75 +646,6 @@ theorem requestOrInterrupted_fireObserver (p : NativeEff) (table : RowTable)
     simp only [fireObserver]
     repeat' first | exact Or.inl hr | split
 
-theorem interruptedAt_fireObserver_countdown (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (id : FiberId) (exit : ExitV) (commands : List NCmd)
-    (waiter : FiberId) (token : Nat) (fiber : FiberId) (interrupted : InterruptedAt m fiber) :
-    InterruptedAt (fireObserver (interpOf p table) id exit (m, commands) (.countdown waiter token)).1 fiber := by
-  let base := m.emit [RunEvent.observerFired id (.countdown waiter token)]
-  have baseInterrupted : InterruptedAt base fiber := interrupted
-  cases hw : base.fiber? waiter with
-  | none => simpa only [fireObserver, show m.emit _ = base from rfl, hw] using baseInterrupted
-  | some w =>
-    cases hp : w.pending.find? (fun q => q.token = token) with
-    | none => simpa only [fireObserver, show m.emit _ = base from rfl, hw, hp] using baseInterrupted
-    | some pending =>
-      by_cases hg : pending.waitingOn = some id
-      case neg =>
-        simpa only [fireObserver, show m.emit _ = base from rfl, hw, hp, if_neg hg] using baseInterrupted
-      let run := if pending.failFast && !exit.isSuccess && pending.collected.all Exit.isSuccess then
-        interruptEach (interpOf p table) waiter ((interpOf p table).stackAnnotations waiter)
-          pending.remaining (base, []) else (base, [])
-      have runInterrupted : InterruptedAt run.1 fiber := by
-        dsimp only [run]; split
-        · exact interruptedAt_interruptEach p table waiter _ _ base [] baseInterrupted
-        · exact baseInterrupted
-      simp only [fireObserver, show m.emit _ = base from rfl, hw, hp, if_pos hg]
-      cases hc : run.1.fiber? waiter with
-      | none => exact runInterrupted
-      | some current =>
-        dsimp only
-        have hc' : run.1.fiber? current.id = some current := by
-          simpa only [fiber_id_of_lookup hc] using hc
-        cases hcp : current.pending.find? (fun q => q.token = token) with
-        | none => exact runInterrupted
-        | some selected =>
-          dsimp only
-          cases walk : countdownWalk run.1 pending.remaining (pending.collected ++ [exit]) with
-          | mk exits next =>
-            cases next with
-            | none =>
-              exact interruptedAt_restorePending hc' hc'
-                (fun q => if q.token = token then
-                  { q with waitingOn := none, remaining := [], collected := exits } else q)
-                runInterrupted runInterrupted
-            | some pair =>
-              obtain ⟨next, rest⟩ := pair
-              dsimp only [applyFiberEdit]
-              exact interruptedAt_addObserver next (.countdown waiter token)
-                (interruptedAt_restorePending hc' hc'
-                  (fun q => if q.token = token then
-                    { q with waitingOn := some next, remaining := rest, collected := exits } else q)
-                  runInterrupted runInterrupted)
-
-theorem interruptedAt_fireObserver (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (id : FiberId) (exit : ExitV) (commands : List NCmd)
-    (observer : Observer) (fiber : FiberId) (interrupted : InterruptedAt m fiber) :
-    InterruptedAt (fireObserver (interpOf p table) id exit (m, commands) observer).1 fiber := by
-  cases observer with
-  | countdown waiter token => exact interruptedAt_fireObserver_countdown p table m id exit commands waiter token fiber interrupted
-  | untrackChild parent =>
-    exact interruptedAt_modify_view parent
-      (fun f => { f with children := f.children.filter fun child => child ≠ id })
-      (fun _ => rfl) (fun _ h => h) fiber interrupted
-  | resumeAwait waiter token mode => exact interrupted
-  | callback key => exact interrupted
-  | dropScopeFinalizer scope key =>
-    simp only [fireObserver]
-    split <;> exact interrupted
-  | raceCallback raceId =>
-    simp only [fireObserver]
-    repeat' first | exact interrupted | split
-
 theorem guardQueue_swap_append (p : NativeEff) (table : RowTable)
     {m : NativeMachine} {front rest : List NCmd} (queue : GuardQueue p table m (front ++ rest)) :
     GuardQueue p table m (rest ++ front) := by
@@ -789,13 +720,6 @@ theorem requestOrInterrupted_driveStep_observe (p : NativeEff) (table : RowTable
     let after := (driveStep (interpOf p table) m (.observe id exit observer) rest).1
     requestOf after fiber token = some request ∨ InterruptedAt after fiber :=
   requestOrInterrupted_fireObserver p table m id exit [] observer state (guardQueue_observe_keys p table queue) fiber token request hr
-
-theorem interruptedAt_driveStep_observe (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (id : FiberId) (exit : ExitV) (observer : Observer) (rest : List NCmd)
-    (fiber : FiberId) (interrupted : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (driveStep (interpOf p table) m (.observe id exit observer) rest).1 fiber :=
-  interruptedAt_fireObserver p table m id exit [] observer fiber interrupted
 
 theorem registrationQueue_interruptEach (p : NativeEff) (table : RowTable)
     (who : FiberId) (extra : ReasonAnnotations Ann) (targets : List FiberId)
