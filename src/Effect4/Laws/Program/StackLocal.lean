@@ -42,6 +42,13 @@ def fiberUnder (f : NFiber) (below : List NCode) : NFiber :=
 def iterUnder (it : NIter) (below : List NCode) : NIter :=
   { it with fiber := fiberUnder it.fiber below }
 
+/-- The pop of an exit: a value demands `contA`, a cause demands `contE` and skips. -/
+abbrev exitPop (f : NFrame) (exit : ExitV) :
+    FramePop EffName EffThunk Val Err Defect FiberId Ann :=
+  f.getCont (match exit with | .success _ => Arm.contA | .failure _ => Arm.contE)
+    (match exit with | .success _ => false | .failure _ => true)
+    (match exit with | .success _ => none | .failure cause => some cause)
+
 /-- An evaluation that goes on: its outcome is no exit. -/
 def GoesOn (it : NIter) : Prop :=
   ∀ exit, it.outcome ≠ Outcome.finished exit
@@ -63,6 +70,38 @@ theorem stepFrame_under (interp : NInterp) (m : NativeMachine) (f : NFiber) (yie
       simp only [hs, evaluatePrim.finishFrame] at going
       exact absurd rfl (going exit)
 
+/-- An exit whose pop answers nothing finishes: it is no evaluation that goes on. -/
+theorem stepFrame_unanswered (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
+    (exit : ExitV) (current : f.frame.current = Prim.ofExit exit)
+    (unanswered : (exitPop f.frame exit).answer = ContAnswer.empty) :
+    ¬GoesOn (evaluatePrim.stepFrame interp m f yielding) := by
+  intro going
+  have finished : ∃ last events, f.frame.step interp.toPrimInterp = (FrameStep.finished last, events) := by
+    cases exit with
+    | success value =>
+      simp only [FrameFiber.step, current, Prim.ofExit]
+      exact ⟨_, _, FrameFiber.resumeValue_empty _ _ _ _ unanswered⟩
+    | failure cause =>
+      simp only [FrameFiber.step, current, Prim.ofExit]
+      exact ⟨_, _, FrameFiber.resumeCause_empty _ _ _ _ unanswered⟩
+  obtain ⟨last, events, finished⟩ := finished
+  unfold evaluatePrim.stepFrame at going
+  simp only [finished, evaluatePrim.finishFrame] at going
+  exact going last rfl
+
+/-- A pop that answers is the same pop over more frames. -/
+theorem exitPop_under (f : NFrame) (below : List NCode) (exit : ExitV)
+    (answered : (exitPop f exit).answer ≠ ContAnswer.empty) :
+    exitPop (f.under below) exit =
+      { exitPop f exit with fiber := (exitPop f exit).fiber.under below } :=
+  FrameFiber.getCont_under_answered f below _ _ _ answered
+
+/-- The exit that a pop delivers does not read the popped fiber. -/
+theorem deliveredExit_under (pop : FramePop EffName EffThunk Val Err Defect FiberId Ann)
+    (fiber : NFrame) (exit : ExitV) :
+    FramePop.deliveredExit { pop with fiber } exit = pop.deliveredExit exit := by
+  cases exit <;> rfl
+
 /-- An exit meeting the stack, where the fiber's code is that exit: where it goes on, its pop
 answered above the frames `below`, and it is the same over them. -/
 theorem finalizerOr_under (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
@@ -70,94 +109,35 @@ theorem finalizerOr_under (interp : NInterp) (m : NativeMachine) (f : NFiber) (y
     (going : GoesOn (evaluatePrim.finalizerOr interp m f yielding exit)) :
     evaluatePrim.finalizerOr interp m (fiberUnder f below) yielding exit =
       iterUnder (evaluatePrim.finalizerOr interp m f yielding exit) below := by
-  cases exit with
-  | success value =>
-    unfold evaluatePrim.finalizerOr at going ⊢
-    dsimp only at going ⊢
-    cases answered : (f.frame.getCont Arm.contA false none).answer with
-    | empty =>
-      simp only [answered] at going
-      unfold evaluatePrim.stepFrame at going
-      have finished : f.frame.step interp.toPrimInterp =
-          (FrameStep.finished ((some (Exit.success value)).getD (Exit.success value)),
-            (f.frame.getCont Arm.contA false).events ++
-              [FrameEvent.yielded ((some (Exit.success value)).getD (Exit.success value))]) := by
-        simp only [FrameFiber.step, current, Prim.ofExit]
-        exact FrameFiber.resumeValue_empty _ _ _ _ answered
-      simp only [finished, evaluatePrim.finishFrame] at going
-      exact absurd rfl (going _)
-    | deferred c =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contA false none
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered] at going
-      simp only [fiberUnder, kept, answered]
-      exact stepFrame_under _ _ _ _ _ going
-    | replacement code =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contA false none
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered] at going
-      simp only [fiberUnder, kept, answered]
-      exact stepFrame_under _ _ _ _ _ going
-    | frame answering =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contA false none
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered, FramePop.deliveredExit] at going
-      simp only [fiberUnder, kept, answered, FramePop.deliveredExit]
-      cases answering
-      case onExit body fin flag =>
-        cases program : interp.finalizerProgram fin (Exit.success value) with
-        | some code =>
-          simp only [program]
-          rfl
-        | none =>
-          simp only [program] at going ⊢
-          exact stepFrame_under _ _ _ _ _ going
-      all_goals exact stepFrame_under _ _ _ _ _ going
-  | failure cause =>
-    unfold evaluatePrim.finalizerOr at going ⊢
-    dsimp only at going ⊢
-    cases answered : (f.frame.getCont Arm.contE true (some cause)).answer with
-    | empty =>
-      simp only [answered] at going
-      unfold evaluatePrim.stepFrame at going
-      have finished : f.frame.step interp.toPrimInterp =
-          (FrameStep.finished ((f.frame.getCont Arm.contE true (some cause)).deliveredExit
-              ((some (Exit.failure cause)).getD (Exit.failure cause))),
-            (f.frame.getCont Arm.contE true (some cause)).events ++
-              [FrameEvent.yielded ((f.frame.getCont Arm.contE true (some cause)).deliveredExit
-                ((some (Exit.failure cause)).getD (Exit.failure cause)))]) := by
-        simp only [FrameFiber.step, current, Prim.ofExit]
-        exact FrameFiber.resumeCause_empty _ _ _ _ answered
-      simp only [finished, evaluatePrim.finishFrame] at going
-      exact absurd rfl (going _)
-    | deferred c =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contE true (some cause)
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered] at going
-      simp only [fiberUnder, kept, answered]
-      exact stepFrame_under _ _ _ _ _ going
-    | replacement code =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contE true (some cause)
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered] at going
-      simp only [fiberUnder, kept, answered]
-      exact stepFrame_under _ _ _ _ _ going
-    | frame answering =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contE true (some cause)
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered, FramePop.deliveredExit] at going
-      simp only [fiberUnder, kept, answered, FramePop.deliveredExit]
-      cases answering
-      case onExit body fin flag =>
-        cases program : interp.finalizerProgram fin
-            (Exit.failure ((f.frame.getCont Arm.contE true (some cause)).carriedCause.getD cause)) with
-        | some code =>
-          simp only [program]
-          rfl
-        | none =>
-          simp only [program] at going ⊢
-          exact stepFrame_under _ _ _ _ _ going
-      all_goals exact stepFrame_under _ _ _ _ _ going
+  unfold evaluatePrim.finalizerOr at going ⊢
+  dsimp only at going ⊢
+  generalize wide : (fiberUnder f below).frame.getCont _ _ _ = over at ⊢
+  generalize whole : f.frame.getCont _ _ _ = pop at going ⊢
+  replace wide : exitPop (f.frame.under below) exit = over := by cases exit <;> exact wide
+  replace whole : exitPop f.frame exit = pop := by cases exit <;> exact whole
+  have answers : pop.answer ≠ ContAnswer.empty := fun none =>
+    stepFrame_unanswered interp m f yielding exit current ((congrArg FramePop.answer whole).trans none)
+      (by simp only [none] at going; exact going)
+  obtain rfl : over = { pop with fiber := pop.fiber.under below } :=
+    wide.symm.trans (whole ▸ exitPop_under f.frame below exit (whole ▸ answers))
+  simp only [deliveredExit_under]
+  cases answered : pop.answer with
+  | empty => exact absurd answered answers
+  | deferred | replacement =>
+    simp only [answered] at going
+    exact stepFrame_under _ _ _ _ _ going
+  | frame answering =>
+    simp only [answered] at going
+    cases answering
+    case onExit body fin flag =>
+      cases program : interp.finalizerProgram fin (pop.deliveredExit exit) with
+      | some code =>
+        simp only [program]
+        rfl
+      | none =>
+        simp only [program] at going ⊢
+        exact stepFrame_under _ _ _ _ _ going
+    all_goals exact stepFrame_under _ _ _ _ _ going
 
 /-- The parallel close's forks read the host's mask and context, never its stack. -/
 theorem forkFinalizers_under (interp : NInterp) (host : NFiber) (below : List NCode) :
@@ -339,45 +319,22 @@ theorem evaluatePrim_under (interp : NInterp) (m : NativeMachine) (f : NFiber) (
 is no park, so it meets the stack, and an unanswered pop yields. A step of `exitScoped_under`. -/
 theorem evaluatePrim_exit_unanswered (root : NativeEff) (table : RowTable) (m : NativeMachine)
     (f : NFiber) (yielding : Bool) (exit : ExitV) (current : f.frame.current = Prim.ofExit exit)
-    (unanswered : (f.frame.getCont (match exit with | .success _ => Arm.contA | .failure _ => Arm.contE)
-      (match exit with | .success _ => false | .failure _ => true)
-      (match exit with | .success _ => none | .failure cause => some cause)).answer =
-        ContAnswer.empty) :
+    (unanswered : (exitPop f.frame exit).answer = ContAnswer.empty) :
     ¬GoesOn (evaluatePrim (interpAt root m.completedExits table) m f yielding) := by
+  have finishes := stepFrame_unanswered (interpAt root m.completedExits table) m f yielding exit
+    current unanswered
+  have notPark : (interpAt root m.completedExits table).parkOf (Prim.ofExit exit) = none := by
+    cases exit <;> rfl
   intro going
+  apply finishes
+  unfold evaluatePrim at going
   cases exit with
-  | success value =>
-    have notPark : (interpAt root m.completedExits table).parkOf (Prim.success value) = none := rfl
-    unfold evaluatePrim at going
-    simp only [current, Prim.ofExit, notPark] at going
+  | success | failure =>
+    simp only [Prim.ofExit] at current notPark
+    simp only [current, notPark] at going
     unfold evaluatePrim.finalizerOr at going
     simp only [unanswered] at going
-    unfold evaluatePrim.stepFrame at going
-    have finished : f.frame.step (interpAt root m.completedExits table).toPrimInterp =
-        (FrameStep.finished ((some (Exit.success value)).getD (Exit.success value)),
-          (f.frame.getCont Arm.contA false).events ++
-            [FrameEvent.yielded ((some (Exit.success value)).getD (Exit.success value))]) := by
-      simp only [FrameFiber.step, current, Prim.ofExit]
-      exact FrameFiber.resumeValue_empty _ _ _ _ unanswered
-    simp only [finished, evaluatePrim.finishFrame] at going
-    exact absurd rfl (going _)
-  | failure cause =>
-    have notPark : (interpAt root m.completedExits table).parkOf (Prim.failure cause) = none := rfl
-    unfold evaluatePrim at going
-    simp only [current, Prim.ofExit, notPark] at going
-    unfold evaluatePrim.finalizerOr at going
-    simp only [unanswered] at going
-    unfold evaluatePrim.stepFrame at going
-    have finished : f.frame.step (interpAt root m.completedExits table).toPrimInterp =
-        (FrameStep.finished ((f.frame.getCont Arm.contE true (some cause)).deliveredExit
-            ((some (Exit.failure cause)).getD (Exit.failure cause))),
-          (f.frame.getCont Arm.contE true (some cause)).events ++
-            [FrameEvent.yielded ((f.frame.getCont Arm.contE true (some cause)).deliveredExit
-              ((some (Exit.failure cause)).getD (Exit.failure cause)))]) := by
-      simp only [FrameFiber.step, current, Prim.ofExit]
-      exact FrameFiber.resumeCause_empty _ _ _ _ unanswered
-    simp only [finished, evaluatePrim.finishFrame] at going
-    exact absurd rfl (going _)
+    exact going
 
 /-- The scoped exit, where the fiber's code is that exit: where it goes on, its pop answered above
 the frames `below`, and it is the same over them. -/
@@ -386,86 +343,39 @@ theorem exitScoped_under (root : NativeEff) (m : NativeMachine) (f : NFiber) (yi
     (going : GoesOn (exitScoped root m f yielding exit)) :
     exitScoped root m (fiberUnder f below) yielding exit =
       iterUnder (exitScoped root m f yielding exit) below := by
-  cases exit with
-  | success value =>
-    unfold exitScoped at going ⊢
-    dsimp only at going ⊢
-    cases answered : (f.frame.getCont Arm.contA false none).answer with
-    | empty =>
-      simp only [answered] at going
-      exact absurd going (evaluatePrim_exit_unanswered root [] m f yielding (.success value) current
-        answered)
-    | deferred c =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contA false none
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered] at going
-      simp only [fiberUnder, kept, answered]
-      exact evaluatePrim_under _ _ _ _ _ going
-    | replacement code =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contA false none
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered] at going
-      simp only [fiberUnder, kept, answered]
-      exact evaluatePrim_under _ _ _ _ _ going
-    | frame answering =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contA false none
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered, FramePop.deliveredExit] at going
-      simp only [fiberUnder, kept, answered, FramePop.deliveredExit]
-      cases answering
-      case onExit body fin flag =>
-        cases fin
-        case scopedExit previous scope =>
-          have emitted : ∀ events, (m.emit events).state = m.state := fun _ => rfl
-          simp only [FrameFiber.under, emitted]
-          cases close : storesCloseScopeUnsafe scope (Exit.success value)
-              (f.frame.getCont Arm.contA false none).fiber.interruptible m.state with
-          | none => rfl
-          | some result =>
-            obtain ⟨state, program⟩ := result
-            cases program <;> rfl
-        all_goals exact evaluatePrim_under _ _ _ _ _ going
+  unfold exitScoped at going ⊢
+  dsimp only at going ⊢
+  generalize wide : (fiberUnder f below).frame.getCont _ _ _ = over at ⊢
+  generalize whole : f.frame.getCont _ _ _ = pop at going ⊢
+  replace wide : exitPop (f.frame.under below) exit = over := by cases exit <;> exact wide
+  replace whole : exitPop f.frame exit = pop := by cases exit <;> exact whole
+  have answers : pop.answer ≠ ContAnswer.empty := fun none =>
+    evaluatePrim_exit_unanswered root [] m f yielding exit current
+      ((congrArg FramePop.answer whole).trans none) (by simp only [none] at going; exact going)
+  obtain rfl : over = { pop with fiber := pop.fiber.under below } :=
+    wide.symm.trans (whole ▸ exitPop_under f.frame below exit (whole ▸ answers))
+  simp only [deliveredExit_under]
+  cases answered : pop.answer with
+  | empty => exact absurd answered answers
+  | deferred | replacement =>
+    simp only [answered] at going
+    exact evaluatePrim_under _ _ _ _ _ going
+  | frame answering =>
+    simp only [answered] at going
+    cases answering
+    case onExit body fin flag =>
+      cases fin
+      case scopedExit previous scope =>
+        have emitted : ∀ events, (m.emit events).state = m.state := fun _ => rfl
+        simp only [FrameFiber.under, emitted]
+        cases close : storesCloseScopeUnsafe scope (pop.deliveredExit exit) pop.fiber.interruptible
+            m.state with
+        | none => rfl
+        | some result =>
+          obtain ⟨state, program⟩ := result
+          cases program <;> rfl
       all_goals exact evaluatePrim_under _ _ _ _ _ going
-  | failure cause =>
-    unfold exitScoped at going ⊢
-    dsimp only at going ⊢
-    cases answered : (f.frame.getCont Arm.contE true (some cause)).answer with
-    | empty =>
-      simp only [answered] at going
-      exact absurd going (evaluatePrim_exit_unanswered root [] m f yielding (.failure cause) current
-        answered)
-    | deferred c =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contE true (some cause)
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered] at going
-      simp only [fiberUnder, kept, answered]
-      exact evaluatePrim_under _ _ _ _ _ going
-    | replacement code =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contE true (some cause)
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered] at going
-      simp only [fiberUnder, kept, answered]
-      exact evaluatePrim_under _ _ _ _ _ going
-    | frame answering =>
-      have kept := FrameFiber.getCont_under_answered f.frame below Arm.contE true (some cause)
-        (by rw [answered]; exact fun h => nomatch h)
-      simp only [answered, FramePop.deliveredExit] at going
-      simp only [fiberUnder, kept, answered, FramePop.deliveredExit]
-      cases answering
-      case onExit body fin flag =>
-        cases fin
-        case scopedExit previous scope =>
-          have emitted : ∀ events, (m.emit events).state = m.state := fun _ => rfl
-          simp only [FrameFiber.under, emitted]
-          cases close : storesCloseScopeUnsafe scope
-              (Exit.failure ((f.frame.getCont Arm.contE true (some cause)).carriedCause.getD cause))
-              (f.frame.getCont Arm.contE true (some cause)).fiber.interruptible m.state with
-          | none => rfl
-          | some result =>
-            obtain ⟨state, program⟩ := result
-            cases program <;> rfl
-        all_goals exact evaluatePrim_under _ _ _ _ _ going
-      all_goals exact evaluatePrim_under _ _ _ _ _ going
+    all_goals exact evaluatePrim_under _ _ _ _ _ going
 
 /-- **One native evaluation that goes on is the same over more frames.** -/
 @[semantics "scope-lifetime-finalization" (requirement := R11)]
