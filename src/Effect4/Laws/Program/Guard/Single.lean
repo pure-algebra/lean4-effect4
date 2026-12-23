@@ -422,7 +422,9 @@ theorem requestOf_singleton_steppedBy (p : NativeEff) (table : RowTable) (fuel :
 
 theorem noCancel_iff (d : NativeDecision) :
     NoCancel d ↔ ∀ who annotations target, d ≠ .interruptFrom who annotations target := by
-  cases d <;> simp [NoCancel]
+  cases d with
+  | interruptFrom who annotations target => exact ⟨False.elim, fun other => other _ _ _ rfl⟩
+  | _ => exact ⟨fun _ _ _ _ same => (nomatch same), fun _ => trivial⟩
 
 /-- Prefix entries retain their independent command budgets and raw decisions: the history
 lift (`Machine.Lift.foldl_lift`) applied to `held_steppedBy`. -/

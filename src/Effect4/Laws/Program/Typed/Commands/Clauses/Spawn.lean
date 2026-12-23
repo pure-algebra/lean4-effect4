@@ -523,32 +523,9 @@ theorem observerCommandOk_addRace {root : ProgramSource} {w : World} {resultTy :
   | callback _ => exact h
 
 theorem commandAuthority_addRace {c : RCmd} (h : CommandAuthorityR M c) :
-    CommandAuthorityR { M with races := M.races ++ [race], nextRace := M.nextRace + 1 } c := by
-  cases c with
-  | registrationDone raceId _ =>
-    obtain ⟨r, fiber, found, host, running, parked, marker⟩ := h
-    exact ⟨r, fiber, race?_addRace_old found, host, running, parked, marker⟩
-  | launch raceId =>
-    obtain ⟨r, found, active⟩ := h
-    exact ⟨r, race?_addRace_old found, active⟩
-  | enrollRace raceId _ =>
-    obtain ⟨r, found, active⟩ := h
-    exact ⟨r, race?_addRace_old found, active⟩
-  | evaluate _ => exact h
-  | loop _ _ => exact h
-  | deliver _ _ => exact h
-  | finish _ _ => exact h
-  | resume _ _ _ => exact h
-  | interruptTarget _ _ _ => exact h
-  | afterInterrupt _ _ _ => exact h
-  | raceCancel _ _ _ _ _ => exact h
-  | trackChild _ _ => exact h
-  | observe _ _ _ => exact h
-  | exitDone _ => exact h
-  | closeParAwait _ _ _ => exact h
-  | link _ _ _ _ _ => exact h
-  | drainDue => exact h
-  | wake _ _ => exact h
+    CommandAuthorityR { M with races := M.races ++ [race], nextRace := M.nextRace + 1 } c :=
+  commandAuthority_transport (m := M) (fun _ f _ hf running parked => ⟨f, hf, running, parked, fun _ => rfl⟩)
+    (fun _ f hf done => ⟨f, hf, done⟩) (fun _ _ found => race?_addRace_old found) h
 
 end AddRace
 

@@ -633,74 +633,13 @@ theorem taskCmd_tail {command : RCmd} {tasks : List RTask}
     Guard.RegistrationQueue.RegistrationTail command rest := by
   rcases mem_taskCmds member with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ | rfl <;> trivial
 
-theorem registrationTail_mono {command : RCmd} {left right : List RCmd} (subset : left ⊆ right)
-    (tail : Guard.RegistrationQueue.RegistrationTail command left) :
-    Guard.RegistrationQueue.RegistrationTail command right := by
-  cases command with
-  | launch race =>
-    obtain ⟨yielding, member⟩ := tail
-    exact ⟨yielding, subset member⟩
-  | enrollRace race child =>
-    obtain ⟨yielding, member⟩ := tail
-    exact ⟨yielding, subset member⟩
-  | evaluate _ => trivial
-  | loop _ _ => trivial
-  | deliver _ _ => trivial
-  | finish _ _ => trivial
-  | resume _ _ _ => trivial
-  | registrationDone _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | afterInterrupt _ _ _ => trivial
-  | raceCancel _ _ _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | exitDone _ => trivial
-  | closeParAwait _ _ _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
-
 /-- Registration work keeps its return when the snapshot's commands follow the queue. -/
 theorem registrationQueue_append_tasks {commands : List RCmd} {tasks : List RTask} :
     Guard.RegistrationQueue.RegistrationQueue (commands ++ tasks.flatMap taskCmds) ↔
       Guard.RegistrationQueue.RegistrationQueue commands ∧
-        Guard.RegistrationQueue.RegistrationQueue (tasks.flatMap taskCmds) := by
-  induction commands with
-  | nil =>
-    refine ⟨fun queue => ⟨trivial, queue⟩, fun queue => queue.2⟩
-  | cons command rest ih =>
-    constructor
-    · rintro ⟨tail, queue⟩
-      refine ⟨⟨?_, (ih.mp queue).1⟩, (ih.mp queue).2⟩
-      cases command with
-      | launch race =>
-        obtain ⟨yielding, member⟩ := tail
-        rcases List.mem_append.mp member with here | there
-        · exact ⟨yielding, here⟩
-        · exact absurd rfl (taskCmd_not_registrationDone there race yielding)
-      | enrollRace race child =>
-        obtain ⟨yielding, member⟩ := tail
-        rcases List.mem_append.mp member with here | there
-        · exact ⟨yielding, here⟩
-        · exact absurd rfl (taskCmd_not_registrationDone there race yielding)
-      | evaluate _ => trivial
-      | loop _ _ => trivial
-      | deliver _ _ => trivial
-      | finish _ _ => trivial
-      | resume _ _ _ => trivial
-      | registrationDone _ _ => trivial
-      | interruptTarget _ _ _ => trivial
-      | afterInterrupt _ _ _ => trivial
-      | raceCancel _ _ _ _ _ => trivial
-      | trackChild _ _ => trivial
-      | observe _ _ _ => trivial
-      | exitDone _ => trivial
-      | closeParAwait _ _ _ => trivial
-      | link _ _ _ _ _ => trivial
-      | drainDue => trivial
-      | wake _ _ => trivial
-    · rintro ⟨⟨tail, queue⟩, tasksQueue⟩
-      exact ⟨registrationTail_mono (List.subset_append_left _ _) tail, ih.mpr ⟨queue, tasksQueue⟩⟩
+        Guard.RegistrationQueue.RegistrationQueue (tasks.flatMap taskCmds) :=
+  Guard.RegistrationQueue.registrationQueue_append_iff fun race yielding member =>
+    absurd rfl (taskCmd_not_registrationDone member race yielding)
 
 /-- The snapshot's commands split off the queue facts. -/
 theorem queueOk_append_tasks {root : ProgramSource} {w : World} {m : RState}

@@ -18,7 +18,7 @@ Proved here at a concrete machine, the checked host session's parked machine
 interrupt edit of the root fiber it fails (`edit_unparks`); so the `interrupt` field at `J := Held`
 is false (`interrupt_field_false`) and no decision lift carries `Held`, whatever its queue,
 snapshot and admission facts (`no_decisionLift`). The same `Held` is a fold lift
-(`held_is_foldLift`), which is how `held_fireFold`, `held_fireState`, `held_flushAllState` and
+(`held_is_foldLift`), which is how `held_fireState`, `held_flushAllState` and
 `held_advanceState` (`Laws/Program/Guard/Single.lean`) are proved. First proved off-tree by seat F
 (`docs/research/2026-10-01-landing/seat-F/probes/HeldInterruptRefuted.lean`).
 -/

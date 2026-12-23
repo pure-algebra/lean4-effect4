@@ -506,7 +506,7 @@ theorem commandDelivery_alloc (typed : MachineTyped root rootTy w m) {c : RCmd}
   have fresh := fresh_of_typed typed
   refine commandDelivery_mono (addFiber_leHost fresh.2) (fun _ _ h => addFiber_extends fresh.2 h)
     (racesKept_of_eq fun r => allocR_race r) (fun o ho => ?_) h
-  obtain ⟨_, hf⟩ := commandOwner_found authority ho
+  obtain ⟨_, hf, _⟩ := commandOwner_found authority ho
   exact allocR_fiber_other (Ne.symm (ne_next (below_of_lookup typed hf)))
 
 theorem queueOk_alloc (typed : ConfigTyped root rootTy w m q) :

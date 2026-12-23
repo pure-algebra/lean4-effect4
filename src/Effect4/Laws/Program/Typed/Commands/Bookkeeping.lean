@@ -462,48 +462,16 @@ theorem ctlView_lookup_back {m m' : RState}
     simp only [ctlView, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hv
     exact ⟨f, rfl, hv.1, hv.2.1, hv.2.2.1, hv.2.2.2.1, hv.2.2.2.2.1, hv.2.2.2.2.2⟩
 
-theorem activeAt_view {m m' : RState}
-    (ctl : ∀ id, (m'.fiber? id).map ctlView = (m.fiber? id).map ctlView)
-    {id : FiberId} (h : Guard.ActiveAt m id) : Guard.ActiveAt m' id := by
-  obtain ⟨f, hf, running, parked⟩ := h
-  obtain ⟨f', hf', _, hr, hp, _, _⟩ := ctlView_lookup ctl hf
-  exact ⟨f', hf', hr.trans running, hp.trans parked⟩
-
 theorem commandAuthority_view {m m' : RState}
     (ctl : ∀ id, (m'.fiber? id).map ctlView = (m.fiber? id).map ctlView)
     (races : ∀ r, m'.race? r = m.race? r) (c : RCmd) (h : CommandAuthorityR m c) :
     CommandAuthorityR m' c := by
-  cases c with
-  | loop fiber _ => exact activeAt_view ctl h
-  | deliver fiber _ => exact activeAt_view ctl h
-  | finish fiber _ => exact activeAt_view ctl h
-  | afterInterrupt fiber _ _ => exact activeAt_view ctl h
-  | closeParAwait fiber _ _ => exact activeAt_view ctl h
-  | raceCancel _ fiber _ _ _ => exact activeAt_view ctl h
-  | registrationDone raceId _ =>
-    obtain ⟨race, f, found, hf, running, parked, marker⟩ := h
-    obtain ⟨f', hf', _, hr, hp, _, hframe, _⟩ := ctlView_lookup ctl hf
-    refine ⟨race, f', (races raceId).trans found, hf', hr.trans running, hp.trans parked, ?_⟩
-    rw [hframe]
-    exact marker
-  | launch raceId =>
-    obtain ⟨race, found, active⟩ := h
-    exact ⟨race, (races raceId).trans found, activeAt_view ctl active⟩
-  | enrollRace raceId _ =>
-    obtain ⟨race, found, active⟩ := h
-    exact ⟨race, (races raceId).trans found, activeAt_view ctl active⟩
-  | exitDone fiber =>
-    obtain ⟨f, hf, exited⟩ := h
-    obtain ⟨f', hf', _, _, _, hx, _⟩ := ctlView_lookup ctl hf
-    exact ⟨f', hf', by rw [hx]; exact exited⟩
-  | evaluate _ => trivial
-  | resume _ _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
+  refine commandAuthority_transport (fun _ _ _ hf running parked => ?_) (fun _ _ hf done => ?_)
+    (fun r _ found => (races r).trans found) h
+  · obtain ⟨f', hf', _, hr, hp, _, hframe, _⟩ := ctlView_lookup ctl hf
+    exact ⟨f', hf', hr.trans running, hp.trans parked, fun _ => by rw [hframe]⟩
+  · obtain ⟨f', hf', _, _, _, hx, _⟩ := ctlView_lookup ctl hf
+    exact ⟨f', hf', by rw [hx]; exact done⟩
 
 /-- What a reply's coverage and mask read of a fiber besides its stack: the context and the mask
 flag. -/
@@ -555,56 +523,60 @@ theorem MCodeOk.of_view {root : ProgramSource} {w : World} {m m' : RState} {f g 
   rw [hstack, hid]
   exact stack.races kept
 
-theorem stackReply_congr {root : ProgramSource} {w : World} {m m' : RState} {f f' : RFiber}
-    {ty : EffTy} (kept : RacesKept m m') (id : f'.id = f.id) (frame : f'.frame = f.frame)
-    (context : f'.context = f.context)
+/-- What a command's delivery reads of the fiber it finds: its id and saved stack, with the
+provenance of its saved state. -/
+def StackView (m m' : RState) : Prop :=
+  ∀ id f', m'.fiber? id = some f' → ∃ f, m.fiber? id = some f ∧ f'.id = f.id ∧
+    f'.frame.stack = f.frame.stack ∧ (InterruptProvenance f.frame → InterruptProvenance f'.frame) ∧
+    MaskView f f'
+
+theorem stackReply_view {root : ProgramSource} {w : World} {m m' : RState} {f f' : RFiber}
+    {ty : EffTy} (kept : RacesKept m m') (hid : f'.id = f.id)
+    (hstack : f'.frame.stack = f.frame.stack)
+    (hprov : InterruptProvenance f.frame → InterruptProvenance f'.frame) (mask : MaskView f f')
     (h : StackReply root w m f ty) : StackReply root w m' f' ty := by
-  have moved := stackReply_races kept h
-  unfold StackReply StackReplyAt at moved ⊢
-  rw [id, frame, context]
-  exact moved
+  obtain ⟨row, reply⟩ := h
+  exact ⟨row, stackReplyAt_view kept hid hstack hprov mask reply⟩
+
+/-- **What a command's delivery facts read**: the saved stack of the fiber that owns it, with that
+frame's mask and interrupt provenance, and the races' hosts and tokens. Every law that keeps them
+across an edit of the machine is an instance, or one of `commandDelivery_mono`. -/
+theorem commandDelivery_transport {root : ProgramSource} {w : World} {m m' : RState}
+    (kept : RacesKept m m') (c : RCmd)
+    (owner : ∀ id f', Guard.commandOwner m c = some id → m'.fiber? id = some f' →
+      ∃ f, m.fiber? id = some f ∧ f'.id = f.id ∧ f'.frame.stack = f.frame.stack ∧
+        (InterruptProvenance f.frame → InterruptProvenance f'.frame) ∧ MaskView f f')
+    (h : CommandDeliveryOk root w m c) : CommandDeliveryOk root w m' c := by
+  cases c with
+  | afterInterrupt host _ kind =>
+    intro f' hf'
+    obtain ⟨f, hf, hid, hstack, hprov, hmask⟩ := owner host f' rfl hf'
+    obtain ⟨replyTy, ok, stack⟩ := h f hf
+    exact ⟨replyTy, ok, stackReply_view kept hid hstack hprov hmask stack⟩
+  | raceCancel _ host _ remaining visited =>
+    intro f' hf'
+    obtain ⟨f, hf, hid, hstack, hprov, hmask⟩ := owner host f' rfl hf'
+    obtain ⟨answer, error, cols, stack⟩ := h f hf
+    exact ⟨answer, error, cols, stackReply_view kept hid hstack hprov hmask stack⟩
+  | closeParAwait host _ targets =>
+    intro f' hf'
+    obtain ⟨f, hf, hid, hstack, hprov, hmask⟩ := owner host f' rfl hf'
+    obtain ⟨answer, error, row, cols, protocol, stack⟩ := h f hf
+    exact ⟨answer, error, row, cols, protocol, stackReplyAt_view kept hid hstack hprov hmask stack⟩
+  | finish host _ =>
+    intro f' hf'
+    obtain ⟨f, hf, _, hstack, _, _⟩ := owner host f' rfl hf'
+    rw [hstack]
+    exact h f hf
+  | _ => trivial
 
 theorem commandDelivery_view {root : ProgramSource} {w : World} {m m' : RState}
     (ctl : ∀ id, (m'.fiber? id).map ctlView = (m.fiber? id).map ctlView) (kept : RacesKept m m')
     (c : RCmd)
     (h : CommandDeliveryOk root w m c) : CommandDeliveryOk root w m' c := by
-  cases c with
-  | afterInterrupt host _ kind =>
-    intro f' hf'
-    obtain ⟨f, hf, hid, _, _, _, hframe, hctx⟩ := ctlView_lookup_back ctl hf'
-    obtain ⟨replyTy, reply, stack⟩ := h f hf
-    exact ⟨replyTy, reply, stackReply_congr kept hid hframe hctx stack⟩
-  | raceCancel _ host _ remaining visited =>
-    intro f' hf'
-    obtain ⟨f, hf, hid, _, _, _, hframe, hctx⟩ := ctlView_lookup_back ctl hf'
-    obtain ⟨answer, error, cols, stack⟩ := h f hf
-    exact ⟨answer, error, cols, stackReply_congr kept hid hframe hctx stack⟩
-  | closeParAwait host _ targets =>
-    intro f' hf'
-    obtain ⟨f, hf, hid, _, _, _, hframe, hctx⟩ := ctlView_lookup_back ctl hf'
-    obtain ⟨answer, error, row, cols, protocol, stack⟩ := h f hf
-    exact ⟨answer, error, row, cols, protocol,
-      stackReplyAt_view kept hid (by rw [hframe]) (by rw [hframe]; exact id)
-        ⟨.inr hctx, by rw [hframe]⟩ stack⟩
-  | finish host _ =>
-    intro f' hf'
-    obtain ⟨f, hf, _, _, _, _, hframe, _⟩ := ctlView_lookup_back ctl hf'
-    rw [hframe]
-    exact h f hf
-  | evaluate _ => trivial
-  | loop _ _ => trivial
-  | deliver _ _ => trivial
-  | resume _ _ _ => trivial
-  | launch _ => trivial
-  | enrollRace _ _ => trivial
-  | registrationDone _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | exitDone _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
+  refine commandDelivery_transport kept c (fun id f' _ hf' => ?_) h
+  obtain ⟨f, hf, hid, _, _, _, hframe, hctx⟩ := ctlView_lookup_back ctl hf'
+  exact ⟨f, hf, hid, by rw [hframe], by rw [hframe]; exact fun held => held, ⟨.inr hctx, by rw [hframe]⟩⟩
 
 /-- What a command's authority reads of a fiber: its flags and its current code. -/
 def authView (f : RFiber) : FiberId × Bool × Parked × Option ExitV × RProgram :=
@@ -630,95 +602,17 @@ theorem commandAuthority_auth {m m' : RState}
     (auth : ∀ id, (m'.fiber? id).map authView = (m.fiber? id).map authView)
     (races : ∀ r, m'.race? r = m.race? r) (c : RCmd) (h : CommandAuthorityR m c) :
     CommandAuthorityR m' c := by
-  have active : ∀ {id}, Guard.ActiveAt m id → Guard.ActiveAt m' id := fun {id} h => by
-    obtain ⟨f, hf, running, parked⟩ := h
-    obtain ⟨f', hf', _, hr, hp, _, _⟩ := authView_lookup auth hf
-    exact ⟨f', hf', hr.trans running, hp.trans parked⟩
-  cases c with
-  | loop fiber _ => exact active h
-  | deliver fiber _ => exact active h
-  | finish fiber _ => exact active h
-  | afterInterrupt fiber _ _ => exact active h
-  | closeParAwait fiber _ _ => exact active h
-  | raceCancel _ fiber _ _ _ => exact active h
-  | registrationDone raceId _ =>
-    obtain ⟨race, f, found, hf, running, parked, marker⟩ := h
-    obtain ⟨f', hf', _, hr, hp, _, hcur⟩ := authView_lookup auth hf
-    refine ⟨race, f', (races raceId).trans found, hf', hr.trans running, hp.trans parked, ?_⟩
-    rw [hcur]
-    exact marker
-  | launch raceId =>
-    obtain ⟨race, found, act⟩ := h
-    exact ⟨race, (races raceId).trans found, active act⟩
-  | enrollRace raceId _ =>
-    obtain ⟨race, found, act⟩ := h
-    exact ⟨race, (races raceId).trans found, active act⟩
-  | exitDone fiber =>
-    obtain ⟨f, hf, exited⟩ := h
-    obtain ⟨f', hf', _, _, _, hx, _⟩ := authView_lookup auth hf
-    exact ⟨f', hf', by rw [hx]; exact exited⟩
-  | evaluate _ => trivial
-  | resume _ _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
-
-/-- What a command's delivery reads of the fiber it finds: its id and saved stack, with the
-provenance of its saved state. -/
-def StackView (m m' : RState) : Prop :=
-  ∀ id f', m'.fiber? id = some f' → ∃ f, m.fiber? id = some f ∧ f'.id = f.id ∧
-    f'.frame.stack = f.frame.stack ∧ (InterruptProvenance f.frame → InterruptProvenance f'.frame) ∧
-    MaskView f f'
-
-theorem stackReply_view {root : ProgramSource} {w : World} {m m' : RState} {f f' : RFiber}
-    {ty : EffTy} (kept : RacesKept m m') (hid : f'.id = f.id)
-    (hstack : f'.frame.stack = f.frame.stack)
-    (hprov : InterruptProvenance f.frame → InterruptProvenance f'.frame) (mask : MaskView f f')
-    (h : StackReply root w m f ty) : StackReply root w m' f' ty := by
-  obtain ⟨row, reply⟩ := h
-  exact ⟨row, stackReplyAt_view kept hid hstack hprov mask reply⟩
+  refine commandAuthority_transport (fun _ _ _ hf running parked => ?_) (fun _ _ hf done => ?_)
+    (fun r _ found => (races r).trans found) h
+  · obtain ⟨f', hf', _, hr, hp, _, hcur⟩ := authView_lookup auth hf
+    exact ⟨f', hf', hr.trans running, hp.trans parked, fun _ => hcur⟩
+  · obtain ⟨f', hf', _, _, _, hx, _⟩ := authView_lookup auth hf
+    exact ⟨f', hf', by rw [hx]; exact done⟩
 
 theorem commandDelivery_stack {root : ProgramSource} {w : World} {m m' : RState}
     (view : StackView m m') (kept : RacesKept m m') (c : RCmd) (h : CommandDeliveryOk root w m c) :
-    CommandDeliveryOk root w m' c := by
-  cases c with
-  | afterInterrupt host _ kind =>
-    intro f' hf'
-    obtain ⟨f, hf, hid, hstack, hprov, hmask⟩ := view host f' hf'
-    obtain ⟨replyTy, ok, stack⟩ := h f hf
-    exact ⟨replyTy, ok, stackReply_view kept hid hstack hprov hmask stack⟩
-  | raceCancel _ host _ remaining visited =>
-    intro f' hf'
-    obtain ⟨f, hf, hid, hstack, hprov, hmask⟩ := view host f' hf'
-    obtain ⟨answer, error, cols, stack⟩ := h f hf
-    exact ⟨answer, error, cols, stackReply_view kept hid hstack hprov hmask stack⟩
-  | closeParAwait host _ targets =>
-    intro f' hf'
-    obtain ⟨f, hf, hid, hstack, hprov, hmask⟩ := view host f' hf'
-    obtain ⟨answer, error, row, cols, protocol, stack⟩ := h f hf
-    exact ⟨answer, error, row, cols, protocol, stackReplyAt_view kept hid hstack hprov hmask stack⟩
-  | finish host _ =>
-    intro f' hf'
-    obtain ⟨f, hf, _, hstack, _, _⟩ := view host f' hf'
-    rw [hstack]
-    exact h f hf
-  | evaluate _ => trivial
-  | loop _ _ => trivial
-  | deliver _ _ => trivial
-  | resume _ _ _ => trivial
-  | launch _ => trivial
-  | enrollRace _ _ => trivial
-  | registrationDone _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | exitDone _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
+    CommandDeliveryOk root w m' c :=
+  commandDelivery_transport kept c (fun id f' _ hf' => view id f' hf') h
 
 theorem requestOfR_congr {m m' : RState} {fiber : FiberId} (h : m'.fiber? fiber = m.fiber? fiber)
     (token : Nat) : requestOfR m' fiber token = requestOfR m fiber token := by
@@ -1157,36 +1051,26 @@ theorem resumeOk_world {root : ProgramSource} {target : FiberId} {token : Nat} {
   rw [hΘ] at declared
   exact ambientProg_mono root ord (h ty declared row)
 
+include hΓ in
+/-- **What a command's payload facts read**: the declarations, for the exit that `finish` and
+`observe` carry, and the resumed code. A later world with the same declarations keeps them where it
+keeps the resume. -/
+theorem rcmdOk_transport {root : ProgramSource} (c : RCmd)
+    (resume : ∀ target token code, c = .resume target token code → RCmdOk (preds root) w' c)
+    (h : RCmdOk (preds root) w c) : RCmdOk (preds root) w' c := by
+  cases c with
+  | finish fiber exit | observe fiber exit _ =>
+    intro ty declared
+    change w'.Γ fiber = some ty at declared
+    rw [hΓ] at declared
+    exact strongExit_mono _ _ _ _ ord (h ty declared)
+  | resume target token code => exact resume target token code rfl
+  | _ => trivial
+
 include hΓ hΘ in
 theorem rcmdOk_world {root : ProgramSource} (c : RCmd) (h : RCmdOk (preds root) w c) :
-    RCmdOk (preds root) w' c := by
-  cases c with
-  | finish fiber exit =>
-    intro ty declared
-    change w'.Γ fiber = some ty at declared
-    rw [hΓ] at declared
-    exact strongExit_mono _ _ _ _ ord (h ty declared)
-  | observe fiber exit observer =>
-    intro ty declared
-    change w'.Γ fiber = some ty at declared
-    rw [hΓ] at declared
-    exact strongExit_mono _ _ _ _ ord (h ty declared)
-  | resume target token code => exact resumeOk_world ord hΘ h
-  | evaluate _ => trivial
-  | loop _ _ => trivial
-  | deliver _ _ => trivial
-  | launch _ => trivial
-  | enrollRace _ _ => trivial
-  | registrationDone _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | afterInterrupt _ _ _ => trivial
-  | raceCancel _ _ _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | exitDone _ => trivial
-  | closeParAwait _ _ _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
+    RCmdOk (preds root) w' c :=
+  rcmdOk_transport ord hΓ c (fun _ _ _ same => by subst same; exact resumeOk_world ord hΘ h) h
 
 include hΓ hΘ in
 theorem queueOk_world {root : ProgramSource} {m : RState} {q : List RCmd}
@@ -2298,45 +2182,34 @@ none reads it (an active owner runs; `exitDone` names an exited fiber). -/
 theorem commandAuthority_idle {m : RState} {t g : RFiber} (ht : m.fiber? t.id = some t)
     (hid : g.id = t.id) (idle : t.running = false) (live : t.exit = none) (c : RCmd)
     (h : CommandAuthorityR m c) : CommandAuthorityR (m.update g) c := by
-  have active : ∀ {id}, Guard.ActiveAt m id → Guard.ActiveAt (m.update g) id := fun {id} h => by
-    obtain ⟨f, hf, running, parked⟩ := h
-    have hne : f ≠ t := fun same => by
-      rw [same, idle] at running
-      cases running
-    exact ⟨f, rfiber?_update_keep ht hid hf hne, running, parked⟩
-  cases c with
-  | loop fiber _ => exact active h
-  | deliver fiber _ => exact active h
-  | finish fiber _ => exact active h
-  | afterInterrupt fiber _ _ => exact active h
-  | closeParAwait fiber _ _ => exact active h
-  | raceCancel _ fiber _ _ _ => exact active h
-  | registrationDone raceId _ =>
-    obtain ⟨race, f, found, hf, running, parked, marker⟩ := h
-    have hne : f ≠ t := fun same => by
-      rw [same, idle] at running
-      cases running
-    exact ⟨race, f, found, rfiber?_update_keep ht hid hf hne, running, parked, marker⟩
-  | launch raceId =>
-    obtain ⟨race, found, act⟩ := h
-    exact ⟨race, found, active act⟩
-  | enrollRace raceId _ =>
-    obtain ⟨race, found, act⟩ := h
-    exact ⟨race, found, active act⟩
-  | exitDone fiber =>
-    obtain ⟨f, hf, exited⟩ := h
-    have hne : f ≠ t := fun same => by
-      rw [same, live] at exited
-      cases exited
-    exact ⟨f, rfiber?_update_keep ht hid hf hne, exited⟩
-  | evaluate _ => trivial
-  | resume _ _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
+  refine commandAuthority_transport (m := m) (fun id f _ hf running parked => ?_) (fun id f hf done => ?_)
+    (fun _ _ found => found) h
+  · have other : f ≠ t := fun same => by rw [same, idle] at running; cases running
+    exact ⟨f, rfiber?_update_keep ht hid hf other, running, parked, fun _ => rfl⟩
+  · have other : f ≠ t := fun same => by rw [same, live] at done; cases done
+    exact ⟨f, rfiber?_update_keep ht hid hf other, done⟩
+
+/-- **A frame edit keeps the authority of every queued command it does not own**: the authorities
+read flags, which the edit keeps, and `registrationDone` reads its owner's current code. -/
+theorem commandAuthority_frame {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f)
+    (hid : g.id = f.id) (running : g.running = f.running) (parked : g.parked = f.parked)
+    (exit : g.exit = f.exit) (c : RCmd) (owner : Guard.commandOwner m c ≠ some f.id)
+    (h : CommandAuthorityR m c) : CommandAuthorityR (m.update g) c := by
+  have look : ∀ {id : FiberId} {x : RFiber}, m.fiber? id = some x → ∃ x', (m.update g).fiber? id = some x' ∧
+      x'.running = x.running ∧ x'.parked = x.parked ∧ x'.exit = x.exit ∧ (id ≠ f.id → x' = x) := by
+    intro id x hx
+    by_cases same : id = f.id
+    · subst same
+      obtain rfl : x = f := Option.some.inj (hx.symm.trans hf)
+      exact ⟨g, hid ▸ rfiber?_update_self hf hid, running, parked, exit, fun other => absurd rfl other⟩
+    · exact ⟨x, by rw [rfiber?_update_other (hid ▸ same)]; exact hx, rfl, rfl, rfl, fun _ => rfl⟩
+  refine commandAuthority_transport (m := m) (fun id x _ hx run park => ?_) (fun id x hx done => ?_)
+    (fun _ _ found => found) h
+  · obtain ⟨x', hx', hr, hp, _, other⟩ := look hx
+    exact ⟨x', hx', hr.trans run, hp.trans park, fun own =>
+      by rw [other (fun same => owner (same ▸ own))]⟩
+  · obtain ⟨x', hx', _, _, hx, _⟩ := look hx
+    exact ⟨x', hx', by rw [hx]; exact done⟩
 
 /-- A fiber whose saved state changed only in its interrupt bookkeeping keeps its clauses: the
 current code and the stack are the old ones, and the new provenance holds. -/

@@ -50,42 +50,8 @@ moves**: the four deliveries that read a stack (`afterInterrupt`, `raceCancel`, 
 theorem commandDelivery_stack_except {root : ProgramSource} {w : World} {m m' : RState} {id : FiberId}
     (view : StackViewExcept m m' id) (kept : RacesKept m m') (c : RCmd)
     (owner : Guard.commandOwner m c ≠ some id) (h : CommandDeliveryOk root w m c) :
-    CommandDeliveryOk root w m' c := by
-  cases c with
-  | afterInterrupt host _ kind =>
-    intro f' hf'
-    obtain ⟨f, hf, hid, hstack, hprov, hmask⟩ := view host f' (fun e => owner (by rw [e]; rfl)) hf'
-    obtain ⟨replyTy, ok, stack⟩ := h f hf
-    exact ⟨replyTy, ok, stackReply_view kept hid hstack hprov hmask stack⟩
-  | raceCancel _ host _ remaining visited =>
-    intro f' hf'
-    obtain ⟨f, hf, hid, hstack, hprov, hmask⟩ := view host f' (fun e => owner (by rw [e]; rfl)) hf'
-    obtain ⟨answer, error, cols, stack⟩ := h f hf
-    exact ⟨answer, error, cols, stackReply_view kept hid hstack hprov hmask stack⟩
-  | closeParAwait host _ targets =>
-    intro f' hf'
-    obtain ⟨f, hf, hid, hstack, hprov, hmask⟩ := view host f' (fun e => owner (by rw [e]; rfl)) hf'
-    obtain ⟨answer, error, row, cols, protocol, stack⟩ := h f hf
-    exact ⟨answer, error, row, cols, protocol, stackReplyAt_view kept hid hstack hprov hmask stack⟩
-  | finish host _ =>
-    intro f' hf'
-    obtain ⟨f, hf, _, hstack, _, _⟩ := view host f' (fun e => owner (by rw [e]; rfl)) hf'
-    rw [hstack]
-    exact h f hf
-  | evaluate _ => trivial
-  | loop _ _ => trivial
-  | deliver _ _ => trivial
-  | resume _ _ _ => trivial
-  | launch _ => trivial
-  | enrollRace _ _ => trivial
-  | registrationDone _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | exitDone _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
+    CommandDeliveryOk root w m' c :=
+  commandDelivery_transport kept c (fun i f' own hf' => view i f' (fun same => owner (same ▸ own)) hf') h
 
 /-- **A fiber edit that may move the fiber's frame keeps `I`** when no queued command owns the
 fiber: `configTyped_rupdate_code` without its stack premise, the queue's deliveries transported by
@@ -163,66 +129,6 @@ theorem configTyped_cons_deliver {root : ProgramSource} {rootTy : EffTy} {w : Wo
     intro o owner
     cases owner
     exact free
-
-/-- An edit that keeps a fiber's flags keeps every fiber active that was. -/
-theorem activeAt_frame {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f) (hid : g.id = f.id)
-    (running : g.running = f.running) (parked : g.parked = f.parked) {id : FiberId}
-    (h : Guard.ActiveAt m id) : Guard.ActiveAt (m.update g) id := by
-  obtain ⟨x, hx, xr, xp⟩ := h
-  by_cases same : id = g.id
-  · subst same
-    rw [hid] at hx
-    have xf : x = f := Option.some.inj (hx.symm.trans hf)
-    subst xf
-    exact ⟨g, rfiber?_update_self hf hid, running.trans xr, parked.trans xp⟩
-  · exact ⟨x, by rw [rfiber?_update_other same]; exact hx, xr, xp⟩
-
-/-- **A frame edit keeps the authority of every queued command it does not own**: the authorities
-read flags, which the edit keeps, and `registrationDone` reads its owner's current code. -/
-theorem commandAuthority_frame {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f)
-    (hid : g.id = f.id) (running : g.running = f.running) (parked : g.parked = f.parked)
-    (exit : g.exit = f.exit) (c : RCmd) (owner : Guard.commandOwner m c ≠ some f.id)
-    (h : CommandAuthorityR m c) : CommandAuthorityR (m.update g) c := by
-  have act : ∀ {id}, Guard.ActiveAt m id → Guard.ActiveAt (m.update g) id :=
-    fun h => activeAt_frame hf hid running parked h
-  cases c with
-  | loop fiber _ => exact act h
-  | deliver fiber _ => exact act h
-  | finish fiber _ => exact act h
-  | afterInterrupt fiber _ _ => exact act h
-  | closeParAwait fiber _ _ => exact act h
-  | raceCancel _ fiber _ _ _ => exact act h
-  | registrationDone raceId _ =>
-    obtain ⟨race, fiber, found, host, fr, fp, marker⟩ := h
-    have other : race.host ≠ g.id := by
-      intro same
-      apply owner
-      rw [show Guard.commandOwner m (.registrationDone raceId _) = (m.race? raceId).map Race.host
-        from rfl, found, Option.map_some, same, hid]
-    exact ⟨race, fiber, found, by rw [rfiber?_update_other other]; exact host, fr, fp, marker⟩
-  | launch raceId =>
-    obtain ⟨race, found, active⟩ := h
-    exact ⟨race, found, act active⟩
-  | enrollRace raceId _ =>
-    obtain ⟨race, found, active⟩ := h
-    exact ⟨race, found, act active⟩
-  | exitDone fiber =>
-    obtain ⟨x, hx, xe⟩ := h
-    by_cases same : fiber = g.id
-    · subst same
-      rw [hid] at hx
-      have xf : x = f := Option.some.inj (hx.symm.trans hf)
-      subst xf
-      exact ⟨g, rfiber?_update_self hf hid, by rw [exit]; exact xe⟩
-    · exact ⟨x, by rw [rfiber?_update_other same]; exact hx, xe⟩
-  | evaluate _ => trivial
-  | resume _ _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
 
 /-- The fiber `f` with a new context, its cached budget, and a new frame: what a step of `f` that
 moves its context installs (`setContext`, `scoped`, a scope's exit callback). -/

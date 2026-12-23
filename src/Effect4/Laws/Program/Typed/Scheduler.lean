@@ -721,12 +721,6 @@ def StackReply (root : ProgramSource) (w : World) (m : RState) (fiber : RFiber) 
     Prop :=
   ∃ row, StackReplyAt root w m fiber replyTy row
 
-theorem stackReply_races {root : ProgramSource} {w : World} {m m' : RState} {fiber : RFiber}
-    {replyTy : EffTy} (kept : RacesKept m m') (h : StackReply root w m fiber replyTy) :
-    StackReply root w m' fiber replyTy := by
-  obtain ⟨row, final, flag, declared, covered, stack, provenance⟩ := h
-  exact ⟨row, final, flag, declared, covered, stack.races kept, provenance⟩
-
 /-- **A registering host's reply** (decisions rows 188 (b) and 349): its saved stack meets the
 race token's type at a row its context covers, and while it lives the race's unlaunched entrants
 are within that row, so each starts in a child its context covers. An exited host launches
@@ -902,17 +896,56 @@ def CommandAuthorityR (m : RState) : RCmd → Prop
   | .exitDone fiber => ∃ found, m.fiber? fiber = some found ∧ found.exit.isSome = true
   | _ => True
 
-/-- A queued command's owner exists: it is active, or it hosts the race the command completes. -/
+/-- A queued command's owner exists and runs: it is active, or it hosts the race the command completes. -/
 theorem commandOwner_found {m : RState} {c : RCmd} (authority : CommandAuthorityR m c) {o : FiberId}
-    (h : Guard.commandOwner m c = some o) : ∃ f, m.fiber? o = some f := by
+    (h : Guard.commandOwner m c = some o) : ∃ f, m.fiber? o = some f ∧ f.running = true := by
   cases c with
   | registrationDone raceId _ =>
-    obtain ⟨race, fiber, found, host, _⟩ := authority
+    obtain ⟨race, fiber, found, host, running, _⟩ := authority
     rw [show Guard.commandOwner m (.registrationDone raceId _) = (m.race? raceId).map Race.host
       from rfl, found, Option.map_some] at h
     cases h
-    exact ⟨fiber, host⟩
-  | _ => cases h <;> (obtain ⟨f, hf, _, _⟩ := authority; exact ⟨f, hf⟩)
+    exact ⟨fiber, host, running⟩
+  | _ => cases h <;> (obtain ⟨f, hf, running, _⟩ := authority; exact ⟨f, hf, running⟩)
+
+/-- The fiber whose activity a command's authority reads: its owner, or the host of the race that it
+registers. -/
+def commandActor (m : RState) : RCmd → Option FiberId
+  | .launch raceId | .enrollRace raceId _ => (m.race? raceId).map Race.host
+  | c => Guard.commandOwner m c
+
+/-- **What a command's authority reads**: that its actor runs unparked, its owner's current code, an
+exited fiber, and the races by id. A machine that keeps those keeps the authority. Every other
+`commandAuthority_*` law is an instance, at one edit of the machine. -/
+theorem commandAuthority_transport {m m' : RState} {c : RCmd}
+    (actor : ∀ id f, commandActor m c = some id → m.fiber? id = some f → f.running = true →
+      f.parked = .notParked → ∃ f', m'.fiber? id = some f' ∧ f'.running = true ∧
+        f'.parked = .notParked ∧
+        (Guard.commandOwner m c = some id → f'.frame.current = f.frame.current))
+    (exited : ∀ id f, m.fiber? id = some f → f.exit.isSome = true →
+      ∃ f', m'.fiber? id = some f' ∧ f'.exit.isSome = true)
+    (races : ∀ r race, m.race? r = some race → m'.race? r = some race)
+    (h : CommandAuthorityR m c) : CommandAuthorityR m' c := by
+  have active : ∀ {id}, commandActor m c = some id → Guard.ActiveAt m id → Guard.ActiveAt m' id := by
+    intro id reads a
+    obtain ⟨f, hf, running, parked⟩ := a
+    obtain ⟨f', hf', running', parked', _⟩ := actor id f reads hf running parked
+    exact ⟨f', hf', running', parked'⟩
+  cases c with
+  | loop _ _ | deliver _ _ | finish _ _ | afterInterrupt _ _ _ | closeParAwait _ _ _
+  | raceCancel _ _ _ _ _ => exact active rfl h
+  | registrationDone raceId _ =>
+    obtain ⟨race, fiber, found, host, running, parked, marker⟩ := h
+    have owner : (m.race? raceId).map Race.host = some race.host := by rw [found, Option.map_some]
+    obtain ⟨f', hf', running', parked', code⟩ := actor _ _ owner host running parked
+    exact ⟨race, f', races _ _ found, hf', running', parked', by rw [code owner]; exact marker⟩
+  | launch raceId | enrollRace raceId _ =>
+    obtain ⟨race, found, a⟩ := h
+    exact ⟨race, races _ _ found, active (by simp only [commandActor, found, Option.map_some]) a⟩
+  | exitDone id =>
+    obtain ⟨f, hf, done⟩ := h
+    exact exited id f hf done
+  | _ => trivial
 
 /-- **Authority is monotone in the fiber table**: it reads fibers only through lookups that find
 them (`ActiveAt`, an exited fiber, a race host) and races by id, so a machine that finds every old
@@ -920,24 +953,9 @@ fiber unchanged and keeps the races keeps it. -/
 theorem commandAuthority_mono {m m' : RState}
     (look : ∀ id f, m.fiber? id = some f → m'.fiber? id = some f)
     (races : ∀ r, m'.race? r = m.race? r) {c : RCmd} (h : CommandAuthorityR m c) :
-    CommandAuthorityR m' c := by
-  have active : ∀ {id}, Guard.ActiveAt m id → Guard.ActiveAt m' id := by
-    intro id a
-    obtain ⟨f, hf, running, parked⟩ := a
-    exact ⟨f, look _ _ hf, running, parked⟩
-  cases c with
-  | loop _ _ | deliver _ _ | finish _ _ | afterInterrupt _ _ _ | closeParAwait _ _ _
-  | raceCancel _ _ _ _ _ => exact active h
-  | registrationDone _ _ =>
-    obtain ⟨race, fiber, found, host, running, parked, marker⟩ := h
-    exact ⟨race, fiber, (races _).trans found, look _ _ host, running, parked, marker⟩
-  | launch _ | enrollRace _ _ =>
-    obtain ⟨race, found, a⟩ := h
-    exact ⟨race, (races _).trans found, active a⟩
-  | exitDone _ =>
-    obtain ⟨found, hf, exited⟩ := h
-    exact ⟨found, look _ _ hf, exited⟩
-  | _ => trivial
+    CommandAuthorityR m' c :=
+  commandAuthority_transport (fun id f _ hf running parked => ⟨f, look id f hf, running, parked, fun _ => rfl⟩)
+    (fun id f hf done => ⟨f, look id f hf, done⟩) (fun r _ found => (races r).trans found) h
 
 structure ReservedKeysR (m : RState) (keys : List Guard.GuardKey) : Prop where
   below : ∀ key ∈ keys, key.2 < m.nextToken

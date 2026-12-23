@@ -18,18 +18,25 @@ def RegistrationQueue {Code : Type} : List (Cmd EffName EffThunk Val Err Defect 
   | [] => True
   | command :: rest => RegistrationTail command rest ∧ RegistrationQueue rest
 
-theorem registrationTail_mono (command : NCmd) {left right : List NCmd}
-    (subset : left ⊆ right) (h : RegistrationTail command left) :
-    RegistrationTail command right := by
-  cases command <;> try trivial
-  all_goals obtain ⟨yielding, hy⟩ := h
-  all_goals exact ⟨yielding, subset hy⟩
+section Queue
 
-theorem registrationQueue_tail {command : NCmd} {rest : List NCmd}
+variable {Code : Type}
+
+local notation "QCmd" => Cmd EffName EffThunk Val Err Defect FiberId Ann Code
+
+/-- A longer tail still holds a registration's end. -/
+theorem registrationTail_mono (command : QCmd) {left right : List QCmd} (subset : left ⊆ right)
+    (tail : RegistrationTail command left) : RegistrationTail command right := by
+  cases command with
+  | launch | enrollRace => exact tail.imp fun _ member => subset member
+  | _ => trivial
+
+theorem registrationQueue_tail {command : QCmd} {rest : List QCmd}
     (queue : RegistrationQueue (command :: rest)) : RegistrationQueue rest := queue.2
 
-theorem registrationQueue_member {commands : List NCmd} (queue : RegistrationQueue commands)
-    {command : NCmd} (member : command ∈ commands) : RegistrationTail command commands := by
+/-- A queued command's registration ends somewhere in the queue. -/
+theorem registrationQueue_member {commands : List QCmd} (queue : RegistrationQueue commands)
+    {command : QCmd} (member : command ∈ commands) : RegistrationTail command commands := by
   induction commands with
   | nil => cases member
   | cons first rest ih =>
@@ -37,13 +44,31 @@ theorem registrationQueue_member {commands : List NCmd} (queue : RegistrationQue
     · exact registrationTail_mono _ (fun _ h => List.mem_cons_of_mem _ h) queue.1
     · exact registrationTail_mono _ (fun _ h => List.mem_cons_of_mem _ h) (ih queue.2 tail)
 
-theorem registrationQueue_append {left right : List NCmd}
+theorem registrationQueue_append {left right : List QCmd}
     (hl : RegistrationQueue left) (hr : RegistrationQueue right) :
     RegistrationQueue (left ++ right) := by
   induction left with
   | nil => exact hr
   | cons first rest ih =>
     exact ⟨registrationTail_mono _ (List.subset_append_left ..) hl.1, ih hl.2⟩
+
+/-- Commands that end no registration split off the queue's order. -/
+theorem registrationQueue_append_iff {left right : List QCmd}
+    (endless : ∀ race yielding, Cmd.registrationDone race yielding ∉ right) :
+    RegistrationQueue (left ++ right) ↔ RegistrationQueue left ∧ RegistrationQueue right := by
+  refine ⟨fun queue => ?_, fun parts => registrationQueue_append parts.1 parts.2⟩
+  induction left with
+  | nil => exact ⟨trivial, queue⟩
+  | cons command rest ih =>
+    refine ⟨⟨?_, (ih queue.2).1⟩, (ih queue.2).2⟩
+    have tail := queue.1
+    cases command with
+    | launch | enrollRace =>
+      exact tail.imp fun yielding member =>
+        (List.mem_append.mp member).resolve_right (endless _ yielding)
+    | _ => trivial
+
+end Queue
 
 theorem registration_owner_mem {m : NativeMachine} {commands : List NCmd}
     {raceId : Nat} {race : NRace} (lookup : m.race? raceId = some race)

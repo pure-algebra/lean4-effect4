@@ -144,34 +144,10 @@ theorem resumeOk_tok {root : ProgramSource} {target : FiberId} {token : Nat} {co
 
 include ord hΓ back in
 theorem rcmdOk_tok {root : ProgramSource} (c : RCmd) (off : ∀ k ∈ Guard.commandKeys c, k ≠ key)
-    (h : RCmdOk (preds root) w c) : RCmdOk (preds root) w' c := by
-  cases c with
-  | finish fiber exit =>
-    intro ty declared
-    change w'.Γ fiber = some ty at declared
-    rw [hΓ] at declared
-    exact strongExit_mono _ _ _ _ ord (h ty declared)
-  | observe fiber exit observer =>
-    intro ty declared
-    change w'.Γ fiber = some ty at declared
-    rw [hΓ] at declared
-    exact strongExit_mono _ _ _ _ ord (h ty declared)
-  | resume target token code => exact resumeOk_tok ord back (off _ (List.mem_singleton_self _)) h
-  | evaluate _ => trivial
-  | loop _ _ => trivial
-  | deliver _ _ => trivial
-  | launch _ => trivial
-  | enrollRace _ _ => trivial
-  | registrationDone _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | afterInterrupt _ _ _ => trivial
-  | raceCancel _ _ _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | exitDone _ => trivial
-  | closeParAwait _ _ _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
+    (h : RCmdOk (preds root) w c) : RCmdOk (preds root) w' c :=
+  rcmdOk_transport ord hΓ c (fun _ _ _ same => by
+    subst same
+    exact resumeOk_tok ord back (off _ (List.mem_singleton_self _)) h) h
 
 include ord hΓ back in
 theorem queueOk_tok {root : ProgramSource} {m : RState} {q : List RCmd} (queue : QueueOk root w m q)

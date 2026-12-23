@@ -170,48 +170,14 @@ theorem commandDelivery_idle {root : ProgramSource} {w : World} {m : RState} {y 
     (hy : m.fiber? y.id = some y) (hid : g.id = y.id) (idle : y.running = false) (c : RCmd)
     (hauth : CommandAuthorityR m c) (h : CommandDeliveryOk root w m c) :
     CommandDeliveryOk root w (m.update g) c := by
-  have other : ∀ host, Guard.ActiveAt m host → host ≠ g.id := by
-    rintro host ⟨x, hx, running, _⟩ same
-    rw [same, hid] at hx
-    rw [hy] at hx
-    cases hx
-    rw [idle] at running
-    cases running
-  have kept : RacesKept m (m.update g) := racesKept_of_eq fun _ => rfl
-  cases c with
-  | afterInterrupt host _ kind =>
-    intro f' hf'
-    rw [rfiber?_update_other (other host hauth)] at hf'
-    obtain ⟨replyTy, ok, reply⟩ := h f' hf'
-    exact ⟨replyTy, ok, stackReply_races kept reply⟩
-  | raceCancel _ host _ remaining visited =>
-    intro f' hf'
-    rw [rfiber?_update_other (other host hauth)] at hf'
-    obtain ⟨answer, error, cols, reply⟩ := h f' hf'
-    exact ⟨answer, error, cols, stackReply_races kept reply⟩
-  | closeParAwait host _ targets =>
-    intro f' hf'
-    rw [rfiber?_update_other (other host hauth)] at hf'
-    obtain ⟨answer, error, row, cols, protocol, reply⟩ := h f' hf'
-    exact ⟨answer, error, row, cols, protocol, reply.mono (leHost_refl w) kept⟩
-  | finish host _ =>
-    intro f' hf'
-    rw [rfiber?_update_other (other host hauth)] at hf'
-    exact h f' hf'
-  | evaluate _ => trivial
-  | loop _ _ => trivial
-  | deliver _ _ => trivial
-  | resume _ _ _ => trivial
-  | launch _ => trivial
-  | enrollRace _ _ => trivial
-  | registrationDone _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | exitDone _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
+  refine commandDelivery_mono (m := m) (m' := m.update g) (leHost_refl w) (fun _ _ d => d)
+    (racesKept_of_eq fun _ => rfl)
+    (fun o own => rfiber?_update_other fun same => ?_) h
+  obtain ⟨x, hx, running⟩ := commandOwner_found hauth own
+  rw [same, hid, hy] at hx
+  cases hx
+  rw [idle] at running
+  cases running
 
 /-- **Replacing an idle fiber's record keeps `I`** when the new record is typed on the new machine,
 agrees with the old on every pending record but the one at `key`, and every correlation that

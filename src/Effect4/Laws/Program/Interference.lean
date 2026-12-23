@@ -13,8 +13,11 @@ observers by a cancelled token. This module states that list once:
 * **The machine's interference** (`Interferes m m'`): the id counter does not go back, and every
   fiber of `m'` is a fiber of `m` with the same id under a word of edits, or is new: its id is at
   least `m`'s counter, with its initial program, flags, budget and context retained through edits.
-* **The classification** (`evaluatePrim_interferes`, `exitScoped_interferes`,
-  `evaluateNative_interferes`, `iteration_interferes`).
+* **The births of an evaluation** (`Births`): it writes no stored fiber, and it appends its newborn
+  fibers at consecutive ids, with one fork record each (`evaluatePrim_births`,
+  `exitScoped_births`, `evaluateNative_births`, `iteration_births`).
+* **The classification** (`Births.interference`): so an evaluation interferes by its births alone.
+  Its edits of another fiber are messages, which the settlement applies (`Iter.edits`).
 
 This is Owicki and Gries's non-interference made one theorem for an evaluation: an assertion about
 another fiber that each listed edit keeps, and that holds of a spawned fiber, is kept by every

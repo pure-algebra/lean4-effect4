@@ -89,38 +89,11 @@ theorem not_owner_idle {root : ProgramSource} {w : World} {m : RState} {q : List
     (idle : f.running = false) : f.id ∉ q.filterMap (Guard.commandOwner m) := by
   intro member
   obtain ⟨c, hc, owner⟩ := List.mem_filterMap.mp member
-  have auth := queue.authority c hc
-  have active : ∀ id, Guard.ActiveAt m id → id ≠ f.id := by
-    rintro id ⟨g, hg, running, _⟩ rfl
-    rw [hf] at hg
-    cases hg
-    rw [idle] at running
-    cases running
-  cases c with
-  | loop fiber _ => cases owner; exact active _ auth rfl
-  | deliver fiber _ => cases owner; exact active _ auth rfl
-  | finish fiber _ => cases owner; exact active _ auth rfl
-  | afterInterrupt fiber _ _ => cases owner; exact active _ auth rfl
-  | closeParAwait fiber _ _ => cases owner; exact active _ auth rfl
-  | raceCancel _ fiber _ _ _ => cases owner; exact active _ auth rfl
-  | registrationDone raceId _ =>
-    obtain ⟨race, g, found, hg, running, _⟩ := auth
-    simp only [Guard.commandOwner, found, Option.map_some, Option.some.injEq] at owner
-    rw [owner, hf] at hg
-    cases hg
-    rw [idle] at running
-    cases running
-  | evaluate _ => cases owner
-  | resume _ _ _ => cases owner
-  | launch _ => cases owner
-  | enrollRace _ _ => cases owner
-  | interruptTarget _ _ _ => cases owner
-  | trackChild _ _ => cases owner
-  | observe _ _ _ => cases owner
-  | exitDone _ => cases owner
-  | link _ _ _ _ _ => cases owner
-  | drainDue => cases owner
-  | wake _ _ => cases owner
+  obtain ⟨g, hg, running⟩ := commandOwner_found (queue.authority c hc) owner
+  rw [hf] at hg
+  cases hg
+  rw [idle] at running
+  cases running
 
 /-! ## `evaluate` (no halting arm) -/
 
@@ -477,28 +450,6 @@ theorem exitDone_preserves (root : ProgramSource) (rootTy : EffTy) (id : FiberId
     have hf : m.fiber? f.id = some f := by rw [rfiber?_id hfound]; exact hfound
     exact configTyped_cleared tail hf exited
 
-/-- A queued command's registration tail holds against the whole queue
-(`Guard.RegistrationQueue.registrationQueue_member`, at the reference machine's commands). -/
-theorem registrationTail_member {q : List RCmd} (queue : Guard.RegistrationQueue.RegistrationQueue q)
-    {c : RCmd} (member : c ∈ q) : Guard.RegistrationQueue.RegistrationTail c q := by
-  induction q with
-  | nil => cases member
-  | cons first rest ih =>
-    have widen : ∀ d : RCmd, Guard.RegistrationQueue.RegistrationTail d rest →
-        Guard.RegistrationQueue.RegistrationTail d (first :: rest) := by
-      intro d hd
-      cases d with
-      | launch race =>
-        obtain ⟨y, hy⟩ := hd
-        exact ⟨y, List.mem_cons_of_mem _ hy⟩
-      | enrollRace race child =>
-        obtain ⟨y, hy⟩ := hd
-        exact ⟨y, List.mem_cons_of_mem _ hy⟩
-      | _ => trivial
-    rcases List.mem_cons.mp member with rfl | tail
-    · exact widen _ queue.1
-    · exact widen _ (ih queue.2 tail)
-
 /-- **A queued command's authority survives an edit of a live fiber that owns no queued
 command.** The commands that read an active fiber name it as their owner; a queued `launch` or
 `enrollRace` names a race whose `registrationDone` is queued (`RegistrationQueue`), whose owner is
@@ -508,67 +459,20 @@ theorem commandAuthority_unowned {m : RState} {t g : RFiber} (ht : m.fiber? t.id
     (free : t.id ∉ q.filterMap (Guard.commandOwner m))
     (reg : Guard.RegistrationQueue.RegistrationQueue q) (c : RCmd) (hc : c ∈ q)
     (h : CommandAuthorityR m c) : CommandAuthorityR (m.update g) c := by
-  have owned : ∀ {id}, Guard.commandOwner m c = some id → id ≠ t.id := by
-    intro id owner same
+  have apart : ∀ {id}, commandActor m c = some id → id ≠ t.id := by
+    intro id reads same
+    subst same
     apply free
-    rw [← same]
-    exact List.mem_filterMap.mpr ⟨c, hc, owner⟩
-  have keep : ∀ {id : FiberId} {f : RFiber}, m.fiber? id = some f → id ≠ t.id →
-      (m.update g).fiber? id = some f := by
-    intro id f hf hne
-    rw [rfiber?_update_other (by rw [hid]; exact hne)]
-    exact hf
-  have active : ∀ {id}, Guard.commandOwner m c = some id → Guard.ActiveAt m id →
-      Guard.ActiveAt (m.update g) id := by
-    intro id owner act
-    obtain ⟨f, hf, running, parked⟩ := act
-    exact ⟨f, keep hf (owned owner), running, parked⟩
-  have hostActive : ∀ {raceId race}, m.race? raceId = some race →
-      (∃ y, .registrationDone raceId y ∈ q) → Guard.ActiveAt m race.host →
-        Guard.ActiveAt (m.update g) race.host := by
-    intro raceId race found ⟨y, hy⟩ act
-    have hne : race.host ≠ t.id := by
-      intro same
-      apply free
-      rw [← same]
-      refine List.mem_filterMap.mpr ⟨.registrationDone raceId y, hy, ?_⟩
-      simp only [Guard.commandOwner, found, Option.map_some]
-    obtain ⟨f, hf, running, parked⟩ := act
-    exact ⟨f, keep hf hne, running, parked⟩
-  cases c with
-  | loop fiber _ => exact active rfl h
-  | deliver fiber _ => exact active rfl h
-  | finish fiber _ => exact active rfl h
-  | afterInterrupt fiber _ _ => exact active rfl h
-  | closeParAwait fiber _ _ => exact active rfl h
-  | raceCancel _ fiber _ _ _ => exact active rfl h
-  | registrationDone raceId _ =>
-    obtain ⟨race, f, found, hf, running, parked, marker⟩ := h
-    have hne : race.host ≠ t.id := owned (by simp only [Guard.commandOwner, found, Option.map_some])
-    exact ⟨race, f, found, keep hf hne, running, parked, marker⟩
-  | launch raceId =>
-    obtain ⟨race, found, act⟩ := h
-    exact ⟨race, found, hostActive found (registrationTail_member reg hc) act⟩
-  | enrollRace raceId _ =>
-    obtain ⟨race, found, act⟩ := h
-    exact ⟨race, found, hostActive found (registrationTail_member reg hc) act⟩
-  | exitDone fiber =>
-    obtain ⟨f, hf, exited⟩ := h
-    have hne : fiber ≠ t.id := by
-      intro same
-      rw [same, ht] at hf
-      cases hf
-      rw [live] at exited
-      cases exited
-    exact ⟨f, keep hf hne, exited⟩
-  | evaluate _ => trivial
-  | resume _ _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
+    cases c with
+    | launch raceId | enrollRace raceId _ =>
+      obtain ⟨y, hy⟩ := Guard.RegistrationQueue.registrationQueue_member reg hc
+      exact List.mem_filterMap.mpr ⟨_, hy, reads⟩
+    | _ => exact List.mem_filterMap.mpr ⟨_, hc, reads⟩
+  refine commandAuthority_transport (m := m) (fun id f reads hf running parked => ?_) (fun id f hf done => ?_)
+    (fun _ _ found => found) h
+  · exact ⟨f, by rw [rfiber?_update_other (hid ▸ apart reads)]; exact hf, running, parked, fun _ => rfl⟩
+  · have other : f ≠ t := fun same => by rw [same, live] at done; cases done
+    exact ⟨f, rfiber?_update_keep ht hid hf other, done⟩
 
 /-- **A stored observer fires typed** on its source's exit: the stored correlation reads the
 source's declared columns, and the exit is admitted at the source's declaration. A countdown's

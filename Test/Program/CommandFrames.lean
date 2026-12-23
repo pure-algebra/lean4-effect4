@@ -46,8 +46,8 @@ example (p : NativeEff) (table : RowTable) (m : NativeMachine) (c : Guard.NCmd)
 example : MaskAged machine
     (spawn (interpOf program []) machine fiber (compile program 32)
       ⟨true, true, .inherit⟩ []).1 :=
-  (Moves.Interferes.spawn (interpOf program []) machine fiber (compile program 32)
-    ⟨true, true, .inherit⟩ []).maskAged
+  (Moves.Births.spawn (interpOf program []) machine fiber (compile program 32)
+    ⟨true, true, .inherit⟩ []).interference.maskAged
 
 /-- Control: the unchecked raw clear has no clearing-free live transport. -/
 example : ¬ Moves.Transports False machine after := by

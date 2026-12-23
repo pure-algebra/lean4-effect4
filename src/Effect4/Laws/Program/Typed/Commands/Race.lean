@@ -251,57 +251,9 @@ and that command's owner is the host. -/
 theorem commandAuthority_flags {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f)
     (hid : g.id = f.id) (running : g.running = f.running) (parked : g.parked = f.parked)
     (exit : g.exit = f.exit) {q : List RCmd} (free : f.id ∉ q.filterMap (Guard.commandOwner m))
-    (c : RCmd) (hc : c ∈ q) (h : CommandAuthorityR m c) : CommandAuthorityR (m.update g) c := by
-  have look : ∀ {id : FiberId} {x : RFiber}, m.fiber? id = some x → ∃ x',
-      (m.update g).fiber? id = some x' ∧ x'.running = x.running ∧ x'.parked = x.parked ∧
-        x'.exit = x.exit := by
-    intro id x hx
-    by_cases same : x.id = f.id
-    · have xf : x = f := rfiber?_same hf hx same
-      have idEq : id = g.id := by rw [hid, ← same]; exact (rfiber?_id hx).symm
-      refine ⟨g, ?_, by rw [running, xf], by rw [parked, xf], by rw [exit, xf]⟩
-      rw [idEq]
-      exact rfiber?_update_self hf hid
-    · exact ⟨x, rfiber?_update_keep hf hid hx (fun h => same (by rw [h])), rfl, rfl, rfl⟩
-  have active : ∀ {id}, Guard.ActiveAt m id → Guard.ActiveAt (m.update g) id := fun {id} h => by
-    obtain ⟨x, hx, run, park⟩ := h
-    obtain ⟨x', hx', r', p', _⟩ := look hx
-    exact ⟨x', hx', r'.trans run, p'.trans park⟩
-  cases c with
-  | loop fiber _ => exact active h
-  | deliver fiber _ => exact active h
-  | finish fiber _ => exact active h
-  | afterInterrupt fiber _ _ => exact active h
-  | closeParAwait fiber _ _ => exact active h
-  | raceCancel _ fiber _ _ _ => exact active h
-  | registrationDone raceId y =>
-    obtain ⟨race, x, found, hx, run, park, marker⟩ := h
-    have hne : x ≠ f := by
-      intro same
-      apply free
-      refine List.mem_filterMap.mpr ⟨.registrationDone raceId y, hc, ?_⟩
-      have xid : x.id = race.host := rfiber?_id hx
-      simp only [Guard.commandOwner, found, Option.map_some, Option.some.injEq]
-      rw [← xid, same]
-    exact ⟨race, x, found, rfiber?_update_keep hf hid hx hne, run, park, marker⟩
-  | launch raceId =>
-    obtain ⟨race, found, act⟩ := h
-    exact ⟨race, found, active act⟩
-  | enrollRace raceId _ =>
-    obtain ⟨race, found, act⟩ := h
-    exact ⟨race, found, active act⟩
-  | exitDone fiber =>
-    obtain ⟨x, hx, exited⟩ := h
-    obtain ⟨x', hx', _, _, e'⟩ := look hx
-    exact ⟨x', hx', by rw [e']; exact exited⟩
-  | evaluate _ => trivial
-  | resume _ _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
+    (c : RCmd) (hc : c ∈ q) (h : CommandAuthorityR m c) : CommandAuthorityR (m.update g) c :=
+  commandAuthority_frame hf hid running parked exit c
+    (fun own => free (List.mem_filterMap.mpr ⟨c, hc, own⟩)) h
 
 /-- A `loop` queued for an active fiber whose code is typed: the queue facts of `I`, and the
 code the `loop` reads. -/
@@ -533,47 +485,12 @@ fiber that owns no queued command keeps them all. -/
 theorem commandDelivery_owner {root : ProgramSource} {w : World} {m : RState} {f g : RFiber}
     (hid : g.id = f.id) {q : List RCmd} (free : f.id ∉ q.filterMap (Guard.commandOwner m))
     (c : RCmd) (hc : c ∈ q) (h : CommandDeliveryOk root w m c) :
-    CommandDeliveryOk root w (m.update g) c := by
-  have other : ∀ host, Guard.commandOwner m c = some host → host ≠ g.id := by
-    intro host owner same
-    apply free
-    rw [← hid, ← same]
-    exact List.mem_filterMap.mpr ⟨c, hc, owner⟩
-  have kept : RacesKept m (m.update g) := racesKept_of_eq fun _ => rfl
-  cases c with
-  | afterInterrupt host _ kind =>
-    intro f' hf'
-    rw [rfiber?_update_other (other host rfl)] at hf'
-    obtain ⟨replyTy, ok, reply⟩ := h f' hf'
-    exact ⟨replyTy, ok, stackReply_races kept reply⟩
-  | raceCancel _ host _ remaining visited =>
-    intro f' hf'
-    rw [rfiber?_update_other (other host rfl)] at hf'
-    obtain ⟨answer, error, cols, reply⟩ := h f' hf'
-    exact ⟨answer, error, cols, stackReply_races kept reply⟩
-  | closeParAwait host _ targets =>
-    intro f' hf'
-    rw [rfiber?_update_other (other host rfl)] at hf'
-    obtain ⟨answer, error, row, cols, protocol, reply⟩ := h f' hf'
-    exact ⟨answer, error, row, cols, protocol, reply.mono (leHost_refl w) kept⟩
-  | finish host _ =>
-    intro f' hf'
-    rw [rfiber?_update_other (other host rfl)] at hf'
-    exact h f' hf'
-  | evaluate _ => trivial
-  | loop _ _ => trivial
-  | deliver _ _ => trivial
-  | resume _ _ _ => trivial
-  | launch _ => trivial
-  | enrollRace _ _ => trivial
-  | registrationDone _ _ => trivial
-  | interruptTarget _ _ _ => trivial
-  | trackChild _ _ => trivial
-  | observe _ _ _ => trivial
-  | exitDone _ => trivial
-  | link _ _ _ _ _ => trivial
-  | drainDue => trivial
-  | wake _ _ => trivial
+    CommandDeliveryOk root w (m.update g) c :=
+  commandDelivery_mono (m := m) (m' := m.update g) (leHost_refl w) (fun _ _ d => d)
+    (racesKept_of_eq fun _ => rfl)
+    (fun _ own => rfiber?_update_other fun same => free (by
+      rw [← hid, ← same]
+      exact List.mem_filterMap.mpr ⟨c, hc, own⟩)) h
 
 /-- **A fiber edit by an owner-free fiber keeps `I`**: `configTyped_rupdate_gen` with the stack
 free to change, since no queued command's delivery fact reads the stack of a fiber that owns no
