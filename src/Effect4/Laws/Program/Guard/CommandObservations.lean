@@ -1,6 +1,7 @@
 import Effect4.Laws.Program.Guard.Command
 import Effect4.Laws.Program.Guard.ControlRemainder
 import Effect4.Laws.Program.CommandFrames
+import Effect4.Laws.Program.CommandQueue
 import Effect4.Laws.Machine.Handshake
 
 set_option autoImplicit false
@@ -9,31 +10,54 @@ open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Guard.RegistrationQ
 open Effect4.Program.Guard.NativeAssembly Effect4.Program.Guard.NativeQueueAssembly Effect4.Program.Guard.Finish Effect4.Program.Guard.FinishQueue
 open Effect4.Program.Guard.ControlRemainder
 
+/-- Plain commands wait for no registration. -/
+theorem registrationQueue_plain {commands : List NCmd} (plain : ∀ c ∈ commands, Moves.Plain c) :
+    RegistrationQueue commands := by
+  induction commands with
+  | nil => trivial
+  | cons command rest ih =>
+    refine ⟨?_, ih (fun c member => plain c (List.mem_cons_of_mem _ member))⟩
+    have here := plain command (List.mem_cons_self ..)
+    cases command with
+    | launch | enrollRace => exact here.elim
+    | _ => trivial
+
+/-- A front holds each launch before the end of its registration. -/
+theorem registrationQueue_front {commands : List NCmd} (front : Moves.Front commands) :
+    RegistrationQueue commands := by
+  cases front with
+  | plain each => exact registrationQueue_plain each
+  | registers race yielding before after =>
+    exact registrationQueue_append (registrationQueue_plain before)
+      ⟨⟨yielding, List.mem_cons_self ..⟩, trivial, registrationQueue_plain after⟩
+
+/-- **Every command keeps the registration order**: a pending launch has its registration's end
+behind it. It reads what the command leaves (`Moves.driveStep_emitted`). -/
 theorem registrationQueue_driveStep (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (command : NCmd) (rest : List NCmd)
     (registration : RegistrationQueue (command :: rest)) :
     letI := evaluatorFor p table
     RegistrationQueue (driveStep (interpOf p table) m command rest).2 := by
   letI := evaluatorFor p table
-  cases command with
-  | evaluate target => exact registrationQueue_driveStep_evaluate p table m target rest registration
-  | loop target yielding => exact registrationQueue_driveStep_loop p table m target yielding rest registration.2
-  | deliver target yielding => exact registrationQueue_driveStep_deliver p table m target yielding rest registration.2
-  | finish target exit => exact registrationQueue_driveStep_finish p table m target exit rest registration.2
-  | resume target offered answer => exact registrationQueue_driveStep_resume p table m target offered answer rest registration
-  | launch rid => exact registrationQueue_driveStep_launch p table m rid rest registration
-  | enrollRace rid child => exact registrationQueue_driveStep_enrollRace p table m rid child rest registration
-  | registrationDone rid yielding => exact registrationQueue_driveStep_registrationDone p table m rid yielding rest registration
-  | interruptTarget target who extra => exact registrationQueue_driveStep_interruptTarget p table m target who extra rest registration
-  | afterInterrupt host yielding kind => exact registrationQueue_driveStep_afterInterrupt p table m host yielding kind rest registration
-  | raceCancel rid host yielding remaining visited => exact registrationQueue_driveStep_raceCancel p table m rid host yielding remaining visited rest registration
-  | trackChild parent child => exact registrationQueue_driveStep_trackChild p table m parent child rest registration
-  | observe id exit observer => exact registrationQueue_driveStep_observe p table m id exit observer rest registration
-  | exitDone target => exact registrationQueue_driveStep_exitDone p table m target rest registration
-  | closeParAwait host yielding fibers => exact registrationQueue_driveStep_closeParAwait p table m host yielding fibers rest registration
-  | link mode scope target who extra => exact registrationQueue_driveStep_link p table m mode scope target who extra rest registration
-  | drainDue  => exact registrationQueue_driveStep_drainDue p table m  rest registration
-  | wake key phase => exact registrationQueue_driveStep_wake p table m key phase rest registration
+  have emitted := Moves.driveStep_emitted p table (interpOf p table) m command rest
+  generalize (driveStep (interpOf p table) m command rest).2 = left at emitted ⊢
+  cases emitted with
+  | halted => trivial
+  | front _ _ _ shape =>
+    exact registrationQueue_append (registrationQueue_front shape) registration.2
+  | quiet each =>
+    exact registrationQueue_append (registrationQueue_plain fun c member => (each c member).plain)
+      registration.2
+  | cancels _ _ _ _ _ _ each =>
+    exact registrationQueue_append (registrationQueue_plain each) registration.2
+  | launched race child same =>
+    subst same
+    obtain ⟨⟨yielding, member⟩, later⟩ := registration
+    exact ⟨trivial, ⟨yielding, List.mem_cons_of_mem _ member⟩, ⟨yielding, member⟩, later⟩
+  | exited id exit _ observers =>
+    exact registrationQueue_append (registrationQueue_append (registrationQueue_plain
+      fun c member => (observers c member).plain)
+      ⟨trivial, trivial, trivial⟩) registration.2
 
 /-- **Every command keeps an interruption**, recorded or published: no command removes a fiber, and
 the frame word of each fiber keeps its cause and its exit (`Moves.driveStep_transports`). -/

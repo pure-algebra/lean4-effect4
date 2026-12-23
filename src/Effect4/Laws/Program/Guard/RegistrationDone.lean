@@ -247,17 +247,4 @@ theorem reservedKeys_driveStep_registrationDone (p : NativeEff) (table : RowTabl
     all_goals exact Nat.le_refl _
   · exact requestOf_driveStep_registrationDone p table m rid yielding rest authority
 
-theorem registrationQueue_driveStep_registrationDone (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (rid : Nat) (yielding : Bool) (rest : List NCmd)
-    (registration : RegistrationQueue (.registrationDone rid yielding :: rest)) :
-    letI := evaluatorFor p table
-    RegistrationQueue (driveStep (interpOf p table) m (.registrationDone rid yielding) rest).2 := by
-  letI := evaluatorFor p table
-  have tail := registration.2
-  simp only [driveStep]
-  repeat' split
-  all_goals simp only [settle, settleOutcome, List.nil_append, List.cons_append]
-  all_goals repeat' split
-  all_goals aesop (add safe apply [tail])
-
 end Effect4.Program.Guard

@@ -181,38 +181,4 @@ theorem guardQueue_driveStep_finish (p : NativeEff) (table : RowTable)
     (exitFiber_noOwners p table m { f with running := false } exit)
   simpa only [driveStep, lookup] using joined
 
-theorem registrationQueue_observe_list (fiber : FiberId) (exit : ExitV)
-    (observers : List Observer) {rest : List NCmd} (queue : RegistrationQueue rest) :
-    RegistrationQueue (observers.map (.observe fiber exit) ++ rest) := by
-  induction observers with
-  | nil => exact queue
-  | cons observer tail ih => exact ⟨True.intro, ih⟩
-
-theorem registrationQueue_exitFiber (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (exit : ExitV) :
-    RegistrationQueue (exitFiber (interpOf p table) m f exit).2 := by
-  unfold exitFiber
-  split
-  · exact ⟨True.intro, True.intro⟩
-  · cases ho : f.observers with
-    | nil =>
-      simp only [exitFiber.exitStore, RunFiber.publish, ho]
-      exact ⟨True.intro, True.intro⟩
-    | cons o os =>
-      have queue := registrationQueue_observe_list f.id exit f.observers
-        (rest := [.exitDone f.id, .drainDue]) ⟨True.intro, True.intro, True.intro⟩
-      simpa only [exitFiber.exitStore, RunFiber.publish, ho] using queue
-
-theorem registrationQueue_driveStep_finish (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (target : FiberId) (exit : ExitV) (rest : List NCmd)
-    (registration : RegistrationQueue rest) :
-    letI := evaluatorFor p table
-    RegistrationQueue (driveStep (interpOf p table) m (.finish target exit) rest).2 := by
-  letI := evaluatorFor p table
-  cases hf : m.fiber? target with
-  | none => simpa only [driveStep, hf] using registration
-  | some f =>
-    simpa only [driveStep, hf] using registrationQueue_append
-      (registrationQueue_exitFiber p table m { f with running := false } exit) registration
-
 end Effect4.Program.Guard.FinishQueue

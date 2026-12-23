@@ -1,5 +1,6 @@
 import Effect4.Laws.Program.ReleaseCustody.AdministrativeKept
 import Effect4.Laws.Program.Guard.Command
+import Effect4.Laws.Program.CommandQueue
 
 /-!
 Concept: scope-lifetime-finalization R11.
@@ -23,22 +24,6 @@ def Free (command : NCmd) : Prop := ∀ frames, CommandFrames command frames
 Consumer: observer and administrative queue transport. -/
 def AddsFree (before after : List NCmd) : Prop := ∀ command ∈ after, command ∈ before ∨ Free command
 
-theorem AddsFree.refl (commands : List NCmd) : AddsFree commands commands :=
-  fun _ member => Or.inl member
-
-theorem AddsFree.trans {a b c : List NCmd} (first : AddsFree a b) (last : AddsFree b c) : AddsFree a c := by
-  intro command member
-  rcases last command member with prior | free
-  · exact first command prior
-  · exact Or.inr free
-
-theorem AddsFree.append (before left right : List NCmd) (a : AddsFree before left) (b : AddsFree before right) :
-    AddsFree before (left ++ right) := by
-  intro command member
-  rcases List.mem_append.mp member with first | last
-  · exact a command first
-  · exact b command last
-
 /-- Free emitted commands can be appended to a retained pending queue.
 Consumer: the non-evaluator command census below. -/
 theorem assemble {m : NativeMachine} {before after : List NCmd}
@@ -48,78 +33,15 @@ theorem assemble {m : NativeMachine} {before after : List NCmd}
   · exact held command old owner owns fiber found
   · exact free fiber.frame.stack
 
-/-- Nested interrupts add only evaluate commands.
-Consumer: countdown observer command census. -/
-theorem interrupt_each (interp : Moves.NInterp) (who : FiberId) (extra : ReasonAnnotations Ann)
-    (targets : List FiberId) (m : NativeMachine) (commands : List NCmd) :
-    AddsFree commands (interruptEach interp who extra targets (m, commands)).2 := by
-  induction targets generalizing m commands with
-  | nil => exact .refl commands
-  | cons target rest ih =>
-    simp only [interruptEach, List.foldl_cons]
-    split
-    · exact ih m commands
-    · apply AddsFree.trans (last := ih _ _)
-      split
-      · intro command member
-        rcases List.mem_append.mp member with old | new
-        · exact Or.inl old
-        · rw [List.mem_singleton.mp new]
-          exact Or.inr (fun _ => trivial)
-      · simpa only [List.append_nil] using AddsFree.refl commands
+/-- A quiet command accepts any saved stack. A step of `emitted`. -/
+theorem free_of_quiet {command : NCmd} (quiet : Moves.Quiet command) : Free command := by
+  intro frames
+  cases command with
+  | finish | afterInterrupt | registrationDone | raceCancel | closeParAwait => exact quiet.elim
+  | _ => trivial
 
-/-- Every generated observer command accepts any saved stack.
-Consumer: observe command pending-stack closure. -/
-theorem fire_observer (interp : Moves.NInterp) (m : NativeMachine) (id : FiberId) (exit : ExitV)
-    (commands : List NCmd) (observer : Observer) :
-    AddsFree commands (fireObserver interp id exit (m, commands) observer).2 :=
-  Edits.observer_commands interp Free id exit (m, commands) observer
-    (fun _ _ => True.intro) (fun _ _ _ _ _ => True.intro)
-    (fun _ _ _ _ _ _ _ => True.intro) (fun _ _ _ _ _ _ _ _ _ => True.intro)
-
-/-- Countdown commands use the same shared producer, including nested interrupts.
-Consumer: the existing administrative queue surface. -/
-theorem countdown_observer (interp : Moves.NInterp) (m : NativeMachine) (id : FiberId) (exit : ExitV)
-    (commands : List NCmd) (waiter : FiberId) (token : Nat) :
-    AddsFree commands (fireObserver interp id exit (m, commands) (.countdown waiter token)).2 :=
-  fire_observer interp m id exit commands (.countdown waiter token)
-
-/-- Draining owed resumes adds only token-matched resume commands.
-Consumer: the drainDue command census. -/
-theorem drain_owed (m : NativeMachine) (owed : List (Owed NCode)) : AddsFree [] (drainOwed m owed).2 := by
-  induction owed generalizing m with
-  | nil => exact .refl []
-  | cons due rest ih =>
-    simp only [drainOwed]
-    split
-    · intro command member
-      rcases List.mem_cons.mp member with new | old
-      · rw [new]; exact Or.inr (fun _ => trivial)
-      · exact ih m command old
-    · exact ih _
-
-/-- Exit publication emits only evaluations, observer commands and drains.
-Consumer: the actual finish command's emitted prefix. -/
-theorem exit_fiber (interp : Moves.NInterp) (m : NativeMachine) (fiber : Control.Fiber) (exit : ExitV) :
-    AddsFree [] (exitFiber interp m fiber exit).2 := by
-  unfold exitFiber
-  split
-  · intro command member
-    rw [List.mem_singleton.mp member]; exact Or.inr (fun _ => trivial)
-  · unfold exitFiber.exitStore
-    dsimp only
-    split
-    · intro command member
-      rw [List.mem_singleton.mp member]; exact Or.inr (fun _ => trivial)
-    · intro command member
-      rcases List.mem_append.mp member with observed | after
-      · obtain ⟨observer, _, same⟩ := List.mem_map.mp observed
-        rw [← same]; exact Or.inr (fun _ => trivial)
-      · rcases List.mem_cons.mp after with done | later
-        · rw [done]; exact Or.inr (fun _ => trivial)
-        · rw [List.mem_singleton.mp later]; exact Or.inr (fun _ => trivial)
-
-/-- The non-evaluator commands introduce only free stack constraints, except the existing race-cancel owner.
+/-- The non-evaluator commands introduce only free stack constraints, except the existing race-cancel
+owner. It reads what a command leaves (`Moves.driveStep_emitted`).
 Consumer: full administrative queue closure below. -/
 theorem emitted (root : NativeEff) (table : RowTable) (m : NativeMachine) (command : NCmd)
     (rest : List NCmd) (notLoop : ∀ id yielding, command ≠ .loop id yielding)
@@ -128,62 +50,31 @@ theorem emitted (root : NativeEff) (table : RowTable) (m : NativeMachine) (comma
     letI := evaluatorFor root table
     AddsFree rest (driveStep (interpOf root table) m command rest).2 := by
   letI := evaluatorFor root table
-  cases command with
-  | loop id yielding => exact False.elim (notLoop id yielding rfl)
-  | deliver id yielding => exact False.elim (notDeliver id yielding rfl)
-  | raceCancel race id yielding remaining visited => exact False.elim (notCancel race id yielding remaining visited rfl)
-  | evaluate | resume | launch | registrationDone | interruptTarget | afterInterrupt | trackChild | exitDone | closeParAwait | wake =>
-    simp only [driveStep]
-    repeat' split
-    all_goals aesop (add norm simp [AddsFree, Free, CommandFrames, settle, settleOutcome,
-      List.mem_append, List.mem_cons, List.not_mem_nil])
-  | enrollRace race child =>
-    simp only [driveStep]
-    split
-    · rename_i entry fiber raceFound fiberFound
-      split
-      · rename_i exit exited
-        have added := fire_observer (interpOf root table)
-          (m.updateRace {entry with state := {entry.state with live := entry.state.live ++ [child]}})
-          child exit [] (.raceCallback race)
-        apply AddsFree.append
-        · intro command member
-          rcases added command member with impossible | free
-          · cases impossible
-          · exact Or.inr free
-        · exact .refl rest
-      · exact .refl rest
-    · exact .refl rest
-  | observe id exit observer =>
-    apply AddsFree.append
-    · intro command member
-      rcases fire_observer (interpOf root table) m id exit [] observer command member with impossible | free
-      · cases impossible
-      · exact Or.inr free
-    · exact .refl rest
-  | link mode scope target who extra =>
-    apply AddsFree.append
-    · intro command member
-      have simple := ReturnCommands.allSimple_linkScope (interpOf root table) m mode scope target who extra command member
-      cases command <;> cases simple <;> exact Or.inr (fun _ => trivial)
-    · exact .refl rest
-  | finish id exit =>
-    simp only [driveStep]
-    split
-    · exact .refl rest
-    · apply AddsFree.append
-      · intro command member
-        rcases exit_fiber (interpOf root table) m _ exit command member with impossible | free
-        · cases impossible
-        · exact Or.inr free
-      · exact .refl rest
-  | drainDue =>
-    apply AddsFree.append
-    · intro command member
-      rcases drain_owed _ _ command member with impossible | free
-      · cases impossible
-      · exact Or.inr free
-    · exact .refl rest
+  have shape := Moves.driveStep_emitted root table (interpOf root table) m command rest
+  generalize (driveStep (interpOf root table) m command rest).2 = left at shape ⊢
+  intro next member
+  cases shape with
+  | halted => cases member
+  | front id yielding evaluates _ =>
+    exact (evaluates.elim (notLoop id yielding) (notDeliver id yielding)).elim
+  | quiet each =>
+    exact (List.mem_append.mp member).symm.imp id fun added => free_of_quiet (each next added)
+  | cancels race id yielding remaining visited same _ =>
+    exact (notCancel race id yielding remaining visited same).elim
+  | launched race child _ =>
+    simp only [List.mem_cons] at member
+    rcases member with rfl | rfl | rfl | old
+    · exact .inr fun _ => trivial
+    · exact .inr fun _ => trivial
+    · exact .inr fun _ => trivial
+    · exact .inl old
+  | exited id exit _ observers =>
+    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with (seen | rfl | rfl) | old
+    · exact .inr (free_of_quiet (observers next seen))
+    · exact .inr fun _ => trivial
+    · exact .inr fun _ => trivial
+    · exact .inl old
 
 /-- A race-free table trivially preserves each previous race owner.
 Consumer: pending-owner stack transport at every administrative command. -/

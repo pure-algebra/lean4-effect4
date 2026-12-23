@@ -1,5 +1,6 @@
 import Effect4.Laws.Machine.MaskRuns
 import Effect4.Laws.Program.CommandFrames
+import Effect4.Laws.Program.CommandQueue
 import Effect4.Api
 
 /-!
@@ -54,10 +55,25 @@ namespace Effect4.Program
 
 open Effect4 Effect4.Machine Effect4.FrameFiber
 
-/-- **The native evaluator meets the evaluator's premise.** `enterScoped` writes the context and
-the code. `exitScoped` pops through `getCont`, which keeps the chain (`getCont_maskChain`), and
-then it writes the context and the code. Every other arm is `evaluatePrim` at the interpreter of
-the evaluation (`evaluatePrim_keepsMask`).
+/-- What an evaluation leaves before the queue clears no fiber. A step of
+`evaluateNative_keepsMask`. -/
+theorem noClear_front {commands : List Moves.QCommand} (front : Moves.Front commands) :
+    noClear commands = true := by
+  have plain {left : List Moves.QCommand} (each : ∀ c ∈ left, Moves.Plain c) :
+      noClear left = true := by
+    refine List.all_eq_true.mpr fun c member => ?_
+    have here := each c member
+    cases c with
+    | exitDone => exact here.elim
+    | _ => rfl
+  cases front with
+  | plain each => exact plain each
+  | registers race yielding before after =>
+    exact noClear_append_of (plain before) (noClear_append_of (a := [_, _]) rfl (plain after))
+
+/-- **The native evaluator meets the evaluator's premise.** Each part is a reading of a law of the
+evaluation: the other fibers by its interference, the evaluated frame by its moves, the emptied
+stack by its finishing step, and the nested commands by its front.
 
 A step of `compiled_mask_chain_runs`. It reads the three definitions of
 `src/Effect4/Program/Compile.lean` as they stand. -/
@@ -66,33 +82,11 @@ theorem evaluateNative_keepsMask (root : NativeEff) (table : RowTable)
     (m : RunMachine EffName EffThunk Val Err Defect FiberId Ann Ctx Stores)
     (f : RunFiber EffName EffThunk Val Err Defect FiberId Ann Ctx) (y : Bool) :
     IterKeepsMask m f (evaluateNative root m f y table) := by
-  have pending : noClear (evaluateNative root m f y table).nested = true := by
-    unfold evaluateNative
-    split
-    · split
-      · unfold enterScoped
-        rfl
-      · exact (evaluatePrim_keepsMask _ m f y).2.2.1
-    · unfold exitScoped
-      dsimp only
-      split
-      · split
-        · rfl
-        · split <;> rfl
-      · exact (evaluatePrim_keepsMask _ m f y).2.2.1
-    · unfold exitScoped
-      dsimp only
-      split
-      · split
-        · rfl
-        · split <;> rfl
-      · exact (evaluatePrim_keepsMask _ m f y).2.2.1
-    · exact (evaluatePrim_keepsMask _ m f y).2.2.1
   have footprint := Moves.evaluateNative_footprint root table m f y
   exact ⟨(Moves.evaluateNative_interference root table m f y).maskAged,
     ⟨footprint.id, fun live => footprint.exit.symm.trans live,
       fun _ base held => Moves.evaluateNative_maskChain base root table m f y held⟩,
-    pending, fun _ finished =>
+    noClear_front (Moves.evaluateNative_front root table m f y), fun _ finished =>
       (Moves.evaluateNative_parking root table m f y).finished.stack finished⟩
 
 /-- **Each live fiber of a run of a compiled program holds the saved mask's chain at its start

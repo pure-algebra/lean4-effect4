@@ -5,7 +5,8 @@ import Effect4.Laws.Program.Guard.NativeStateLinks
 import Effect4.Laws.Program.Guard.ReturnTasks
 import Effect4.Laws.Program.Guard.Settle
 import Effect4.Laws.Program.Guard.SettleQueue
-import Effect4.Laws.Program.Guard.RegistrationNested
+import Effect4.Laws.Program.Guard.RegistrationQueue
+import Effect4.Laws.Program.Guard.ReturnFields
 set_option autoImplicit false
 set_option maxRecDepth 4096
 set_option maxHeartbeats 800000
@@ -267,19 +268,6 @@ theorem requestOrInterrupted_driveStep_loop (p : NativeEff) (table : RowTable)
   simpa only [driveStep, hf] using requestOrInterrupted_settle_iteration p table m f yielding target rest
     lookup park fiber token request before
 
-theorem registrationQueue_driveStep_loop (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (target : FiberId) (yielding : Bool) (rest : List NCmd)
-    (registration : Effect4.Program.Guard.RegistrationQueue.RegistrationQueue rest) :
-    letI := evaluatorFor p table
-    Effect4.Program.Guard.RegistrationQueue.RegistrationQueue
-      (driveStep (interpOf p table) m (.loop target yielding) rest).2 := by
-  letI := evaluatorFor p table
-  cases hf : m.fiber? target with
-  | none => simpa only [driveStep, hf] using registration
-  | some f =>
-    simpa only [driveStep, hf] using Effect4.Program.Guard.RegistrationNested.registrationQueue_settle target rest _
-      (Effect4.Program.Guard.RegistrationNested.iteration_registration p table m f yielding) registration
-
 theorem guardState_driveStep_deliver (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (target : FiberId) (yielding : Bool) (rest : List NCmd)
     (state : GuardState m) (authority : CommandAuthority p table m (.deliver target yielding)) :
@@ -314,18 +302,5 @@ theorem requestOrInterrupted_driveStep_deliver (p : NativeEff) (table : RowTable
   have lookup : m.fiber? f.id = some f := by simpa only [fiber_id_of_lookup hf] using hf
   simpa only [driveStep, hf] using requestOrInterrupted_settle_native p table m f yielding target rest
     lookup park fiber token request before
-
-theorem registrationQueue_driveStep_deliver (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (target : FiberId) (yielding : Bool) (rest : List NCmd)
-    (registration : Effect4.Program.Guard.RegistrationQueue.RegistrationQueue rest) :
-    letI := evaluatorFor p table
-    Effect4.Program.Guard.RegistrationQueue.RegistrationQueue
-      (driveStep (interpOf p table) m (.deliver target yielding) rest).2 := by
-  letI := evaluatorFor p table
-  cases hf : m.fiber? target with
-  | none => simpa only [driveStep, hf] using registration
-  | some f =>
-    simpa only [driveStep, hf] using Effect4.Program.Guard.RegistrationNested.registrationQueue_settle target rest _
-      (Effect4.Program.Guard.RegistrationNested.evaluateNative_registration p table m f yielding) registration
 
 end Effect4.Program.Guard.NativeAssembly

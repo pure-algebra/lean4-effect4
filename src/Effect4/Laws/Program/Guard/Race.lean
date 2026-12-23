@@ -105,21 +105,6 @@ theorem reservedKeys_driveStep_launch (p : NativeEff) (table : RowTable)
     repeat' first | exact Nat.le_refl _ | split
   · exact requestOf_driveStep_launch p table m raceId rest
 
-theorem registrationQueue_driveStep_launch (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (raceId : Nat) (rest : List NCmd)
-    (registration : RegistrationQueue (.launch raceId :: rest)) :
-    letI := evaluatorFor p table
-    RegistrationQueue (driveStep (interpOf p table) m (.launch raceId) rest).2 := by
-  letI := evaluatorFor p table
-  have tail := registrationQueue_tail registration
-  simp only [driveStep]
-  repeat' first
-    | exact tail
-    | (solve |
-        obtain ⟨yielding, hy⟩ := registration.1
-        exact ⟨True.intro, ⟨⟨yielding, List.mem_cons_of_mem _ hy⟩, registration⟩⟩)
-    | split
-
 theorem guardState_driveStep_enrollRace (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (raceId : Nat) (child : FiberId) (rest : List NCmd) (state : GuardState m) :
     letI := evaluatorFor p table
@@ -213,19 +198,5 @@ theorem reservedKeys_driveStep_enrollRace (p : NativeEff) (table : RowTable)
   apply reservedKeys_of_same_requests reserved
   · rw [nextToken_driveStep_enrollRace]; exact Nat.le_refl _
   · exact requestOf_driveStep_enrollRace p table m raceId child rest
-
-theorem registrationQueue_driveStep_enrollRace (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (raceId : Nat) (child : FiberId) (rest : List NCmd)
-    (registration : RegistrationQueue (.enrollRace raceId child :: rest)) :
-    letI := evaluatorFor p table
-    RegistrationQueue (driveStep (interpOf p table) m (.enrollRace raceId child) rest).2 := by
-  letI := evaluatorFor p table
-  have tail := registrationQueue_tail registration
-  simp only [driveStep]
-  repeat' first
-    | exact tail
-    | exact registrationQueue_append
-        (registrationQueue_fireObserver p table _ child _ [] (.raceCallback raceId) True.intro) tail
-    | split
 
 end Effect4.Program.Guard

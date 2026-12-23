@@ -144,18 +144,6 @@ theorem reservedKeys_driveStep_afterInterrupt (p : NativeEff) (table : RowTable)
   · simp only [driveStep]; split <;> exact Nat.le_refl _
   · exact requestOf_driveStep_afterInterrupt p table m host yielding kind rest authority
 
-theorem registrationQueue_driveStep_afterInterrupt (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (host : FiberId) (yielding : Bool) (kind : ParkKind) (rest : List NCmd)
-    (registration : RegistrationQueue (.afterInterrupt host yielding kind :: rest)) :
-    letI := evaluatorFor p table
-    RegistrationQueue (driveStep (interpOf p table) m (.afterInterrupt host yielding kind) rest).2 := by
-  letI := evaluatorFor p table
-  cases lookup : m.fiber? host with
-  | none => simpa only [driveStep, lookup] using registration.2
-  | some f =>
-    simp only [driveStep, lookup, settle, settleOutcome, List.nil_append, List.cons_append]
-    exact ⟨True.intro, registration.2⟩
-
 theorem frameCodeOwned_closeParAwait (p : NativeEff) (table : RowTable)
     {m : NativeMachine} {f : NFiber} (fibers : List FiberId) (owned : FrameCodeOwned m f) :
     FrameCodeOwned m { f with frame :=
@@ -224,17 +212,5 @@ theorem reservedKeys_driveStep_closeParAwait (p : NativeEff) (table : RowTable)
   apply reservedKeys_of_same_requests reserved
   · simp only [driveStep]; split <;> exact Nat.le_refl _
   · exact requestOf_driveStep_closeParAwait p table m host yielding fibers rest authority
-
-theorem registrationQueue_driveStep_closeParAwait (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (host : FiberId) (yielding : Bool) (fibers : List FiberId) (rest : List NCmd)
-    (registration : RegistrationQueue (.closeParAwait host yielding fibers :: rest)) :
-    letI := evaluatorFor p table
-    RegistrationQueue (driveStep (interpOf p table) m (.closeParAwait host yielding fibers) rest).2 := by
-  letI := evaluatorFor p table
-  cases lookup : m.fiber? host with
-  | none => simpa only [driveStep, lookup] using registration.2
-  | some f =>
-    simp only [driveStep, lookup, settle, settleOutcome, List.nil_append, List.cons_append]
-    exact ⟨True.intro, registration.2⟩
 
 end Effect4.Program.Guard
