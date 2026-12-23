@@ -7,9 +7,12 @@ import Effect4.Laws.Program.ParamRows
 import Effect4.Laws.Auto.Semantics
 
 /-!
-# The forward agreement for definition blocks
+# The forward agreement, with and without definition blocks
 
 Concept: translation-simulation. Claim: rows-block-host, a simulation serving R6.
+Each composite arm is proved once, for any relation on the parameter stack (`CompilesAt`). The
+programs with no block (`localRunC_compileB`, `localRunC_compile`) and a block's bodies
+(`compilesBlk`) are its two uses.
 The local run follows the block meaning at every invocation context under every host.
 Compile exhaustion remains a live frontier. These proofs establish no scheduler progress.
 -/
@@ -45,16 +48,24 @@ theorem ParamsAgree.mono {σ : Type} {host : Effects.Comodel (RowSig table) σ}
     intro j f site hf hsite w q K i s r ctx hp he hparams
     exact RunsToDO.mono hkl (h.2 j f site hf hsite w q K i s r ctx hp he hparams)
 
-/-- A body's compile reaches its budgeted observation under related parameters.
-Consumer: `compilesBlk_root`. Compile exhaustion remains a live frontier. -/
-def CompilesBlk {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    (root : NativeEff) (k : Nat) (e : NativeEff) : Prop :=
+/-- A body's compile reaches its budgeted observation wherever its parameters stand in the
+relation `A` to the point's parameter stack. The composite arms hand `A` to their parts and read
+nothing of it, so one proof of each arm serves a block's bodies (`CompilesBlk`) and the programs
+with no block (`compilesBO`). Compile exhaustion remains a live frontier. -/
+def CompilesAt {σ : Type} (A : List (ParamTreeB table) → List (List ArgSite) → Prop)
+    (host : Effects.Comodel (RowSig table) σ) (root : NativeEff) (k : Nat) (e : NativeEff) : Prop :=
   ∀ (p : Point) (K : List NCode) (i : Bool) (s : Stores) (r : σ) (ctx : Ctx)
       (params : List (ParamTreeB table)),
     Node.at_ (Node.eff root) p.path = some (Node.eff e) →
-    ParamsAgree host root k params p.params →
+    A params p.params →
     RunsToDO (ctx := ctx) (postCtx := ctx) host root K i k (fiberOf (compileEff e p) K i) s r
       (runRowsO host (denoteBlockB table (bodiesOf root) k params e ctx p.env) s r)
+
+/-- A body's compile reaches its budgeted observation under related parameters.
+Consumer: `compilesBlk_root`. -/
+abbrev CompilesBlk {σ : Type} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (k : Nat) (e : NativeEff) : Prop :=
+  CompilesAt (ParamsAgree host root k) host root k e
 
 /-- Step of rows-block-host/R6; consumer: the context arms of `compilesBlk`.
 A final-frame suffix changes only the completed exit's expected stack and context.
@@ -146,16 +157,6 @@ theorem argSitesAt_body {root : NativeEff} {p : Point} {index j : Nat} {request 
   apply argSites_spine root p.env args (p.path ++ [0]) j arg site _ harg hsite
   rw [Node.at_append, hat]
   rfl
-
-/-- Step of rows-block-host/R6; consumer: `compilesBlk` on a body without block calls.
-The existing loop agreement applies through block-meaning conservativity.
-This proof rests on `denoteBlockB_loopedDataRows` while that goal remains open. -/
-theorem compilesBlk_of_loopedDataRows {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    (root : NativeEff) (k : Nat) (e : NativeEff) (he : LoopedDataRows table e = true) :
-    CompilesBlk host root k e := by
-  intro p K i s r ctx params hat _
-  rw [denoteBlockB_loopedDataRows table (bodiesOf root) k params e ctx p.env he]
-  exact compilesBO host root k e he p K i s r ctx hat
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk_body`.
 A source context read returns the invocation context without changing it. -/
@@ -285,9 +286,10 @@ theorem compilesBlk_provideContext {σ : Type} (host : Effects.Comodel (RowSig t
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk` at suspension.
 The one local suspension step preserves the child's detailed observation. -/
-theorem compilesBlk_suspend {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    (root : NativeEff) (k : Nat) {b : NativeEff} (hb : CompilesBlk host root k b) :
-    CompilesBlk host root k (.suspend b) := by
+theorem compilesBlk_suspend {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (k : Nat) {b : NativeEff} (hb : CompilesAt A host root k b) :
+    CompilesAt A host root k (.suspend b) := by
   intro p K i s r ctx params hat hagree
   cases hfu : p.fuel with
   | zero => exact RunsToDO.of_zero hfu
@@ -324,9 +326,10 @@ private theorem runBlock_thenOpt {σ : Type} (host : Effects.Comodel (RowSig tab
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk`.
 The bind arm retains its detailed exits, cuts and waits. No machine progress follows. -/
-theorem compilesBlk_bind {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    (root : NativeEff) (k : Nat) {a b : NativeEff} (ha : CompilesBlk host root k a)
-    (hb : CompilesBlk host root k b) : CompilesBlk host root k (.bind a b) := by
+theorem compilesBlk_bind {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (k : Nat) {a b : NativeEff} (ha : CompilesAt A host root k a)
+    (hb : CompilesAt A host root k b) : CompilesAt A host root k (.bind a b) := by
   intro p K i s r ctx params h hagree
   rcases hfu : p.fuel with _ | n
   · exact RunsToDO.of_zero hfu
@@ -372,10 +375,11 @@ theorem compilesBlk_bind {σ : Type} (host : Effects.Comodel (RowSig table) σ)
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk`.
 The select arm retains its detailed exits, cuts and waits. No machine progress follows. -/
-theorem compilesBlk_select {σ : Type} (host : Effects.Comodel (RowSig table) σ)
+theorem compilesBlk_select {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop} (host : Effects.Comodel (RowSig table) σ)
     (root : NativeEff) (k : Nat) {t : Term} {d : Decision} {a b : NativeEff}
-    (ha : CompilesBlk host root k a) (hb : CompilesBlk host root k b) :
-    CompilesBlk host root k (.select t d a b) := by
+    (ha : CompilesAt A host root k a) (hb : CompilesAt A host root k b) :
+    CompilesAt A host root k (.select t d a b) := by
   intro p K i s r ctx params h hagree
   rcases hfu : p.fuel with _ | n
   · exact RunsToDO.of_zero hfu
@@ -441,9 +445,10 @@ theorem compilesBlk_select {σ : Type} (host : Effects.Comodel (RowSig table) σ
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk`.
 The catchCause arm retains its detailed exits, cuts and waits. No machine progress follows. -/
-theorem compilesBlk_catchCause {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    (root : NativeEff) (k : Nat) {b h : NativeEff} (hb : CompilesBlk host root k b)
-    (hh : CompilesBlk host root k h) : CompilesBlk host root k (.catchCause b h) := by
+theorem compilesBlk_catchCause {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (k : Nat) {b h : NativeEff} (hb : CompilesAt A host root k b)
+    (hh : CompilesAt A host root k h) : CompilesAt A host root k (.catchCause b h) := by
   intro p K i s r ctx params hat hagree
   rcases hfu : p.fuel with _ | n
   · exact RunsToDO.of_zero hfu
@@ -489,9 +494,10 @@ theorem compilesBlk_catchCause {σ : Type} (host : Effects.Comodel (RowSig table
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk`.
 The catchIf arm retains its detailed exits, cuts and waits. No machine progress follows. -/
-theorem compilesBlk_catchIf {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    (root : NativeEff) (k : Nat) {test : Term} {b h : NativeEff} (hb : CompilesBlk host root k b)
-    (hh : CompilesBlk host root k h) : CompilesBlk host root k (.catchIf test b h) := by
+theorem compilesBlk_catchIf {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (k : Nat) {test : Term} {b h : NativeEff} (hb : CompilesAt A host root k b)
+    (hh : CompilesAt A host root k h) : CompilesAt A host root k (.catchIf test b h) := by
   intro p K i s r ctx params hat hagree
   rcases hfu : p.fuel with _ | n
   · exact RunsToDO.of_zero hfu
@@ -561,10 +567,11 @@ theorem compilesBlk_catchIf {σ : Type} (host : Effects.Comodel (RowSig table) �
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk`.
 The matchCause arm retains its detailed exits, cuts and waits. No machine progress follows. -/
-theorem compilesBlk_matchCause {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    (root : NativeEff) (k : Nat) {b v c : NativeEff} (hb : CompilesBlk host root k b)
-    (hv : CompilesBlk host root k v) (hc : CompilesBlk host root k c) :
-    CompilesBlk host root k (.matchCause b v c) := by
+theorem compilesBlk_matchCause {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (k : Nat) {b v c : NativeEff} (hb : CompilesAt A host root k b)
+    (hv : CompilesAt A host root k v) (hc : CompilesAt A host root k c) :
+    CompilesAt A host root k (.matchCause b v c) := by
   intro p K i s r ctx params h hagree
   rcases hfu : p.fuel with _ | n
   · exact RunsToDO.of_zero hfu
@@ -619,9 +626,10 @@ theorem compilesBlk_matchCause {σ : Type} (host : Effects.Comodel (RowSig table
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk`.
 The onExit arm retains its detailed exits, cuts and waits. No machine progress follows. -/
-theorem compilesBlk_onExit {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    (root : NativeEff) (k : Nat) {b f : NativeEff} (hb : CompilesBlk host root k b)
-    (hf : CompilesBlk host root k f) : CompilesBlk host root k (.onExit b f) := by
+theorem compilesBlk_onExit {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (k : Nat) {b f : NativeEff} (hb : CompilesAt A host root k b)
+    (hf : CompilesAt A host root k f) : CompilesAt A host root k (.onExit b f) := by
   intro p K i s r ctx params h hagree
   rcases hfu : p.fuel with _ | n
   · exact RunsToDO.of_zero hfu
@@ -758,13 +766,14 @@ theorem compilesBlk_onExit {σ : Type} (host : Effects.Comodel (RowSig table) σ
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk_iterate`.
 Each round retains the supplied parameter frame and its detailed observation. -/
-theorem loop_reachesBlk {σ : Type} (host : Effects.Comodel (RowSig table) σ) (root : NativeEff)
+theorem loop_reachesBlk {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop} (host : Effects.Comodel (RowSig table) σ) (root : NativeEff)
     (k : Nat) (params : List (ParamTreeB table)) (q : Point) (hq : loopPoint q = q) {cty : Option Ty} {init test step result : Term}
     {body : NativeEff}
     (h : Node.at_ (Node.eff root) q.path =
       some (Node.eff (.iterate cty init test step result body)))
-    (K : List NCode) (i : Bool) (hbody : CompilesBlk host root k body)
-    (hagree : ParamsAgree host root k params q.params) :
+    (K : List NCode) (i : Bool) (hbody : CompilesAt A host root k body)
+    (hagree : A params q.params) :
     ∀ (j : Nat), j ≤ k → ∀ (c : Val) (s : Stores) (r : σ) (ctx : Ctx),
       RunsToDO (ctx := ctx) (postCtx := ctx) host root K i j (enter q K i (loopNextAt root q c)) s r
         (runRowsO host (Option.join <$>
@@ -915,10 +924,11 @@ theorem loop_reachesBlk {σ : Type} (host : Effects.Comodel (RowSig table) σ) (
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk`.
 The loop uses its meaning budget and claims no scheduler progress. -/
-theorem compilesBlk_iterate {σ : Type} (host : Effects.Comodel (RowSig table) σ)
+theorem compilesBlk_iterate {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop} (host : Effects.Comodel (RowSig table) σ)
     (root : NativeEff) (k : Nat) {cty : Option Ty} {init test step result : Term}
-    {body : NativeEff} (hb : CompilesBlk host root k body) :
-    CompilesBlk host root k (.iterate cty init test step result body) := by
+    {body : NativeEff} (hb : CompilesAt A host root k body) :
+    CompilesAt A host root k (.iterate cty init test step result body) := by
   intro p K i s r ctx params h hagree
   rcases hfu : p.fuel with _ | n
   · exact RunsToDO.of_zero hfu
@@ -951,9 +961,10 @@ theorem compilesBlk_iterate {σ : Type} (host : Effects.Comodel (RowSig table) �
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk`.
 The exit fold reads the placed block exit law; a cut or wait remains live. -/
-theorem compilesBlk_exit {σ : Type} (host : Effects.Comodel (RowSig table) σ)
+theorem compilesBlk_exit {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop} (host : Effects.Comodel (RowSig table) σ)
     (root : NativeEff) (k : Nat) {b : NativeEff} (hfrag : BodyRows table b = true)
-    (hb : CompilesBlk host root k b) : CompilesBlk host root k (.exit b) := by
+    (hb : CompilesAt A host root k b) : CompilesAt A host root k (.exit b) := by
   intro p K i s r ctx params h hagree
   rcases hfu : p.fuel with _ | n
   · exact RunsToDO.of_zero hfu
@@ -995,6 +1006,161 @@ theorem compilesBlk_exit {σ : Type} (host : Effects.Comodel (RowSig table) σ)
     rw [compileEff_exit_fold b hfu hx, hmb]
     exact Or.inl ⟨0, ReachesC.refl host root _ s r ctx⟩
 
+
+/-! ## Programs with no block -/
+
+/-- An atom's detailed agreement (`CompilesBO`), read at the block meaning. -/
+theorem compilesAt_of_compilesBO {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop}
+    (host : Effects.Comodel (RowSig table) σ) (root : NativeEff) (k : Nat) {e : NativeEff}
+    (he : LoopedDataRows table e = true) (h : CompilesBO host root k e) :
+    CompilesAt A host root k e := by
+  intro p K i s r ctx params hat _
+  rw [denoteBlockB_loopedDataRows table (bodiesOf root) k params e ctx p.env he]
+  exact h p K i s r ctx hat
+
+/-- A program of the row fragment with loops is a body, and compiles to its budgeted run whatever
+its parameter stack: it reads no parameter and calls no block. -/
+theorem compilesAt_loopedDataRows {σ : Type}
+    {A : List (ParamTreeB table) → List (List ArgSite) → Prop}
+    (host : Effects.Comodel (RowSig table) σ) (root : NativeEff) (k : Nat) :
+    ∀ (e : NativeEff), LoopedDataRows table e = true →
+      BodyRows table e = true ∧ CompilesAt A host root k e
+  | .succeed v, h => ⟨rfl, compilesAt_of_compilesBO host root k h
+      (compilesBO_of_finishes host root k h (compilesD_succeed host root v)
+        (finishes_of_pure host fun _ => ⟨_, rfl⟩))⟩
+  | .fail e, h => ⟨rfl, compilesAt_of_compilesBO host root k h
+      (compilesBO_of_finishes host root k h (compilesD_fail host root e)
+        (finishes_of_pure host fun _ => ⟨_, rfl⟩))⟩
+  | .failCause c, h => ⟨rfl, compilesAt_of_compilesBO host root k h
+      (compilesBO_of_finishes host root k h (compilesD_failCause host root c)
+        (finishes_of_pure host fun _ => ⟨_, rfl⟩))⟩
+  | .sync t, h => ⟨rfl, compilesAt_of_compilesBO host root k h
+      (compilesBO_of_finishes host root k h (compilesD_sync host root t)
+        (finishes_of_pure host fun _ => ⟨_, rfl⟩))⟩
+  | .perform op _, h =>
+    ⟨by cases op with
+      | call _ => rfl
+      | param _ => rfl
+      | _ => exact h,
+      compilesAt_of_compilesBO host root k h (compilesBO_perform host root k h)⟩
+  | .suspend b, h =>
+    have hb := compilesAt_loopedDataRows host root k b h
+    ⟨hb.1, compilesBlk_suspend host root k hb.2⟩
+  | .exit b, h =>
+    have hb := compilesAt_loopedDataRows host root k b h
+    ⟨hb.1, compilesBlk_exit host root k hb.1 hb.2⟩
+  | .iterate _ _ _ _ _ body, h =>
+    have hb := compilesAt_loopedDataRows host root k body h
+    ⟨hb.1, compilesBlk_iterate host root k hb.2⟩
+  | .bind a b, h =>
+    have h' := Bool.and_eq_true_iff.mp h
+    have ha := compilesAt_loopedDataRows host root k a h'.1
+    have hb := compilesAt_loopedDataRows host root k b h'.2
+    ⟨Bool.and_eq_true_iff.mpr ⟨ha.1, hb.1⟩, compilesBlk_bind host root k ha.2 hb.2⟩
+  | .select _ _ a b, h =>
+    have h' := Bool.and_eq_true_iff.mp h
+    have ha := compilesAt_loopedDataRows host root k a h'.1
+    have hb := compilesAt_loopedDataRows host root k b h'.2
+    ⟨Bool.and_eq_true_iff.mpr ⟨ha.1, hb.1⟩, compilesBlk_select host root k ha.2 hb.2⟩
+  | .catchCause a b, h =>
+    have h' := Bool.and_eq_true_iff.mp h
+    have ha := compilesAt_loopedDataRows host root k a h'.1
+    have hb := compilesAt_loopedDataRows host root k b h'.2
+    ⟨Bool.and_eq_true_iff.mpr ⟨ha.1, hb.1⟩, compilesBlk_catchCause host root k ha.2 hb.2⟩
+  | .catchIf _ a b, h =>
+    have h' := Bool.and_eq_true_iff.mp h
+    have ha := compilesAt_loopedDataRows host root k a h'.1
+    have hb := compilesAt_loopedDataRows host root k b h'.2
+    ⟨Bool.and_eq_true_iff.mpr ⟨ha.1, hb.1⟩, compilesBlk_catchIf host root k ha.2 hb.2⟩
+  | .onExit a b, h =>
+    have h' := Bool.and_eq_true_iff.mp h
+    have ha := compilesAt_loopedDataRows host root k a h'.1
+    have hb := compilesAt_loopedDataRows host root k b h'.2
+    ⟨Bool.and_eq_true_iff.mpr ⟨ha.1, hb.1⟩, compilesBlk_onExit host root k ha.2 hb.2⟩
+  | .matchCause b v c, h =>
+    have h' := Bool.and_eq_true_iff.mp h
+    have hbv := Bool.and_eq_true_iff.mp h'.1
+    have hb := compilesAt_loopedDataRows host root k b hbv.1
+    have hv := compilesAt_loopedDataRows host root k v hbv.2
+    have hc := compilesAt_loopedDataRows host root k c h'.2
+    ⟨Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr ⟨hb.1, hv.1⟩, hc.1⟩,
+      compilesBlk_matchCause host root k hb.2 hv.2 hc.2⟩
+  | .gen _, h | .uninterruptible _, h | .interruptible _, h | .yieldNow _, h
+  | .awaitFiber _ _, h | .withFiber _, h | .scoped _, h | .acquireRelease _ _, h
+  | .provideLayer _ _ _, h | .service _, h | .provideService _ _ _, h | .restore _ _, h
+  | .defs _ _ _ _, h | .invoke _ _ _, h => absurd (h : false = true) Bool.false_ne_true
+
+/-- Step of rows-block-host/R6; consumer: `compilesBlk_body` at an atom. -/
+theorem compilesBlk_of_loopedDataRows {σ : Type} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (k : Nat) (e : NativeEff) (he : LoopedDataRows table e = true) :
+    CompilesBlk host root k e :=
+  (compilesAt_loopedDataRows host root k e he).2
+
+/-- **Every program of the row fragment with loops compiles to its detailed budgeted run**, at any
+address of any root and any parameter stack: the block arms, asking nothing of the parameters. -/
+theorem compilesBO {σ : Type} (host : Effects.Comodel (RowSig table) σ) (root : NativeEff)
+    (k : Nat) (e : NativeEff) (he : LoopedDataRows table e = true) : CompilesBO host root k e := by
+  intro p K i s r ctx hat
+  have h := (compilesAt_loopedDataRows (A := fun _ _ => True) host root k e he).2
+    p K i s r ctx [] hat trivial
+  rwa [denoteBlockB_loopedDataRows table (bodiesOf root) k [] e ctx p.env he] at h
+
+/-- **The forward agreement on loops, detailed** (the core of Q6b): a program of the row fragment
+with loops, compiled at an address of the root, runs with calls where its detailed budgeted run
+goes, at any budget and from any outer stack: to its exit, past the budget's count of steps at a
+cut, or to a host call with the run's row and request, at its stores and host state, which the
+host does not answer; or it diverges at the compile's frontier. `localRunC_compileB` is its
+projection. A step of `localWaitC_to_rowsB` (Q6b, `Agreement/HostedLoop.lean`). -/
+@[semantics "translation-simulation" (requirement := R6)]
+theorem localRunC_compileBO {σ : Type} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (k : Nat) (e : NativeEff) (p : Point) (K : List NCode) (i : Bool)
+    (s : Stores) (r : σ) (hfrag : LoopedDataRows table e = true)
+    (hat : Node.at_ (Node.eff root) p.path = some (Node.eff e)) (ctx : Ctx := emptyCtx) :
+    RunsToDO host root K i k (fiberOf (compileEff e p) K i) s r
+      (runRowsO host (denoteRowsB table k e p.env) s r) ctx ctx :=
+  compilesBO host root k e hfrag p K i s r ctx hat
+
+/-- **The forward agreement on loops** (Q5): a program of the row fragment with loops, compiled at
+an address of the root, runs with calls where its budgeted meaning goes at any budget, from any
+outer stack, or diverges at the compile's frontier; at a budget cut the run is still going after
+the budget's count of steps. The detailed agreement's projection (`RunsToDO.project`).
+`localRunC_compile` is its straight instance, `localRun_compileB` its host-free one. A step of
+`h8_loopedRows`, `denoteRowsB_eq_session_host` and `localRunC_compile`. -/
+@[semantics "translation-simulation" (requirement := R6)]
+theorem localRunC_compileB {σ : Type} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (k : Nat) (e : NativeEff) (p : Point) (K : List NCode) (i : Bool)
+    (s : Stores) (r : σ) (hfrag : LoopedDataRows table e = true)
+    (hat : Node.at_ (Node.eff root) p.path = some (Node.eff e)) (ctx : Ctx := emptyCtx) :
+    RunsToDB host root K i k (fiberOf (compileEff e p) K i) s r (hostRunB host k e p.env s r) ctx ctx := by
+  have h := (localRunC_compileBO host root k e p K i s r hfrag hat ctx).project
+  rw [← runRowsH_eq_project] at h
+  exact h
+
+/-- **A program of the fragment, compiled at an address of the root, runs with calls where its
+meaning under the reply tape goes** (slice H8): from any outer stack `K` and mask `i`, to its
+exit's fiber over its stores with the replies left; or, when the meaning is the frontier, to a
+host call with no reply left. Where the compile budget does not reach, the run may instead
+diverge at the compile's frontier (`RunsToD`). The loop agreement (`localRunC_compileB`) at any
+budget, read through the conservative connector (`hostRunB_of_straightRows`): a straight program
+is never cut. A step of `denoteRows_eq_session` (concept `translation-simulation`, R6); its
+consumer is `meaning_settled` (`Agreement/Hosted.lean`). Reach: `StraightRows`, every compile
+budget, every root, every reply tape. It does not establish a run of the machine, nor anything
+of a fiber, a scope or a loop. -/
+theorem localRunC_compile {σ : Type} (host : Effects.Comodel (RowSig table) σ) (root : NativeEff) :
+    ∀ (e : NativeEff) (p : Point) (K : List NCode) (i : Bool) (s : Stores) (r : σ) (ctx : Ctx),
+      StraightRows table e = true → Node.at_ (Node.eff root) p.path = some (Node.eff e) →
+      RunsToD host root K i (fiberOf (compileEff e p) K i) s r (hostRun host e p.env s r) ctx ctx := by
+  intro e p K i s r ctx hst hat
+  have h := localRunC_compileB host root 0 e p K i s r (loopedDataRows_of_straightRows e hst) hat ctx
+  rw [hostRunB_of_straightRows host 0 e p.env s r hst] at h
+  rcases hx : hostRun host e p.env s r with _ | ⟨ex, st⟩
+  · rw [hx] at h
+    exact h
+  · rw [hx] at h
+    exact h
+
+/-! ## Definition blocks -/
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk` at a program parameter.
 The related frame supplies the passed tree, including malformed missing-index cases. -/

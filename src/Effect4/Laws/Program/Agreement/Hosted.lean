@@ -1,4 +1,4 @@
-import Effect4.Laws.Program.Agreement.LoopCalls
+import Effect4.Laws.Program.Agreement.Blocks
 import Effect4.Laws.Program.Agreement.ContextSegment
 
 /-!

@@ -18,7 +18,7 @@ to its exit's fiber, to a host call with no reply left, or, at an address the co
 not reach, to a divergence at the compile's frontier (`Diverges`). The five atoms reach it
 (`compilesD_succeed`, `compilesD_fail`, `compilesD_failCause`, `compilesD_sync`,
 `compilesD_perform`). The law on the whole fragment, `localRunC_compile`, is the loop
-agreement's straight instance (`Agreement/LoopCalls.lean`): the composite arms are proved once,
+agreement's straight instance (`Agreement/Blocks.lean`): the composite arms are proved once,
 at a budget. Concept `translation-simulation`, requirement R6. It says nothing of the command
 loop, which `Agreement/Hosted.lean` relates to this run, nor of a second fiber or a scope.
 -/
@@ -214,7 +214,7 @@ def CompilesD {σ : Type} (host : Effects.Comodel (RowSig table) σ) (root : Nat
     Node.at_ (Node.eff root) p.path = some (Node.eff e) →
       RunsToD host root K i (fiberOf (compileEff e p) K i) s r (hostRun host e p.env s r) ctx ctx
 
-/-- A success is its exit at once. An atom of `compilesBO` (`Agreement/LoopCalls.lean`). -/
+/-- A success is its exit at once. An atom of `compilesBO` (`Agreement/Blocks.lean`). -/
 theorem compilesD_succeed {σ : Type} (host : Effects.Comodel (RowSig table) σ) (root : NativeEff)
     (v : Term) : CompilesD host root (.succeed v) := by
   intro p K i s r ctx _

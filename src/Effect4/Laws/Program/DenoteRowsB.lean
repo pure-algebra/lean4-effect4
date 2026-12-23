@@ -605,7 +605,7 @@ def runRowsO {σ : Type} {table : RowTable} (host : Effects.Comodel (RowSig tabl
 
 /-- **A sequence runs its first part, then the rest from where it ended**; a wait of the first
 part is the whole's. A step of every arm of the detailed agreement
-(`Agreement/LoopCalls.lean`). -/
+(`Agreement/Blocks.lean`). -/
 theorem runRowsO_bind {σ : Type} {table : RowTable} (host : Effects.Comodel (RowSig table) σ)
     {A B : Type} (k : A → Effects.Program (RowsSig table) B) :
     ∀ (p : Effects.Program (RowsSig table) A) (s : Stores) (st : σ),

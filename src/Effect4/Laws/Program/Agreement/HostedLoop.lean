@@ -1,5 +1,4 @@
 import Effect4.Laws.Program.Agreement.Hosted
-import Effect4.Laws.Program.Agreement.LoopCalls
 
 /-!
 # Program.Agreement.HostedLoop — the local run with calls against the budgeted meaning
@@ -10,7 +9,7 @@ the machine half of H8 and H9 on loops. `Agreement/Hosted.lean` closes the strai
 Everything else it reads (`Leads`, `Settled`, `tape_holds_host`) already holds on `LoopedRows`.
 So the loop closing step needs three facts about the budgeted meaning (`denoteRowsB`):
 
-* **forward** (Q5, `localRunC_compileB`, `Agreement/LoopCalls.lean`): at every budget, the local
+* **forward** (Q5, `localRunC_compileB`, `Agreement/Blocks.lean`): at every budget, the local
   run with calls goes where the budgeted meaning goes, or diverges at the compile's frontier; at
   a budget cut it is still going after the budget's count of steps;
 * **reverse** (Q6a, `localRunC_to_rowsB`): a finite local exit is some budget's finished
