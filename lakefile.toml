@@ -329,8 +329,7 @@ rev = "ab7eda433f0390fde7aa240189761540c9744c79"
 # pure-algebra/lean4-whatwg, branch `html/svg`. It holds the ribbon, the vessel, the scene and its
 # motion, and the exact geometry under them (decisions rows 360, 364 and 374). The tube language,
 # the pegs and their writers left the kit on 2026-10-14 (its ruling R-S59) and stand at its tag
-# `archive/tube`. GitHub does not hold this commit until the owner pushes the kit's branch; a
-# checkout seeds `.lake/packages/whatwg` from the local kit or a bundle.
+# `archive/tube`.
 # Only the `Tools` library imports it, and the definitions it imports reach Lean alone (no rule
 # bank, so no Aesop). The core and the law graph never import it.
 [[require]]
