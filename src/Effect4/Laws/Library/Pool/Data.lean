@@ -36,7 +36,6 @@ def count (A : Ty) : Input (Γ A) .nat := input_ref% (selectInputs A) count
 def cell (A : Ty) : Input (Γ A) (cellTy A) := input_ref% (selectInputs A) cell
 def only (A : Ty) : Input [.record (cellRecord A)] (cellTy A) := input_ref% (closeInputs A) cell
 def leaseId (A : Ty) : Input (leaseΓ A) idTy := input_ref% (leaseInputs A) id
-def leaseHint (A : Ty) : Input (leaseΓ A) idTy := input_ref% (leaseInputs A) hint
 def leaseCell (A : Ty) : Input (leaseΓ A) (cellTy A) := input_ref% (leaseInputs A) cell
 def returnStamp (A : Ty) : Input (returnΓ A) .nat := input_ref% (returnInputs A) stamp
 def returnLease (A : Ty) : Input (returnΓ A) .nat := input_ref% (returnInputs A) lease
@@ -66,19 +65,6 @@ def cellC (tb : Table) (res : Nat → Val) (s : State) :
     List Nat × Bool × List (Bool × Nat × Val × Nat × Unit) × Nat ×
       List (DeferredKey × DeferredKey × Unit) × Unit :=
   (s.available, (s.closing, (s.items.map (itemC res), (s.next, (s.waiters.map (waiterC tb), ())))))
-
-/-- The independent item's carrier has its existing item value as image. -/
-theorem itemVal_image (res : Nat → Val) (it : Item) :
-    (imageAt Leaves.deferredKeys (itemTy P)).toVal (itemC res it) = itemVal res it := rfl
-
-/-- An item list's carrier has its existing item list as image. -/
-theorem items_image (res : Nat → Val) (items : List Item) :
-    (imageAt Leaves.deferredKeys (.list (itemTy P))).toVal (items.map (itemC res)) =
-      Val.list (items.map (itemVal res)) := by
-  show Val.list ((items.map (itemC res)).map
-    (fun (it : Bool × Nat × Val × Nat × Unit) => itemOf (.bool it.1) (.nat it.2.1) it.2.2.1 (.nat it.2.2.2.1))) = _
-  rw [List.map_map]
-  rfl
 
 /-- **The encoding**: a model state's carrier has the cell's value as its image. -/
 theorem cellVal_image (tb : Table) (res : Nat → Val) (s : State) :

@@ -1,7 +1,6 @@
 -- 1. `store-typing`: Store Typing
 import Effect4.Laws.Library.Stream.Definitions
 import Effect4.Laws.Library.Stream.Ops
-import Effect4.Laws.Library.Stream.Typing
 import Effect4.Laws.Library.SynchronizedRef.Ops
 import Effect4.Laws.Machine.AnswerFlowActions
 import Effect4.Laws.Machine.AnswerFlowCausePop
@@ -11,7 +10,6 @@ import Effect4.Laws.Program.AtomRules
 import Effect4.Laws.Program.Handles
 import Effect4.Laws.Program.PlaceFunding.Flow
 import Effect4.Laws.Program.TyDeclsInhabited
-import Effect4.Laws.Program.Typed.ForkSource
 import Effect4.Laws.Program.Typed.Frames
 import Effect4.Laws.Program.Typed.ListFold
 import Effect4.Laws.Schema.Modeled
@@ -51,7 +49,6 @@ import Effect4.Laws.Tool.CodecProfile
 import Effect4.Laws.Tool.Wire
 
 -- 6. `subtyping-algebra`: Subtyping Algebra
-import Effect4.Laws.Api.Formation
 import Effect4.Laws.Codegen.TargetOrder
 import Effect4.Laws.Program.Polarity
 import Effect4.Laws.Program.Typing.Closed
@@ -64,7 +61,6 @@ import Effect4.Laws.Machine.Folds.Stores
 import Effect4.Laws.Machine.Folds.Val
 import Effect4.Laws.Program.Authoring.Atoms
 import Effect4.Laws.Program.Authoring.Forms
-import Effect4.Laws.Program.FiberSumConnect
 import Effect4.Laws.Program.FillSet
 import Effect4.Laws.Program.Folds.Looped
 import Effect4.Laws.Program.Folds.Projections
@@ -80,7 +76,6 @@ import Effect4.Laws.Store.Folds.Val
 -- 8. `context-requirements`: Context Requirements
 import Effect4.Laws.Program.BuildTotal
 import Effect4.Laws.Program.LayerSharing
-import Effect4.Laws.Program.ScopedTyping
 import Effect4.Laws.Program.Typed.ProtocolObligations
 
 -- 9. `host-session-protocol`: Host Session Protocol
@@ -108,7 +103,6 @@ import Effect4.Laws.Library.PubSub.Steps
 import Effect4.Laws.Library.Queue.Execution
 import Effect4.Laws.Library.Ref.Cache
 import Effect4.Laws.Library.Stream.Array
-import Effect4.Laws.Library.Stream.Steps
 import Effect4.Laws.Machine.IntegerProfile
 import Effect4.Laws.Machine.Refinement
 import Effect4.Laws.Program.DenoteCtl
@@ -131,6 +125,7 @@ import Effect4.Laws.Auto.BankCensus
 import Effect4.Laws.Auto.Exhaustive
 import Effect4.Laws.Auto.KernelRfl
 import Effect4.Laws.Machine.Clock
+import Effect4.Laws.Library.Stream.Model
 
 /-!
 # Effect4 proof graph

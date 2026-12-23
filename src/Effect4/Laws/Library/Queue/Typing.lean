@@ -146,77 +146,8 @@ The side conditions are a lookup that `rfl` decides and distinct names that `dec
 /-- A taker's type is its own normal form. -/
 theorem takerTy_normal : Queue.takerTy.normalize = Queue.takerTy := rfl
 
-/-- A taker's written declaration is formed. -/
-theorem takerFields_formed :
-    Formation.check (Formation.sites false [] (.record Queue.takerFields)) = none := by decide
-
-/-- An offer's written declaration normalizes to an offer's type. -/
-theorem offerFields_normal {A : Ty} (canonical : A.normalize = A) :
-    Ty.normalize (.record (Queue.offerFields A)) = Queue.offerTy A := by
-  rw [Ty.normalize_record]
-  show Ty.record [("batch", false, Ty.normalize .bool),
-    ("hint", false, Ty.normalize Queue.answerTy), ("id", false, Ty.normalize idTy),
-    ("rest", false, Ty.normalize (.list A))] = _
-  have rest : Ty.normalize (.list A) = .list A := Ty.normalize_list_canonical canonical
-  rw [rest]
-  rfl
-
-theorem cell_capTy {A : Ty} (canonical : A.normalize = A) :
-    Record.fieldType false (Queue.cellTy A) "cap" = some .nat :=
-  Record.fieldType_normal (cellTy_normal canonical) rfl
-
-theorem cell_offersTy {A : Ty} (canonical : A.normalize = A) :
-    Record.fieldType false (Queue.cellTy A) "offers" = some (.list (Queue.offerTy A)) :=
-  Record.fieldType_normal (cellTy_normal canonical) rfl
-
-theorem cell_takersTy {A : Ty} (canonical : A.normalize = A) :
-    Record.fieldType false (Queue.cellTy A) "takers" = some (.list Queue.takerTy) :=
-  Record.fieldType_normal (cellTy_normal canonical) rfl
-
-theorem offer_idTy {A : Ty} (canonical : A.normalize = A) :
-    Record.fieldType false (Queue.offerTy A) "id" = some idTy :=
-  Record.fieldType_normal (offerTy_normal canonical) rfl
-
-theorem offer_restTy {A : Ty} (canonical : A.normalize = A) :
-    Record.fieldType false (Queue.offerTy A) "rest" = some (.list A) :=
-  Record.fieldType_normal (offerTy_normal canonical) rfl
-
 theorem taker_idTy : Record.fieldType false Queue.takerTy "id" = some idTy :=
   Record.fieldType_normal takerTy_normal rfl
-
-/-- The buffer's overwrite keeps the cell's type. -/
-theorem cell_setMsgsTy {A : Ty} (canonical : A.normalize = A) :
-    Record.setType (Queue.cellTy A) "msgs" (.list A) = some (Queue.cellTy A) :=
-  Record.setType_same (cellTy_normal canonical) rfl (Ty.normalize_list_canonical canonical)
-
-/-- The takers' overwrite keeps the cell's type. -/
-theorem cell_setTakersTy {A : Ty} (canonical : A.normalize = A) :
-    Record.setType (Queue.cellTy A) "takers" (.list Queue.takerTy) = some (Queue.cellTy A) :=
-  Record.setType_same (cellTy_normal canonical) rfl rfl
-
-/-- The offers' overwrite keeps the cell's type. -/
-theorem cell_setOffersTy {A : Ty} (canonical : A.normalize = A) :
-    Record.setType (Queue.cellTy A) "offers" (.list (Queue.offerTy A)) = some (Queue.cellTy A) :=
-  Record.setType_same (cellTy_normal canonical) rfl
-    (Ty.normalize_list_canonical (offerTy_normal canonical))
-
-/-- A taker's construction, each field at its declared type, answers a taker's type. -/
-theorem taker_checkTy :
-    Record.check Queue.takerFields ["id", "hint"] [idTy, idTy] =
-      some Queue.takerTy :=
-  Record.check_declared (fields := Queue.takerFields) (by decide)
-
-/-- An offer's construction, each field at its declared type, answers an offer's type. -/
-theorem offer_checkTy {A : Ty} (canonical : A.normalize = A) :
-    Record.check (Queue.offerFields A) ["id", "hint", "batch", "rest"]
-        [idTy, Queue.answerTy, .bool, .list A] =
-      some (Queue.offerTy A) := by
-  have distinct : ((Queue.offerFields A).map Prod.fst).Nodup := by
-    show (["id", "hint", "batch", "rest"] : List String).Nodup
-    decide
-  have checked := Record.check_declared distinct
-  rw [offerFields_normal canonical] at checked
-  exact checked
 
 /-! ## The replies: normal forms, and an answer with no message below one with a message
 
@@ -235,33 +166,6 @@ theorem pollReplyTy_normal {A : Ty} (canonical : A.normalize = A) :
   Ty.normalize_prod_canonical (Ty.normalize_option_canonical canonical)
     (Ty.normalize_list_canonical (offerTy_normal canonical)) rfl rfl
 
-/-- A reply of two parts that answers no message is below the reply that answers one, each
-beside the stored value's type. Used by the poll step and the offer step. -/
-theorem idlePair_sub (T L C : Ty) :
-    Ty.sub (.prod (.prod (.option .never) L) C) (.prod (.prod (.option T) L) C) = true := by
-  rw [Ty.sub_prod, Ty.sub_prod, Ty.sub_option, Ty.OrderProof.sub_never, Ty.sub_refl L,
-    Ty.sub_refl C]
-  rfl
-
-/-- A reply of three parts that answers no message is below the reply that answers one, each
-beside the stored value's type. Used by the take step. -/
-theorem idleTriple_sub (T L K C : Ty) :
-    Ty.sub (.prod (.tuple [.option .never, L, K]) C) (.prod (.tuple [.option T, L, K]) C) =
-      true := by
-  rw [Ty.sub_prod, Ty.sub_refl C, Bool.and_true]
-  apply Ty.sub_tuple_of_items
-  · rfl
-  · intro p member
-    rcases List.mem_cons.mp member with rfl | member
-    · show Ty.sub (.option .never) (.option T) = true
-      rw [Ty.sub_option]
-      exact Ty.OrderProof.sub_never T
-    rcases List.mem_cons.mp member with rfl | member
-    · exact Ty.sub_refl L
-    rcases List.mem_cons.mp member with rfl | member
-    · exact Ty.sub_refl K
-    · exact absurd member List.not_mem_nil
-
 /-! ## The passes, typed once
 
 Each builder of `src/Effect4/Library/Queue/Steps.lean` that reads or writes a record of the
@@ -272,158 +176,13 @@ section Passes
 
 variable {Op : Type} {sig : Signature Op} {env : Env} {path : List Nat} {types : List Ty}
 
-theorem types_cellCap {A : Ty} (canonical : A.normalize = A) {s : TermSrc}
-    (hs : TypesEach sig s env path types (Queue.cellTy A)) :
-    TypesEach sig (field s "cap") env path types .nat :=
-  fun _ => types_field (hs false) (cell_capTy canonical)
-
 theorem types_cellMsgs {A : Ty} (canonical : A.normalize = A) {s : TermSrc}
     (hs : TypesEach sig s env path types (Queue.cellTy A)) :
     TypesEach sig (field s "msgs") env path types (.list A) :=
   fun _ => types_field (hs false) (cell_msgsTy canonical)
 
-theorem types_cellOffers {A : Ty} (canonical : A.normalize = A) {s : TermSrc}
-    (hs : TypesEach sig s env path types (Queue.cellTy A)) :
-    TypesEach sig (field s "offers") env path types (.list (Queue.offerTy A)) :=
-  fun _ => types_field (hs false) (cell_offersTy canonical)
-
-theorem types_cellTakers {A : Ty} (canonical : A.normalize = A) {s : TermSrc}
-    (hs : TypesEach sig s env path types (Queue.cellTy A)) :
-    TypesEach sig (field s "takers") env path types (.list Queue.takerTy) :=
-  fun _ => types_field (hs false) (cell_takersTy canonical)
-
-theorem types_setMsgs {A : Ty} (canonical : A.normalize = A) {s v : TermSrc}
-    (hs : TypesEach sig s env path types (Queue.cellTy A))
-    (hv : TypesEach sig v env path types (.list A)) :
-    TypesEach sig (recordSet s "msgs" v) env path types (Queue.cellTy A) :=
-  fun _ => types_recordSet (hs false) (hv true) (cell_setMsgsTy canonical)
-
-theorem types_setTakers {A : Ty} (canonical : A.normalize = A) {s v : TermSrc}
-    (hs : TypesEach sig s env path types (Queue.cellTy A))
-    (hv : TypesEach sig v env path types (.list Queue.takerTy)) :
-    TypesEach sig (recordSet s "takers" v) env path types (Queue.cellTy A) :=
-  fun _ => types_recordSet (hs false) (hv true) (cell_setTakersTy canonical)
-
-theorem types_setOffers {A : Ty} (canonical : A.normalize = A) {s v : TermSrc}
-    (hs : TypesEach sig s env path types (Queue.cellTy A))
-    (hv : TypesEach sig v env path types (.list (Queue.offerTy A))) :
-    TypesEach sig (recordSet s "offers" v) env path types (Queue.cellTy A) :=
-  fun _ => types_recordSet (hs false) (hv true) (cell_setOffersTy canonical)
-
-/-- A waiting taker's record, built from an identity and a hint. -/
-theorem types_mkTaker {id hint : TermSrc} (hid : TypesEach sig id env path types idTy)
-    (hhint : TypesEach sig hint env path types idTy) :
-    TypesEach sig (Queue.mkTaker id hint) env path types Queue.takerTy :=
-  fun _ => types_record takerFields_formed (.cons (hid true) (.cons (hhint true) .nil))
-    taker_checkTy
-
-/-- A pending offer's record. -/
-theorem types_mkOffer {A : Ty} (message : MessageTy A) {id hint batch rest : TermSrc}
-    (hid : TypesEach sig id env path types idTy)
-    (hhint : TypesEach sig hint env path types Queue.answerTy)
-    (hbatch : TypesEach sig batch env path types .bool)
-    (hrest : TypesEach sig rest env path types (.list A)) :
-    TypesEach sig (Queue.mkOffer A id hint batch rest) env path types (Queue.offerTy A) :=
-  fun _ => types_record message.offer
-    (.cons (hid true) (.cons (hhint true) (.cons (hbatch true) (.cons (hrest true) .nil))))
-    (offer_checkTy message.canonical)
-
 variable (atoms : sig.atomOf = nativeAtomTy)
 include atoms
-
-/-- The wake's pass: a list of the takers' type. -/
-theorem types_wake {takers msgs : TermSrc} {T M : Ty}
-    (htakers : TypesEach sig takers env path types (.list T))
-    (hmsgs : TypesEach sig msgs env path types (.list M))
-    (canonical : T.normalize = T := by decide) :
-    TypesEach sig (Queue.wake takers msgs) env path types (.list T) :=
-  types_ifT atoms (types_isEmpty atoms hmsgs) (types_noneOf atoms htakers)
-    (types_take atoms htakers (types_nat 1)) (by rw [Ty.normalize, canonical])
-
-/-- `enrolled`: whether the request waits among the takers. -/
-theorem types_enrolled {takers id : TermSrc} (depth : types.length = env.names.length)
-    (htakers : TypesEach sig takers env path types (.list Queue.takerTy))
-    (hid : CapturedTy sig id env path types idTy) :
-    TypesEach sig (Queue.enrolled takers id) env path types .bool :=
-  fun _ => types_foldWith_same (htakers false) (types_bool false false)
-    (types_orT atoms (types_minted_acc depth path .bool Queue.takerTy)
-      (types_sameItem atoms depth taker_idTy hid) false)
-    (Ty.subN_refl .bool)
-
-/-- `isHead`: whether the request is the earliest taker. -/
-theorem types_isHead {takers id : TermSrc} (depth : types.length = env.names.length)
-    (htakers : TypesEach sig takers env path types (.list Queue.takerTy))
-    (hid : CapturedTy sig id env path types idTy) :
-    TypesEach sig (Queue.isHead takers id) env path types .bool :=
-  fun _ => types_foldWith_same (types_take atoms htakers (types_nat 1) false)
-    (types_bool false false)
-    (types_sameItem (accT := .bool) atoms depth taker_idTy hid false)
-    (Ty.subN_refl .bool)
-
-/-- `removeTaker`: the takers without the request. -/
-theorem types_removeTaker {takers id : TermSrc} (depth : types.length = env.names.length)
-    (htakers : TypesEach sig takers env path types (.list Queue.takerTy))
-    (hid : CapturedTy sig id env path types idTy) :
-    TypesEach sig (Queue.removeTaker takers id) env path types (.list Queue.takerTy) :=
-  types_removeById atoms depth takerTy_normal taker_idTy htakers hid
-
-/-- `removeOffer`: the pending offers without the request. -/
-theorem types_removeOffer {A : Ty} (canonical : A.normalize = A) {offers id : TermSrc}
-    (depth : types.length = env.names.length)
-    (hoffers : TypesEach sig offers env path types (.list (Queue.offerTy A)))
-    (hid : CapturedTy sig id env path types idTy) :
-    TypesEach sig (Queue.removeOffer offers id) env path types (.list (Queue.offerTy A)) :=
-  types_removeById atoms depth (offerTy_normal canonical) (offer_idTy canonical) hoffers hid
-
-/-- `renewHint`: the takers, with the request's hint replaced. The request's identity and its
-hint both stand in the fold's body. -/
-theorem types_renewHint {takers id hint : TermSrc} (depth : types.length = env.names.length)
-    (htakers : TypesEach sig takers env path types (.list Queue.takerTy))
-    (hid : CapturedTy sig id env path types idTy)
-    (hhint : CapturedTy sig hint env path types idTy) :
-    TypesEach sig (Queue.renewHint takers id hint) env path types (.list Queue.takerTy) :=
-  fun _ => types_foldWith_same (htakers false) (types_noneOf atoms htakers false)
-    (types_snoc atoms takerTy_normal
-      (types_minted_acc depth path (.list Queue.takerTy) Queue.takerTy)
-      (types_ifT atoms (types_sameItem atoms depth taker_idTy hid)
-        (types_mkTaker (hid.underFold (.list Queue.takerTy) Queue.takerTy)
-          (hhint.underFold (.list Queue.takerTy) Queue.takerTy))
-        (types_minted_item depth path (.list Queue.takerTy) Queue.takerTy) takerTy_normal) false)
-    (Ty.subN_refl (.list Queue.takerTy))
-
-/-- `fitting`: how many pending offers enter the room. -/
-theorem types_fitting {room offers : TermSrc} {T : Ty}
-    (hroom : TypesEach sig room env path types .nat)
-    (hoffers : TypesEach sig offers env path types (.list T)) :
-    TypesEach sig (Queue.fitting room offers) env path types .nat :=
-  types_minT atoms hroom (types_len atoms hoffers)
-
-/-- `entering`: the offers that enter. -/
-theorem types_entering {room offers : TermSrc} {T : Ty}
-    (hroom : TypesEach sig room env path types .nat)
-    (hoffers : TypesEach sig offers env path types (.list T)) :
-    TypesEach sig (Queue.entering room offers) env path types (.list T) :=
-  types_take atoms hoffers (types_fitting atoms hroom hoffers)
-
-/-- `staying`: the offers that stay pending. -/
-theorem types_staying {room offers : TermSrc} {T : Ty}
-    (hroom : TypesEach sig room env path types .nat)
-    (hoffers : TypesEach sig offers env path types (.list T)) :
-    TypesEach sig (Queue.staying room offers) env path types (.list T) :=
-  types_drop atoms hoffers (types_fitting atoms hroom hoffers)
-
-/-- `gained`: the buffer with the messages of the offers that enter. -/
-theorem types_gained {A : Ty} (canonical : A.normalize = A) {room msgs offers : TermSrc}
-    (depth : types.length = env.names.length)
-    (hroom : TypesEach sig room env path types .nat)
-    (hmsgs : TypesEach sig msgs env path types (.list A))
-    (hoffers : TypesEach sig offers env path types (.list (Queue.offerTy A))) :
-    TypesEach sig (Queue.gained room msgs offers) env path types (.list A) :=
-  fun _ => types_foldWith_same (types_entering atoms hroom hoffers false) (hmsgs false)
-    ((types_append atoms (types_minted_acc depth path (.list A) (Queue.offerTy A))
-      (fun _ => types_field (types_minted_item depth path (.list A) (Queue.offerTy A) false)
-        (offer_restTy canonical)) canonical) false)
-    (Ty.subN_refl (.list A))
 
 end Passes
 

@@ -35,9 +35,6 @@ theorem weight_childWith_lt (p : Point) (i : Nat) (v : Val) (h : p.fuel ≠ 0) :
     (p.childWith i v).weight < p.weight := by
   simp only [Point.weight, Point.childWith]; omega
 
-theorem weight_completed (p : Point) (completed : List (FiberId × ExitV)) :
-    ({ p with completed } : Point).weight = p.weight := by aesop
-
 theorem fuel_child_le (p : Point) (i : Nat) : (p.child i).fuel ≤ p.fuel := by
   rw [Point.child_fuel]; exact Nat.sub_le _ _
 

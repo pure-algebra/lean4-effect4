@@ -58,10 +58,4 @@ theorem decision_at (root : NativeEff) (fragment : Fragment root) (table : RowTa
     fuel () m decision owned trivial
   exact moved
 
-/-- The original admitted-history carrier retains source ownership through all actual replies. -/
-theorem admitted_history_at (b : Api.Built) (fragment : Fragment b.program) (compileFuel : Nat)
-    (m : NativeMachine) (history : HistoryOf b compileFuel m) : ConfigurationAt b.program m := by
-  exact history_keeps b compileFuel (ConfigurationAt b.program) (load_at b.program fragment compileFuel)
-    (fun before row owned _ => decision_at b.program fragment b.table row.1 before row.2 owned) m history
-
 end Effect4.Program.SourceScope

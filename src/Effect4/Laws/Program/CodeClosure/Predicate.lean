@@ -197,24 +197,6 @@ theorem role_async (callback : EffName) (flag : Bool) (cancel : Option EffName) 
 theorem role_asyncFinalizer (callback : EffName) :
     RoleCode name successName thunk (.asyncFinalizer callback) = (name callback) := rfl
 
-
-/-- A certified thunk supplies a runtime sync leaf.
-Consumer: the compiler contract's synchronous-operation case. -/
-theorem sync_closed (suspended : EffThunk) (held : thunk suspended) :
-    Code name thunk (.sync suspended) := by
-  aesop (rule_sets := [Effect4.CodeClosure])
-
-/-- A conjunction of two liftings is the lifting of the pointwise conjunction. -/
-theorem fold_and (name₁ name₂ : EffName → Prop) (thunk₁ thunk₂ : EffThunk → Prop) (code : NCode) :
-    cata_prim (codeAlg (fun n => name₁ n ∧ name₂ n) (fun t => thunk₁ t ∧ thunk₂ t)) code ↔
-      cata_prim (codeAlg name₁ thunk₁) code ∧ cata_prim (codeAlg name₂ thunk₂) code := by
-  let hom : PrimHom (codeAlg (fun n => name₁ n ∧ name₂ n) (fun t => thunk₁ t ∧ thunk₂ t)) := by
-    refine ⟨(fun body => Code name₁ thunk₁ body ∧ Code name₂ thunk₂ body),
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals intros; apply propext
-    all_goals aesop (rule_sets := [Effect4.CodeClosure]) (add norm simp [codeAlg, roleAlg])
-  exact Iff.of_eq (hom_eq_cata_prim hom code).symm
-
 /-- Pointwise leaf implications lift through the generated runtime-code fold.
 Consumer: unrestricted finalizer annotations reuse the stored callback closure. -/
 theorem code_mono {name₁ name₂ : EffName → Prop} {thunk₁ thunk₂ : EffThunk → Prop}

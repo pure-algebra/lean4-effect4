@@ -412,11 +412,6 @@ theorem StateStep.linkScope (p : NativeEff) (table : RowTable) (completed)
     rw [(RunMachine.applyFiberEdits_shape _ _).1]
     exact seen
 
-theorem StateStep.filterObservers {m : NativeMachine} (state : GuardState m) (keep : Observer → Bool) :
-    StateStep m (filteredMachine keep m) :=
-  ⟨guardState_filterObservers_at state keep, Nat.le_refl _,
-    fun _ _ _ hr => (filtered_request keep m _ _).symm ▸ hr, races_same rfl⟩
-
 theorem StateStep.startAfter {m n : NativeMachine} (h : StateStep m n)
     (f : NFiber) (child : FiberId) (immediate : Bool) :
     StateStep m (Effect4.Machine.start n f child immediate).1 := h.trans (.start h.state f child immediate)
@@ -610,23 +605,6 @@ theorem withFiber_step (p : NativeEff) (table : RowTable) (completed)
     all_goals aesop (add simp [observerKeys]))
   all_goals aesop (rule_sets := [Effect4.Stores]) (add safe apply [StateStep.refl, StateStep.emit])
 
-theorem withFiber_state (p : NativeEff) (table : RowTable) (completed)
-    {m : NativeMachine} (state : GuardState m) (f : NFiber) (yielding : Bool)
-    (action : NAction) (sites : actionRaceSites action = [])
-    (host : ∃ saved, m.fiber? f.id = some saved) :
-    StateStep m (evaluatePrim.withFiber (interpAt p completed table) m f yielding action).machine :=
-  (withFiber_step p table completed state f yielding action sites host).state
-
-theorem StateStep.joinPark {m : NativeMachine} (state : GuardState m)
-    (f : NFiber) (target : FiberId) (other : NFiber)
-    (hf : m.fiber? target = some other) (mode : Supervision.ObserverMode) :
-    StateStep m (({m with nextToken := m.nextToken + 1} : NativeMachine).update
-      {other with observers := other.observers ++ [.resumeAwait f.id m.nextToken mode]}) := by
-  have step := (StateStep.grow state).trans
-    (StateStep.observer (StateStep.grow state).state target
-      (.resumeAwait f.id m.nextToken mode) (reservedKeys_fresh state f.id))
-  simpa only [RunMachine.modify, show ({m with nextToken := m.nextToken + 1} : NativeMachine).fiber? target = some other from hf] using step
-
 theorem StateStep.registerAsync (p : NativeEff) (table : RowTable) (completed)
     {m : NativeMachine} (state : GuardState m) (name : EffName) (fiber : FiberId) :
     StateStep m {m with
@@ -744,12 +722,6 @@ theorem evaluatePrim_step (p : NativeEff) (table : RowTable) (completed)
       (add safe apply [joining])
       (add safe forward [syncState_state, ha])
 
-theorem evaluatePrim_state (p : NativeEff) (table : RowTable) (completed)
-    {m : NativeMachine} (state : GuardState m) (f : NFiber) (yielding : Bool)
-    (host : ∃ saved, m.fiber? f.id = some saved) :
-    StateStep m (evaluatePrim (interpAt p completed table) m f yielding).machine :=
-  (evaluatePrim_step p table completed state f yielding host).state
-
 theorem StateStep.closeUnsafe {m n : NativeMachine} (step : StateStep m n)
     (scope : Nat) (exit : ExitV) (mask : Bool) (stores : Stores) (code : Option Effect4.Machine.Program)
     (h : storesCloseScopeUnsafe scope exit mask n.state = some (stores, code)) :
@@ -770,11 +742,6 @@ theorem enterScoped_step (p : NativeEff) (point : Point)
     NativeStep m (enterScoped p point m f yielding) :=
   NativeStep.empty (.store state _ (fun _ h => h)) rfl
 
-theorem enterScoped_state (p : NativeEff) (point : Point)
-    {m : NativeMachine} (state : GuardState m) (f : NFiber) (yielding : Bool) :
-    StateStep m (enterScoped p point m f yielding).machine :=
-  (enterScoped_step p point state f yielding).state
-
 theorem exitScoped_step (p : NativeEff) {m : NativeMachine}
     (state : GuardState m) (f : NFiber) (yielding : Bool) (exit : ExitV)
     (host : ∃ saved, m.fiber? f.id = some saved) :
@@ -784,12 +751,6 @@ theorem exitScoped_step (p : NativeEff) {m : NativeMachine}
   all_goals
     aesop (rule_sets := [Effect4.Stores])
       (add safe apply [evaluatePrim_step, NativeStep.raw, StateStep.refl, StateStep.emit, StateStep.closeUnsafe])
-
-theorem exitScoped_state (p : NativeEff) {m : NativeMachine}
-    (state : GuardState m) (f : NFiber) (yielding : Bool) (exit : ExitV)
-    (host : ∃ saved, m.fiber? f.id = some saved) :
-    StateStep m (exitScoped p m f yielding exit).machine :=
-  (exitScoped_step p state f yielding exit host).state
 
 theorem evaluateNative_step (p : NativeEff) (table : RowTable)
     {m : NativeMachine} (state : GuardState m) (f : NFiber) (yielding : Bool)

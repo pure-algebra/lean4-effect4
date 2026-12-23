@@ -26,14 +26,6 @@ namespace Effect4.Data
 
 universe w
 
-/-- `Book.lean`'s relation is the shared one. -/
-theorem machineListRel_iff {α β : Type w} {R : α → β → Prop} {l : List α} {l' : List β} :
-    _root_.Effect4.ListRel R l l' ↔ _root_.Effect4.ListRel R l l' := Iff.rfl
-
-/-- `Reading.lean`'s relation is the shared one. -/
-theorem pointwise_iff {α β : Type} {r : α → β → Prop} {l : List α} {l' : List β} :
-    _root_.Effect4.ListRel r l l' ↔ _root_.Effect4.ListRel r l l' := Iff.rfl
-
 /-- An environment fits its typing exactly when the shared relation at `Val.hasTy` holds. -/
 theorem fits_iff {env : List Store.Val} {tys : Program.TyEnv} :
     Program.Fits env tys ↔

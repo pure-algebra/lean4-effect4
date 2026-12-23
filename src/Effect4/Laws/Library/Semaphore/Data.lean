@@ -48,9 +48,6 @@ def waiterC (tb : Table) (w : Waiter) : WaiterCarrier :=
 def cellC (tb : Table) (s : State) : CarrierAt Leaves.deferredKeys (.record cellRecord) :=
   (s.next, (s.permits, (s.taken, (s.waiters.map (waiterC tb), ()))))
 
-theorem waiterVal_image (tb : Table) (w : Waiter) :
-    (imageAt Leaves.deferredKeys waiterTy).toVal (waiterC tb w) = waiterVal tb w := rfl
-
 /-- **The encoding**: a model state's carrier has the cell's value as its image. -/
 theorem cellVal_image (tb : Table) (s : State) :
     (imageAt Leaves.deferredKeys (.record cellRecord)).toVal (cellC tb s) = cellVal tb s := by

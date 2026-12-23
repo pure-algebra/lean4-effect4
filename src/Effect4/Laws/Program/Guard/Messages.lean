@@ -235,18 +235,4 @@ theorem requestOf_fiberEdits_subset (edits : List (FiberEdit Err Defect FiberId 
   rw [← Edits.fiber_words] at preserved
   exact preserved fiber token request offered
 
-/-- Addressed messages retain the command tail's active/exited observations.
-The existing interference word supplies each actual stored record. -/
-theorem commandControls_fiberEdits (edits : List (FiberEdit Err Defect FiberId Ann)) (m : NativeMachine) :
-    CommandControlsPreserved m (applyFiberEdits edits m).1 := by
-  have changed := Moves.InterferesWithLookup.fiberEdits edits m
-  constructor
-  · intro fiber f found running park
-    obtain ⟨g, lookup, word⟩ := changed.lookup fiber f found
-    have fields := word.controls (Or.inl running)
-    exact ⟨g, lookup, fields.2.2.2 running, fields.2.1.trans park, fields.1, fun empty => word.stack.trans empty⟩
-  · intro fiber f found exited
-    obtain ⟨g, lookup, word⟩ := changed.lookup fiber f found
-    exact ⟨g, lookup, word.exit ▸ exited⟩
-
 end Effect4.Program.Guard.Messages

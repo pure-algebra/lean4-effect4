@@ -556,14 +556,6 @@ theorem settle_grows {id : FiberId} {rest : List (Cmd ν σ β ε δ ι α)} {it
   rw [Edits.settle_word]
   exact Edits.run_extends _ _
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-/-- Posting a task keeps the trace's prefix: a halt, or an update, an arm and an emit. -/
-theorem postTask_extends {m : RunMachine ν σ β ε δ ι α χ St} {owner : FiberId}
-    {priority : Nat} {task : Task ν σ β ε δ ι α} :
-    Extends m (m.postTask owner priority task) := by
-  rw [Edits.postTask_word]
-  exact Edits.run_extends _ _
-
 /-- The drain of owed resumes grows the machine: every scheduled entry is a post. -/
 theorem drainOwed_grows_aux (m : RunMachine ν σ β ε δ ι α χ St) :
     ∀ (due : List (Owed (Prim ν σ β ε δ ι α))), Grows m (drainOwed m due) := by
@@ -680,11 +672,6 @@ theorem flushAll_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel r
         · exact Extends.trans fire_extends ih
         · exact fire_extends
 
-theorem flushAll_trace_extends (interp : RunInterp ν σ β ε δ ι α χ St) (fuel rounds : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) :
-    ∃ ev, (stepDecision.flushAll interp fuel rounds m).trace = m.trace ++ ev :=
-  flushAll_extends.exists
-
 theorem flushRoot_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel : Nat} {root : FiberId}
     {rounds : Nat} {m : RunMachine ν σ β ε δ ι α χ St} :
     Extends m (stepDecision.flushRoot interp fuel root rounds m) := by
@@ -701,11 +688,6 @@ theorem flushRoot_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel 
         split
         · exact Extends.trans fire_extends ih
         · exact fire_extends
-
-theorem flushRoot_trace_extends (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (root : FiberId) (rounds : Nat) (m : RunMachine ν σ β ε δ ι α χ St) :
-    ∃ ev, (stepDecision.flushRoot interp fuel root rounds m).trace = m.trace ++ ev :=
-  flushRoot_extends.exists
 
 @[aesop unsafe 90% apply (rule_sets := [Effect4.Fibers])]
 theorem advance_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel : Nat} {millis : ClockMillis} :
@@ -1644,28 +1626,6 @@ theorem leastUpTo_sound {p : Nat → Bool} :
       · simp [hp] at h
       · simp [hp] at h; subst h; exact hp
 
-theorem leastUpTo_le {p : Nat → Bool} :
-    ∀ {n f : Nat}, leastUpTo p n = some f → f ≤ n := by
-  intro n
-  induction n with
-  | zero =>
-    intro f h
-    cases hp : p 0
-    · simp [leastUpTo, hp] at h
-    · simp [leastUpTo, hp] at h; omega
-  | succ n ih =>
-    intro f h
-    cases inner : leastUpTo p n with
-    | some f' =>
-      rw [leastUpTo, inner] at h
-      cases h
-      exact Nat.le_succ_of_le (ih inner)
-    | none =>
-      rw [leastUpTo, inner] at h
-      cases hp : p (n + 1)
-      · simp [hp] at h
-      · simp [hp] at h; omega
-
 theorem leastUpTo_least {p : Nat → Bool} :
     ∀ {n f : Nat}, leastUpTo p n = some f → ∀ g, g < f → p g = false := by
   intro n
@@ -1725,11 +1685,6 @@ theorem leastSufficient_least (interp : RunInterp ν σ β ε δ ι α χ St)
     (found : leastSufficient interp tape m bound = some f) :
     ∀ g, g < f → Suffices interp g tape m = false :=
   leastUpTo_least found
-
-theorem leastSufficient_le (interp : RunInterp ν σ β ε δ ι α χ St)
-    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St) {bound f : Nat}
-    (found : leastSufficient interp tape m bound = some f) : f ≤ bound :=
-  leastUpTo_le found
 
 /-- Raising the bound cannot change a least sufficient fuel that already exists. -/
 theorem leastSufficient_bound_mono (interp : RunInterp ν σ β ε δ ι α χ St)

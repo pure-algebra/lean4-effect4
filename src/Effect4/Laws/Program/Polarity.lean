@@ -24,16 +24,6 @@ namespace Effect4.Program
 
 namespace Var4
 
-theorem ext_iff' {a b : Var4} : a = b ↔ a.pos = b.pos ∧ a.neg = b.neg := by
-  obtain ⟨p, n⟩ := a
-  obtain ⟨q, m⟩ := b
-  constructor
-  · intro h
-    cases h
-    exact ⟨rfl, rfl⟩
-  · rintro ⟨rfl, rfl⟩
-    rfl
-
 theorem add_comm (a b : Var4) : a + b = b + a := by
   obtain ⟨p, n⟩ := a; obtain ⟨q, m⟩ := b
   cases p <;> cases n <;> cases q <;> cases m <;> rfl
@@ -86,12 +76,6 @@ theorem select_le {a b : Var4} (hab : le a b = true) {xy yx : Bool}
   revert hab h
   cases p <;> cases n <;> cases q <;> cases m <;> cases xy <;> cases yx <;> decide
 
-/-- Reading at a join asks both readings. -/
-theorem select_add (a b : Var4) (xy yx : Bool) :
-    select (a + b) xy yx = (select a xy yx && select b xy yx) := by
-  obtain ⟨p, n⟩ := a; obtain ⟨q, m⟩ := b
-  cases p <;> cases n <;> cases q <;> cases m <;> cases xy <;> cases yx <;> rfl
-
 /-- **The variance semiring** (claim `variance-semiring`): join and composition form a commutative
 idempotent semiring with `bi` as zero and `co` as one, composition distributes over join, and
 the order is a preorder whose join is `+`. A step of `instantiate-respects-polarity` (slice VAR-2)
@@ -127,11 +111,6 @@ theorem Bounds.comp_toVar4 (a b : Ty.Variance) :
 theorem Ty.Variance.select_toVar4 (v : Ty.Variance) (xy yx : Bool) :
     v.select xy yx = v.toVar4.select xy yx := by
   cases v <;> cases xy <;> cases yx <;> rfl
-
-/-- No declared variance is bivariant: the declared alphabet has no point for a phantom
-parameter, which `Ty.argVariance` then reads as `inv`. -/
-theorem Ty.Variance.toVar4_ne_bi (v : Ty.Variance) : v.toVar4 ≠ Var4.bi := by
-  cases v <;> decide
 
 /-! ## Instantiation respects polarity (slice VAR-2)
 

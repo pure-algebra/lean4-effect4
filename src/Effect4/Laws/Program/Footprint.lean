@@ -148,16 +148,6 @@ theorem countdownParkEdits_evaluationFootprint (interp : NInterp) (m : NativeMac
     simp only [RunMachine.emit_trace]
     rfl
 
-/-- The eager countdown view retains the same local footprint and trace. -/
-theorem countdownPark_evaluationFootprint (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resumeWith : Resume EffName) (failFast : Bool) :
-    EvaluationFootprint m f (countdownPark interp m f targets resumeWith failFast).1
-      (countdownPark interp m f targets resumeWith failFast).2.1 := by
-  obtain ⟨⟨⟨events, word, trace⟩, id, exit, running, finalizing, observers, children⟩, count⟩ :=
-    countdownParkEdits_evaluationFootprint interp m f targets resumeWith failFast
-  exact ⟨⟨⟨events, word, (RunMachine.applyFiberEdits_trace _ _).trans trace⟩,
-    id, exit, running, finalizing, observers, children⟩, count⟩
-
 /-- Spawning leaves the parent fields and frame unchanged. -/
 theorem spawn_evaluationFootprint (interp : NInterp) (m : NativeMachine) (f : NFiber)
     (code : NCode) (options : Supervision.ForkOptions) (site : List Nat) :
@@ -366,52 +356,6 @@ theorem evaluateNative_evaluationFootprint (root : NativeEff) (table : RowTable)
   · exact evaluatePrim_evaluationFootprint _ _ _ _
 
 /-- Erasure retains the original exact footprint statement. -/
-theorem stepFrame_tracedFootprint (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    TracedFootprint m f (evaluatePrim.stepFrame interp m f yielding).machine
-      (evaluatePrim.stepFrame interp m f yielding).fiber :=
-  (stepFrame_evaluationFootprint interp m f yielding).traced
-
-/-- Erasure retains the original exact footprint statement. -/
-theorem finalizerOr_tracedFootprint (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (exit : ExitV) :
-    TracedFootprint m f (evaluatePrim.finalizerOr interp m f yielding exit).machine
-      (evaluatePrim.finalizerOr interp m f yielding exit).fiber :=
-  (finalizerOr_evaluationFootprint interp m f yielding exit).traced
-
-/-- Erasure retains the original exact footprint statement. -/
-theorem countdownParkEdits_tracedFootprint (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resumeWith : Resume EffName) (failFast : Bool) :
-    TracedFootprint m f (countdownParkEdits interp m f targets resumeWith failFast).1
-      (countdownParkEdits interp m f targets resumeWith failFast).2.1 :=
-  (countdownParkEdits_evaluationFootprint interp m f targets resumeWith failFast).traced
-
-/-- Erasure retains the original exact footprint statement. -/
-theorem countdownPark_tracedFootprint (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resumeWith : Resume EffName) (failFast : Bool) :
-    TracedFootprint m f (countdownPark interp m f targets resumeWith failFast).1
-      (countdownPark interp m f targets resumeWith failFast).2.1 :=
-  (countdownPark_evaluationFootprint interp m f targets resumeWith failFast).traced
-
-/-- Erasure retains the original exact footprint statement. -/
-theorem spawn_tracedFootprint (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (code : NCode) (options : Supervision.ForkOptions) (site : List Nat) :
-    TracedFootprint m f (spawn interp m f code options site).1
-      (spawn interp m f code options site).2.1 :=
-  (spawn_evaluationFootprint interp m f code options site).traced
-
-/-- Erasure retains the original exact footprint statement. -/
-theorem start_tracedFootprint (m : NativeMachine) (f : NFiber) (child : FiberId) (now : Bool) :
-    TracedFootprint m f (start m f child now).1 (start m f child now).2.1 :=
-  (start_evaluationFootprint m f child now).traced
-
-/-- Erasure retains the original exact footprint statement. -/
-theorem withFiber_tracedFootprint (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
-    (action : NAction) :
-    TracedFootprint m f (evaluatePrim.withFiber interp m f yielding action).machine
-      (evaluatePrim.withFiber interp m f yielding action).fiber :=
-  (withFiber_evaluationFootprint interp m f yielding action).traced
-
-/-- Erasure retains the original exact footprint statement. -/
 theorem PrimitiveProducer.tracedFootprint {interp : NInterp} {m : NativeMachine} {f : NFiber}
     {yielding : Bool} {result : NIteration}
     (producer : PrimitiveProducer interp m f yielding result) :
@@ -492,29 +436,6 @@ theorem iteration_currentOpCount (root : NativeEff) (table : RowTable) (interp :
     exact (evaluateNative_evaluationFootprint root table m (countOp (runloopTop f)) yielding).counter.trans counted
 
 /-! ## The classification -/
-
-/-- The frame machine's step, delegated, edits the frame alone. -/
-theorem stepFrame_footprint (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    Footprint f (evaluatePrim.stepFrame interp m f yielding).fiber :=
-  (stepFrame_tracedFootprint interp m f yielding).shape
-
-/-- An exit meeting the stack edits the frame alone. -/
-theorem finalizerOr_footprint (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (exit : ExitV) :
-    Footprint f (evaluatePrim.finalizerOr interp m f yielding exit).fiber :=
-  (finalizerOr_tracedFootprint interp m f yielding exit).shape
-
-/-- The countdown park answers, or pushes its cancel frame and parks. -/
-theorem countdownPark_footprint (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resumeWith : Resume EffName) (failFast : Bool) :
-    Footprint f (countdownParkEdits interp m f targets resumeWith failFast).2.1 :=
-  (countdownParkEdits_tracedFootprint interp m f targets resumeWith failFast).shape
-
-/-- Every `withFiber` action, on the run fiber. -/
-theorem withFiber_footprint (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
-    (action : NAction) :
-    Footprint f (evaluatePrim.withFiber interp m f yielding action).fiber :=
-  (withFiber_tracedFootprint interp m f yielding action).shape
 
 /-- **One primitive evaluation**'s footprint on the evaluated run fiber. -/
 @[semantics "reactive-scheduling"]

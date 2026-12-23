@@ -50,10 +50,3 @@ namespace Effect4.Machine.M1.Core
 open Effect4 Effect4.Machine
 
 end Effect4.Machine.M1.Core
-
-namespace Effect4.Machine
-/-- The store bank control: a successful cell lookup determines the poll result. -/
-theorem poll_reads_cell (s : DeferredStore) (k : DeferredKey) (c : DeferredCell)
-    (h : s.cellAt k = some c) : s.poll k = some c.completion := by
-  aesop (rule_sets := [Effect4.Stores, Effect4.StoreKernel])
-end Effect4.Machine

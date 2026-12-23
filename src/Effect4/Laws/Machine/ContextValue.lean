@@ -33,11 +33,6 @@ namespace Effect4.Machine.Env
 
 open Effect4.Store (Image)
 
-/-- A written context spine reads back as its entries: `Context.lean`'s `spine_encodeEntries`
-at a context, the statement `decode_encode` rests on. -/
-theorem Val.ofSpine_entries (c : Ctx) : spine (encode c) = some c.entries :=
-  spine_encodeEntries c.entries
-
 /-! ## Receipts -/
 
 /-- The key `{1, 2}` written. -/

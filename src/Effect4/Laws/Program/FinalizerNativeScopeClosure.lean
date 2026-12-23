@@ -38,46 +38,4 @@ theorem exit_scoped_frame (root : NativeEff) (q : List Nat)
     exact (finalizer_code root q machine.completedExits [] _ (embed code) owned).1
   · exact primitive_frame root q machine.completedExits [] placed machine fiber yielding held scopes
 
-/-- Every actual native dispatch retains the current and saved full source templates. -/
-theorem native_frame (root : NativeEff) (q : List Nat) (table : RowTable)
-    (placed : OncePlaced (.eff root) q = true) (machine : NativeMachine)
-    (fiber : SourceScope.SourceFiber) (yielding : Bool)
-    (held : TemplateFrame q fiber.frame) (scopes : ScopesAt q machine.state.scopes) :
-    TemplateFrame q (evaluateNative root machine fiber yielding table).fiber.frame := by
-  have primitive := primitive_frame root q machine.completedExits table placed machine fiber yielding held scopes
-  unfold evaluateNative
-  split
-  · rename_i point selected
-    split
-    · exact enter_scoped_frame root q point machine fiber yielding selected held
-    · exact primitive
-  · exact exit_scoped_frame root q placed machine fiber yielding _ held scopes
-  · exact exit_scoped_frame root q placed machine fiber yielding _ held scopes
-  · exact primitive
-
-/-- Scope dispatch changes no stored fiber row beyond the common primitive producer. -/
-theorem native_rows (root : NativeEff) (q : List Nat) (table : RowTable)
-    (machine : NativeMachine) (fiber : SourceScope.SourceFiber) (yielding : Bool)
-    (held : TemplateFrame q fiber.frame) (rows : ∀ row ∈ machine.fibers, TemplateFrame q row.frame) :
-    ∀ row ∈ (evaluateNative root machine fiber yielding table).machine.fibers, TemplateFrame q row.frame := by
-  have primitive := primitive_rows root q machine.completedExits table machine fiber yielding held rows
-  have exiting (exit : ExitV) :
-      ∀ row ∈ (exitScoped root machine fiber yielding exit).machine.fibers, TemplateFrame q row.frame := by
-    unfold exitScoped
-    dsimp only
-    split
-    · split
-      · exact rows
-      · rename_i state program closed
-        cases program <;> exact rows
-    · exact primitive_rows root q machine.completedExits [] machine fiber yielding held rows
-  unfold evaluateNative
-  split
-  · split
-    · exact rows
-    · exact primitive
-  · exact exiting _
-  · exact exiting _
-  · exact primitive
-
 end Effect4.Program.FinalizerSource

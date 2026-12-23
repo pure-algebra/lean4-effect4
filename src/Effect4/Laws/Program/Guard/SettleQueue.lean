@@ -43,10 +43,6 @@ theorem settle_queue_fields (id : FiberId) (rest : List NCmd) (it : NIter) :
   simp only [Edit.apply, RunMachine.observe, RunMachine.modify]
   split <;> rfl
 
-theorem nextToken_settle (id : FiberId) (rest : List NCmd) (it : NIter) :
-    (settle id rest it).1.nextToken = it.machine.nextToken :=
-  congrArg Prod.fst (settle_queue_fields id rest it)
-
 /-- Disposition of a currently stored owner introduces no external request. -/
 theorem requestOf_settleOutcome_current (id : FiberId) (rest : List NCmd) (it : NIter)
     (current : it.machine.fiber? it.fiber.id = some it.fiber)
@@ -256,33 +252,6 @@ theorem settle_commands_rest_cases (id : FiberId) (rest : List NCmd) (it : NIter
     split
     · exact Or.inl rfl
     · exact outcome _
-
-/-- The old precise tail equation requires retention of the selected owner for nonempty messages. -/
-theorem settle_commands_rest (id : FiberId) (rest : List NCmd) (it : NIter)
-    (retained : it.edits ≠ [] → ∃ f, it.machine.fiber? it.fiber.id = some f) :
-    (settle id rest it).2 =
-      match it.outcome with
-      | .stuck _ => []
-      | _ => (settle id [] it).2 ++ rest := by
-  have outcome (next : NIter) :
-      (settleOutcome id rest next).2 = match next.outcome with
-      | .stuck _ => []
-      | _ => (settleOutcome id [] next).2 ++ rest := by
-    cases result : next.outcome with
-    | parked =>
-      simp only [settleOutcome, result]
-      split <;> simp only [List.append_nil, List.append_assoc]
-    | _ => simp only [settleOutcome, result, List.append_nil, List.append_assoc]
-  cases edits : it.edits with
-  | nil => simpa only [settle, edits] using outcome it
-  | cons edit tail =>
-    obtain ⟨old, found⟩ := retained (by intro empty; rw [edits] at empty; cases empty)
-    have installed := fiber_lookup_update_self found it.fiber rfl
-    obtain ⟨owner, lookup, _⟩ :=
-      (Moves.InterferesWithLookup.fiberEdits (edit :: tail) (it.machine.update it.fiber)).lookup
-        it.fiber.id it.fiber installed
-    simp only [settle, edits, lookup]
-    exact outcome _
 
 theorem guardQueue_settle (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (id : FiberId) (rest : List NCmd) (it : NIter)

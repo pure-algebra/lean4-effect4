@@ -41,16 +41,6 @@ def guardRows (table : RowTable) {σ : Type} (host : Effects.Comodel (RowSig tab
     Effects.Comodel (RowSig table) σ :=
   host.guard (rowAdmits table)
 
-/-- The guarded host meets the row table's protocol. -/
-theorem guardRows_meets (table : RowTable) {σ : Type} (host : Effects.Comodel (RowSig table) σ) :
-    (guardRows table host).Meets (rowProtocol table) :=
-  Effects.Comodel.guard_meets (rowAdmits table) host
-
-/-- Guarding a host that meets the row table's protocol changes nothing. -/
-theorem guardRows_of_meets (table : RowTable) {σ : Type} {host : Effects.Comodel (RowSig table) σ}
-    (h : host.Meets (rowProtocol table)) : guardRows table host = host :=
-  Effects.Comodel.guard_of_meets h
-
 /-- The guarded host answers as the host does, where the row admits the answer. -/
 theorem guardRows_answer (table : RowTable) {σ : Type} (host : Effects.Comodel (RowSig table) σ)
     {op : (RowSig table).Op} {st st' : σ} {ex : ExitV} (h : host.answer op st = some (ex, st'))

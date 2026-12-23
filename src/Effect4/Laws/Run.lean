@@ -41,10 +41,6 @@ open Effect4.Api.Runner (Command Runner)
 
 /-! ## Playing rows -/
 
-theorem step_session (s : Run) (c : Command) :
-    (s.step c).session = (Api.Runner.result s.runner c).session :=
-  by aesop
-
 theorem step_phases (s : Run) (c : Command) :
     (s.step c).phases = s.phases ++ [(Api.Runner.result s.runner c).phase] :=
   by aesop
@@ -148,10 +144,6 @@ theorem step_profile (s : Run) (c : Command) : (s.step c).profile = s.profile :=
   congrArg Header.profile (result_header s.runner c)
 
 /-! An opened run has played nothing. -/
-
-theorem open_phases (b : Api.Built) (id : String) (budget : Api.Budget) (profile : String) :
-    (Run.open b id budget profile).phases = [] :=
-  by aesop
 
 theorem open_journal (b : Api.Built) (id : String) (budget : Api.Budget) (profile : String) :
     (Run.open b id budget profile).journal = [] :=
@@ -351,11 +343,6 @@ completion received against it. -/
 theorem receive_rows (s : Run) (key : Key) (c : Answer) (call : Call)
     (h : Api.HostSession.Call.at s key = some call) :
     Rows.receive s key c = [.bind call key.token, .submit (Rows.reply s call key c)] := by
-  aesop (add norm unfold [Rows.receive]) (add norm simp [h])
-
-/-- A key the machine holds no call at has nothing to receive. -/
-theorem receive_none (s : Run) (key : Key) (c : Answer)
-    (h : Api.HostSession.Call.at s key = none) : Rows.receive s key c = [] := by
   aesop (add norm unfold [Rows.receive]) (add norm simp [h])
 
 /-- **O-3.** Answering is receiving, then applying. -/
@@ -722,27 +709,6 @@ consumer. The plan is `git:9455bff50:docs/research/2026-10-03-session-work/plan.
 `controlOnce`; no theorem here asserts progress, fairness, deadlock or typed host admission.
 -/
 
-/-- Exact membership in the runnable portion of the work view. -/
-theorem work_runnable_mem (s : Run) (id : FiberId) :
-    id ∈ s.work.runnable ↔
-      ∃ f ∈ s.machine.fibers, f.id = id ∧ f.exit.isNone = true ∧ f.parked = .notParked :=
-  Api.mem_runnableFibers s.machine id
-
-/-- The queued-work view is the existing arming order, independently of host waits. -/
-theorem work_queued (s : Run) : s.work.queued = s.machine.armed := rfl
-
-/-- The external waits and receipts retain the session's existing readers; the timers are the
-timer store's waiters. These equalities claim no eventual service. -/
-theorem work_waits (s : Run) :
-    s.work.awaiting = s.outstanding ∧ s.work.pending = s.observe.pending ∧
-      s.work.timers = s.machine.state.timers.wake.waiters.map (fun w => (w.fiber, w.payload)) :=
-  ⟨rfl, rfl, rfl⟩
-
-/-- Frontier inspection's timer reasons are the work view's timers, read as reasons. -/
-theorem timerReasons_eq_work (s : Run) :
-    Api.timerReasons s.machine = s.work.timers.map fun t => .awaitTimer t.1 t.2 := by
-  simp only [Api.timerReasons, work, List.map_map, Function.comp_def]
-
 /-- The selected control belongs to the declared two-choice policy. -/
 theorem nextControl_spec (s : Run) (decision : Api.Decision) :
     s.nextControl = some decision ↔ s.machine.stuck = none ∧
@@ -756,32 +722,6 @@ theorem nextControl_spec (s : Run) (decision : Api.Decision) :
     | cons owner rest => aesop (add norm unfold [nextControl])
     | nil =>
       cases hr : s.work.runnable.head? <;> aesop (add norm unfold [nextControl])
-
-/-- No choice means a stuck machine, or no work in the two internal categories inspected.
-It says nothing about pending host replies, timers, command residue or deadlock. -/
-theorem nextControl_none_iff (s : Run) :
-    s.nextControl = none ↔ s.machine.stuck.isSome = true ∨
-      (s.work.queued = [] ∧ s.work.runnable = []) := by
-  cases hs : s.machine.stuck <;> cases hq : s.work.queued <;> cases hr : s.work.runnable <;>
-    simp only [nextControl, hs, hq, hr, Option.isSome_none, Option.isSome_some,
-      Bool.false_eq_true, if_false, if_true, List.isEmpty_nil, List.isEmpty_cons,
-      Bool.not_true, Bool.not_false, List.head?_nil, List.head?_cons, Option.map_none,
-      Option.map_some, reduceCtorEq, false_or, true_or, and_self, false_and,
-      and_false]
-
-/-- A selected evaluation names a recorded live unparked fiber. -/
-theorem nextControl_evaluate_mem (s : Run) (id : FiberId)
-    (chosen : s.nextControl = some (.evaluate id)) :
-    ∃ f ∈ s.machine.fibers, f.id = id ∧ f.exit.isNone = true ∧ f.parked = .notParked := by
-  obtain ⟨_, selected⟩ := (nextControl_spec s (.evaluate id)).mp chosen
-  rcases selected with ⟨different, _⟩ | ⟨fiber, same, _, first⟩
-  · cases different
-  · cases same
-    exact (work_runnable_mem s id).mp (List.mem_of_head? first)
-
-/-- The opt-in consumer does nothing when the planner has no control. -/
-theorem controlOnce_none (s : Run) (chosen : s.nextControl = none) : s.controlOnce = s := by
-  simp only [controlOnce, chosen]
 
 /-- The opt-in consumer uses the existing checked control path exactly. -/
 theorem controlOnce_some (s : Run) (decision : Api.Decision)
@@ -949,29 +889,5 @@ end Effect4.Run
 
 -- BEGIN M1 PHASE B Run
 /-! Diagnostic trace erasure leaves the existing semantic observation unchanged. -/
-
-namespace Effect4.Run.M1Trace
-open Effect4 Effect4.Machine Effect4.Program
-
-/-- The observation reads the machine's fibers, store, stuck flag and host readers, never its
-trace: every reader but the zero-fuel inspection reduces as is, and the inspection's replay
-splits only on the stuck flag and the finished test, which the trace does not touch. -/
-theorem observe_replace_trace_proof (s : Run)
-    (trace : List (RunEvent EffName EffThunk Val Err Defect FiberId Ann Ctx)) :
-      Run.observe { s with session :=
-        { s.session with machine := { s.session.machine with trace } } } =
-       Run.observe s := by
-  have hfin : RunMachine.finished ({ s.session.machine with trace } : Api.Machine) =
-      s.session.machine.finished := rfl
-  unfold Run.observe Run.inspect Api.HostSession.inspect
-  simp only [replayEval, hfin]
-  cases s.session.machine.stuck with
-  | some why => rfl
-  | none =>
-    cases s.session.machine.finished with
-    | true => rfl
-    | false => rfl
-
-end Effect4.Run.M1Trace
 
 -- END M1 PHASE B Run

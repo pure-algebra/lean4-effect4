@@ -16,7 +16,6 @@ open Effect4.Program.Guard.Interruption (frame_step_interruptedCause)
 
 abbrev NFrame := FrameFiber EffName EffThunk Val Err Defect FiberId Ann
 abbrev NFiber := RunFiber EffName EffThunk Val Err Defect FiberId Ann Ctx
-abbrev NInterp := RunInterp EffName EffThunk Val Err Defect FiberId Ann Ctx Stores
 
 def DeferredCause (frame : NFrame) : Prop :=
   frame.deferredInterrupt = true → frame.interruptedCause.isSome = true
@@ -91,31 +90,6 @@ theorem moves_deferredCause {f g : NFrame} (word : Moves.Moves f g)
     (held : DeferredCause f) : DeferredCause g :=
   word.keeps DeferredCause (fun _ _ changed kept => move_deferredCause changed kept) held
 
-theorem stepFrame_deferredCause (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (hf : DeferredCause f.frame) :
-    DeferredCause (evaluatePrim.stepFrame interp m f yielding).fiber.frame :=
-  moves_deferredCause (Moves.stepFrame_moves interp m f yielding) hf
-
-theorem finalizerOr_deferredCause (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (exit : ExitV) (hf : DeferredCause f.frame) :
-    DeferredCause (evaluatePrim.finalizerOr interp m f yielding exit).fiber.frame :=
-  moves_deferredCause (Moves.finalizerOr_moves interp m f yielding exit) hf
-
-theorem withFiber_deferredCause (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (action : NAction) (hf : DeferredCause f.frame) :
-    DeferredCause (evaluatePrim.withFiber interp m f yielding action).fiber.frame :=
-  moves_deferredCause (Moves.withFiber_moves interp m f yielding action) hf
-
-theorem evaluatePrim_deferredCause (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (hf : DeferredCause f.frame) :
-    DeferredCause (evaluatePrim interp m f yielding).fiber.frame :=
-  moves_deferredCause (Moves.evaluatePrim_moves interp m f yielding) hf
-
-theorem exitScoped_deferredCause (p : NativeEff) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (exit : ExitV) (hf : DeferredCause f.frame) :
-    DeferredCause (exitScoped p m f yielding exit).fiber.frame :=
-  moves_deferredCause (Moves.exitScoped_moves p m f yielding exit) hf
-
 /-- Native evaluation retains the deferred-cause implication for its returned
 fiber, for every root, table, machine, fiber, and yielding latch. -/
 @[semantics "reactive-scheduling"]
@@ -125,22 +99,6 @@ theorem evaluateNative_deferredCause (p : NativeEff) (table : RowTable)
     (evaluateNative p m f yielding table).fiber.frame.deferredInterrupt = true →
       (evaluateNative p m f yielding table).fiber.frame.interruptedCause.isSome = true :=
   moves_deferredCause (Moves.evaluateNative_moves p table m f yielding) hf
-
-theorem runloopTop_deferredCause (f : NFiber) (hf : DeferredCause f.frame) :
-    DeferredCause (runloopTop f).frame := by
-  unfold runloopTop
-  split
-  · intro h; cases h
-  · exact hf
-
-theorem injectYield_deferredCause (m : NativeMachine) (f : NFiber) (yielding : Bool)
-    (it : Iter EffName EffThunk Val Err Defect FiberId Ann Ctx Stores)
-    (hf : DeferredCause f.frame) (h : injectYield m f yielding = some it) :
-    DeferredCause it.fiber.frame := by
-  unfold injectYield at h
-  split at h
-  · injection h with h'; subst h'; exact hf
-  · cases h
 
 /-- One native iteration retains the same implication. The evaluator instance
 is pinned explicitly; this is a returned-fiber law, not a machine invariant. -/

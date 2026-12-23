@@ -185,23 +185,6 @@ theorem external_answer_typed (app : SigApp) (m : NativeMachine)
     exact ⟨i, request, row, allocated, result, hp, hr, hv,
       externalValue_typed _ _ _ _ _ _ hv⟩
 
-/-- A row's own admission (`externalAdmits`, the row protocol's check) has the same typed
-conversion as the decision path. -/
-theorem external_oracle_typed (app : SigApp) (i : Nat) (value : Val)
-    (allocated : List String)
-    (h : externalAdmits app i (.ofExit (.success value)) allocated = true) :
-    ∃ row allocated' result, externalRow app.rows i = some row ∧
-      externalValue app.types row.answer allocated value = some (allocated', result) ∧
-      Val.memberIn app.types result row.answer allocated' = true := by
-  cases hr : externalRow app.rows i with
-  | none => simp [externalAdmits, hr] at h
-  | some row =>
-    cases hv : externalValue app.types row.answer allocated value with
-    | none => simp [externalAdmits, hr, hv] at h
-    | some converted =>
-      obtain ⟨allocated', result⟩ := converted
-      exact ⟨row, allocated', result, rfl, hv, externalValue_typed _ _ _ _ _ _ hv⟩
-
 /-! ## The error image and the failure branch
 
 Rows DI-62 and DI-26. The three theorems above are success-only, and `errAdmits`
@@ -698,30 +681,6 @@ theorem valOfErr_keys (e : Err) (v : Val) (h : valOfErr e = some v) : v.keys = [
     rw [Val.keys_eq_handles, handles_of_isPayload p.property]
     rfl
 
-/-- Closed failure images contain no handles, including every decoded typed-failure
-payload. This holds before admission, so neither host failure arm needs a new check. -/
-theorem external_failure_internalFree (cause : CauseV) :
-    (causeImage.toVal cause).handles = [] ∧
-      ∀ error annotations, .fail error annotations ∈ cause.reasons →
-        ∀ value, valOfErr error = some value → value.keys = [] := by
-  exact ⟨causeImage_handleFree cause, fun error _ _ value h => valOfErr_keys error value h⟩
-
-/-- An admitted host exit contributes no existing handle. Fresh external allocation occurs
-only when preparing a success; reference-read completions are separate effect requests. -/
-theorem admitAnswer_exit_keys (decls : TyDecls) (row : Row) (m : NativeMachine) (fiber : FiberId) (token : Nat)
-    (exit : ExitV) (h : admitAnswer decls row m fiber token (.ofExit exit) = none) :
-    (Completion.ofExit exit : Completion Val Err Defect FiberId Ann).keys = [] := by
-  cases exit with
-  | failure cause => rfl
-  | success value =>
-    cases hv : externalValue decls row.answer m.state.externals.allocated value with
-    | none => simp only [admitAnswer, hv, Option.isNone_none, if_true] at h; cases h
-    | some converted =>
-      obtain ⟨allocated, result⟩ := converted
-      have free := externalValue_input_handleFree decls row.answer m.state.externals.allocated
-        allocated value result hv
-      simp only [Completion.keys, exitKeys, Val.keys_eq_handles, free, List.filterMap_nil]
-
 /-- Row DI-62. Converting a well-typed supported error gives an admitted failure reason. -/
 theorem errAdmits_errOf (ty : Ty) (v : Val) (allocated : List String)
     (a : ReasonAnnotations Ann)
@@ -813,18 +772,6 @@ theorem admit_failure_reservedFree (app : SigApp) (m : NativeMachine)
   | false => rfl
   | true => rw [if_pos hany] at ha; cases ha
 
-/-- A row's own admission refuses the reserved defects too (`externalAdmits`, the row
-protocol's check). -/
-theorem externalAdmits_failure_reservedFree (app : SigApp) (i : Nat) (c : CauseV)
-    (allocated : List String)
-    (h : externalAdmits app i (.ofExit (.failure c)) allocated = true) :
-    c.reasons.any reservedDie = false := by
-  cases hr : externalRow app.rows i with
-  | none => simp [externalAdmits, hr] at h
-  | some row =>
-    simp only [externalAdmits, hr, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at h
-    exact h.1
-
 /-- A row's own admission has the same failure-branch guarantee as the decision path
 (`external_error_typed`): an admitted failure's error has the row's error type. -/
 theorem external_oracle_error_typed (table : RowTable) (i : Nat) (c : CauseV)
@@ -884,38 +831,6 @@ theorem external_prepared_answer_typed (program : NativeEff) (table : RowTable)
     simp only [prepareAsyncAnswer, hs, Option.isSome_none, Bool.false_eq_true, if_false,
       hf, hp, if_true, interpOf, prepareExternalAnswer, hne, hc, hrow, hv]
   exact ht
-
-/-- The actual prepared success contains no internal handle: it is handle-free, or exactly
-the new external handle, with its target appended at that index in the returned table. -/
-theorem external_prepared_answer_internalFree (program : NativeEff) (table : RowTable)
-    (m : NativeMachine) (fiber : FiberId) (token : Nat) (value : Val)
-    (hs : m.stuck = none)
-    (ha : admit table m (.answerAsync fiber token (.ofExit (.success value))) = none) :
-    ∃ result,
-      (prepareAsyncAnswer (interpOf program table) m fiber token (.ofExit (.success value))).2 =
-        .success result ∧
-      (result.handles = [] ∨ ∃ target,
-        result = Value.external m.state.externals.allocated.length ∧
-        (prepareAsyncAnswer (interpOf program table) m fiber token
-          (.ofExit (.success value))).1.externals.allocated =
-            m.state.externals.allocated ++ [target]) := by
-  obtain ⟨i, request, row, allocated, result, hreq, hrow, hv, _⟩ :=
-    external_answer_typed table m fiber token value ha
-  obtain ⟨f, controller, cancel, origin, hf, hp, hc⟩ := requestOf_current m fiber token _ _ hreq
-  have hne : table.isEmpty = false := by
-    cases table with
-    | nil => simp only [externalRow, List.getElem?_nil] at hrow; cases hrow
-    | cons row rest => rfl
-  have prepared : prepareAsyncAnswer (interpOf program table) m fiber token
-      (.ofExit (.success value)) =
-        ({ m.state with externals := { m.state.externals with allocated } }, .success result) := by
-    simp only [prepareAsyncAnswer, hs, Option.isSome_none, Bool.false_eq_true, if_false,
-      hf, hp, if_true, interpOf, prepareExternalAnswer, hne, hc, hrow, hv]
-  refine ⟨result, congrArg Prod.snd prepared, ?_⟩
-  rcases externalValue_internalFree [] row.answer m.state.externals.allocated allocated value result hv with
-    ⟨_, _, free⟩ | ⟨target, _, _, _, halloc, hresult⟩
-  · exact Or.inl free
-  · exact Or.inr ⟨target, hresult, by rw [prepared]; exact halloc⟩
 
 /-- Every accepted completion names only handles present before the answer. -/
 theorem admitAnswer_minted (decls : TyDecls) (row : Row) (m : NativeMachine) (fiber : FiberId) (token : Nat)
@@ -1197,7 +1112,6 @@ theorem causeOf_die_typed (tys : TyEnv) (env : List Val) (hfit : Fits env tys)
   refine ⟨v, hv, by simp [causeOf, hv], ?_⟩
   exact ofError_errOf_ne_badName d v hadm (evalTerm_hasTy defect env tys d v hfit hd hv)
 
-
 /-! ## Replies at the call's checked instance (decisions row 183)
 
 Concept: host-answer admission (`docs/core/semantics.md`), meeting membership. The question:
@@ -1231,16 +1145,6 @@ theorem acceptAtInstance_sound (app : SigApp)
       · cases h
     · cases h
   · cases h
-
-/-- No park, no reply at the instance either: a machine that holds no call at that token
-accepts nothing for it. -/
-theorem acceptAtInstance_none_of_unparked (app : SigApp)
-    (instanceAt : List Nat → Option (CallInstance NativeOp)) (m : NativeMachine)
-    (r : RecordedReply) (h : requestOf m r.fiber r.token = none) :
-    acceptAtInstance app instanceAt m r = none := by
-  unfold acceptAtInstance
-  rw [h]
-  exact if_neg fun hc => absurd hc.2.symm (Option.some_ne_none _)
 
 /-- At a column that allocates nothing, `externalValue` is the membership check alone. -/
 theorem externalValue_unallocating {decls : TyDecls} {ty : Ty} (h : allocates ty = false) (allocated : List String)

@@ -104,16 +104,6 @@ theorem driveState_lift (o : WorldOrder W) (interp : RunInterp ν σ β ε δ ι
   driveState_lift_fuel o interp (fun _ => I) (fun _ _ _ _ held => held)
     (fun _ => step)
 
-/-- The premise exactly as the brief states it (no stuck guard); it implies `StepKeeps`. -/
-theorem driveState_lift_of (o : WorldOrder W) (interp : RunInterp ν σ β ε δ ι α χ St κ)
-    (I : W → RunMachine ν σ β ε δ ι α χ St κ φ η → List (Cmd ν σ β ε δ ι α κ) → Prop)
-    (step : ∀ w m c rest, I w m (c :: rest) →
-      ∃ w', o.le w w' ∧ I w' (driveStep interp m c rest).1 (driveStep interp m c rest).2)
-    (fuel : Nat) (w : W) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
-    (cmds : List (Cmd ν σ β ε δ ι α κ)) (h : I w m cmds) :
-    ∃ w', o.le w w' ∧ I w' (driveState interp fuel m cmds).1 (driveState interp fuel m cmds).2 :=
-  driveState_lift o interp I (fun w m c rest _ hi => step w m c rest hi) fuel w m cmds h
-
 /-- The machine-only form (`W := Unit`): the guard's shape. -/
 theorem driveState_lift_unit (interp : RunInterp ν σ β ε δ ι α χ St κ)
     (I : RunMachine ν σ β ε δ ι α χ St κ φ η → List (Cmd ν σ β ε δ ι α κ) → Prop)
@@ -134,22 +124,6 @@ theorem driveState_keeps {P : Sort w} (interp : RunInterp ν σ β ε δ ι α �
     Keeps proj (fun m => (driveState interp fuel m cmds).1) := fun m =>
   driveState_lift_unit interp (fun m' _ => proj m' = proj m)
     (fun m' c rest hs h => (step c rest m' hs).trans h) fuel m cmds rfl
-
-/-- The tree's `Keeps` of every command is the premise of `driveState_keeps`. -/
-theorem driveState_keeps_of_keeps {P : Sort w} (interp : RunInterp ν σ β ε δ ι α χ St κ)
-    (proj : RunMachine ν σ β ε δ ι α χ St κ φ η → P)
-    (step : ∀ c rest, Keeps proj (fun m => (driveStep interp m c rest).1))
-    (fuel : Nat) (cmds : List (Cmd ν σ β ε δ ι α κ)) :
-    Keeps proj (fun m => (driveState interp fuel m cmds).1) :=
-  driveState_keeps interp proj (fun c rest m _ => step c rest m) fuel cmds
-
-/-- A kept proposition is a kept-true fact: the `Keeps` of a `Prop` projection gives the
-invariant premise (one direction of its equation). -/
-theorem stepKeeps_of_keeps (interp : RunInterp ν σ β ε δ ι α χ St κ)
-    (P : RunMachine ν σ β ε δ ι α χ St κ φ η → Prop)
-    (step : ∀ c rest, Keeps P (fun m => (driveStep interp m c rest).1)) :
-    StepKeeps unitOrder interp (fun _ m _ => P m) :=
-  fun _ m c rest _ h => ⟨(), trivial, (step c rest m).mpr h⟩
 
 end Loop
 

@@ -26,11 +26,6 @@ def events : Edit ν σ β ε δ ι α χ St κ φ η → List (RunEvent ν σ �
   | .emit events => events
   | _ => []
 
-/-- A state payload occurs exactly at a store write. -/
-def stateWrite : Edit ν σ β ε δ ι α χ St κ φ η → Option St
-  | .setState state => some state
-  | _ => none
-
 /-- Whether a primitive write misses the stored fiber table. -/
 def missesFibers (edit : Edit ν σ β ε δ ι α χ St κ φ η) : Prop :=
   edit.writes ≠ .fibers
@@ -45,15 +40,6 @@ theorem keeps_fibers (edit : Edit ν σ β ε δ ι α χ St κ φ η) (miss : e
     Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.fibers) edit.apply := by
   intro m
   exact edit.frame .fibers m (Ne.symm miss)
-
-/-- The primitive store frame rule. StatePreservation consumes this projection. -/
-theorem apply_state (edit : Edit ν σ β ε δ ι α χ St κ φ η)
-    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) :
-    (edit.apply m).state = edit.stateWrite.getD m.state := by
-  cases edit with
-  | setState state => rfl
-  | _ =>
-    exact frame _ .state m (by intro impossible; cases impossible)
 
 /-- The trace equation of a primitive write. Approximation consumes it through run_trace. -/
 theorem apply_trace (edit : Edit ν σ β ε δ ι α χ St κ φ η)

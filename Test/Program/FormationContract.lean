@@ -1,4 +1,4 @@
-import Effect4.Laws.Api.Formation
+import Effect4.Api
 import Effect4.Laws.Program.Template
 import Effect4.Laws.Program.Bounds
 import Effect4.Laws.Codegen.Checked

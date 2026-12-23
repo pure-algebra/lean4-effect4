@@ -189,9 +189,6 @@ def localRun (root : NativeEff) : Nat → NFiber → Stores → Option (ExitV ×
     | .running fr' s' => localRun root n fr' s'
     | .finished ex s' => some (ex, s')
 
-theorem localRun_zero (root : NativeEff) (fr : NFiber) (s : Stores) :
-    localRun root 0 fr s = none := by aesop
-
 theorem localRun_running {root : NativeEff} {fr fr' : NFiber} {s s' : Stores}
     (h : localStep root fr s = .running fr' s') (n : Nat) :
     localRun root (n + 1) fr s = localRun root n fr' s' := by
@@ -496,7 +493,6 @@ theorem compileEff_provideContext (context : Term) (b : NativeEff)
         | none => updateContextAt (.provide ctx.services) (Region.program (p.child 0)) := by
   simp only [compileEff, hf]
   cases (evalTerm p.env context).bind Val.context? <;> rfl
-
 
 /-- `perform` at positive fuel: an external index registers; a built-in dispatches on its
 row's kind. Every arm of `compileEff` that `simp` cannot reach through the row table. -/
@@ -948,9 +944,6 @@ theorem contAOf_serviceLookup (key : ServiceKey) (v : Val) :
 theorem contAOf_bindService (key : Option ServiceKey) (v : Val) :
     Program.contAOf root (.bindService key) v = bindServiceK key v := by aesop
 
-theorem contEOf_orDie (c : CauseV) :
-    Program.contEOf root .orDie c = Prim.failure (orDieCause c) := by aesop
-
 theorem suspendBodyAt_memoLookup (q : Point) (m : MemoMapId) (scope : Nat) :
     suspendBodyAt root (.memoLookup q m scope) =
       Prim.onSuccess (Prim.sync (EffThunk.op (SyncOp.memoGet q.layerKey m))) (.memoize q m scope) := by aesop
@@ -1160,11 +1153,6 @@ theorem compileLayer_fresh (inner : LayerTerm NativeOp) (q : Point) (m : MemoMap
       Prim.onSuccess (Prim.sync (EffThunk.op (SyncOp.memoFork none)))
         (.freshThen (q.child 0) scope) := by aesop
 
-/-- `orDie` is `catch_(build, die)` (`:3327`). -/
-theorem compileLayer_orDie (inner : LayerTerm NativeOp) (q : Point) (m : MemoMapId) (scope : Nat) :
-    compileLayer (.orDie inner) q m scope =
-      Prim.onFailure (compileLayer inner (q.child 0) m scope) .orDie := by aesop
-
 /-- `mergeAll` is `mergeAllEffect` under `fromBuild` too (`:1587`, the host rows slice). -/
 theorem compileLayer_mergeAll (layers : LayerTerms NativeOp) (q : Point) (m : MemoMapId)
     (scope : Nat) :
@@ -1172,11 +1160,6 @@ theorem compileLayer_mergeAll (layers : LayerTerms NativeOp) (q : Point) (m : Me
       Prim.onSuccess
         (Prim.sync (EffThunk.op (SyncOp.scopeFork scope FinalizerStrategy.sequential)))
         (.fromBuildThen q m) := by aesop
-
-/-- A reference reaching the table is the refusal: `resolveLayer` redirects to the target
-before consulting it, and `orDie` compiles its inner term at the table directly. -/
-theorem compileLayer_ref (target : List Nat) (q : Point) (m : MemoMapId) (scope : Nat) :
-    compileLayer (.ref target) q m scope = badShape := by aesop
 
 /-- `buildWithMemoMap` installs the map as the `CurrentMemoMap` service (`Layer.ts:756-762`).
 census: layer.build-with-memo-map-service -/
@@ -1199,8 +1182,6 @@ theorem currentMemoMapOf_addV (ctx : Env.Ctx) (id : Nat) :
 
 theorem currentMemoMapOf_empty : currentMemoMapOf Env.Context.empty = none := by aesop
 
-theorem regionCode_program (q : Point) : regionCode root (.program q) = resolve root q := by aesop
-
 /-- The build region: `self.build(memoMap, scope)` at the point (`Layer.ts:1920-1922`).
 census: layer.provide-dependency-first -/
 theorem regionCode_build (q : Point) (m : MemoMapId) (scope : Nat) :
@@ -1211,9 +1192,6 @@ census: layer.build-with-memo-map-service -/
 theorem regionCode_buildAdding (q : Point) (m : MemoMapId) (scope : Nat) :
     regionCode root (.buildAdding q m scope) =
       Prim.onSuccess (resolveLayer root q m scope) (.addCurrentMemoMap m) := by aesop
-
-theorem regionCode_construct (q : Point) (key : Option ServiceKey) :
-    regionCode root (.construct q key) = Prim.onSuccess (resolve root q) (.bindService key) := by aesop
 
 /-- `Context.add(CurrentMemoMap, memoMap)` on a built context, read back with the fiber
 context's reader (decisions row 176 (b)). -/
@@ -1279,12 +1257,6 @@ theorem updateThenK_context (u : Env.ContextUpdate) (body : Region) (prev : Ctx)
           (.bodyThen body prev flag)) := by
   simp only [updateThenK, Val.context?_context]
 
-theorem bindServiceK_some (key : ServiceKey) (v : Val) :
-    bindServiceK (some key) v = Prim.success (builtContext (Env.Context.empty.addV key v)) := rfl
-
-theorem bindServiceK_none (v : Val) :
-    bindServiceK none v = Prim.success (builtContext Env.Context.empty) := rfl
-
 theorem exitOfVal_reifyExitVal (e : ExitV) : exitOfVal (reifyExitVal e) = some e := by
   rw [reifyExitVal_eq_exitImage]
   exact exitImage.ofVal_toVal e
@@ -1331,12 +1303,6 @@ theorem provideLayerBodyK_context (p : Point) (built : Ctx)
     (h : (resolve root (p.child 1)).asExit? = none) :
     provideLayerBodyK root p (Val.context built) =
       updateContextAt (Env.ContextUpdate.provide built.services) (Region.program (p.child 1)) := by
-  simp only [provideLayerBodyK, Val.context?_context, h]
-
-/-- `provideContext` of an exit is that exit (`internal/effect.ts:2196`). -/
-theorem provideLayerBodyK_exit (p : Point) (built : Ctx) (exit : ExitV)
-    (h : (resolve root (p.child 1)).asExit? = some exit) :
-    provideLayerBodyK root p (Val.context built) = Prim.ofExit exit := by
   simp only [provideLayerBodyK, Val.context?_context, h]
 
 /-- The scope `scopedWith` made closes with the frame's exit (`internal/effect.ts:3967`).
@@ -1601,17 +1567,6 @@ theorem contEOf_caught (root : NativeEff) (p : Point) (c : CauseV) :
 
 theorem contEOf_onCause (root : NativeEff) (p : Point) (c : CauseV) :
     contEOf root (EffName.onCause p) c = resolve root (p.childWith 2 (Val.exitErr c)) := by aesop
-
-/-- The restoring continuation of a finalizer: the body's exit, whatever the finalizer
-answered (`Compile.lean:555`). -/
-theorem contAOf_restore (root : NativeEff) (ex : ExitV) (v : Val) :
-    contAOf root (EffName.restore ex) v = Prim.ofExit ex := by aesop
-
-/-- The merging continuation of a finalizer: the body's exit with the finalizer's cause
-(`Compile.lean:577`). -/
-theorem contEOf_merge (root : NativeEff) (ex : ExitV) (c : CauseV) :
-    contEOf root (EffName.merge ex) c =
-      Prim.ofExit (Exit.restoreAfterFinalizer ex (Exit.failure c)) := by aesop
 
 theorem badShape_eq : badShape = Prim.ofExit badShapeExit := by aesop
 

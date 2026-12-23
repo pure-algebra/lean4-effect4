@@ -245,8 +245,6 @@ theorem localRunC_waits {σ : Type} {host : Effects.Comodel (RowSig table) σ} {
     localRunC host root (n + 1) fr s st ctx = some (.waits fr.current s st ctx) := by
   simp only [localRunC, localStepC, hc, if_true, ha]
 
-
-
 theorem isCall_ofExit (ex : ExitV) : IsCall (Prim.ofExit ex) = false := by cases ex <;> rfl
 
 /-- The silent host answers no host call. -/
@@ -380,9 +378,6 @@ theorem Mcall_stuck {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrac
 
 theorem Mcall_armed {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrace) (t : Nat) :
     (Mcall fr s k tr t ctx).armed = [] := rfl
-
-theorem Mcall_state {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrace) (t : Nat) :
-    (Mcall fr s k tr t ctx).state = s := rfl
 
 theorem Mcall_fiber? {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrace) (t : Nat) :
     (Mcall fr s k tr t ctx).fiber? Api.root = some (callParkedAt fr k t ctx) := rfl

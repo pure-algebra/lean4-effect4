@@ -18,7 +18,6 @@ open Effect4.Machine.ForkLedger.Invariant Effect4.Program.Guard
 
 variable {L : Ledger} {Free : NCode → Prop}
 
-
 /-- The shared queue restriction retains the actual unlaunched race programs. -/
 theorem NoPending.held_eq (quiet : NoPending L) (m : NativeMachine)
     (pending : List Native.NCmd) (snapshot : List (Task EffName EffThunk Val Err Defect FiberId Ann)) :
@@ -60,7 +59,6 @@ theorem NoQueue.install_debit {L : Ledger} (quiet : NoQueue L)
     L.Balanced m [] [] (it.machine.update it.fiber) [] [] :=
   quiet.pending.install_debit m fiber it unique member afterUnique key debit
 
-
 theorem NoQueue.balance_iff (quiet : NoQueue L) (m n : NativeMachine) :
     L.Balanced m [] [] n [] [] ↔
       L.spent n + (L.state n.state + FiberSum.total L.fiber n) + L.issued m ≤
@@ -97,8 +95,6 @@ theorem Events.emit (events : Events L) (m : NativeMachine)
     have rest := ih (fun event member => allowed event (.tail _ member))
     omega
 
-
-
 def Transfer (before after : NativeMachine) (edit : Machine.Edit EffName EffThunk Val Err Defect FiberId Ann Ctx Stores NCode (FrameFiber EffName EffThunk Val Err Defect FiberId Ann) (FrameEvent EffName EffThunk Val Err Defect FiberId Ann)) : Prop :=
   after = edit.apply before ∧ (Ok before → Ok after ∧ L.Balanced before [] [] after [] [])
 
@@ -111,7 +107,6 @@ theorem transfer_path {before after : NativeMachine} {word}
     have first := edge.2 ok
     have last := ih first.1
     exact ⟨last.1, first.2.trans L last.2⟩
-
 
 /-- A local permission is threaded along the existing edit path beside its place transfer. -/
 def TransferOn (P : NativeMachine → Prop) (before after : NativeMachine)
@@ -175,16 +170,9 @@ theorem halt_transfer_at (m : NativeMachine) (why : Stuck) :
     Transfer (L := L) m (m.halt why) (.halt why) :=
   ⟨rfl, fun ok => ⟨halt_ok ok why, fields_balance m _ rfl rfl rfl rfl⟩⟩
 
-/-- The earlier zero-place API is the shared transfer instance. -/
-theorem halt_transfer (_quiet : NoQueue L) (m : NativeMachine) (why : Stuck) :
-    Transfer (L := L) m (m.halt why) (.halt why) :=
-  halt_transfer_at m why
-
-
 theorem race_transfer (quiet : NoQueue L) (m : NativeMachine) (race : Race EffName EffThunk Val Err Defect FiberId Ann) :
     Transfer (L := L) m (m.updateRace race) (.updateRace race) :=
   ⟨rfl, fun ok => ⟨updateRace_ok ok race, quiet.fields m _ rfl rfl rfl⟩⟩
-
 
 /-- Administrative race updates retain the selected row's program weight. -/
 theorem race_balance (weights : RaceWeights L) (m : NativeMachine)
@@ -206,19 +194,6 @@ theorem state_transfer (m : NativeMachine) (state : Stores)
     (bounded : L.state state ≤ L.state m.state) :
     Transfer (L := L) m {m with state := state} (.setState state) :=
   ⟨rfl, fun ok => ⟨state_ok ok state, PlaceLedger.state_balance L m state [] [] bounded⟩⟩
-
-theorem interrupt_transfer (control : Control L Free) (events : Events L)
-    (interp : Native.NInterp) (who : FiberId) (extra : ReasonAnnotations Ann)
-    (target : FiberId) (acc : NativeMachine × List Native.NCmd) :
-    Effect4.Contracts.Path (Transfer (L := L)) acc.1
-      (interruptEach interp who extra [target] acc).1 (Edits.interruptWord interp who extra target acc.1) := by
-  apply Edits.interrupt_path interp who extra
-  · intro m target old found
-    apply update_transfer control m old _ target found (StackLedger.interruptRecord_key interp (some who) extra old)
-    exact control.interruption (interruptCause interp (some who) extra old.id) old
-  · intro m target
-    exact emit_transfer events m [.interruptRecorded (some who) target]
-      (by intro event member; have same := List.mem_singleton.mp member; subst event; rfl)
 
 /-- The observer producer retains a supplied permission over its actual race keys. -/
 theorem observer_balance_on (control : Control L Free) (events : Events L)
@@ -277,29 +252,6 @@ theorem observer_balance_on (control : Control L Free) (events : Events L)
   · exact fun _ _ _ _ _ _ => ⟨rfl, True.intro⟩
   · exact fun _ _ _ _ _ _ _ _ _ => ⟨rfl, True.intro⟩
 
-/-- Zero-race observers use the same producer with the trivial permission. -/
-theorem observer_balance (control : Control L Free) (quiet : NoQueue L) (events : Events L)
-    (interp : Native.NInterp) (stores : StoreHooks L interp)
-    (id : FiberId) (exit : ExitV) (acc : NativeMachine × List Native.NCmd)
-    (observer : Observer) (ok : Ok acc.1) :
-    L.Balanced acc.1 [] [] (fireObserver interp id exit acc observer).1 [] [] :=
-  observer_balance_on control events interp stores (fun _ => True) (fun _ _ _ _ => trivial)
-    (fun m _ _ next _ _ _ _ => race_transfer quiet m next) id exit acc observer trivial ok
-
-/-- Distinct existing race keys let an observer retain nonzero unlaunched programs. -/
-theorem observer_balance_at (control : Control L Free) (weights : RaceWeights L) (events : Events L)
-    (interp : Native.NInterp) (stores : StoreHooks L interp)
-    (id : FiberId) (exit : ExitV) (acc : NativeMachine × List Native.NCmd)
-    (observer : Observer) (unique : (acc.1.races.map Race.id).Nodup) (ok : Ok acc.1) :
-    L.Balanced acc.1 [] [] (fireObserver interp id exit acc observer).1 [] [] := by
-  apply observer_balance_on control events interp stores
-    (fun m => (m.races.map Race.id).Nodup) (fun _ _ same held => same.symm ▸ held) _
-    id exit acc observer unique ok
-  intro m key old next found same programs distinct
-  refine ⟨rfl, fun valid => ⟨updateRace_ok valid next, ?_⟩⟩
-  exact race_balance weights m old next distinct
-    (by simpa only [RunMachine.id_of_race? found] using found) same programs
-
 theorem post_path_at (control : Control L Free) (events : Events L)
     (m : NativeMachine) (owner : FiberId) (priority : Nat)
     (task : Task EffName EffThunk Val Err Defect FiberId Ann) :
@@ -315,25 +267,10 @@ theorem post_path_at (control : Control L Free) (events : Events L)
       (by intro event member; have same := List.mem_singleton.mp member; subst event; rfl)
   · exact halt_transfer_at m (.unknownFiber owner)
 
-/-- The earlier zero-place API is the shared transfer instance. -/
-theorem post_path (control : Control L Free) (_quiet : NoQueue L) (events : Events L)
-    (m : NativeMachine) (owner : FiberId) (priority : Nat)
-    (task : Task EffName EffThunk Val Err Defect FiberId Ann) :
-    Effect4.Contracts.Path (Transfer (L := L)) m (m.postTask owner priority task)
-      (Edits.postTaskWord m owner priority task) :=
-  post_path_at control events m owner priority task
-
-
 theorem drain_balance_at (control : Control L Free) (events : Events L)
     (m : NativeMachine) (owed : List (Owed NCode)) (ok : Ok m) :
     L.Balanced m [] [] (drainOwed m owed).1 [] [] :=
   (transfer_path (Edits.drain_path (post_path_at control events) m owed) ok).2
-
-/-- The earlier zero-place API is the shared transfer instance. -/
-theorem drain_balance (control : Control L Free) (_quiet : NoQueue L) (events : Events L)
-    (m : NativeMachine) (owed : List (Owed NCode)) (ok : Ok m) :
-    L.Balanced m [] [] (drainOwed m owed).1 [] [] :=
-  drain_balance_at control events m owed ok
 
 theorem Control.fiberEdits_balance_at (control : Control L Free)
     (m : NativeMachine) (word : List (FiberEdit Err Defect FiberId Ann)) (ok : Ok m) :
@@ -349,12 +286,6 @@ theorem Control.fiberEdits_balance_at (control : Control L Free)
   rw [state, races, trace]
   dsimp only
   omega
-
-/-- The earlier zero-place API is the shared transfer instance. -/
-theorem Control.fiberEdits_balance (control : Control L Free) (_quiet : NoQueue L)
-    (m : NativeMachine) (word : List (FiberEdit Err Defect FiberId Ann)) (ok : Ok m) :
-    L.Balanced m [] [] (applyFiberEdits word m).1 [] [] :=
-  control.fiberEdits_balance_at m word ok
 
 theorem link_balance_at (control : Control L Free) (events : Events L)
     (interp : Native.NInterp) (stores : StoreHooks L interp)
@@ -382,14 +313,6 @@ theorem link_balance_at (control : Control L Free) (events : Events L)
   have kept := transfer_path plan ok
   exact kept.2.trans L (control.fiberEdits_balance_at _ _ kept.1)
 
-/-- The earlier zero-place API is the shared transfer instance. -/
-theorem link_balance (control : Control L Free) (_quiet : NoQueue L) (events : Events L)
-    (interp : Native.NInterp) (stores : StoreHooks L interp)
-    (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) (m : NativeMachine) (ok : Ok m) :
-    L.Balanced m [] [] (linkScope interp m mode scope target who extra).1 [] [] :=
-  link_balance_at control events interp stores mode scope target who extra m ok
-
 theorem Control.replace_changed (control : Control L Free) (old next : NFiber)
     (key : next.id = old.id) (free : Free next.frame.current)
     (saved : next.frame.stack = old.frame.stack) (count : next.currentOpCount ≤ old.currentOpCount) :
@@ -404,11 +327,6 @@ theorem Control.clear_changed (control : Control L Free) (old next : NFiber)
   have metadata := control.metadata {old with frame.stack := []} next key active saved count
   exact Nat.le_trans metadata (control.clear old)
 
-theorem quiet_funded (quiet : NoQueue L) (cap : Nat) (m : NativeMachine)
-    (pending : List Native.NCmd) (snapshot : List (Task EffName EffThunk Val Err Defect FiberId Ann)) :
-    L.Funded cap m pending snapshot ↔ L.Funded cap m [] [] := by
-  simp only [PlaceLedger.Funded, quiet.held_eq]
-
 theorem settle_balance_at (control : Control L Free) (quiet : NoPending L)
     (id : FiberId) (rest : List Native.NCmd) (it : Native.NIter) (ok : Ok it.machine) :
     L.Balanced (it.machine.update it.fiber) [] [] (settle id rest it).1 [] [] := by
@@ -422,12 +340,6 @@ theorem settle_balance_at (control : Control L Free) (quiet : NoPending L)
     (fun id exit => quiet.commands (.finish id exit)) id rest it [] ok.idsUnique
   simpa only [PlaceLedger.Balanced, quiet.held_eq] using settled
 
-/-- The earlier zero-place API is the shared transfer instance. -/
-theorem settle_balance (control : Control L Free) (quiet : NoQueue L)
-    (id : FiberId) (rest : List Native.NCmd) (it : Native.NIter) (ok : Ok it.machine) :
-    L.Balanced (it.machine.update it.fiber) [] [] (settle id rest it).1 [] [] :=
-  settle_balance_at control quiet.pending id rest it ok
-
 theorem settle_bookkeeping_at (control : Control L Free) (quiet : NoPending L)
     (m : NativeMachine) (old : NFiber) (it : Native.NIter) (rest : List Native.NCmd)
     (ok : Ok it.machine) (found : m.fiber? old.id = some old)
@@ -440,16 +352,6 @@ theorem settle_bookkeeping_at (control : Control L Free) (quiet : NoPending L)
     exact found
   have installed := control.update it.machine old it.fiber ok stored key weight
   exact (before.trans L installed).trans L (settle_balance_at control quiet old.id rest it ok)
-
-/-- The earlier zero-place API is the shared transfer instance. -/
-theorem settle_bookkeeping (control : Control L Free) (quiet : NoQueue L)
-    (m : NativeMachine) (old : NFiber) (it : Native.NIter) (rest : List Native.NCmd)
-    (ok : Ok it.machine) (found : m.fiber? old.id = some old)
-    (rows : it.machine.fibers = m.fibers) (key : it.fiber.id = old.id)
-    (weight : L.fiber it.fiber ≤ L.fiber old)
-    (before : L.Balanced m [] [] it.machine [] []) :
-    L.Balanced m [] [] (settle old.id rest it).1 [] [] :=
-  settle_bookkeeping_at control quiet.pending m old it rest ok found rows key weight before
 
 theorem spawn_balance_at (control : Control L Free) (events : Events L)
     (interp : Native.NInterp) (m : NativeMachine) (parent : NFiber) (program : NCode)
@@ -468,13 +370,5 @@ theorem spawn_balance_at (control : Control L Free) (events : Events L)
   have emitted := events.emit stamped [.forked parent.id ⟨m.nextId⟩ options.daemon]
     (by intro event member; have same := List.mem_singleton.mp member; subst event; rfl)
   exact (added.trans L metadata).trans L emitted
-
-/-- The earlier zero-place API is the shared transfer instance. -/
-theorem spawn_balance (control : Control L Free) (_quiet : NoQueue L) (events : Events L)
-    (interp : Native.NInterp) (m : NativeMachine) (parent : NFiber) (program : NCode)
-    (options : Supervision.ForkOptions) (site : List Nat) (free : Free program) :
-    L.Balanced m [] [] (spawn interp m parent program options site).1 [] [] :=
-  spawn_balance_at control events interp m parent program options site free
-
 
 end Effect4.Program.PlaceFunding

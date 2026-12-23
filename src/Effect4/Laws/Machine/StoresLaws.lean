@@ -81,45 +81,11 @@ theorem Val.validIn_promise (s : Stores) (k : DeferredKey) :
   rw [Val.validIn_eq_handles]
   simp only [Store.Val.handles, List.all_cons, List.all_nil, Bool.and_true]
   rfl
-theorem Val.validIn_scopeHandle (s : Stores) (key : Nat) :
-    Val.validIn s (Val.scopeHandle key) = (s.scopes.entryAt key).isSome := by
-  rw [Val.validIn_eq_handles]
-  simp only [Store.Val.handles, List.all_cons, List.all_nil, Bool.and_true]
-  rfl
 theorem Val.validIn_memoMap (s : Stores) (id : MemoMapId) :
     Val.validIn s (Val.memoMap id) = (s.memo.mapAt id).isSome := by
   rw [Val.validIn_eq_handles]
   simp only [Store.Val.handles, List.all_cons, List.all_nil, Bool.and_true]
   rfl
-theorem Val.validIn_fiber (s : Stores) (id : FiberId) : Val.validIn s (Val.fiber id) = true := by
-  rw [Val.validIn_eq_handles]
-  rfl
-theorem Val.validIn_exitOk (s : Stores) (v : Val) : Val.validIn s (Val.exitOk v) = Val.validIn s v := by
-  simp only [Val.validIn_eq_handles, Store.Val.handles, Store.Val.handlesList_cons,
-    Store.Val.handlesList_nil, List.append_nil]
-
-theorem Val.validIn_list (s : Stores) (values : List Val) :
-    Val.validIn s (Val.list values) = values.all (Val.validIn s) := by
-  rw [Val.validIn_eq_handles]
-  change (Store.Val.handlesList values).all _ = _
-  rw [Store.Val.handlesList_eq_flatMap, List.all_flatMap]
-  congr 1
-  funext value
-  exact (Val.validIn_eq_handles s value).symm
-
-theorem Val.validInList_eq_handlesList (s : Stores) (values : List Val)
-    (ih : ∀ x ∈ values, x.validIn s = x.handles.all fun h => s.handleValid h.1 h.2) :
-    Val.validInList s values =
-      (Store.Val.handlesList values).all fun h => s.handleValid h.1 h.2 := by
-  rw [Bool.eq_iff_iff, Val.validInList_eq_all, Store.Val.handlesList_eq_flatMap,
-    List.all_flatMap, List.all_eq_true, List.all_eq_true]
-  constructor
-  · intro valid x member
-    rw [← ih x member]
-    exact valid x member
-  · intro valid x member
-    rw [ih x member]
-    exact valid x member
 
 /-- A reified failed exit is valid everywhere: its cause writes no handle. -/
 theorem Val.validIn_exitErr (s : Stores) (cause : CauseV) : Val.validIn s (Val.exitErr cause) = true := by
@@ -280,11 +246,6 @@ theorem SyncOp.validIn_mono {s s' : Stores} (hle : s.le s') (o : SyncOp)
 theorem refPeek_eq_some_of_lt (heap : RefHeap) (cell : RefKey) (h : cell.index < heap.length) :
     refPeek heap cell = some heap[cell.index] :=
   List.getElem?_eq_getElem h
-
-/-- A key that reads is in range. -/
-theorem lt_of_refPeek_eq_some {heap : RefHeap} {cell : RefKey} {a : Val}
-    (h : refPeek heap cell = some a) : cell.index < heap.length :=
-  (List.getElem?_eq_some_iff.mp h).1
 
 /-- The heap never shrinks under one `refStep` (plan §3.2, ENSURES 11): `refMake` appends, and
 every other heap row is a kernel row, which writes back one cell or nothing
@@ -1444,9 +1405,6 @@ invariant, `memoComplete`'s write-back of the entry it read is the identity
 def Stores.MemoIdsOk (s : Stores) : Prop :=
   (s.memo.map (·.id)).Nodup ∧ ∀ i ∈ s.memo.map (·.id), i.index < s.nextName
 
-theorem Stores.empty_memoIdsOk : Stores.empty.MemoIdsOk :=
-  ⟨List.nodup_nil, fun _ h => nomatch h⟩
-
 namespace MemoWorld
 
 theorem setMap_ids (w : MemoWorld) (m : MemoMap) : (w.setMap m).map (·.id) = w.map (·.id) := by
@@ -1976,10 +1934,6 @@ def Stores.MemoObserved (s : Stores) : Prop := ∀ m ∈ s.memo, ∀ e ∈ m.ent
 instance (s : Stores) : Decidable s.MemoKeysNodup := by unfold Stores.MemoKeysNodup; infer_instance
 
 instance (s : Stores) : Decidable s.MemoObserved := by unfold Stores.MemoObserved; infer_instance
-
-theorem Stores.empty_memoKeysNodup : Stores.empty.MemoKeysNodup := fun _ h => nomatch h
-
-theorem Stores.empty_memoObserved : Stores.empty.MemoObserved := fun _ h => nomatch h
 
 /-- In a list keyed once, two entries under one key are one entry. -/
 private theorem eq_of_nodup_keys : ∀ {l : List (LayerId × MemoEntry)},

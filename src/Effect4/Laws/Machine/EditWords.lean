@@ -61,12 +61,6 @@ theorem postTask_path
     simp only [postTaskWord, found]
     exact .cons (updated old found) (.cons (armed _) (.cons (scheduled _) (.nil _)))
 
-theorem arm_word (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (owner : FiberId) :
-    m.arm owner = run [.arm owner] m := rfl
-
-theorem disarm_word (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (owner : FiberId) :
-    m.disarm owner = run [.disarm owner] m := rfl
-
 def drainWord (m : RunMachine ν σ β ε δ ι α χ St κ φ η) :
     List (Owed κ) → List (Edit ν σ β ε δ ι α χ St κ φ η)
   | [] => []

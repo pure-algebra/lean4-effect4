@@ -201,11 +201,6 @@ theorem Point.childWith_keys (p : Point) (i : Nat) (v : Val) : (p.childWith i v)
   simp only [Point.keys, Point.childWith, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
     List.append_nil, List.append_assoc]
 
-theorem Point.childWith2_keys (p : Point) (i : Nat) (v w : Val) :
-    (p.childWith2 i v w).keys = p.keys ++ v.keys ++ w.keys := by
-  simp only [Point.keys, Point.childWith2, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
-    List.append_nil, List.append_assoc]
-
 /-! ## The embedding of the stores' programs -/
 
 theorem embed_keys : ∀ p : Program, primKeys EffName.keys EffThunk.keys (embed p) = primKeys Name.keys Thunk.keys p
@@ -227,8 +222,6 @@ theorem embed_keys : ∀ p : Program, primKeys EffName.keys EffThunk.keys (embed
   | .yieldNowWith _ => rfl
   | .async r s c => by cases c <;> rfl
   | .asyncFinalizer _ => rfl
-
-theorem embed_programKeys (p : Program) : nativeKeys (embed p) = programKeys p := embed_keys p
 
 theorem embedAction_keys (a : WithFiberAction Name Thunk Val Err Defect FiberId Ann Ctx) :
     (embedAction a).keys EffName.keys EffThunk.keys = a.keys Name.keys Thunk.keys := by

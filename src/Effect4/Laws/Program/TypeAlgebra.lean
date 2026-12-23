@@ -208,20 +208,6 @@ theorem hasTy_productMembers (v : Val) (a b : Ty) (allocated : List String) :
       exact ⟨ta, hta, tb, htb, hx, hy⟩
   · simp
 
-/-- Every valid snapshot follows the same element rule as an ordinary list. -/
-theorem hasTy_fibers (ids : List FiberId) (inner : Ty) (allocated : List String) :
-    Val.hasTy (Val.fibers ids) (.list inner) allocated =
-      ids.all (fun id => Val.hasTy (Val.fiber id) inner allocated) := by
-  change (match Val.snapshot? (Val.fibers ids) with
-    | some ids => ids.all (fun id => Val.hasTy (Val.fiber id) inner allocated)
-    | none => false) = _
-  rw [Val.snapshot?_fibers]
-
-theorem hasTy_fibers_nil (inner : Ty) (allocated : List String) :
-    Val.hasTy (Val.fibers []) (.list inner) allocated = true := by
-  rw [hasTy_fibers]
-  rfl
-
 /-! ### The three normalisation facts -/
 
 /-- Normalization of `never` preserves value typing. -/
@@ -417,11 +403,6 @@ theorem hasTy_normalize (t : Ty) (v : Val) (allocated : List String) :
   | causeOf e ih => exact hasTy_normalize_causeOf e v allocated ih
   | exitOf a e iha ihe => exact hasTy_normalize_exitOf a e v allocated iha ihe
   | union a b iha ihb => exact hasTy_normalize_union a b v allocated iha ihb
-
-theorem hasTy_of_normalize_eq {a b : Ty} (h : a.normalize = b.normalize)
-    (v : Val) (allocated : List String) :
-    Val.hasTy v a allocated = Val.hasTy v b allocated := by
-  rw [← hasTy_normalize a, ← hasTy_normalize b, h]
 
 end Effect4.Program
 
@@ -1514,10 +1495,6 @@ theorem join_unknown (t : Ty) : join t unknown = unknown :=
     (normal_normalize (.union t unknown)) Normal.unknown
     (sub_unknown (join t unknown))
     (OrderProof.sub_normalize_union_right sub_trans t unknown)
-
-/-- The mirror of `join_never_right`. -/
-theorem join_unknown_left (t : Ty) : join unknown t = unknown := by
-  rw [join_comm]; exact join_unknown t
 
 /-! ### Membership in the least upper bound (S4c, part 4 commit 2, 2026-09-12)
 

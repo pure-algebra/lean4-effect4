@@ -29,7 +29,6 @@ theorem StackCertificates.policy_map (root : ProgramSource) (world : World)
     exact ⟨site, program, environment, type, here, node, checked,
       maps parameter type admitted, values, ih _ rest⟩
 
-
 /-- Ambient stack evidence retains the unchanged unit stack judgment.
 Consumer: the original value and view typing producers used by source admission. -/
 theorem ambientStackTyped_erases {root : ProgramSource} {w : World} {available : Env.Requirement}
@@ -75,14 +74,6 @@ theorem ambientPointTyped_mono {root : ProgramSource} {w w' : World} (ordered : 
     AmbientPointTyped root w' available point type :=
   ⟨pointTyped_mono ordered typed.1, ambientStackTyped_mono ordered typed.2⟩
 
-/-- The same point input admits a larger available row without changing its type certificate.
-Consumer: actual provider installed-map coverage in the ambient source denotation proof. -/
-theorem ambientPointTyped_widen {root : ProgramSource} {w : World}
-    {available later : Env.Requirement} (bound : Row.Subset available later)
-    {point : Point} {type : EffTy} (typed : AmbientPointTyped root w available point type) :
-    AmbientPointTyped root w later point type :=
-  ⟨typed.1, ambientStackTyped_widen bound typed.2⟩
-
 /-- Region argument certificates use the same stack-fold world law.
 Consumer: actual protected-entry bodies captured before a later-world execution. -/
 theorem regionStackTyped_mono {source : ProgramSource} {before after : World}
@@ -98,16 +89,5 @@ theorem regionStackTyped_widen {source : ProgramSource} {world : World}
     (certificate : RegionStackTyped source world before region) :
     RegionStackTyped source world after region :=
   ambientStackTyped_widen inclusion certificate
-
-/-- The actual merged context retains issued argument requirements.
-Consumer: BodyCoverage at the provider's installed-context entry. -/
-theorem regionStackTyped_installed {source : ProgramSource} {world : World}
-    {available : Env.Requirement} {region : Region} (previous supplied : Env.Ctx)
-    (covered : previous.Satisfies available)
-    (certificate : RegionStackTyped source world available region) :
-    RegionStackTyped source world (previous.merge supplied).keysRow region := by
-  have actual := Provision.satisfies_merge_left previous supplied available covered
-  have inclusion := (Provision.satisfies_iff_subset_keysRow (previous.merge supplied) available).mp actual
-  exact regionStackTyped_widen inclusion certificate
 
 end Effect4.Program.Typed

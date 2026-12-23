@@ -27,42 +27,11 @@ private theorem find_append_miss {α : Type _} (p : α → Bool) (xs : List α) 
     rfl
   rw [List.find?_append, hs, Option.or_none]
 
-theorem originOf_absent (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (id : FiberId)
-    (hf : m.fiber? id = none) : m.originOf id = none := by
-  simp only [RunMachine.originOf, hf]
-
-theorem originOf_root (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (id : FiberId)
-    (f : RunFiber ν σ β ε δ ι α χ κ φ)
-    (hf : m.fiber? id = some f) (hr : m.forkRecord? id = none) :
-    m.originOf id = some .root := by
-  simp only [RunMachine.originOf, hf, hr]
-
-theorem originOf_forked (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (id : FiberId)
-    (f : RunFiber ν σ β ε δ ι α χ κ φ) (record : ForkRecord)
-    (hf : m.fiber? id = some f) (hr : m.forkRecord? id = some record) :
-    m.originOf id = some (.forked record.parent record.daemon record.site) := by
-  simp only [RunMachine.originOf, hf, hr]
-
-theorem forkRecord_nextId_none (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
-    (below : ∀ record ∈ m.forks, record.child.value < m.nextId) :
-    m.forkRecord? ⟨m.nextId⟩ = none := by
-  apply List.find?_eq_none.mpr
-  intro record hr he
-  have he := of_decide_eq_true he
-  have hb := below record hr
-  have hv := congrArg FiberId.value he
-  simp only at hv
-  omega
-
 variable [core : FiberCore ν β ε δ ι α κ φ]
 variable (interp : RunInterp ν σ β ε δ ι α χ St κ)
 variable (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
 variable (parent : RunFiber ν σ β ε δ ι α χ κ φ) (program : κ)
 variable (options : Supervision.ForkOptions) (site : List Nat)
-
-theorem spawn_forks :
-    (spawn interp m parent program options site).1.forks =
-      m.forks ++ [(ForkRecord.mk ⟨m.nextId⟩ parent.id options.daemon site)] := rfl
 
 theorem spawn_forkRecord_new (hr : m.forkRecord? ⟨m.nextId⟩ = none) :
     (spawn interp m parent program options site).1.forkRecord? ⟨m.nextId⟩ =

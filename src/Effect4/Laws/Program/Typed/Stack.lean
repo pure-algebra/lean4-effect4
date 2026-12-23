@@ -173,10 +173,6 @@ theorem walk_saved {root : ProgramSource} {hooks : FrameProtocols} {w : World} {
     (hp : InterruptProvenance x) : WalkTyped root hooks w tout (x, none) :=
   .inl ⟨tin, code, stack, hp⟩
 
-theorem walk_done {root : ProgramSource} {hooks : FrameProtocols} {w : World} {tout : EffTy}
-    {x : RSaved} {ex : ExitV} (h : ExitOk w tout ex) : WalkTyped root hooks w tout (x, some ex) :=
-  h
-
 /-! ## The walk -/
 
 theorem popR_typed (root : ProgramSource) (interp : RInterp) (hooks : FrameProtocols)

@@ -414,29 +414,6 @@ def MaskInv : Bool → List ScopeFrame → Prop
   | b, .finalizerMask flag :: rest => b = false ∧ MaskInv flag rest
   | b, _ :: rest => MaskInv b rest
 
-theorem maskInv_nil (b : Bool) : MaskInv b [] := trivial
-
-theorem maskInv_resume (b : Bool) (kind : GuardKind) (K : ExitV → RProgram) (rest : List ScopeFrame) :
-    MaskInv b (.resume kind K :: rest) = MaskInv b rest := by aesop
-
-theorem maskInv_answer (b : Bool) (k : ExitV → RProgram) (rest : List ScopeFrame) :
-    MaskInv b (.answer k :: rest) = MaskInv b rest := by aesop
-
-theorem maskInv_restoreMask (b flag : Bool) (rest : List ScopeFrame) :
-    MaskInv b (.restoreMask flag :: rest) = MaskInv flag rest := by aesop
-
-theorem maskInv_finalizerMask (b flag : Bool) (rest : List ScopeFrame) :
-    MaskInv b (.finalizerMask flag :: rest) = (b = false ∧ MaskInv flag rest) := by aesop
-
-theorem maskInv_asyncFinalizer (b : Bool) (name : EffName) (rest : List ScopeFrame) :
-    MaskInv b (.asyncFinalizer name :: rest) = MaskInv b rest := by aesop
-
-theorem maskInv_iter (b : Bool) (name : EffName) (rest : List ScopeFrame) :
-    MaskInv b (.iter name :: rest) = MaskInv b rest := by aesop
-
-theorem maskInv_loop (b : Bool) (name : EffName) (cursor : Val) (rest : List ScopeFrame) :
-    MaskInv b (.loop name cursor :: rest) = MaskInv b rest := by aesop
-
 /-- The saved-state relation of the book: control bits equal, currents in `CodeMeans`,
 stacks in `StackMeans`, and the term's mask discipline. -/
 def Means (root : NativeEff) (f₁ : FFiber) (f₂ : RSaved) : Prop :=
@@ -466,19 +443,6 @@ theorem codeMeans_of_deliversV (root : NativeEff) {k : Val → RProgram} (hk : D
 
 theorem prepareR_pure (completed : List (FiberId × ExitV)) (ex : ExitV) :
     prepareR completed (.pure ex) = .pure ex := by aesop
-
-theorem prepareR_construct (completed : List (FiberId × ExitV)) (k : List (FiberId × ExitV) → RProgram) :
-    prepareR completed (.vis (.inr .construction) k) = prepareR completed (k completed) := by aesop
-
-theorem prepareR_guard (completed : List (FiberId × ExitV)) (kind : GuardKind)
-    (g : Option ExitV → RProgram) :
-    prepareR completed (.vis (.inr (.guard_ kind)) g) =
-      .vis (.inr (.guard_ kind)) fun
-        | none => prepareR completed (g none)
-        | some ex => g (some ex) := rfl
-
-theorem prepareR_store (completed : List (FiberId × ExitV)) (o : SyncOp) (k : Val → RProgram) :
-    prepareR completed (.vis (.inl o) k) = .vis (.inl o) k := by aesop
 
 /-- On any fiber operation but `construction` and a guard, `prepareR` is the identity. -/
 theorem prepareR_fiber (completed : List (FiberId × ExitV)) (op : FiberOp) (k : op.answer → RProgram)
@@ -532,9 +496,6 @@ theorem delivers_seqR_bind {k : Val → RProgram} {h : ExitV → RProgram} (hk :
   | success v =>
     have := delivers_bind hk hd (.success v)
     exact this
-
-theorem unguardTail_bind (K h : ExitV → RProgram) :
-    (fun ex => (unguardTail K ex).bind h) = unguardTail fun ex => (K ex).bind h := by aesop
 
 /-! ## Closure under delivering tails and under `prepareR` -/
 

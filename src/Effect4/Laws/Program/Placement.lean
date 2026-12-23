@@ -58,12 +58,4 @@ def OncePlaced : Node NativeOp → List Nat → Bool
       | some c => OncePlaced c rest
       | none => false
 
-/-- A node once-placed below a fork's program: the walk starts at the node at `site`, the
-program that a fiber forked there runs. -/
-def OncePlacedBelow (root : Node NativeOp) (site : List Nat) (q : List Nat) : Bool :=
-  site.isPrefixOf q &&
-    match root.at_ site with
-    | some n => OncePlaced n (q.drop site.length)
-    | none => false
-
 end Effect4.Program

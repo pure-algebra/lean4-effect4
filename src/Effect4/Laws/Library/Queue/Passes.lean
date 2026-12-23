@@ -41,14 +41,6 @@ theorem removeTaker_eval {Γ : List Ty} (ts : Step Γ (.list takerTy)) (id : Ste
   exact congrArg (fun key => !(Model.deferredEqual Leaves.deferredKeys t.2.1 key))
     (Step.eval_lift Leaves.deferredKeys id vs t)
 
-/-- Head membership compares only the first waiting taker. -/
-theorem isHead_eval {Γ : List Ty} (ts : Step Γ (.list takerTy)) (id : Step Γ idTy)
-    (vs : Inputs Leaves.deferredKeys Γ) :
-    (Data.isHead ts id).eval Leaves.deferredKeys vs =
-      ((ts.eval Leaves.deferredKeys vs).take 1).any
-        (fun t => Model.deferredEqual Leaves.deferredKeys t.2.1 (id.eval Leaves.deferredKeys vs)) :=
-  enrolled_eval (.take ts (.nat 1)) id vs
-
 /-- Entering offers append their remaining messages in arrival order. -/
 theorem gained_eval {Γ : List Ty} (A : Ty) (room : Step Γ .nat)
     (ms : Step Γ (.list A)) (os : Step Γ (.list (offerTy A)))
@@ -71,7 +63,6 @@ theorem removeOffer_eval {Γ : List Ty} (A : Ty) (ts : Step Γ (.list (offerTy A
     ((Step.rename (Δ := (offerTy A) :: Γ) (fun x => .there (offerTy A) x) id).eval (Γ := (offerTy A) :: Γ) Leaves.deferredKeys (t, vs))) = _
   exact congrArg (fun key => !(Model.deferredEqual Leaves.deferredKeys t.2.2.1 key))
     (Step.eval_lift Leaves.deferredKeys id vs t)
-
 
 /-- Hint renewal maps the matching taker's canonical record once. -/
 theorem renewHint_eval {Γ : List Ty} (ts : Step Γ (.list takerTy)) (id hint : Step Γ idTy)

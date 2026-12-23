@@ -52,12 +52,6 @@ theorem raceCompleteFirst_keeps (s : RaceAllState β ε δ ι α) (child : Fiber
   · rw [raceCompleteFirst_unknown s child exit hlive]
     exact haccepted
 
-/-- The consumer combines first acceptance with later cleanup callbacks. -/
-theorem firstExit_retains (s : RaceAllState β ε δ ι α) (first later : FiberId)
-    (exit other : Exit β ε δ ι α) (hlive : first ∈ s.live) (hopen : s.accepted = none) :
-    (raceCompleteFirst (raceCompleteFirst s first exit) later other).accepted = some exit := by
-  aesop (rule_sets := [Effect4.Fibers])
-
 end Effect4.Supervision
 
 namespace Effect4.Machine
@@ -76,12 +70,6 @@ theorem withFiber_raceAllFirst {χ : Type u} {St : Type (max u v)}
     (entrants : List (Prim ν σ β ε δ ι α)) (site : Option (List Nat) := none) :
     evaluatePrim.withFiber interp m f yielding (.raceAllFirst entrants site) =
       beginRace interp m f yielding entrants site .firstExit := rfl
-
-/-- The legacy mode leaves selected-child data unchanged. -/
-theorem Race.afterExit_firstSuccess (race : Race ν σ β ε δ ι α κ)
-    (child : FiberId) (exit : Exit β ε δ ι α) (hmode : race.mode = .firstSuccess) :
-    race.afterExit child exit = { race with state := Supervision.raceComplete race.state child exit } := by
-  simp only [Race.afterExit, hmode, Supervision.raceCompleteWith]
 
 /-- The actual first-exit observer records the selected entrant and full exit together. -/
 @[semantics "reactive-scheduling" (requirement := R4)]

@@ -227,11 +227,6 @@ theorem promise_inj {a b : DeferredKey} (h : Val.promise a = Val.promise b) : a 
       cases h
       rfl
 
-/-- The `nat` column never reads the allocation table. -/
-theorem hasTy_nat_allocated (v : Val) (allocated : List String) :
-    Val.hasTy v .nat allocated = Val.hasTy v .nat := by
-  simp only [Val.hasTy]
-
 /-- A lookup in a list grown by one element is an old lookup or the new element. -/
 theorem getElem?_append_singleton_cases {α : Type} {heap : List α} {v x : α} {i : Nat}
     (h : (heap ++ [v])[i]? = some x) :

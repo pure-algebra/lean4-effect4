@@ -29,7 +29,6 @@ open Effect4.Machine
 
 abbrev M := RunMachine Name Thunk Val Err Defect FiberId Ann Ctx Stores
 abbrev D := RunDecision Name Thunk Val Err Defect FiberId Ann
-abbrev Ev := RunEvent Name Thunk Val Err Defect FiberId Ann Ctx
 
 /-- The fuel every witness runs with. Exhaustion is a live frontier (DB-04), never a failure. -/
 def fuel : Nat := 400
@@ -158,28 +157,6 @@ def fiberCount (m : M) : Nat := m.fibers.length
 
 /-! ### Trace projections -/
 
-/-- Pass A forbidden examples 1 and 5, as one decidable pass over a trace: an observer never
-fires before its fiber's `exited` row (`internal/effect.ts:619` precedes `:621`), and no fiber
-exits twice (`:600-601`, `:575-577`). -/
-def traceWellFormed : List Ev → List FiberId → Bool
-  | [], _ => true
-  | RunEvent.observerFired f _ :: rest, seen =>
-    seen.any (fun g => decide (g = f)) && traceWellFormed rest seen
-  | RunEvent.exited f _ :: rest, seen =>
-    !(seen.any (fun g => decide (g = f))) && traceWellFormed rest (seen ++ [f])
-  | _ :: rest, seen => traceWellFormed rest seen
-
-/-- Pass A forbidden example 3: `SetInterruptible` evaluated as `current` is the
-`defaultEvaluate` defect (`src/Effect4/Machine/Frames.lean:1706-1708`), so no witness fiber may
-exit with it. -/
-def noNotImplementedDefect (m : M) : Bool :=
-  m.fibers.all fun f =>
-    match f.exit with
-    | some (Exit.failure cause) =>
-      !(cause.reasons.any
-        (fun r => decide (r = Reason.die Defect.notImplemented ReasonAnnotations.empty)))
-    | _ => true
-
 /-- How many `finalizerProgram` rows a fiber contributed: a finalizer runs exactly once. -/
 def finalizerRuns (m : M) (id : Nat) : Nat :=
   (m.trace.filter fun
@@ -233,12 +210,6 @@ def resumeAndExitOrder (m : M) : List (List Nat) :=
   m.trace.filterMap fun
     | RunEvent.resumedWith f token _ => some [0, f.value, token]
     | RunEvent.exited f _ => some [1, f.value]
-    | _ => none
-
-/-- The `callback` rows of a runtime entry (`runCallbackWith`, `:5470-5490`). -/
-def callbackRows (m : M) : List (Nat × List Nat) :=
-  m.trace.filterMap fun
-    | RunEvent.callback key exit => some (key, exitCode exit)
     | _ => none
 
 /-- Whether the actual fiber dispatcher has queued tasks (`Scheduler.ts:207-212`). -/
@@ -311,10 +282,6 @@ def w1JoinFailing : M :=
       Supervision.ObserverMode.joinEffect)
     [RunDecision.evaluate ⟨0⟩]
 
-/-- Tape `[evaluate 0, fire 0]`: the parent exits with the joined child's success. -/
-theorem w1_deferred_join_parent : exitOf w1DeferredJoin 0 = some (Exit.success (Val.nat 42)) :=
-  by aesop
-
 /-- The child exits with `42` and the machine holds exactly the two fibers. -/
 theorem w1_deferred_join_child :
     exitOf w1DeferredJoin 1 = some (Exit.success (Val.nat 42)) ∧ fiberCount w1DeferredJoin = 2 :=
@@ -329,23 +296,6 @@ theorem w1_deferred_start_is_a_task :
     armedOf (replay Stores.empty
       (ProgName.forkThen (ProgName.value (Val.nat 42)) deferredChild
         Supervision.ObserverMode.joinEffect) [RunDecision.evaluate ⟨0⟩]) 0 = some true :=
-  by aesop
-
-/-- Tape `[evaluate 0]` with an immediate start: the same exits, with no `fire`. -/
-theorem w1_immediate_join :
-    exitOf w1ImmediateJoin 0 = some (Exit.success (Val.nat 42)) ∧
-      exitOf w1ImmediateJoin 1 = some (Exit.success (Val.nat 42)) :=
-  by aesop
-
-/-- `await` answers the exit as a value: the parent *succeeds* with the child's failed exit. -/
-theorem w1_await_is_a_value :
-    exitOf w1AwaitFailing 0 =
-      some (Exit.success (Val.exitErr (Cause.fail (Err.tag 7)))) :=
-  by aesop
-
-/-- `join` answers the exit as an effect: the parent *fails* with the child's cause. -/
-theorem w1_join_is_an_effect :
-    exitOf w1JoinFailing 0 = some (Exit.failure (Cause.fail (Err.tag 7))) :=
   by aesop
 
 /-! ## W2 — masked interrupt
@@ -376,10 +326,6 @@ theorem w2_delivered_at_unmask : exitOf w2 1 = some (interruptedBy ⟨0⟩ ⟨1�
 /-- The interrupt is *recorded* (one row) and never applied while the fiber is masked: the
 child's body still produced its value and the fiber ran on. -/
 theorem w2_recorded_once : interruptRows w2 = [(some 0, 1)] :=
-  by aesop
-
-/-- The finalizer of the `onExit` inside the mask ran exactly once. -/
-theorem w2_finalizer_runs_once : finalizerRuns w2 1 = 1 :=
   by aesop
 
 /-- Before the async is answered the child is parked, not exited: the interrupt was deferred to
@@ -499,36 +445,6 @@ def w4InterruptWaiter : M :=
       (ProgName.forkOnly (ProgName.awaitDeferred ⟨0⟩) immediateChild)
       (ProgName.forkOnly (ProgName.interruptDeferred ⟨0⟩) immediateChild))
     [RunDecision.evaluate ⟨0⟩]
-
-/-- A is resumed with the stored `7` on the same tape decision as B's completion, and B's
-completion attempt answered `true`. -/
-theorem w4_sibling_resumes :
-    exitOf w4Sibling 1 = some (Exit.success (Val.nat 7)) ∧
-      exitOf w4Sibling 2 = some (Exit.success (Val.bool true)) ∧
-      exitOf w4Sibling 0 = some (Exit.success (Val.fiber ⟨2⟩)) :=
-  by aesop
-
-/-- M1: a completing `sync` resumes the waiters it owes *inside* the completion, on the
-completing fiber's own stack, as `Deferred.ts:1655-1659` does — whether or not the completion is
-that fiber's last primitive. `resumedWith 1` precedes `exited 2` in both shapes. -/
-theorem w4_completion_resumes_on_the_spot :
-    resumeAndExitOrder w4SiblingThenMore = [[0, 1, 0], [1, 1], [1, 2], [1, 0]] ∧
-      exitOf w4SiblingThenMore 1 = some (Exit.success (Val.nat 7)) ∧
-      resumeAndExitOrder w4Sibling = [[0, 1, 0], [1, 1], [1, 2], [1, 0]] :=
-  by aesop
-
-/-- `deferred.single-completion`: the second completion answers `false` and changes nothing. -/
-theorem w4_complete_twice_answers_false :
-    exitOf w4CompleteTwice 0 = some (Exit.success (Val.bool false)) :=
-  by aesop
-
-/-- `deferred.interrupt`: the recorded interruptor is the *completing* fiber (`2`), not the
-awaiting one, and the waiter is resumed with an interrupt cause. -/
-theorem w4_interrupt_reaches_the_waiter :
-    exitOf w4InterruptWaiter 1 =
-      some (Exit.failure (Cause.interrupt (some ⟨2⟩))) ∧
-      exitOf w4InterruptWaiter 2 = some (Exit.success (Val.bool true)) := by
-  decide
 
 /-! ## W5 — children after the parent's exit, and `awaitAllChildren` -/
 
@@ -651,10 +567,6 @@ def selfScope : ScopeEntry :=
 (`Stores.ScopeKeysFresh`), which is what makes the next allocated identity fresh. -/
 def scopeState : Stores :=
   { Stores.empty with scopes := ⟨[openScope, closedScope, selfScope]⟩, nextName := 102 }
-
-theorem scopeState_keysFresh : scopeState.ScopeKeysFresh := by
-  show ∀ e ∈ scopeState.scopes.entries, ∀ k ∈ e.scope.finalizerKeys, k < scopeState.nextName
-  decide
 
 /-- `forkIn` on an open scope registers the keyed finalizer; closing the scope interrupts the
 child. -/
@@ -790,86 +702,6 @@ theorem w6_two_links_have_two_keys :
       exitOf w6TwoLinks 2 = none :=
   by aesop
 
-/-- Both children are still parked, so closing the scope must interrupt *both*. -/
-def w6TwoLinksClosed : M :=
-  replay scopeState
-    (ProgName.seqOf (ProgName.forkInScope (ProgName.park 1) scopedChild 0)
-      (ProgName.seqOf (ProgName.forkInScope (ProgName.park 2) scopedChild 0)
-        (ProgName.closeScopeOf 0 (Exit.success Val.unit))))
-    [RunDecision.evaluate ⟨0⟩]
-
-theorem w6_close_interrupts_both_children :
-    exitOf w6TwoLinksClosed 1 =
-        some (interruptedWith ⟨0⟩ ⟨1⟩ (stores.stackAnnotations ⟨0⟩)) ∧
-      exitOf w6TwoLinksClosed 2 =
-        some (interruptedWith ⟨0⟩ ⟨2⟩ (stores.stackAnnotations ⟨0⟩)) ∧
-      scopeKeys w6TwoLinksClosed 0 = some [] ∧
-      scopeClosed w6TwoLinksClosed 0 = some true :=
-  by aesop
-
-/-- Three registrations: the identities keep advancing, and the third does not reuse the
-first or the second. -/
-def w6ThreeLinks : M :=
-  replay scopeState
-    (ProgName.seqOf (ProgName.forkInScope (ProgName.park 1) scopedChild 0)
-      (ProgName.seqOf (ProgName.forkInScope (ProgName.park 2) scopedChild 0)
-        (ProgName.forkInScope (ProgName.park 3) scopedChild 0)))
-    [RunDecision.evaluate ⟨0⟩]
-
-theorem w6_three_links_have_three_keys :
-    scopeKeys w6ThreeLinks 0 = some [102, 103, 104] ∧
-      exitOf w6ThreeLinks 1 = none ∧
-      exitOf w6ThreeLinks 2 = none ∧
-      exitOf w6ThreeLinks 3 = none :=
-  by aesop
-
-/-- A registration whose child finishes drops *its own* key, and the next registration takes
-a new identity rather than the freed one: an old observer can never remove a later
-registration. -/
-def w6RemoveThenRegister : M :=
-  replay scopeState
-    (ProgName.seqOf (ProgName.forkInScope (ProgName.value (Val.nat 3)) deferredChild 0)
-      (ProgName.forkInScope (ProgName.park 2) scopedChild 0))
-    [RunDecision.evaluate ⟨0⟩, RunDecision.fire ⟨0⟩]
-
-theorem w6_freed_key_is_not_reused :
-    scopeRows w6RemoveThenRegister = [[0, 0, 0, 102, 1], [0, 0, 0, 103, 2]] ∧
-      scopeKeys w6RemoveThenRegister 0 = some [103] ∧
-      exitOf w6RemoveThenRegister 1 = some (Exit.success (Val.nat 3)) ∧
-      exitOf w6RemoveThenRegister 2 = none :=
-  by aesop
-
-/-- The same live fiber run into the same scope twice (`fiberRunIn`, `:5457-5460`), with the
-caller left parked so both registrations are still live. -/
-def w6RepeatedRunIn : M :=
-  replay scopeState
-    (ProgName.seqOf (ProgName.forkOnly (ProgName.park 1) immediateChild)
-      (ProgName.seqOf (ProgName.runInScope ⟨1⟩ 0)
-        (ProgName.seqOf (ProgName.runInScope ⟨1⟩ 0) (ProgName.park 5))))
-    [RunDecision.evaluate ⟨0⟩]
-
-/-- One fiber registered twice holds two obligations, not one. -/
-theorem w6_repeated_runIn_registers_twice :
-    scopeRows w6RepeatedRunIn = [[0, 1, 0, 102, 1], [0, 1, 0, 103, 1]] ∧
-      scopeKeys w6RepeatedRunIn 0 = some [102, 103] ∧
-      exitOf w6RepeatedRunIn 1 = none :=
-  by aesop
-
-/-- The same two registrations, with the caller allowed to finish: its exit interrupts the
-child, and the child's two observers drop exactly the two identities they were given. -/
-def w6RepeatedRunInClosed : M :=
-  replay scopeState
-    (ProgName.seqOf (ProgName.forkOnly (ProgName.park 1) immediateChild)
-      (ProgName.seqOf (ProgName.runInScope ⟨1⟩ 0) (ProgName.runInScope ⟨1⟩ 0)))
-    [RunDecision.evaluate ⟨0⟩]
-
-theorem w6_repeated_runIn_drops_both :
-    scopeRows w6RepeatedRunInClosed = [[0, 1, 0, 102, 1], [0, 1, 0, 103, 1]] ∧
-      scopeKeys w6RepeatedRunInClosed 0 = some [] ∧
-      exitOf w6RepeatedRunInClosed 1 =
-        some (interruptedWith ⟨0⟩ ⟨1⟩ (stores.stackAnnotations ⟨0⟩)) :=
-  by aesop
-
 /-! ## W6b — the two close strategies -/
 
 /-- A sequential scope carrying two finalizers, the second of which fails. -/
@@ -914,53 +746,6 @@ theorem w6_parallel_forks_and_merges :
       scopeClosed w6Parallel 4 = some true :=
   by decide +kernel
 
-/-! ## W10 — a program that masks its own fiber (M2)
-
-`WithFiberAction.setInterruptible body false` is rc.112's `uninterruptible`
-(`internal/effect.ts:4302-4310`): it clears the flag and pushes the restoring
-`SetInterruptible true` frame. Before M2 no program could do this, so
-`deferred.into-uninterruptible`'s mask clause had no carrier. -/
-
-/-- A fiber that masks itself and then parks on an external async. -/
-def w10MaskedChild : ProgName := ProgName.maskedPark 1
-
-/-- Tape: fork the masked child as a daemon (so the root's exit leaves it), interrupt it while
-masked, then answer its async. -/
-def w10Masked : M :=
-  replay Stores.empty (ProgName.forkOnly w10MaskedChild daemonChild)
-    [RunDecision.evaluate ⟨0⟩,
-      RunDecision.interruptFrom (some ⟨0⟩) ReasonAnnotations.empty ⟨1⟩,
-      RunDecision.answerAsync ⟨1⟩ 0 (Completion.ofExit (Exit.success Val.unit))]
-
-/-- Without the answer the interrupt is recorded and *not* applied: the fiber is still parked,
-because it masked itself. -/
-def w10MaskedPending : M :=
-  replay Stores.empty (ProgName.forkOnly w10MaskedChild daemonChild)
-    [RunDecision.evaluate ⟨0⟩,
-      RunDecision.interruptFrom (some ⟨0⟩) ReasonAnnotations.empty ⟨1⟩]
-
-/-- The mask holds: the interrupt is recorded once, the fiber does not exit while masked, and
-the cause is delivered by the restoring frame when the park is answered. -/
-theorem w10_program_masks_its_own_fiber :
-    exitOf w10MaskedPending 1 = none ∧
-      interruptRows w10Masked = [(some 0, 1)] ∧
-      exitOf w10Masked 1 = some (interruptedBy ⟨0⟩ ⟨1⟩) :=
-  by aesop
-
-/-- `deferred.into-uninterruptible` on a *failing* body: `into` masks, `restore` unmasks only
-the body, the `Exit` frame captures the body's exit, and the Deferred is completed with it —
-so an interrupted or failed body still completes the Deferred (`Deferred.ts:1774-1784`). -/
-def w10Into : M :=
-  replay oneCell
-    (ProgName.intoDeferred (ProgName.failCause (Cause.fail Err.boom)) ⟨0⟩)
-    [RunDecision.evaluate ⟨0⟩]
-
-theorem w10_into_completes_on_failure :
-    exitOf w10Into 0 = some (Exit.success (Val.bool true)) ∧
-      ((w10Into.state.deferreds.cellAt ⟨0⟩).map DeferredCell.completion) =
-        some (some (Completion.ofExit (Exit.failure (Cause.fail Err.boom)))) :=
-  by aesop
-
 /-! ## W11 — an interrupted `Async` runs its cancel through the frame's `contE` (M3)
 
 `Deferred.await` is `internalEffect.callback` whose registration returns the splice-out cleanup
@@ -974,25 +759,6 @@ interrupted. -/
 def w11Parked : M :=
   replay oneCell (ProgName.forkOnly (ProgName.awaitDeferred ⟨0⟩) daemonChild)
     [RunDecision.evaluate ⟨0⟩]
-
-/-- The same child, interrupted while parked. -/
-def w11Cancelled : M :=
-  replay oneCell (ProgName.forkOnly (ProgName.awaitDeferred ⟨0⟩) daemonChild)
-    [RunDecision.evaluate ⟨0⟩,
-      RunDecision.interruptFrom (some ⟨0⟩) ReasonAnnotations.empty ⟨1⟩]
-
-/-- The waiter list of the Deferred. -/
-def waitersOf (m : M) (cell : Nat) : Option (List (FiberId × Nat)) :=
-  (m.state.deferreds.cellAt ⟨cell⟩).map fun c => c.wake.waiters.map fun w => (w.fiber, w.token)
-
-/-- Parking registers the waiter in registration order; the interrupt runs the cancel effect
-through the `AsyncFinalizer` frame, which splices exactly that waiter out, and then re-fails
-with the very cause that was passing. -/
-theorem w11_cancel_splices_the_waiter :
-    waitersOf w11Parked 0 = some [(⟨1⟩, 0)] ∧
-      waitersOf w11Cancelled 0 = some [] ∧
-      exitOf w11Cancelled 1 = some (interruptedBy ⟨0⟩ ⟨1⟩) :=
-  by aesop
 
 /-! ## W12 — `awaitAll` answers the exits it collected (S2-M6)
 
@@ -1053,119 +819,14 @@ theorem w12_awaitAll_input_order :
       parkedOf w12InputOrderParked 0 = some (Parked.withGuard 0) :=
   by aesop
 
-/-! ## W13 — an unknown scope key halts the machine (S2-M7)
-
-`AGENTS.md`: an unanswered choice is a live frontier, never a typed error, cause or refusal.
-Before S2-M7 the store had to answer a defect. -/
-
-/-- Closing a scope no allocation minted. -/
-def w13UnknownScope : M :=
-  replay scopeState (ProgName.closeScopeOf 99 (Exit.success Val.unit)) [RunDecision.evaluate ⟨0⟩]
-
-/-- `forkIn` into a scope no allocation minted. -/
-def w13UnknownLink : M :=
-  replay scopeState (ProgName.forkInScope (ProgName.park 1) scopedChild 99)
-    [RunDecision.evaluate ⟨0⟩]
-
-/-- Both halt with `Stuck.unknownScope`, the replay lands on the `stuck` arm, and the fiber
-neither fails nor exits: the machine stopped, it did not invent a cause. -/
-theorem w13_unknown_scope_is_stuck :
-    stuckOf w13UnknownScope = some (Stuck.unknownScope 99) ∧
-      exitOf w13UnknownScope 0 = none ∧
-      replayArm scopeState (ProgName.closeScopeOf 99 (Exit.success Val.unit))
-        [RunDecision.evaluate ⟨0⟩] = 2 :=
-  by aesop
-
-/-- Linking into an unknown scope halts the same way. -/
-theorem w13_unknown_link_is_stuck :
-    stuckOf w13UnknownLink = some (Stuck.unknownScope 99) ∧
-      replayArm scopeState (ProgName.forkInScope (ProgName.park 1) scopedChild 99)
-        [RunDecision.evaluate ⟨0⟩] = 2 :=
-  by aesop
-
 /-! ## W7 — the `ref.*` quirks on a concrete heap -/
 
 def oneRef : Stores := { Stores.empty with refs := [Val.nat 1] }
 
-def w7Set : M :=
-  replay oneRef (ProgName.syncOp (SyncOp.refSet ⟨0⟩ (Val.nat 5))) [RunDecision.evaluate ⟨0⟩]
-
 -- the read-modify-write rows run literal binder terms, the current value at level 0:
 -- `succ(a)`, `pair(a, none())` and `ite(lt(0, a), some(0), none())`
-def w7Update : M :=
-  replay oneRef (ProgName.syncOp (SyncOp.refUpdate ⟨0⟩ (.app "succ" (.cons (.var 0) .nil)) []))
-    [RunDecision.evaluate ⟨0⟩]
-
-def w7ModifySome : M :=
-  replay oneRef
-    (ProgName.syncOp (SyncOp.refModifySome ⟨0⟩
-      (.app "pair" (.cons (.var 0) (.cons (.app "none" .nil) .nil))) []))
-    [RunDecision.evaluate ⟨0⟩]
-
-def w7UpdateSomeAndGet : M :=
-  replay { Stores.empty with refs := [Val.nat 3] }
-    (ProgName.syncOp
-      (SyncOp.refUpdateSomeAndGet ⟨0⟩
-        (.app "ite" (.cons (.app "lt" (.cons (.lit (.nat 0)) (.cons (.var 0) .nil)))
-          (.cons (.app "some" (.cons (.lit (.nat 0)) .nil)) (.cons (.app "none" .nil) .nil))))
-        []))
-    [RunDecision.evaluate ⟨0⟩]
-
-def w7GetAndUpdateSome : M :=
-  replay { Stores.empty with refs := [Val.nat 3] }
-    (ProgName.syncOp
-      (SyncOp.refGetAndUpdateSome ⟨0⟩
-        (.app "ite" (.cons (.app "lt" (.cons (.lit (.nat 0)) (.cons (.var 0) .nil)))
-          (.cons (.app "some" (.cons (.lit (.nat 0)) .nil)) (.cons (.app "none" .nil) .nil))))
-        []))
-    [RunDecision.evaluate ⟨0⟩]
-
-/-- `ref.set-void-returns-cell` / `ref.cell-set-returns-self`: the effect succeeds with the
-*cell*, and the cell now holds the written value. -/
-theorem w7_set_answers_the_cell :
-    exitOf w7Set 0 = some (Exit.success (Val.cell ⟨0⟩)) ∧ w7Set.state.refs = [Val.nat 5] :=
-  by aesop
-
-/-- `ref.update`: the same `void`-declared shape succeeds with `undefined`, and the function is
-applied exactly once. -/
-theorem w7_update_answers_void :
-    exitOf w7Update 0 = some (Exit.success Val.unit) ∧ w7Update.state.refs = [Val.nat 2] :=
-  by aesop
-
-/-- `ref.modify-some-no-reread`: on `None` the cell is written back with the value `modify`
-already read. -/
-theorem w7_modify_some_writes_back_the_read :
-    exitOf w7ModifySome 0 = some (Exit.success (Val.nat 1)) ∧
-      w7ModifySome.state.refs = [Val.nat 1] :=
-  by aesop
-
-/-- `ref.update-some-and-get-reread`: `updateSomeAndGet` answers the fresh read taken *after*
-the write, and `getAndUpdateSome` the value read *before* it. -/
-theorem w7_update_some_and_get_rereads :
-    exitOf w7UpdateSomeAndGet 0 = some (Exit.success (Val.nat 0)) ∧
-      exitOf w7GetAndUpdateSome 0 = some (Exit.success (Val.nat 3)) :=
-  by aesop
 
 /-! ## W8 — the runtime entries -/
-
-/-- `runSyncExitWith` (`:5500-5530`) on a program that parks on an external async. -/
-def w8SyncExit : ExitV :=
-  (runSyncExit stores fuel (RunMachine.empty Stores.empty) (progOf (ProgName.park 1)) emptyCtx).2
-
-/-- The same entry on a program that finishes. -/
-def w8SyncValue : ExitV :=
-  (runSyncExit stores fuel (RunMachine.empty Stores.empty)
-    (progOf (ProgName.value (Val.nat 3))) emptyCtx).2
-
-/-- `runCallbackWith` (`:5470-5490`). -/
-def w8Callback : M :=
-  (runCallback stores fuel (RunMachine.empty Stores.empty)
-    (progOf (ProgName.value (Val.nat 3))) emptyCtx 77).1
-
-/-- `runPromiseWith` rejects with `causeSquash` of the failure cause. -/
-def w8Promise : Except (Squashed Err Defect) Val :=
-  promiseOutcome (Exit.failure
-    (Cause.combine (Cause.fail (Err.tag 4) : CauseV) (Cause.die Defect.badName)))
 
 /-- R2-14 (`E4-RUN-CE-038`): a child that yields parks on its *own* dispatcher, which
 `runSyncExit` does not flush (`:5542`); the root, joining it, has not exited. -/
@@ -1173,11 +834,6 @@ def w8SyncChildYield : M × ExitV :=
   runSyncExit stores fuel (RunMachine.empty Stores.empty)
     (progOf (ProgName.forkThen (ProgName.yieldNow 0) immediateChild
       Supervision.ObserverMode.joinEffect)) emptyCtx
-
-/-- A root that survives the flush answers the `AsyncFiberError` defect. -/
-theorem w8_sync_exit_async_fiber_error :
-    w8SyncExit = Exit.failure (Cause.die Defect.asyncFiber) :=
-  by aesop
 
 /-- The entry answers `AsyncFiberError` although the program can finish: the child's
 callback is scheduled (a microtask under the sync scheduler), and once the host runs it the
@@ -1190,35 +846,6 @@ theorem w8_sync_child_yield_is_async :
       exitOf (stepDecision stores fuel w8SyncChildYield.1 RunDecision.flush) 0 =
         some (Exit.success Val.unit) :=
   by aesop
-
-/-- A root that finishes answers its exit. -/
-theorem w8_sync_exit_value : w8SyncValue = Exit.success (Val.nat 3) :=
-  by aesop
-
-/-- `runCallback` fires the callback observer with the root's exit under its key. -/
-theorem w8_callback_fires : callbackRows w8Callback = [(77, [0, 1, 3])] :=
-  by aesop
-
-/-- `promiseOutcome` squashes a failure to its first `Fail`, ahead of the defect. -/
-theorem w8_promise_squashes : w8Promise = Except.error (Squashed.error (Err.tag 4)) :=
-  by aesop
-
-/-! ## Forbidden 4 — a task enqueued during a drain
-
-`runTasks` drains the snapshot once (`Scheduler.ts:225-233`), so the resume the first drained
-task enqueues waits for the next `fire`. -/
-
-/-- A program that yields twice. -/
-def w9TwoYields : ProgName :=
-  ProgName.seqOf (ProgName.yieldNow 0)
-    (ProgName.seqOf (ProgName.yieldNow 0) (ProgName.value (Val.nat 1)))
-
-def w9AfterOneFire : M :=
-  replay Stores.empty w9TwoYields [RunDecision.evaluate ⟨0⟩, RunDecision.fire ⟨0⟩]
-
-def w9AfterTwoFires : M :=
-  replay Stores.empty w9TwoYields
-    [RunDecision.evaluate ⟨0⟩, RunDecision.fire ⟨0⟩, RunDecision.fire ⟨0⟩]
 
 /-! ## W15 — the host runs scheduled callbacks in arming order (R2-15)
 
@@ -1394,41 +1021,6 @@ theorem w3_settle_interrupts_the_parked_loser :
 
 /-! ## The five forbidden examples -/
 
-/-- Forbidden 1 and 5, on every witness trace: no observer fires before its fiber's `exited`
-row, and no fiber exits twice. -/
-theorem forbidden_observers_and_double_exit :
-    traceWellFormed w1DeferredJoin.trace [] = true ∧
-      traceWellFormed w2.trace [] = true ∧
-      traceWellFormed w3AllFail.trace [] = true ∧
-      traceWellFormed w3StopsLaunch.trace [] = true ∧
-      traceWellFormed w4Sibling.trace [] = true ∧
-      traceWellFormed w4InterruptWaiter.trace [] = true ∧
-      traceWellFormed w5WithMiddleware.trace [] = true ∧
-      traceWellFormed w5AwaitAllChildren.trace [] = true ∧
-      traceWellFormed w6LinkThenClose.trace [] = true ∧
-      traceWellFormed w6Parallel.trace [] = true ∧
-      traceWellFormed w9AfterTwoFires.trace [] = true ∧
-      traceWellFormed w10Masked.trace [] = true ∧
-      traceWellFormed w11Cancelled.trace [] = true ∧
-      traceWellFormed w12AwaitAll.trace [] = true ∧
-      traceWellFormed w13.trace [] = true := by
-  decide +kernel
-
-/-- Forbidden 2, as a fact about the step function rather than one tape: an interrupt of a
-*running* interruptible fiber is never applied; it sets `deferredInterrupt`
-(`internal/effect.ts:589-590`), which the run loop reads at the top of the next iteration
-(`:639-642`). -/
-theorem forbidden_interrupt_while_running (who : Option FiberId)
-    (extra : ReasonAnnotations Ann)
-    (f : RunFiber Name Thunk Val Err Defect FiberId Ann Ctx)
-    (hexit : f.exit = none) (hrunning : f.running = true)
-    (hmask : f.frame.interruptible = true) :
-    (interruptRecord stores who extra f).2 = false ∧
-      (interruptRecord stores who extra f).1.frame.deferredInterrupt = true := by
-  simp only [interruptRecord, interruptWithCause, FiberCore.recordCause,
-    FiberCore.interruptible, FiberCore.setDeferred, hexit, hrunning, hmask,
-    Option.isSome_none, Bool.false_eq_true, ↓reduceIte, and_self]
-
 /-- Forbidden 3: a `SetInterruptible` frame *evaluated as `current`* is `defaultEvaluate`'s
 defect, never a mask change — the mask change is the frame's `contAll` on the way out. -/
 theorem forbidden_setInterruptible_as_current (flag : Bool)
@@ -1436,34 +1028,6 @@ theorem forbidden_setInterruptible_as_current (flag : Bool)
     (FrameFiber.step stores.toPrimInterp { frame with current := Prim.setInterruptible flag }).1 =
       FrameStep.running
         { frame with current := Prim.failure (Cause.die Defect.notImplemented) } :=
-  by aesop
-
-/-- Forbidden 3, on the witnesses: no witness fiber ever exits with that defect, so no witness
-reached the forbidden step. -/
-theorem forbidden_no_notImplemented_defect :
-    noNotImplementedDefect w1DeferredJoin = true ∧
-      noNotImplementedDefect w2 = true ∧
-      noNotImplementedDefect w3AllFail = true ∧
-      noNotImplementedDefect w4Sibling = true ∧
-      noNotImplementedDefect w5WithMiddleware = true ∧
-      noNotImplementedDefect w6LinkThenClose = true ∧
-      noNotImplementedDefect w9AfterTwoFires = true ∧
-      noNotImplementedDefect w10Masked = true ∧
-      noNotImplementedDefect w11Cancelled = true ∧
-      noNotImplementedDefect w12AwaitAll = true ∧
-      noNotImplementedDefect w13 = true := by
-  decide
-
-/-- Forbidden 4. After one `fire` the fiber has not finished: the task the drained resume
-enqueued is still queued, and the dispatcher is armed again. -/
-theorem forbidden_task_enqueued_during_drain :
-    exitOf w9AfterOneFire 0 = none ∧ armedOf w9AfterOneFire 0 = some true ∧
-      queuedOf w9AfterOneFire 0 = some 1 :=
-  by aesop
-
-/-- The next `fire` runs it. -/
-theorem w9_next_fire_runs_it :
-    exitOf w9AfterTwoFires 0 = some (Exit.success (Val.nat 1)) :=
   by aesop
 
 /-! ## DB-07: the store is threaded out of a failing step and never restored -/

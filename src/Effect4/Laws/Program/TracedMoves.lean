@@ -153,7 +153,6 @@ theorem Moves.balance (weight : NFrame → Nat) (gain cost : MoveLabel → Nat)
       List.sum_cons, List.sum_nil, Nat.add_zero]
     omega
 
-
 /-- Two labelled operations compose in their actual order. -/
 theorem LabelledMoves.two {left right : MoveLabel} {f g h : NFrame}
     (a : LabelledMove left f g) (b : LabelledMove right g h) :
@@ -275,13 +274,5 @@ theorem linkScopeEdits_administrative (interp : NInterp) (m : NativeMachine)
         · rename_i state key _
           refine ⟨[.scopeLinked mode scope key target], rfl, ?_⟩
           simp only [RunMachine.emit_trace]
-
-/-- The eager adapter has the plan's trace because message interpretation emits no events. -/
-theorem linkScope_administrative (interp : NInterp) (m : NativeMachine)
-    (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId)
-    (interruptor : Option FiberId) (extra : ReasonAnnotations Ann) :
-    AdministrativeTrace m (linkScope interp m mode scope target interruptor extra).1 := by
-  obtain ⟨events, allowed, trace⟩ := linkScopeEdits_administrative interp m mode scope target interruptor extra
-  exact ⟨events, allowed, (RunMachine.applyFiberEdits_trace _ _).trans trace⟩
 
 end Effect4.Program.Moves

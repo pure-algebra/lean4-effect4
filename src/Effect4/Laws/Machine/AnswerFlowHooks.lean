@@ -72,25 +72,4 @@ theorem ensure_replacement (world : World) (input middle output : Kind)
     split at installed <;> cases installed
   | _ => cases installed
 
-/-- Native finalizer installation retains the actual mask hook's saved suffix.
-The installed program still consumes exactly the captured exit supplied to its callback. -/
-theorem install_finalizer_after_ensure (world : World) (input middle output : Kind)
-    (fiber : FrameFiber ν σ β ε δ ι α) (body : Prim ν σ β ε δ ι α)
-    (name : ν) (flag : Bool) (exit : Exit β ε δ ι α) (next : Prim ν σ β ε δ ι α)
-    (good : ExitAt model world input exit)
-    (callback : SavedAt model interp world input middle (.onExit body name flag))
-    (installed : model.finalizer world name exit = some next)
-    (stack : StackAt model interp world middle output fiber.stack) :
-    FrameAt model interp world output {((Prim.onExit body name flag).ensure fiber).1 with current := next} :=
-  install_finalizer model interp world input middle output _ body name flag exit next good callback installed
-    (ensure_stack model interp world middle output (.onExit body name flag) fiber stack)
-
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-/-- An actual protected finalizer hook cannot be discarded by the interrupted-handler branch. -/
-theorem ensure_protected_not_interrupted (body : Prim ν σ β ε δ ι α) (name : ν)
-    (fiber : FrameFiber ν σ β ε δ ι α) :
-    ((Prim.onExit body name false).ensure fiber).1.interrupted = false := by
-  cases fiber with
-  | mk current stack flag pending deferred => cases flag <;> rfl
-
 end Effect4.Machine.AnswerFlow

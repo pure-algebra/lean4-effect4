@@ -78,78 +78,6 @@ theorem iteration_kept (p : NativeEff) (table : RowTable) (kept : Kept L p table
       exact kept.evaluate _ _ _ (emit_ok ok _)
     · cases injected
 
-/-- An observer records its firing, edits observers and children, and interrupts with its
-countdown. -/
-theorem observer_same (interp : Native.NInterp) (id : FiberId) (exit : ExitV)
-    (acc : NativeMachine × List Native.NCmd) (observer : Observer) (ok : Ok acc.1) :
-    L.Same acc.1 (fireObserver interp id exit acc observer).1 := by
-  apply L.same_ok_word (ok := ok)
-  refine Edits.observer_path interp (fun _ _ _ edge => edge.1) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-    (L.interrupt_payload_path interp) id exit acc observer
-  · intro m target old next found key frame
-    refine ⟨rfl, fun held => ⟨?_, update_ok held next⟩⟩
-    refine ⟨held.idsUnique, old, ?_, key, ?_⟩
-    · simpa only [RunMachine.id_of_fiber? found] using found
-    · unfold StackLedger.held
-      rw [frame]
-  · intro m target observer
-    exact ⟨rfl, fun held => ⟨held.idsUnique, modify_ok held target _⟩⟩
-  · intro m id observer
-    exact ⟨rfl, fun held => ⟨⟨rfl, rfl⟩, emit_ok held _⟩⟩
-  · intro m id exit
-    exact ⟨rfl, fun held => ⟨⟨rfl, rfl⟩, emit_ok held _⟩⟩
-  · intro m key exit
-    exact ⟨rfl, fun held => ⟨⟨rfl, rfl⟩, emit_ok held _⟩⟩
-  · intro m state
-    exact ⟨rfl, fun held => ⟨True.intro, state_ok held state⟩⟩
-  · intro m why
-    exact ⟨rfl, fun held => ⟨True.intro, halt_ok held why⟩⟩
-  · intro m race
-    exact ⟨rfl, fun held => ⟨True.intro, updateRace_ok held race⟩⟩
-
-/-- A cleared fiber's stack is empty, so it holds nothing. -/
-theorem held_cleared (interp : Native.NInterp) (f : NFiber) : L.held (f.cleared interp) = 0 :=
-  L.empty
-
-/-- Publishing a fiber keeps its weight, and clearing it holds nothing. -/
-theorem exit_funded {cap : Nat} (interp : Native.NInterp) (m : NativeMachine) (f : NFiber)
-    (exit : ExitV) (ok : Ok m) (stored : L.atFiber m f.id = L.held f) (funded : L.Funded cap m) :
-    L.Funded cap (exitFiber interp m f exit).1 := by
-  unfold exitFiber
-  split
-  · unfold exitFiber.exitInterruptChildren
-    dsimp only
-    apply (L.same_emit _ [.childrenInterrupted f.id f.children] rfl rfl).funded
-    apply (L.same_update_view m ok.idsUnique _ ?_).funded funded
-    exact stored
-  · unfold exitFiber.exitStore
-    dsimp only
-    have published := (L.same_update_view m ok.idsUnique (f.publish exit) stored).funded funded
-    have after := (L.same_emit (m.update (f.publish exit)) [.exited f.id exit] rfl rfl).funded published
-    split
-    · apply L.update_funded_le ((m.update (f.publish exit)).emit [.exited f.id exit])
-        (update_ok ok (f.publish exit)).idsUnique ((f.publish exit).cleared interp) _ after
-      rw [L.held_cleared]
-      exact Nat.zero_le _
-    · exact after
-
-/-- A lookup gives the stored weight at its fiber's own id. -/
-theorem found_weight (m : NativeMachine) (id : FiberId) (f : NFiber) (found : m.fiber? id = some f) :
-    L.atFiber m f.id = L.held f := by
-  rw [RunMachine.id_of_fiber? found]
-  exact L.atFiber_found m id f found
-
-/-- A bookkeeping evaluation whose fiber holds no more than its stored copy keeps the ledger
-through the settlement. -/
-theorem settle_view {cap : Nat} (m : NativeMachine) (next : Native.NIter) (ok : Ok next.machine)
-    (funded : L.Funded cap m) (same : L.Same m next.machine)
-    (stored : L.held next.fiber ≤ L.atFiber m next.fiber.id)
-    (id : FiberId) (rest : List Native.NCmd) : L.Funded cap (settle id rest next).1 := by
-  apply L.settle_balanced m next ok.idsUnique funded _ id rest
-  unfold Balanced
-  rw [same.1, same.2.1, same.2.2.1, same.2.2.2]
-  omega
-
 namespace PlaceInstance
 open Effect4.Program.PlaceFunding
 theorem stack_control (L : NLedger) : Control (PlaceLedgerConnect.stack L) (fun _ => True) where
@@ -165,14 +93,12 @@ theorem stack_control (L : NLedger) : Control (PlaceLedgerConnect.stack L) (fun 
   entry := fun _ _ _ _ _ _ => L.empty
   clear := fun _ => by change L.stack [] ≤ _; rw [L.empty]; exact Nat.zero_le _
 
-
 theorem stack_stores (L : NLedger) (interp : Moves.NInterp) :
     StoreHooks (PlaceLedgerConnect.stack L) interp where
   link := fun _ _ _ _ _ _ _ => Nat.le_refl _
   drop := fun _ _ _ _ _ => Nat.le_refl _
   due := fun _ => Nat.le_refl _
   wake := fun _ _ _ => Nat.le_refl _
-
 
 theorem stack_events (L : NLedger) : Events (PlaceLedgerConnect.stack L) where
   administrative := by
@@ -181,12 +107,10 @@ theorem stack_events (L : NLedger) : Events (PlaceLedgerConnect.stack L) where
     all_goals aesop (add norm simp [PlaceLedgerConnect.stack, StackLedger.eventConsumed,
       StackLedger.eventProduced, Moves.administrative])
 
-
 theorem stack_no_queue (L : NLedger) : NoQueue (PlaceLedgerConnect.stack L) where
   races := fun _ => rfl
   commands := fun _ => rfl
   tasks := fun _ => rfl
-
 
 theorem stack_installed_balance (ledger : StackLedger.NLedger) (m : NativeMachine)
     (fiber : NFiber) (it : Native.NIter) (unique : (it.machine.fibers.map RunFiber.id).Nodup)
@@ -243,26 +167,6 @@ theorem command_funded {cap : Nat} (p : NativeEff) (table : RowTable) (kept : Ke
     ((PlaceLedgerConnect.stack_funded L cap m).mpr funded)
   rw [PlaceFunding.commandAllowance_zero, Nat.add_zero] at result
   exact (PlaceLedgerConnect.stack_funded L cap _).mp result
-
-/-- The interrupt decision records its events before it updates the target. -/
-theorem interrupt_same (interp : Native.NInterp) (m : NativeMachine) (ok : Ok m)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) (target : FiberId) (f : NFiber)
-    (found : m.fiber? target = some f) : L.Same m (Lift.interruptEdit interp m who extra target f) := by
-  obtain ⟨word, path⟩ : ∃ word, Effect4.Contracts.Path
-      (fun before after edit => after = edit.apply before ∧
-        (Ok before → L.Neutral edit before ∧ Ok after))
-      m (Lift.interruptEdit interp m who extra target f) word := by
-    apply Lift.interruptEdit_path (interp := interp) (m := m) (who := who)
-      (extra := extra) (target := target) (fiber := f) (found := found)
-    · intro before target old lookup who extra
-      refine ⟨rfl, fun kept => ⟨?_, update_ok kept _⟩⟩
-      exact ⟨kept.idsUnique, old, by simpa only [RunMachine.id_of_fiber? lookup] using lookup,
-        StackLedger.interruptRecord_key interp who extra old, L.interruptRecord_held interp who extra old⟩
-    · intro before who target
-      exact ⟨rfl, fun kept => ⟨⟨rfl, rfl⟩, emit_ok kept _⟩⟩
-    · intro before target
-      exact ⟨rfl, fun kept => ⟨⟨rfl, rfl⟩, emit_ok kept _⟩⟩
-  exact L.same_ok_word path ok
 
 /-- The fork ledger's distinct ids, and the place invariant. -/
 def Holds (cap : Nat) (m : NativeMachine) : Prop := Ok m ∧ L.Funded cap m

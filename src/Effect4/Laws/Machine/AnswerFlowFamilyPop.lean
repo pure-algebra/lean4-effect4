@@ -62,11 +62,6 @@ def AbsorbsInterrupt (world : World) (recorded : Option (Cause ε δ ι α)) : P
   ∀ interrupted, recorded = some interrupted → ∀ kind cause,
     model.cause world kind cause → model.cause world kind (Cause.combine cause interrupted)
 
-/-- A fiber with no recorded interrupt meets the premise. -/
-theorem absorbsInterrupt_none (world : World) : AbsorbsInterrupt model world none := by
-  intro interrupted recorded
-  cases recorded
-
 include interp family mask in
 /-- The existing selected-value producer retains class-indexed authority through actual passed masks.
 Consumer: Timeout's numeric source-phase custody at a real restoring-mask return. -/
@@ -130,7 +125,6 @@ theorem popFrom_value_selected_with_authority
         exact False.elim (PopTrace.drain_not_frame .contA false rfl head selected fiber scratch.1 found)
   exact popFamily.popFrom input frames fiber none stack ⟨empty, good, authority⟩ found
 
-
 include interp family mask in
 /-- The actual value pop carries its incoming value into the selected saved callback.
 It retains the suffix after that callback's actual mask hook. -/
@@ -171,40 +165,6 @@ theorem popFrom_value_selected (world : World) (input output : Kind)
   exact ⟨incoming, middle, good, edge, path⟩
 
 include interp family mask in
-/-- The existing selected-value producer retains class-indexed authority through actual passed masks.
-Consumer: Timeout's numeric source-phase custody at a real restoring-mask return. -/
-theorem getCont_value_selected_with_authority
-    (Authority Post : Kind → FrameFiber ν σ β ε δ ι α → Prop)
-    (world : World) (input output : Kind)
-    (fiber : FrameFiber ν σ β ε δ ι α)
-    (value : β) (selected : Prim ν σ β ε δ ι α)
-    (advance : ∀ incoming middle head rest scratch before after,
-      Edge world incoming middle head → Path (Edge world) middle output rest → scratch.stack = [] →
-      model.value world incoming value → model.value world middle value → Authority incoming scratch →
-      PopTrace.Passes .contA false head scratch before after →
-      (FrameFiber.passPushed .contA false (head.ensure scratch).1 after).answer = .empty →
-      Authority middle (FrameFiber.passPushed .contA false (head.ensure scratch).1 after).fiber)
-    (post : ∀ incoming middle rest scratch,
-      Edge world incoming middle selected → Path (Edge world) middle output rest → scratch.stack = [] →
-      model.value world incoming value → Authority incoming scratch →
-      Post middle {(selected.ensure scratch).1 with stack := (selected.ensure scratch).1.stack ++ rest})
-    (good : model.value world input value)
-    (authority : Authority input {fiber with stack := [], deferredInterrupt := false}) (stack : Path (Edge world) input output fiber.stack)
-    (found : (fiber.getCont .contA false).answer = .frame selected) :
-    ∃ incoming middle, model.value world incoming value ∧ Edge world incoming middle selected ∧
-      Path (Edge world) middle output (fiber.getCont .contA false).fiber.stack ∧
-      Post middle (fiber.getCont .contA false).fiber := by
-  unfold FrameFiber.getCont at found ⊢
-  split
-  · rename_i deferred
-    rw [if_pos deferred] at found
-    cases found
-  · rename_i normal
-    rw [if_neg normal] at found
-    exact popFrom_value_selected_with_authority model interp Edge Allowed family mask
-      Authority Post world input output fiber.stack _ value selected advance post rfl good authority stack found
-
-include interp family mask in
 /-- Actual getCont retains the selected callback and its ordered suffix.
 Deferred and replacement answers cannot inhabit this selected-frame branch. -/
 theorem getCont_value_selected_with_flag (Post : Bool → Prop) (world : World) (input output : Kind)
@@ -239,7 +199,6 @@ theorem getCont_value_selected (world : World) (input output : Kind)
       Path (Edge world) middle output (fiber.getCont .contA false).fiber.stack := by
   obtain ⟨incoming, middle, good, edge, path, flag⟩ := getCont_value_selected_with_flag model interp Edge Allowed family mask (fun _ => True) world input output fiber value selected (fun _ _ _ _ => trivial) good stack found
   exact ⟨incoming, middle, good, edge, path⟩
-
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
 /-- A hook keeps the recorded interrupt. A step of `popFrom_cause_selected`'s scratch
@@ -489,40 +448,6 @@ theorem popFrom_cause_selected (world : World) (input output : Kind)
   exact ⟨incoming, middle, delivered, carried, good, edge, path⟩
 
 include interp family mask in
-/-- The selected failure producer retains authority at the actual carried-cause class.
-Consumer: Timeout's actual pending cleanup return and mask custody. -/
-theorem getCont_cause_selected_with_authority
-    (Authority Post : Kind → FrameFiber ν σ β ε δ ι α → Prop)
-    (world : World) (input output : Kind)
-    (fiber : FrameFiber ν σ β ε δ ι α)
-    (cause : Cause ε δ ι α) (selected : Prim ν σ β ε δ ι α)
-    (advance : ∀ incoming middle head rest scratch before after,
-      Edge world incoming middle head → Path (Edge world) middle output rest → scratch.stack = [] →
-      (∃ cause, model.cause world incoming cause) → (∃ cause, model.cause world middle cause) →
-      Authority incoming scratch → PopTrace.Passes .contE true head scratch before after →
-      (FrameFiber.passPushed .contE true (head.ensure scratch).1 after).answer = .empty →
-      Authority middle (FrameFiber.passPushed .contE true (head.ensure scratch).1 after).fiber)
-    (post : ∀ incoming middle rest scratch,
-      Edge world incoming middle selected → Path (Edge world) middle output rest → scratch.stack = [] →
-      (∃ cause, model.cause world incoming cause) → Authority incoming scratch →
-      Post middle {(selected.ensure scratch).1 with stack := (selected.ensure scratch).1.stack ++ rest})
-    (good : model.cause world input cause)
-    (absorbs : AbsorbsInterrupt model world fiber.interruptedCause)
-    (authority : Authority input {fiber with stack := [], deferredInterrupt := false}) (stack : Path (Edge world) input output fiber.stack)
-    (found : (fiber.getCont .contE true (some cause)).answer = .frame selected)
-    (admitted : Allowed world fiber.interruptedCause := by trivial) :
-    ∃ incoming middle delivered,
-      (fiber.getCont .contE true (some cause)).carriedCause = some delivered ∧
-      model.cause world incoming delivered ∧ Edge world incoming middle selected ∧
-      Path (Edge world) middle output (fiber.getCont .contE true (some cause)).fiber.stack ∧
-      Post middle (fiber.getCont .contE true (some cause)).fiber := by
-  simp only [FrameFiber.getCont, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at found ⊢
-  exact popFrom_cause_selected_with_authority (admitted := admitted) model interp Edge Allowed family mask
-    Authority Post world input output fiber.stack {fiber with stack := [], deferredInterrupt := false}
-    cause selected advance post rfl good absorbs authority stack found
-
-
-include interp family mask in
 /-- Actual getCont selects a failure callback at the class of its delivered cause. -/
 theorem getCont_cause_selected_with_flag (Post : Bool → Prop) (world : World) (input output : Kind)
     (fiber : FrameFiber ν σ β ε δ ι α) (cause : Cause ε δ ι α)
@@ -559,7 +484,6 @@ theorem getCont_cause_selected (world : World) (input output : Kind)
       Path (Edge world) middle output (fiber.getCont .contE true (some cause)).fiber.stack := by
   obtain ⟨incoming, middle, delivered, carried, good, edge, path, flag⟩ := getCont_cause_selected_with_flag (admitted := admitted) model interp Edge Allowed family mask (fun _ => True) world input output fiber cause selected (fun _ _ _ _ => trivial) good absorbs stack found
   exact ⟨incoming, middle, delivered, carried, good, edge, path⟩
-
 
 include interp family mask in
 /-- The actual selected value callback retains its result over the remaining ordered suffix.
@@ -685,72 +609,9 @@ theorem getCont_cause_finalizer (world : World) (input output : Kind)
   exact ⟨middle, family.program world incoming middle selected callback world
     (model.future_refl world) (.failure delivered) next incomingGood installed, suffix⟩
 
-include family mask in
-/-- Actual native finalizer installation retains the selected external callback and its suffix.
-Consumers: Timeout's native form adapters and its recursive root suffix.
-The model supplies the actual installed wrapper for the exit delivered by getCont. On a failure
-exit its cause classes absorb the fiber's recorded interrupt, which latest's walk adds past a
-skipped restoring mask. -/
-theorem finalizer_step {χ : Type u} {St : Type (max u v)}
-    (runInterp : RunInterp ν σ β ε δ ι α χ St)
-    (world : World) (input output : Kind)
-    (machine : RunMachine ν σ β ε δ ι α χ St) (fiber : RunFiber ν σ β ε δ ι α χ)
-    (yielding : Bool) (exit : Exit β ε δ ι α)
-    (body : Prim ν σ β ε δ ι α) (name : ν) (flag : Bool) (program : Prim ν σ β ε δ ι α)
-    (good : ExitAt model world input exit)
-    (absorbs : ∀ cause, exit = .failure cause →
-      AbsorbsInterrupt model world fiber.frame.interruptedCause)
-    (stack : Path (Edge world) input output fiber.frame.stack)
-    (chosen : (fiber.frame.getCont
-      (match exit with | .success _ => .contA | .failure _ => .contE)
-      (match exit with | .success _ => false | .failure _ => true)
-      (match exit with | .success _ => none | .failure cause => some cause)).answer =
-        .frame (.onExit body name flag))
-    (hook : runInterp.finalizerProgram name
-      ((fiber.frame.getCont
-        (match exit with | .success _ => .contA | .failure _ => .contE)
-        (match exit with | .success _ => false | .failure _ => true)
-        (match exit with | .success _ => none | .failure cause => some cause)).deliveredExit exit) = some program)
-    (installed : model.finalizer world name
-      ((fiber.frame.getCont
-        (match exit with | .success _ => .contA | .failure _ => .contE)
-        (match exit with | .success _ => false | .failure _ => true)
-        (match exit with | .success _ => none | .failure cause => some cause)).deliveredExit exit) =
-      some (finalizerCode runInterp
-        ((fiber.frame.getCont
-          (match exit with | .success _ => .contA | .failure _ => .contE)
-          (match exit with | .success _ => false | .failure _ => true)
-          (match exit with | .success _ => none | .failure cause => some cause)).deliveredExit exit) program))
-    (admitted : Allowed world fiber.frame.interruptedCause := by trivial) :
-    let result := evaluatePrim.finalizerOr runInterp machine fiber yielding exit
-    result.machine.state = machine.state ∧
-      FamilyResult model Edge world output result.fiber.frame.current result.fiber.frame.stack := by
-  cases exit with
-  | success value =>
-    have typed := getCont_value_finalizer model interp Edge Allowed family mask world input output fiber.frame value
-      (.onExit body name flag) (finalizerCode runInterp (.success value) program) good stack chosen installed
-    unfold evaluatePrim.finalizerOr
-    dsimp only
-    rw [chosen]
-    dsimp only
-    rw [hook]
-    exact ⟨rfl, typed⟩
-  | failure cause =>
-    have typed := getCont_cause_finalizer (admitted := admitted) model interp Edge Allowed family mask world input output fiber.frame cause
-      (.onExit body name flag)
-      (finalizerCode runInterp ((fiber.frame.getCont .contE true (some cause)).deliveredExit (.failure cause)) program)
-      good (absorbs cause rfl) stack chosen installed
-    unfold evaluatePrim.finalizerOr
-    dsimp only
-    rw [chosen]
-    dsimp only
-    rw [hook]
-    exact ⟨rfl, typed⟩
-
 end Hooked
 
 abbrev AbsorbsInterrupt := @Hooked.AbsorbsInterrupt
-abbrev absorbsInterrupt_none := @Hooked.absorbsInterrupt_none
 abbrev ensure_recorded := @Hooked.ensure_recorded
 abbrev drain_cause := @Hooked.drain_cause
 abbrev saved_discard_cause := @Hooked.saved_discard_cause
@@ -883,45 +744,6 @@ theorem getCont_cause_finalizer (world : World) (input output : Kind)
     FamilyResult model Edge world output next (fiber.getCont .contE true (some cause)).fiber.stack := by
   exact Hooked.getCont_cause_finalizer (admitted := admitted) model interp Edge Allowed family (unconditional_hook_mask Edge mask) world input output fiber cause selected next good absorbs stack found installed
 
-include interp family mask in
-/-- The previous mask interface specializes the common source-sensitive pop proof. -/
-theorem finalizer_step {χ : Type u} {St : Type (max u v)}
-    (runInterp : RunInterp ν σ β ε δ ι α χ St)
-    (world : World) (input output : Kind)
-    (machine : RunMachine ν σ β ε δ ι α χ St) (fiber : RunFiber ν σ β ε δ ι α χ)
-    (yielding : Bool) (exit : Exit β ε δ ι α)
-    (body : Prim ν σ β ε δ ι α) (name : ν) (flag : Bool) (program : Prim ν σ β ε δ ι α)
-    (good : ExitAt model world input exit)
-    (absorbs : ∀ cause, exit = .failure cause →
-      AbsorbsInterrupt model world fiber.frame.interruptedCause)
-    (stack : Path (Edge world) input output fiber.frame.stack)
-    (chosen : (fiber.frame.getCont
-      (match exit with | .success _ => .contA | .failure _ => .contE)
-      (match exit with | .success _ => false | .failure _ => true)
-      (match exit with | .success _ => none | .failure cause => some cause)).answer =
-        .frame (.onExit body name flag))
-    (hook : runInterp.finalizerProgram name
-      ((fiber.frame.getCont
-        (match exit with | .success _ => .contA | .failure _ => .contE)
-        (match exit with | .success _ => false | .failure _ => true)
-        (match exit with | .success _ => none | .failure cause => some cause)).deliveredExit exit) = some program)
-    (installed : model.finalizer world name
-      ((fiber.frame.getCont
-        (match exit with | .success _ => .contA | .failure _ => .contE)
-        (match exit with | .success _ => false | .failure _ => true)
-        (match exit with | .success _ => none | .failure cause => some cause)).deliveredExit exit) =
-      some (finalizerCode runInterp
-        ((fiber.frame.getCont
-          (match exit with | .success _ => .contA | .failure _ => .contE)
-          (match exit with | .success _ => false | .failure _ => true)
-          (match exit with | .success _ => none | .failure cause => some cause)).deliveredExit exit) program))
-    (admitted : Allowed world fiber.frame.interruptedCause := by trivial) :
-    let result := evaluatePrim.finalizerOr runInterp machine fiber yielding exit
-    result.machine.state = machine.state ∧
-      FamilyResult model Edge world output result.fiber.frame.current result.fiber.frame.stack := by
-  exact Hooked.finalizer_step (admitted := admitted) (χ := χ) (St := St) model interp Edge Allowed family (unconditional_hook_mask Edge mask) runInterp world input output machine fiber yielding exit body name flag program good absorbs stack chosen hook installed
-
-
 end Effect4.Machine.AnswerFlow.Contextual
 
 namespace Effect4.Machine.AnswerFlow.External
@@ -936,7 +758,6 @@ variable (family : SavedFamily model interp Edge)
 variable (mask : ∀ world kind, Edge world kind kind (.setInterruptible true))
 
 abbrev AbsorbsInterrupt := Contextual.AbsorbsInterrupt model
-abbrev absorbsInterrupt_none := Contextual.absorbsInterrupt_none model
 abbrev ensure_path := @Contextual.ensure_path
 abbrev drain_cause := @Contextual.drain_cause
 
@@ -969,8 +790,5 @@ abbrev getCont_value_finalizer := Contextual.getCont_value_finalizer model inter
 
 /-- The legacy unconditional family uses the common contextual transport. -/
 abbrev getCont_cause_finalizer := Contextual.getCont_cause_finalizer model interp Edge (fun _ _ => True) (family.contextual model interp Edge (fun _ _ => True)) mask
-
-/-- The legacy unconditional family uses the common contextual transport. -/
-abbrev finalizer_step {χ : Type u} {St : Type (max u v)} := Contextual.finalizer_step (χ := χ) (St := St) model interp Edge (fun _ _ => True) (family.contextual model interp Edge (fun _ _ => True)) mask
 
 end Effect4.Machine.AnswerFlow.External

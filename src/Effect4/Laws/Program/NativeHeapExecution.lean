@@ -122,16 +122,6 @@ theorem primitive_refTransfer (root : NativeEff) (completed) (table : RowTable)
   (primitive_refEffects root completed table m fiber yielding _
     (Moves.evaluatePrim_producer (interpAt root completed table) m fiber yielding)).1
 
-/-- Actual primitive evaluation supplies a composable annotated reference word.
-The accompanying primitive producer supplies the operation's execution and source position. -/
-theorem primitive_refWord (root : NativeEff) (completed) (table : RowTable)
-    (m : NativeMachine) (fiber : SourceScope.SourceFiber) (yielding : Bool) :
-    Moves.RefWords.Certified m fiber.frame
-      (evaluatePrim (interpAt root completed table) m fiber yielding).machine
-      (evaluatePrim (interpAt root completed table) m fiber yielding).fiber.frame :=
-  (primitive_refEffects root completed table m fiber yielding _
-    (Moves.evaluatePrim_producer (interpAt root completed table) m fiber yielding)).2
-
 /-- The native evaluator keeps a cell outside its actual synchronous operation footprint.
 Consumer: the reference lookup component of Atomic, Workers, and Timeout accounting.
 This exposes source permission; it does not assume a separate per-scenario evaluator census. -/
@@ -144,7 +134,6 @@ theorem primitive_refPeek_other (root : NativeEff) (completed) (table : RowTable
     refPeek (evaluatePrim (interpAt root completed table) m fiber yielding).machine.state.refs cell =
       refPeek m.state.refs cell :=
   (primitive_refTransfer root completed table m fiber yielding).refPeek_other root completed table cell outside
-
 
 theorem RefTransfer.table (root : NativeEff) (view : List (FiberId × ExitV)) (left right : RowTable)
     {input : NCode} {before after : Stores}
@@ -176,12 +165,6 @@ theorem exitScoped_refEffects (root : NativeEff) (m : NativeMachine) (fiber : So
   · cases actual
     exact primitive_refEffects root m.completedExits [] m fiber yielding _
       (Moves.evaluatePrim_producer _ _ _ _)
-
-theorem exitScoped_refTransfer (root : NativeEff) (m : NativeMachine) (fiber : SourceFiber)
-    (yielding : Bool) (exit : ExitV) :
-    RefTransfer (interpAt root m.completedExits) fiber.frame.current m.state
-      (exitScoped root m fiber yielding exit).machine.state :=
-  (exitScoped_refEffects root m fiber yielding exit).1
 
 /-- The native wrapper retains both readings through its existing alternatives. -/
 theorem native_refEffects (root : NativeEff) (table : RowTable) (m : NativeMachine)
@@ -271,15 +254,6 @@ theorem iteration_refTransfer (root : NativeEff) (table : RowTable) (m : NativeM
     RefTransfer (interpAt root m.completedExits table) fiber.frame.current m.state
       (iteration (evaluator := evaluatorFor root table) (interpOf root table) m fiber yielding).machine.state :=
   (iteration_refEffects root table m fiber yielding).1
-
-/-- The iteration's reference heap is the fold of its certified annotated operations.
-Cells outside the conservative footprint keep their exact lookup, including absence. -/
-theorem iteration_refWord (root : NativeEff) (table : RowTable) (m : NativeMachine)
-    (fiber : SourceFiber) (yielding : Bool) :
-    Moves.RefWords.Certified m fiber.frame
-      (iteration (evaluator := evaluatorFor root table) (interpOf root table) m fiber yielding).machine
-      (iteration (evaluator := evaluatorFor root table) (interpOf root table) m fiber yielding).fiber.frame :=
-  (iteration_refEffects root table m fiber yielding).2
 
 /-- An actual command either retains references or executes the synchronous head of its looked-up owner. -/
 inductive CommandRefTransfer (root : NativeEff) (table : RowTable) (m : NativeMachine)
@@ -386,54 +360,10 @@ theorem command_refTransfer (root : NativeEff) (table : RowTable) (m : NativeMac
   all_goals simp only [RunMachine.emit, RunMachine.update, modify_state]
   all_goals rfl
 
-
 end Effect4.Program.StoreExecution
 
 namespace Effect4.Program.SourceScope
 open Effect4 Effect4.Machine Effect4.Program HeapSites
-
-/-- Actual primitive evaluation uses the site's operation law at every reference writer. -/
-theorem primitive_heap (root : NativeEff) (completed) (table : RowTable)
-    (m : NativeMachine) (fiber : SourceFiber) (yielding : Bool) (held : FiberAt root fiber)
-    (P : Val → Prop) (sites : SitesKeep root P) (heap : HeapOk P m.state.refs) :
-    HeapOk P (evaluatePrim (interpAt root completed table) m fiber yielding).machine.state.refs := by
-  apply (StoreExecution.primitive_refTransfer root completed table m fiber yielding).preserves (HeapOk P) heap
-  intro thunk state value current unparked synced
-  have source := held.frame.1
-  rw [current] at source
-  exact sync_heap_at root completed table thunk m.state state value P sites heap source synced
-
-/-- Scoped exit changes only scope state before running its represented cleanup. -/
-theorem exit_scoped_heap (root : NativeEff) (m : NativeMachine) (fiber : SourceFiber) (yielding : Bool)
-    (exit : ExitV) (held : FiberAt root fiber) (P : Val → Prop) (sites : SitesKeep root P)
-    (heap : HeapOk P m.state.refs) : HeapOk P (exitScoped root m fiber yielding exit).machine.state.refs := by
-  apply (StoreExecution.exitScoped_refTransfer root m fiber yielding exit).preserves (HeapOk P) heap
-  intro thunk state value current unparked synced
-  have source := held.frame.1
-  rw [current] at source
-  exact sync_heap_at root m.completedExits [] thunk m.state state value P sites heap source synced
-
-/-- Actual native evaluation keeps the cell predicate from its source-site laws. -/
-theorem native_heap (root : NativeEff) (table : RowTable) (m : NativeMachine) (fiber : SourceFiber)
-    (yielding : Bool) (held : FiberAt root fiber) (P : Val → Prop) (sites : SitesKeep root P)
-    (heap : HeapOk P m.state.refs) : HeapOk P (evaluateNative root m fiber yielding table).machine.state.refs := by
-  apply (StoreExecution.native_refTransfer root table m fiber yielding).preserves (HeapOk P) heap
-  intro thunk state value current unparked synced
-  have source := held.frame.1
-  rw [current] at source
-  exact sync_heap_at root m.completedExits table thunk m.state state value P sites heap source synced
-
-/-- A charged or forced-yield native iteration retains the source premise for its writer. -/
-theorem iteration_heap (root : NativeEff) (table : RowTable)
-    (m : NativeMachine) (fiber : SourceFiber) (yielding : Bool) (owned : ConfigurationAt root m)
-    (held : FiberAt root fiber) (P : Val → Prop) (sites : SitesKeep root P) (heap : HeapOk P m.state.refs) :
-    HeapOk P (iteration (evaluator := evaluatorFor root table) (interpOf root table) m fiber yielding).machine.state.refs := by
-  have _ := owned
-  apply (StoreExecution.iteration_refTransfer root table m fiber yielding).preserves (HeapOk P) heap
-  intro thunk state value current unparked synced
-  have source := held.frame.1
-  rw [current] at source
-  exact sync_heap_at root m.completedExits table thunk m.state state value P sites heap source synced
 
 /-- Every actual command keeps the cell predicate while its current writer has source ownership. -/
 theorem command_heap (root : NativeEff) (table : RowTable) (m : NativeMachine)

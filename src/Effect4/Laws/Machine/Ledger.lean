@@ -415,34 +415,10 @@ theorem update_bound (m : RunMachine ν σ β ε δ ι α χ St) (next : RunFibe
     rw [found]
     exact Nat.le_of_eq changed
 
-/-- A replacement that holds no more than its id held keeps the place invariant. -/
-theorem update_funded_le {cap : Nat} (m : RunMachine ν σ β ε δ ι α χ St)
-    (unique : (m.fibers.map RunFiber.id).Nodup) (next : RunFiber ν σ β ε δ ι α χ)
-    (weight : L.held next ≤ L.atFiber m next.id) (funded : L.Funded cap m) :
-    L.Funded cap (m.update next) := by
-  have bound := L.update_bound m next unique
-  unfold Funded at funded
-  change L.consumedIn m.trace + L.total (m.update next) ≤ L.producedIn m.trace + cap
-  omega
-
 /-- The weight at a found id is the found fiber's. -/
 theorem atFiber_found (m : RunMachine ν σ β ε δ ι α χ St) (id : FiberId)
     (f : RunFiber ν σ β ε δ ι α χ) (found : m.fiber? id = some f) : L.atFiber m id = L.held f := by
   simp only [atFiber, found, Option.map_some, Option.getD_some]
-
-/-- A replacement read through the ledger's view of its id. -/
-theorem same_update_view (m : RunMachine ν σ β ε δ ι α χ St)
-    (unique : (m.fibers.map RunFiber.id).Nodup) (next : RunFiber ν σ β ε δ ι α χ)
-    (weight : L.atFiber m next.id = L.held next) : L.Same m (m.update next) := by
-  cases found : m.fiber? next.id with
-  | none =>
-    rw [StackLedger.update_absent m next found]
-    exact .refl L m
-  | some old =>
-    exact L.same_update m old next unique
-      (by simpa only [RunMachine.id_of_fiber? found] using found)
-      (RunMachine.id_of_fiber? found).symm
-      (weight.symm.trans (L.atFiber_found m next.id old found))
 
 /-! ## Interrupts: they write the current code and the interrupt fields, never the stack -/
 

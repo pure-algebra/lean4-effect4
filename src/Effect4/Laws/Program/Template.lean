@@ -225,7 +225,6 @@ theorem hasTy_instantiate_widens {σ σ' : Subst} (hw : Widens σ σ') (t : Ty)
 
 end Ty
 
-
 /-- A closed template offers no candidate for matching by bounds. -/
 theorem Bounds.cands_closed (v : Ty.Variance) (t r : Ty) (h : t.closed = true) :
     Bounds.cands v t r = [] := by
@@ -604,14 +603,6 @@ theorem NativeOp.row_wellScoped (op : NativeOp) (h : op.typeArgsClosed = true) :
       Ty.varsOf_eq_nil_of_closed _ hc.2, List.append_nil, List.all_nil]
   | _ => rfl
 
-/-- A native row whose operation carries no term is well scoped as a host row is
-(`Row.wellScoped`): its request mentions every parameter it answers. -/
-theorem NativeOp.row_wellScoped_of_none (op : NativeOp) (h : op.typeArgsClosed = true)
-    (hb : op.binder? = none) : (NativeOp.row op).wellScoped = true := by
-  have hs := NativeOp.row_wellScoped op h
-  rw [hb] at hs
-  simpa only [Row.wellScoped, Option.any_none, Bool.or_false] using hs
-
 /-! ## The occurrences of a template's parameters (decisions row 42)
 
 `paramOccurrences` lists each occurrence of a parameter in a template, in the order of the walk.
@@ -717,7 +708,6 @@ theorem closed_of_varsOf_nil (t : Ty) (h : varsOf t = []) : closed t = true := b
     simp only [closed, closedItems_eq_all, List.all_eq_true]
     exact fun t ht => ih t ht (h t ht)
   | _ => aesop (add norm simp [closed, varsOf])
-
 
 /-- An anchor flag changes no parameter of the list. -/
 theorem anchorOcc_firsts (x : Ty) :

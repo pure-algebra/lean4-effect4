@@ -163,13 +163,6 @@ theorem build_table_lawful (rows : List RowDef)
   have hkeys := RowDef.nodup_keys rows hplain hnodup
   aesop (add norm simp [Table.lawful, RowDef.table, Row.key, rowKey])
 
-/-- A host row is a call with no trailing name, so `Row.host` declarations meet two of the
-three conditions by construction. -/
-theorem Row.host_shape (spelling : String) (request answer error : Ty) (cite : String) :
-    (Row.host spelling request answer error cite).row.shape = .call
-      ∧ (Row.host spelling request answer error cite).row.trailing = [] := by
-  aesop
-
 /-- **O-12.** Every row a module declares resolves, in the scope the module elaborates in, to
 the position its own table put it at: the call performs the external row at that index, and
 the table has the declared row there. -/
@@ -190,11 +183,6 @@ theorem build_rows_resolve {Op : Type} (m : Module Op) (names : RowNames)
   aesop (add norm simp [Row.call, Module.table, RowDef.table, List.getElem?_map, hfind])
 
 /-! ## What a build carries -/
-
-/-- A built program's table is lawful: the certificate's signature is (`admitSig_ok_iff`), and
-`build_table_lawful` is what lets an author know it before the build. -/
-theorem build_lawful {b : Api.Built} : Table.lawful b.table = true :=
-  ((admitSig_ok_iff _).mp b.admitted.signature).tableLawful
 
 /-- A built program's table can be registered by this runner: every row is an external
 asynchronous row, which is what `Row.host` writes (`LawfulSig.registered`). -/
@@ -239,12 +227,6 @@ theorem ServiceDef.carrier_unique {Op : Type} {sig : Signature Op} {a b : Servic
     (hk : a.key = b.key) (ha : ServiceDef.Agrees sig a = true)
     (hb : ServiceDef.Agrees sig b = true) : a.carrier = b.carrier := by
   unfold ServiceDef.Agrees at ha hb
-  aesop
-
-/-- A declaration that agrees is the carrier the signature types its key at. -/
-theorem ServiceDef.agrees_serviceTy {Op : Type} {sig : Signature Op} {s : ServiceDef}
-    (h : ServiceDef.Agrees sig s = true) : sig.serviceTy s.key = some s.carrier := by
-  unfold ServiceDef.Agrees at h
   aesop
 
 /-! ## The new conveniences preserve scope
@@ -375,43 +357,7 @@ theorem Def.invokeWith_scoped (name : String) {args : List TermSrc} {programs : 
 Each is a Lean function over a generated lift, so its equation is `rfl` and there is one
 owner of what the program means and prints. -/
 
-theorem fork_eq {Op : Type} (body : Src Op) (options : Effect4.Supervision.ForkOptions) :
-    fork body options = withFiber (Action.fork body options) := rfl
-
-theorem daemonFork_eq {Op : Type} (body : Src Op) :
-    daemonFork body = withFiber (Action.fork body daemonOptions) := rfl
-
-theorem daemonForkIn_eq {Op : Type} (body : Src Op) (scope : TermSrc) :
-    daemonForkIn body scope = withFiber (Action.forkIn body daemonOptions scope) := rfl
-
-theorem await_eq {Op : Type} (fiber : TermSrc) :
-    (await fiber : Src Op) = awaitFiber fiber .awaitValue := rfl
-
 theorem join_eq {Op : Type} (fiber : TermSrc) :
     (join fiber : Src Op) = awaitFiber fiber .joinEffect := rfl
-
-theorem provide_eq {Op : Type} (layer : LayerSrc Op) (body : Src Op) :
-    provide layer body = provideLayer layer false body := rfl
-
-theorem provideAll_eq {Op : Type} (layers : List (LayerSrc Op)) (body : Src Op) :
-    provideAll layers body = provideLayer (Layer.mergeAll layers) false body := rfl
-
-theorem provideFresh_eq {Op : Type} (layer : LayerSrc Op) (body : Src Op) :
-    provideFresh layer body = provideLayer layer true body := rfl
-
-theorem Layer.value_eq {Op : Type} (key : Effect4.ServiceKey) (value : TermSrc) :
-    (Layer.value key value : LayerSrc Op) = Layer.effect key (Authoring.succeed value) := rfl
-
-theorem Layer.empty_eq {Op : Type} :
-    (Layer.empty : LayerSrc Op) = Layer.effectDiscard (Authoring.succeed Authoring.unit) := rfl
-
-theorem ServiceDef.use_eq {Op : Type} (s : ServiceDef) :
-    (s.use : Src Op) = Authoring.service s.key := rfl
-
-theorem ServiceDef.give_eq {Op : Type} (s : ServiceDef) (value : TermSrc) (body : Src Op) :
-    s.give value body = Authoring.provideService s.key value body := rfl
-
-theorem ServiceDef.layer_eq {Op : Type} (s : ServiceDef) (build : Src Op) :
-    s.layer build = Layer.effect s.key build := rfl
 
 end Effect4.Program.Authoring

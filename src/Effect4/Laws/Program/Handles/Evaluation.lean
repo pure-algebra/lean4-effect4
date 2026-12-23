@@ -14,11 +14,6 @@ open Agreement
 
 /-! ## Fresh source construction over machine-owned exits -/
 
-theorem Point.withCompleted_keys (p : Point) (completed : List (FiberId × ExitV)) :
-    ({ p with completed } : Point).keys ⊆
-      completed.flatMap (fun entry => exitKeys entry.2) ++ p.keys := by
-  sub_tac
-
 set_option maxHeartbeats 800000 in
 /-- Source callbacks can additionally use the completed-exit values supplied by
 the evaluator. Eager code remains bounded by its captured point. -/

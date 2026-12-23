@@ -60,16 +60,6 @@ theorem withFiber_setContext (world : World) (input output : Kind)
       (evaluatePrim.withFiber interp machine fiber yielding (.setContext context)).fiber.frame :=
   ⟨input, model.success world input interp.voidValue good, stack⟩
 
-/-- Context reading answers with the actual current context value at the existing input class. -/
-theorem withFiber_getContext (world : World) (input output : Kind)
-    (machine : RunMachine ν σ β ε δ ι α χ St) (fiber : RunFiber ν σ β ε δ ι α χ)
-    (yielding : Bool)
-    (good : model.value world input (interp.contextValue fiber.context))
-    (stack : StackAt model interp.toPrimInterp world input output fiber.frame.stack) :
-    FrameAt model interp.toPrimInterp world output
-      (evaluatePrim.withFiber interp machine fiber yielding .getContext).fiber.frame :=
-  ⟨input, model.success world input _ good, stack⟩
-
 /-- Forking answers its parent with the actual newly allocated fiber handle and keeps its saved suffix. -/
 theorem withFiber_fork_parent (world : World) (input output : Kind)
     (machine : RunMachine ν σ β ε δ ι α χ St) (fiber : RunFiber ν σ β ε δ ι α χ)

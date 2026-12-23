@@ -99,7 +99,6 @@ callback), and recorded causes are interrupts. Current code is not part of it: `
 def SavedPosition (root : ProgramSource) (w : World) (final : EffTy) (saved : RSaved) : Prop :=
   ∃ tin flag, MPositionStack root w tin (finalPos final flag) saved.stack ∧ InterruptProvenance saved
 
-
 /-- **The promise-table column** (`Typed/Vocabulary.lean`: `Π` declares every Deferred cell at the
 type it was made at), its two rows: the work a store owes fits its waiter's token (`Owed`, the due
 list), and a memo entry's cell is declared at its layer's columns (the `memoBuild` row, decisions
@@ -145,17 +144,6 @@ theorem activeDelivery_races {root : ProgramSource} {w : World} {m m' : RState}
   intro f hf token parked
   obtain ⟨tin, row, declared, reply⟩ := h f (by rw [← fibers]; exact hf) token parked
   exact ⟨tin, row, declared, reply.mono (leHost_refl w) kept⟩
-
-/-- `RegistrationState` moves likewise. -/
-theorem registrationState_races {root : ProgramSource} {w : World} {m m' : RState}
-    (fibers : m'.fibers = m.fibers) (kept : RacesKept m m') (h : RegistrationState root w m) :
-    RegistrationState root w m' := by
-  intro fiber hf raceId marker
-  obtain ⟨race, resultTy, found, host, token, reply⟩ :=
-    h fiber (by rw [← fibers]; exact hf) raceId marker
-  obtain ⟨race', found', host', token', programs⟩ := kept raceId race found
-  exact ⟨race', resultTy, found', host'.trans host, by rw [host', token']; exact token,
-    (reply.races kept).kept programs⟩
 
 /-- The generated whole-state predicate and the correlations: world validity, every generated
 typed position, active delivery, the settled native guard conditions, and the exact
@@ -572,29 +560,6 @@ def StepPreserves (root : ProgramSource) (rootTy : EffTy) (cmd : RCmd) : Prop :=
     let r := (letI := termEvaluatorFor root.program
               driveStep (interpR root.program) m cmd rest)
     ∃ w', w.leHost w' ∧ ConfigTyped root rootTy w' r.1 r.2
-
-/-- The eighteen command facts, once proved, are exactly the generic loop premise over `I`.
-This adapter proves no individual command fact. -/
-theorem stepKeeps_of_stepPreserves (root : ProgramSource) (rootTy : EffTy)
-    (steps : ∀ command, StepPreserves root rootTy command) :
-    letI := termEvaluatorFor root.program
-    Machine.Lift.StepKeeps hostOrder (interpR root.program) (ConfigTyped root rootTy) := by
-  letI := termEvaluatorFor root.program
-  intro w m command rest running typed
-  exact steps command w m rest running typed
-
-/-- The typed configuration through the actual command loop, including its halt boundary.
-All eighteen `StepPreserves` facts remain hypotheses. -/
-theorem driveState_typed_of_stepPreserves (root : ProgramSource) (rootTy : EffTy)
-    (steps : ∀ command, StepPreserves root rootTy command)
-    (fuel : Nat) (w : World) (m : RState) (commands : List RCmd)
-    (typed : ConfigTyped root rootTy w m commands) :
-    letI := termEvaluatorFor root.program
-    let result := driveState (interpR root.program) fuel m commands
-    ∃ w', w.leHost w' ∧ ConfigTyped root rootTy w' result.1 result.2 := by
-  letI := termEvaluatorFor root.program
-  exact Machine.Lift.driveState_lift hostOrder (interpR root.program) (ConfigTyped root rootTy)
-    (stepKeeps_of_stepPreserves root rootTy steps) fuel w m commands typed
 
 /-! ## The fire snapshot rides as a suffix of the queue
 
@@ -1546,21 +1511,6 @@ theorem reachable_of_ledger (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
   exact admitted_typed root rootTy fuel (load lawful checked row) decisions tape
     (admittedTape_of_noHostAnswer root rootTy fuel tape free)
 
-/-- The empty tape leaves the loaded machine. -/
-theorem replayR_nil_machine (p : NativeEff) (fuel : Nat) :
-    (replayR p fuel []).machine = loadR p fuel fuel := by
-  unfold replayR replayEval
-  split
-  · rfl
-  · split
-    · rfl
-    · rfl
-
-/-- The loaded machine is reachable (the empty tape), so the capstone at the load is M5. -/
-theorem rreachable_load (root : ProgramSource) (fuel : Nat) :
-    RReachable root fuel (loadR root.program fuel fuel) :=
-  ⟨[], (fun _ h => nomatch h), (replayR_nil_machine root.program fuel).symm⟩
-
 /-! ## The decision edits and the fire snapshot (decisions row 140; R3)
 
 `DecisionLift`'s thirteen fields (`Laws/Machine/Lift.lean:308-355`) at `J`, `I`, `O` and the
@@ -1733,11 +1683,6 @@ def Reestablishes (root : ProgramSource) (rootTy : EffTy) : Prop :=
       ∃ w', w.leHost w' ∧ MachineTyped root rootTy w'
         (letI := termEvaluatorFor root.program
          driveStep (interpR root.program) m command rest).1
-
-theorem reestablishes (root : ProgramSource) (rootTy : EffTy) : Reestablishes root rootTy := by
-  intro steps command w m rest running typed
-  obtain ⟨w', ordered, after⟩ := steps command w m rest running typed
-  exact ⟨w', ordered, after.machine⟩
 
 /-! ## M7: the frame machine's observation is typed (decisions row 138)
 

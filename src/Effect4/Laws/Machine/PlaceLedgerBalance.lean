@@ -85,24 +85,5 @@ theorem charged_funded (L : PlaceLedger ν σ β ε δ ι α χ St)
   omega
 
 -- The keyed split still installs the local owner once, while retaining an explicit allowance.
-theorem install_charged (L : PlaceLedger ν σ β ε δ ι α χ St) (allowance : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (fiber : RunFiber ν σ β ε δ ι α χ)
-    (it : Iter ν σ β ε δ ι α χ St) (rest : List (Cmd ν σ β ε δ ι α))
-    (snapshot : List (Task ν σ β ε δ ι α))
-    (unique : (m.fibers.map RunFiber.id).Nodup) (member : fiber ∈ m.fibers)
-    (installed : FiberSum.total L.fiber (it.machine.update it.fiber) ≤
-      FiberSum.outside L.fiber fiber.id it.machine + L.fiber it.fiber)
-    (debit : L.spent it.machine + L.outside fiber.id it.machine it.nested +
-      L.fiber it.fiber + L.issued m ≤
-        L.spent m + L.outside fiber.id m [] + L.fiber fiber + L.issued it.machine + allowance) :
-    Charged L allowance m rest snapshot (it.machine.update it.fiber) (it.nested ++ rest) snapshot := by
-  have partition := FiberSum.split L.fiber m fiber unique member
-  unfold PlaceLedger.outside at debit
-  unfold Charged PlaceLedger.held
-  simp only [RunMachine.update, PlaceLedger.spent, PlaceLedger.issued, List.map_append,
-    List.sum_append] at debit ⊢
-  simp only [List.map_nil, List.sum_nil, Nat.add_zero] at debit
-  dsimp only [RunMachine.update] at installed
-  omega
 
 end Effect4.Machine.PlaceLedger

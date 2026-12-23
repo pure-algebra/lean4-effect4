@@ -771,14 +771,6 @@ theorem roundTrip_of_readable [ScopedOp Op] {spell : String → List RowArg → 
   obtain ⟨x, hx⟩ := print_of_readable hr
   simp only [roundTrip, hx, read_print hl hr hx]
 
-/-- The executed check of the round trip holds on the readable domain. -/
-theorem readable_of_Readable [DecidableEq Op] [ScopedOp Op]
-    {spell : String → List RowArg → Option Op}
-    (hl : LawfulSpelling sig spell) {n : Nat} {e : Eff Op}
-    (hr : Readable (classesOf e) sig n e = true) :
-    readable sig spell n e = true := by
-  simp only [readable, roundTrip_of_readable hl hr, decide_true]
-
 end Theorem
 
 end Effect4.Program

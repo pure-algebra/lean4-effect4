@@ -37,16 +37,20 @@ def isGeneratedCompanion (env : Environment) : Name → Bool
 
 /-- Whether `n` itself, not counting its prefixes, is a generated auxiliary. -/
 def isAuxiliaryHere (env : Environment) (n : Name) : Bool :=
-  n.isInternalDetail || n.hasMacroScopes || isReservedName env n || isAuxRecursor env n ||
+  (privateToUserName n).isInternalDetail || n.hasMacroScopes || isReservedName env n || isAuxRecursor env n ||
     isNoConfusion env n || isRecCore env n || Meta.isMatcherCore env n ||
     isGeneratedCompanion env n
 
+/-- Whether `n` is the prefix `_private.M.0` that a private declaration of `M` carries. -/
+def isPrivateMark (n : Name) : Bool :=
+  privateToUserName? (.str n "x") == some (.str .anonymous "x")
+
 /-- Whether `n` is an auxiliary the elaborator or the compiler generated, rather than a
 declaration an author wrote. A constant under an auxiliary is one too: a matcher's `congr_eq_1`,
-a `brecOn`'s `go` and `eq`. -/
+a `brecOn`'s `go` and `eq`. A private declaration is an author's, so its mark is no auxiliary. -/
 def isAuxiliary (env : Environment) : Name → Bool
   | .anonymous => false
   | n@(.str p _) => isAuxiliaryHere env n || isAuxiliary env p
-  | .num _ _ => true
+  | n@(.num _ _) => !isPrivateMark n
 
 end ProofGraph

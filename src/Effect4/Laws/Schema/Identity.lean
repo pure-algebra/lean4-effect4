@@ -43,14 +43,6 @@ theorem equal_eq (I : DeferredIdentity L) (a b : L.deferred.1) :
   rw [I.image_eq a, I.image_eq b]
   rfl
 
-/-- Helper of `step-language-sound`: the native atom reads the total candidate
-on the capability's fragment. -/
-theorem atom_deferredEqual (I : DeferredIdentity L) (a b : L.deferred.1) :
-    nativeAtom "sameHandle" [L.deferred.2.toVal a, L.deferred.2.toVal b] =
-      some (Store.Val.bool (Model.deferredEqual L a b)) := by
-  rw [← I.equal_eq a b]
-  exact I.atom_same a b
-
 /-- Helper of `step-language-sound`: the term reads the total candidate
 on the capability's fragment. The consumer is Step's deferred comparison arm. -/
 theorem reads_deferredEqual (I : DeferredIdentity L) {a b : TermSrc} {x y : L.deferred.1}

@@ -33,16 +33,6 @@ theorem debit_prefix_at {L : Ledger} (events : Events L)
   rw [key] at debit
   omega
 
-/-- The old zero-queue prefix is an instance of the actual place transfer. -/
-theorem debit_prefix {L : Ledger} (quiet : NoQueue L) (events : Events L)
-    (m n : NativeMachine) (fiber g : Moves.NFiber) (next : Moves.NIteration)
-    (rows : n.fibers = m.fibers) (kept : L.state n.state = L.state m.state)
-    (traced : AdministrativeTrace m n) (key : g.id = fiber.id) (bounded : L.fiber g ≤ L.fiber fiber)
-    (debit : L.IterDebit n g next) : L.IterDebit m fiber next := by
-  apply debit_prefix_at events m n fiber g next _ traced key bounded debit
-  simp only [PlaceLedger.outside, FiberSum.outside, funext quiet.races, PlaceLedger.zero_sum,
-    List.map_nil, List.sum_nil, rows, kept]
-
 /-- The actual charged iteration transfers every place under its supplied native permission.
 Consumer: full finalizer source accounting and the existing direct-fragment instance.
 The loop top and injected yield preserve the actual stored rows, races and state. -/

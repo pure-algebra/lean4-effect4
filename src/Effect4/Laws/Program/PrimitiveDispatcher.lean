@@ -75,15 +75,4 @@ theorem evaluatePrim_dispatcher_on (interp : NInterp) (machine : NativeMachine) 
   | joinExited => exact ⟨rows, owned⟩
   | joinWaiting => exact ⟨rows, owned⟩
 
-/-- Nonaction primitive evaluation retains old tasks and adds only its actual successful yield reply. -/
-theorem evaluatePrim_dispatcher (interp : NInterp) (machine : NativeMachine) (fiber : NFiber) (yielding : Bool)
-    (P : Task EffName EffThunk Val Err Defect FiberId Ann → Prop)
-    (voidReply : ∀ owner token, P (.resume owner token (.success interp.voidValue)))
-    (owned : DispatcherPredicate.All P fiber.dispatcher)
-    (_unparked : interp.parkOf fiber.frame.current = none)
-    (ordinary : ∀ thunk, fiber.frame.current ≠ .withFiber thunk) :
-    let result := evaluatePrim interp machine fiber yielding
-    result.machine.fibers = machine.fibers ∧ DispatcherPredicate.All P result.fiber.dispatcher :=
-  evaluatePrim_dispatcher_on interp machine fiber yielding (fun rows => rows = machine.fibers) P voidReply rfl owned
-    (fun thunk _ current _ _ => (ordinary thunk current).elim)
 end Effect4.Program.Moves

@@ -378,22 +378,6 @@ theorem step_frame (root : NativeEff) (completed : List (FiberId × ExitV)) (tab
     (source_template root fiber.frame source)
 
 /-- Existing source callers use the same local template producer. -/
-theorem finalizer_returned (root : NativeEff) (completed : List (FiberId × ExitV)) (table : RowTable)
-    (m : NativeMachine) (fiber : Fiber) (yielding : Bool) (exit : ExitV)
-    (active : fiber.parked = .notParked) (held : Kept fiber.frame.current fiber.frame.stack)
-    (source : SourceScope.FrameAt root fiber.frame) : Returned (evaluatePrim.finalizerOr (interpAt root completed table) m fiber yielding exit) :=
-  finalizer_returned_template root completed table m fiber yielding exit active held
-    (source_template root fiber.frame source)
-
-/-- Existing source callers use the same local template producer. -/
-theorem primitive_returned (root : NativeEff) (completed : List (FiberId × ExitV)) (table : RowTable)
-    (m : NativeMachine) (fiber : Fiber) (yielding : Bool)
-    (active : fiber.parked = .notParked) (held : Kept fiber.frame.current fiber.frame.stack)
-    (source : SourceScope.FrameAt root fiber.frame) : Returned (evaluatePrim (interpAt root completed table) m fiber yielding) :=
-  primitive_returned_template root completed table m fiber yielding active held
-    (source_template root fiber.frame source)
-
-/-- Existing source callers use the same local template producer. -/
 theorem native_returned (root : NativeEff) (table : RowTable) (m : NativeMachine)
     (fiber : Fiber) (yielding : Bool)
     (active : fiber.parked = .notParked) (held : Kept fiber.frame.current fiber.frame.stack)

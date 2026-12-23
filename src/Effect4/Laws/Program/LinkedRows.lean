@@ -5,18 +5,6 @@ import Effect4.Program.Compile
 These theorems concern Lean row lookup and value membership, not a host execution claim. -/
 namespace Effect4.Program
 
-theorem normalizeTypes_request (row : Row) (v : Store.Val) (allocated : List String) :
-    Val.hasTy v row.normalizeTypes.request allocated = Val.hasTy v row.request allocated :=
-  hasTy_normalize row.request v allocated
-
-theorem normalizeTypes_answer (row : Row) (v : Store.Val) (allocated : List String) :
-    Val.hasTy v row.normalizeTypes.answer allocated = Val.hasTy v row.answer allocated :=
-  hasTy_normalize row.answer v allocated
-
-theorem normalizeTypes_error (row : Row) (v : Store.Val) (allocated : List String) :
-    Val.hasTy v row.normalizeTypes.error allocated = Val.hasTy v row.error allocated :=
-  hasTy_normalize row.error v allocated
-
 theorem externalRow_raw {table : RowTable} {i : Nat} {linked : Row}
     (h : externalRow table i = some linked) :
     ∃ raw, table[i]? = some raw ∧ raw.registration = .external ∧ raw.kind = .async ∧

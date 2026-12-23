@@ -101,14 +101,6 @@ theorem nested_owner_at (root : NativeEff) (table : RowTable) (it : RuntimeShape
       rw [found, Option.map_some] at owns
       exact (Option.some.inj owns).symm.trans (host.trans key.symm)
 
-/-- The installation instance retains the original owner statement. -/
-theorem nested_owner (root : NativeEff) (table : RowTable) (it : RuntimeShape.Iteration)
-    (next : Control.Fiber) (key : next.id = it.fiber.id)
-    (nested : ReturnCommands.Nested root table it) (command : NCmd) (member : command ∈ it.nested)
-    (owner : FiberId) (owns : commandOwner (it.machine.update next) command = some owner) :
-    owner = next.id :=
-  nested_owner_at root table it _ rfl next key nested command member owner owns
-
 /-- The actual selected row supplies the returned stack after message application.
 Consumer: outcome queue closure after the actual owner is read again. -/
 theorem nested_queue_at (root : NativeEff) (table : RowTable) (it : RuntimeShape.Iteration)
@@ -233,7 +225,6 @@ theorem settleOutcome_queue (id : FiberId) (rest : List NCmd)
   case stuck why =>
     simp only [settleOutcome, outcome]
     exact queue_nil _
-
 
 /-- Settlement's new command prefix consumes exactly its returned owner's stack.
 Consumer: full native command queue sequencing after old-tail transport. -/

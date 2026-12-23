@@ -30,14 +30,6 @@ theorem fiberGuardState_pendingMap {m : NativeMachine} {f : NFiber}
     obtain ⟨pending, he, ht⟩ := shape
     exact ⟨changePending pending, by rw [he]; rfl, (tokens pending).trans ht⟩
 
-theorem fiberGuardState_context {m n : NativeMachine} {f : NFiber}
-    (valid : FiberGuardState m f) (ids : m.nextId ≤ n.nextId)
-    (tokens : m.nextToken ≤ n.nextToken) (races : RaceHostsPreserved m n) :
-    FiberGuardState n f :=
-  ⟨Nat.lt_of_lt_of_le valid.below ids, valid.pending, valid.idle,
-    fun token hp => Nat.lt_of_lt_of_le (valid.parkedBelow token hp) tokens,
-    valid.exited, valid.deferredCause, frameCodeOwned_transport races valid.codes, valid.tasks⟩
-
 theorem requestOf_update_noExternal_subset (m : NativeMachine) (g : NFiber)
     (code : externalRequest g.frame.current = none) (fiber : FiberId) (token : Nat)
     (request : NativeOp × Val) (hr : requestOf (m.update g) fiber token = some request) :
@@ -92,80 +84,6 @@ theorem guardQueue_update_inactive (p : NativeEff) (table : RowTable)
   · exact reservedKeys_of_requests_subset queue.keys (Nat.le_refl _)
       (requestOf_update_noExternal_subset m g code)
 
-theorem interruptRecord_running_exit (p : NativeEff) (table : RowTable)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) (f : NFiber) :
-    (interruptRecord (interpOf p table) who extra f).1.running = f.running ∧
-    (interruptRecord (interpOf p table) who extra f).1.exit = f.exit := by
-  unfold interruptRecord interruptWithCause
-  dsimp only [FiberCore.interruptedCause, FiberCore.recordCause, FiberCore.interruptible,
-    FiberCore.setDeferred, FiberCore.answerWith, FiberCore.failure, frameCore]
-  split
-  · exact ⟨rfl, rfl⟩
-  · split
-    · split <;> exact ⟨rfl, rfl⟩
-    · exact ⟨rfl, rfl⟩
-
-theorem fiber_lookup_interruptRecord_fields (p : NativeEff) (table : RowTable)
-    {m : NativeMachine} {target : NFiber} (ht : m.fiber? target.id = some target)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) {fiber : FiberId} {f : NFiber}
-    (hf : m.fiber? fiber = some f) :
-    ∃ g, (m.update (interruptRecord (interpOf p table) who extra target).1).fiber? fiber = some g ∧
-      g.running = f.running ∧ g.exit = f.exit := by
-  let next := (interruptRecord (interpOf p table) who extra target).1
-  have id : next.id = target.id := interruptRecord_id p table who extra target
-  by_cases he : f.id = target.id
-  · have hl : m.fiber? target.id = some f := by
-      simpa only [← he, fiber_id_of_lookup hf] using hf
-    have heq : f = target := Option.some.inj (hl.symm.trans ht)
-    subst f
-    exact ⟨next, fiber_lookup_update_self hf next (id.trans (fiber_id_of_lookup hf)),
-      interruptRecord_running_exit p table who extra target⟩
-  · refine ⟨f, ?_, rfl, rfl⟩
-    change (m.update next).fiber? fiber = some f
-    simp only [fiber_lookup_update, hf, Option.map_some, id, he, ↓reduceIte]
-
-theorem interruptEach_context (p : NativeEff) (table : RowTable)
-    (who : FiberId) (extra : ReasonAnnotations Ann) (targets : List FiberId)
-    (m : NativeMachine) (commands : List NCmd) :
-    let after := (interruptEach (interpOf p table) who extra targets (m, commands)).1
-    after.nextId = m.nextId ∧ after.races = m.races := by
-  induction targets generalizing m commands with
-  | nil => exact ⟨rfl, rfl⟩
-  | cons target targets ih =>
-    cases hf : m.fiber? target with
-    | none => simpa only [interruptEach, List.foldl_cons, hf] using ih m commands
-    | some f =>
-      let next := (m.update (interruptRecord (interpOf p table) (some who) extra f).1).emit
-        [RunEvent.interruptRecorded (some who) target]
-      let pending := commands ++ (if (interruptRecord (interpOf p table) (some who) extra f).2 then
-        [.evaluate target] else [])
-      have hc : next.nextId = m.nextId ∧ next.races = m.races := ⟨rfl, rfl⟩
-      have later := ih next pending
-      simpa only [interruptEach, List.foldl_cons, hf] using
-        And.intro (later.1.trans hc.1) (later.2.trans hc.2)
-
-theorem interruptEach_lookup_fields (p : NativeEff) (table : RowTable)
-    (who : FiberId) (extra : ReasonAnnotations Ann) (targets : List FiberId)
-    (m : NativeMachine) (commands : List NCmd) {fiber : FiberId} {f : NFiber}
-    (hf : m.fiber? fiber = some f) :
-    ∃ g, (interruptEach (interpOf p table) who extra targets (m, commands)).1.fiber? fiber = some g ∧
-      g.running = f.running ∧ g.exit = f.exit := by
-  induction targets generalizing m commands f with
-  | nil => exact ⟨f, hf, rfl, rfl⟩
-  | cons target targets ih =>
-    cases ht : m.fiber? target with
-    | none => simpa only [interruptEach, List.foldl_cons, ht] using ih m commands hf
-    | some old =>
-      obtain ⟨g, hg, running, exit⟩ := fiber_lookup_interruptRecord_fields p table (target := old)
-        (by simpa only [fiber_id_of_lookup ht] using ht) (some who) extra hf
-      let next := (m.update (interruptRecord (interpOf p table) (some who) extra old).1).emit
-        [RunEvent.interruptRecorded (some who) target]
-      let pending := commands ++ (if (interruptRecord (interpOf p table) (some who) extra old).2 then
-        [.evaluate target] else [])
-      obtain ⟨last, hl, run', exit'⟩ := ih next pending hg
-      refine ⟨last, ?_, run'.trans running, exit'.trans exit⟩
-      simpa only [interruptEach, List.foldl_cons, ht] using hl
-
 theorem interruptedAt_interruptEach (p : NativeEff) (table : RowTable)
     (who : FiberId) (extra : ReasonAnnotations Ann) (targets : List FiberId)
     (m : NativeMachine) (commands : List NCmd) {fiber : FiberId}
@@ -184,44 +102,6 @@ theorem interruptedAt_interruptEach (p : NativeEff) (table : RowTable)
       have hi : InterruptedAt next fiber :=
         interruptedAt_update_interruptRecord p table ht (some who) extra fiber interrupted
       simpa only [interruptEach, List.foldl_cons, ht] using ih next pending hi
-
-theorem fiber_lookup_addObserver_fields (m : NativeMachine) (target : FiberId)
-    (observer : Observer) {fiber : FiberId} {f : NFiber} (hf : m.fiber? fiber = some f) :
-    ∃ g, (m.modify target fun old => { old with observers := old.observers ++ [observer] }).fiber?
-      fiber = some g ∧ g.running = f.running ∧ g.exit = f.exit := by
-  unfold RunMachine.modify
-  cases ht : m.fiber? target with
-  | none => exact ⟨f, hf, rfl, rfl⟩
-  | some old =>
-    by_cases he : f.id = old.id
-    · have hl : m.fiber? target = some f := by
-        simpa only [← fiber_id_of_lookup ht, ← he, fiber_id_of_lookup hf] using hf
-      have heq : f = old := Option.some.inj (hl.symm.trans ht)
-      subst f
-      exact ⟨{ old with observers := old.observers ++ [observer] },
-        fiber_lookup_update_self hf { old with observers := old.observers ++ [observer] }
-          (show ({ old with observers := old.observers ++ [observer] } : NFiber).id = fiber from
-            fiber_id_of_lookup (f := old) (m := m) hf), rfl, rfl⟩
-    · refine ⟨f, ?_, rfl, rfl⟩
-      simp only [fiber_lookup_update, hf, Option.map_some, he, ↓reduceIte]
-
-theorem guardState_restorePending {m n : NativeMachine} {w current : NFiber}
-    (original : GuardState m) (hw : m.fiber? w.id = some w)
-    (state : GuardState n) (hc : n.fiber? w.id = some current)
-    (ids : m.nextId ≤ n.nextId) (tokens : m.nextToken ≤ n.nextToken)
-    (races : RaceHostsPreserved m n) (reserved : ReservedKeys n (fiberKeys w))
-    (code : externalRequest w.frame.current = none)
-    (changePending : NPending → NPending)
-    (preserveToken : ∀ pending, (changePending pending).token = pending.token) :
-    GuardState (n.update { w with pending := w.pending.map changePending }) := by
-  have currentId : current.id = w.id := fiber_id_of_lookup hc
-  apply guardState_update_noExternal (f := current) state
-    (by simpa only [currentId] using hc)
-    { w with pending := w.pending.map changePending } currentId.symm
-    (fiberGuardState_pendingMap
-      (fiberGuardState_context (guardState_fiber original (List.mem_of_find?_eq_some hw))
-        ids tokens races) changePending preserveToken)
-    reserved code
 
 theorem guardState_fireObserver_countdown (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (id : FiberId) (exit : ExitV) (commands : List NCmd)
@@ -661,14 +541,6 @@ theorem interruptedAt_restorePending {m n : NativeMachine} {w current : NFiber}
     refine ⟨{ w with pending := w.pending.map changePending }, ?_, hi⟩
     exact same ▸ fiber_lookup_update_self hc _ rfl
   · exact interruptedAt_update_other _ _ same updated
-
-theorem requestOrInterrupted_update_other (m : NativeMachine) (g : NFiber)
-    (fiber : FiberId) (token : Nat) (request : NativeOp × Val) (different : g.id ≠ fiber)
-    (before : requestOf m fiber token = some request ∨ InterruptedAt m fiber) :
-    requestOf (m.update g) fiber token = some request ∨ InterruptedAt (m.update g) fiber := by
-  rcases before with h | h
-  · exact Or.inl ((requestOf_update_other m g fiber token different) ▸ h)
-  · exact Or.inr (interruptedAt_update_other m g different h)
 
 theorem requestOrInterrupted_addObserver (m : NativeMachine) (target : FiberId) (observer : Observer)
     (fiber : FiberId) (token : Nat) (request : NativeOp × Val)

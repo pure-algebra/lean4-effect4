@@ -67,17 +67,6 @@ theorem saved_failure (world : World) (input output : Kind)
   · intro nextWorld future fiber cause delivered good _ interrupted skipped
     exact discard nextWorld future fiber cause delivered good interrupted skipped
 
-/-- Pushing an actual failure frame retains its body and the older suffix. -/
-theorem push_failure (world : World) (input middle output : Kind)
-    (fiber : FrameFiber ν σ β ε δ ι α) (body : Prim ν σ β ε δ ι α) (name : ν)
-    (current : fiber.current = .onFailure body name)
-    (first : model.code world input body)
-    (callback : SavedAt model interp world input middle (.onFailure body name))
-    (stack : StackAt model interp world middle output fiber.stack) :
-    ∃ next events, fiber.step interp = (.running next, events) ∧ FrameAt model interp world output next := by
-  simp only [FrameFiber.step, current]
-  exact ⟨_, _, rfl, input, first, .cons callback stack⟩
-
 /-- The selected failure callback answers only when interruption does not skip it. -/
 theorem resume_failure (world : World) (input middle output : Kind)
     (fiber : FrameFiber ν σ β ε δ ι α) (body : Prim ν σ β ε δ ι α) (name : ν)
@@ -135,17 +124,6 @@ theorem saved_constant (world : World) (input output : Kind)
   · intro _ _ _ _ _ _ arm
     cases arm
 
-/-- Pushing the actual constant frame preserves the ordered saved answer classes. -/
-theorem push_constant (world : World) (input middle output : Kind)
-    (fiber : FrameFiber ν σ β ε δ ι α) (body next : Prim ν σ β ε δ ι α)
-    (current : fiber.current = .onSuccessConst body next)
-    (first : model.code world input body)
-    (callback : SavedAt model interp world input middle (.onSuccessConst body next))
-    (stack : StackAt model interp world middle output fiber.stack) :
-    ∃ later events, fiber.step interp = (.running later, events) ∧ FrameAt model interp world output later := by
-  simp only [FrameFiber.step, current]
-  exact ⟨_, _, rfl, input, first, .cons callback stack⟩
-
 /-- The existing constant-pop equation installs the code justified by its incoming answer. -/
 theorem resume_constant (world : World) (input middle output : Kind)
     (fiber : FrameFiber ν σ β ε δ ι α) (body next : Prim ν σ β ε δ ι α)
@@ -163,19 +141,5 @@ theorem resume_constant (world : World) (input middle output : Kind)
   | mk _ _ _ _ _ _ answer _ _ =>
     have result := answer world (model.future_refl world) value provided next [] good supplied rfl rfl
     exact result_attach model interp fiber result stack
-
-/-- Native finalizer installation consumes the same captured exit and the actual model program.
-The caller supplies the stack after its mask hook, including any restoring frame. -/
-theorem install_finalizer (world : World) (input middle output : Kind)
-    (fiber : FrameFiber ν σ β ε δ ι α) (body : Prim ν σ β ε δ ι α)
-    (name : ν) (flag : Bool) (exit : Exit β ε δ ι α) (next : Prim ν σ β ε δ ι α)
-    (good : ExitAt model world input exit)
-    (callback : SavedAt model interp world input middle (.onExit body name flag))
-    (installed : model.finalizer world name exit = some next)
-    (stack : StackAt model interp world middle output fiber.stack) :
-    FrameAt model interp world output {fiber with current := next} := by
-  cases callback with
-  | mk _ _ _ _ _ _ _ _ program =>
-    exact ⟨middle, program world (model.future_refl world) exit next good installed, stack⟩
 
 end Effect4.Machine.AnswerFlow

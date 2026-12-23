@@ -85,12 +85,6 @@ theorem FrameEdits.trans {f g h : NFrame} (a : FrameEdits f g) (b : FrameEdits g
   | refl => exact a
   | tail _ e ih => exact .tail ih e
 
-/-- An evaluation's word of moves is a word of edits. -/
-theorem FrameEdits.ofMoves {f g : NFrame} (w : Moves f g) : FrameEdits f g := by
-  induction w with
-  | refl => exact .refl _
-  | tail _ m ih => exact .tail ih (.move m)
-
 /-- One edit is a word. -/
 theorem FrameEdits.single {f g : NFrame} (e : FrameEdit f g) : FrameEdits f g :=
   .tail (.refl f) e

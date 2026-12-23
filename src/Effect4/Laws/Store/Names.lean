@@ -79,8 +79,6 @@ theorem graph_pbij {π : Name → Name} (injective : ∀ a a', π a = π a' → 
 /-- Relate one more pair. -/
 def extend (c : Corr) (a b : Name) : Corr := fun x y => c x y ∨ (x = a ∧ y = b)
 
-theorem le_extend (c : Corr) (a b : Name) : c.le (c.extend a b) := fun _ _ h => Or.inl h
-
 /-- Minting on both sides keeps a partial bijection when both names are fresh. -/
 theorem PBij.extend {c : Corr} (hc : c.PBij) {a b : Name} (freshLeft : ∀ y, ¬ c a y)
     (freshRight : ∀ x, ¬ c x b) : (c.extend a b).PBij := by
@@ -352,9 +350,6 @@ theorem cata_id (v : Val) : cata_val ValAlgebra.id v = v := by
     rw [List.map_congr_left ih, List.map_id']
   | _ => rfl
 
-/-- Renaming by the identity is the identity algebra. -/
-theorem renameAlg_id : renameAlg (fun n => n) = ValAlgebra.id := rfl
-
 /-- **A renaming's graph is functional.** A value agrees up to `graph π` only with its renaming. -/
 theorem Rel.graph_eq {π : Name → Name} {v v' : Val} (h : Rel (Corr.graph π) v v') :
     v' = rename π v := by
@@ -419,14 +414,6 @@ theorem Rel.mono {c c' : Corr} (grows : c.le c') {v v' : Val} (h : Rel c v v') :
   exact this
 
 /-! ## The handle invariant is the diagonal -/
-
-/-- The diagonal relates a value only to itself. -/
-theorem Rel.diag_eq {alloc : Name → Prop} {v v' : Val} (h : Rel (Corr.diag alloc) v v') :
-    v' = v := by
-  have := cata_val_related
-    (renameAlg_related (c := Corr.diag alloc) (π := fun n => n) fun _ _ same => same.1.symm) v v' h
-  rw [renameAlg_id, cata_id, cata_id] at this
-  exact this
 
 /-- Each child's handles are handles of a list or a constructor application. -/
 theorem handles_mem_children {x : Val} {xs : List Val} (member : x ∈ xs) {h : Name}
@@ -530,7 +517,6 @@ private def handleValidityHom (s : Effect4.Machine.Stores) : ValHom (validityAlg
     simp only [Val.handles, List.all_cons, List.all_nil, Bool.and_true, validityAlg]
   h_val_negInt _ := rfl
   h_val_float _ := rfl
-
 
 /-- **The connector to the stores.** `Val.validIn` is the diagonal at the stores' allocation. -/
 theorem validIn_iff_diag (s : Effect4.Machine.Stores) (v : Val) :

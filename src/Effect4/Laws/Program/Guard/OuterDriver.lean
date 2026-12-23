@@ -291,64 +291,6 @@ theorem advanceState_preserved (p : NativeEff) (table : RowTable) (driver : Driv
     () m (Preserved.refl state)
   exact held
 
-theorem guardState_fireState (p : NativeEff) (table : RowTable) (driver : DriverContract p table)
-    (fuel : Nat) (m : NativeMachine) (owner : FiberId) (state : GuardState m) :
-    letI := evaluatorFor p table
-    GuardState (fireState (interpOf p table) fuel m owner).1 :=
-  (fireState_preserved p table driver fuel m owner state).state
-
-theorem reservedKeys_fireState (p : NativeEff) (table : RowTable) (driver : DriverContract p table)
-    (fuel : Nat) (m : NativeMachine) (owner : FiberId) (state : GuardState m)
-    (keys : List GuardKey) (reserved : ReservedKeys m keys) :
-    letI := evaluatorFor p table
-    ReservedKeys (fireState (interpOf p table) fuel m owner).1 keys :=
-  (fireState_preserved p table driver fuel m owner state).reserved keys reserved
-
-theorem requestOrInterrupted_fireState (p : NativeEff) (table : RowTable)
-    (driver : DriverContract p table) (fuel : Nat) (m : NativeMachine) (owner : FiberId)
-    (state : GuardState m) (fiber : FiberId) (token : Nat) (request : NativeOp × Val)
-    (before : requestOf m fiber token = some request) :
-    letI := evaluatorFor p table
-    requestOf (fireState (interpOf p table) fuel m owner).1 fiber token = some request ∨
-      InterruptedAt (fireState (interpOf p table) fuel m owner).1 fiber :=
-  (fireState_preserved p table driver fuel m owner state).request fiber token request before
-
-theorem interruptedAt_fireState (p : NativeEff) (table : RowTable) (driver : DriverContract p table)
-    (fuel : Nat) (m : NativeMachine) (owner : FiberId) (state : GuardState m)
-    (fiber : FiberId) (before : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (fireState (interpOf p table) fuel m owner).1 fiber :=
-  (fireState_preserved p table driver fuel m owner state).interrupted fiber before
-
-theorem guardState_flushAllState (p : NativeEff) (table : RowTable) (driver : DriverContract p table)
-    (fuel rounds : Nat) (m : NativeMachine) (state : GuardState m) :
-    letI := evaluatorFor p table
-    GuardState (flushAllState (interpOf p table) fuel rounds m).1 :=
-  (flushAllState_preserved p table driver fuel rounds m state).state
-
-theorem reservedKeys_flushAllState (p : NativeEff) (table : RowTable) (driver : DriverContract p table)
-    (fuel rounds : Nat) (m : NativeMachine) (state : GuardState m)
-    (keys : List GuardKey) (reserved : ReservedKeys m keys) :
-    letI := evaluatorFor p table
-    ReservedKeys (flushAllState (interpOf p table) fuel rounds m).1 keys :=
-  (flushAllState_preserved p table driver fuel rounds m state).reserved keys reserved
-
-theorem requestOrInterrupted_flushAllState (p : NativeEff) (table : RowTable)
-    (driver : DriverContract p table) (fuel rounds : Nat) (m : NativeMachine)
-    (state : GuardState m) (fiber : FiberId) (token : Nat) (request : NativeOp × Val)
-    (before : requestOf m fiber token = some request) :
-    letI := evaluatorFor p table
-    requestOf (flushAllState (interpOf p table) fuel rounds m).1 fiber token = some request ∨
-      InterruptedAt (flushAllState (interpOf p table) fuel rounds m).1 fiber :=
-  (flushAllState_preserved p table driver fuel rounds m state).request fiber token request before
-
-theorem interruptedAt_flushAllState (p : NativeEff) (table : RowTable) (driver : DriverContract p table)
-    (fuel rounds : Nat) (m : NativeMachine) (state : GuardState m)
-    (fiber : FiberId) (before : InterruptedAt m fiber) :
-    letI := evaluatorFor p table
-    InterruptedAt (flushAllState (interpOf p table) fuel rounds m).1 fiber :=
-  (flushAllState_preserved p table driver fuel rounds m state).interrupted fiber before
-
 @[aesop unsafe 90% apply (rule_sets := [Effect4.Fibers])]
 theorem guardState_advanceState (p : NativeEff) (table : RowTable) (driver : DriverContract p table)
     (fuel : Nat) (millis : ClockMillis) (rounds : Nat) (m : NativeMachine) (state : GuardState m) :

@@ -70,50 +70,6 @@ theorem terminal_reply_zero (root : NativeEff) (q : List Nat) (code : NCode)
     (held : TerminalReply code) : current root q code = 0 := by
   cases held <;> rfl
 
-/-- Replacing current code with an actual reply retains only the existing saved reservations.
-Consumer: native resume command debit. -/
-theorem terminal_frame_le (root : NativeEff) (q : List Nat)
-    (fiber : FrameFiber EffName EffThunk Val Err Defect FiberId Ann) (code : NCode)
-    (held : TerminalReply code) :
-    frame root q {fiber with current := code} ≤ frame root q fiber := by
-  have zero := terminal_reply_zero root q code held
-  simp only [frame, zero, Nat.zero_add]
-  exact Nat.le_add_left _ _
-
-/-- Actual token-matched and stale native resumes cannot recreate source opportunities.
-Consumer: the complete native source-use command contract. -/
-theorem resume_command_debit (root : NativeEff) (q : List Nat) (table : RowTable)
-    (m : NativeMachine) (id : FiberId) (token : Nat) (code : NCode) (rest : List SourceCommand)
-    (unique : (m.fibers.map (fun fiber => fiber.id)).Nodup) (reply : TerminalReply code) :
-    letI := evaluatorFor root table
-    let next := driveStep (interpOf root table) m (.resume id token code) rest
-    recorded q next.1 + fibers root q next.1 ≤ recorded q m + fibers root q m := by
-  letI := evaluatorFor root table
-  unfold driveStep
-  split
-  · exact Nat.le_refl _
-  · rename_i fiber found
-    split
-    · split
-      · have frameBound := terminal_frame_le root q fiber.frame code reply
-        let changed : SourceFiber := {fiber with
-          parked := .notParked
-          pending := fiber.pending.filter (fun pending => pending.token ≠ token)
-          frame := {fiber.frame with current := code}}
-        have installed := update_debit root q m fiber changed rfl unique
-          (List.mem_of_find?_eq_some found) 0 (by simpa only [Nat.add_zero] using frameBound)
-        change recorded q ((m.update changed).emit [RunEvent.resumedWith id token code]) +
-          fibers root q (m.update changed) ≤ recorded q m + fibers root q m
-        have noPush : recorded q
-            ((m.update changed).emit [RunEvent.resumedWith id token code]) = recorded q m := by
-          simp only [recorded_emit, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-            runEvent, Nat.add_zero]
-          rfl
-        rw [noPush]
-        simpa only [Nat.add_zero] using Nat.add_le_add_left installed (recorded q m)
-      · exact Nat.le_refl _
-    · exact Nat.le_refl _
-
 /-- Embedding frame events in the machine trace retains their exact push count. -/
 theorem frame_events_recorded (q : List Nat) (id : FiberId)
     (events : List (FrameEvent EffName EffThunk Val Err Defect FiberId Ann)) :
@@ -206,32 +162,6 @@ theorem step_frame_table (root : NativeEff) (completed) (table : RowTable)
     (evaluatePrim.stepFrame (interpAt root completed table) m fiber yielding).fiber.id = fiber.id := by
   have fields := CodeClosure.Funding.step_frame_fields (interpAt root completed table) m fiber yielding
   exact ⟨fields.2.1, fields.2.2.2.1⟩
-
-/-- Installing the actual delegated frame retains its global stored-row and trace bound.
-Consumer: whole-command accounting and actual Atomic and Workers history readers. -/
-theorem step_frame_install_debit (root : NativeEff) (q : List Nat) (fragment : Fragment root)
-    (clearFin : ClearFinalizers root q) (clearLoop : ClearLoops root q) (completed) (table : RowTable)
-    (m : NativeMachine) (fiber : SourceFiber) (yielding : Bool) (owned : FrameAt root fiber.frame)
-    (unique : (m.fibers.map (fun fiber => fiber.id)).Nodup) (member : fiber ∈ m.fibers) :
-    let next := evaluatePrim.stepFrame (interpAt root completed table) m fiber yielding
-    recorded q (next.machine.update next.fiber) + fibers root q (next.machine.update next.fiber) ≤
-      recorded q m + fibers root q m := by
-  let next := evaluatePrim.stepFrame (interpAt root completed table) m fiber yielding
-  have bounded := step_frame_debit root q fragment clearFin clearLoop completed table m fiber yielding owned
-  have shape := step_frame_table root completed table m fiber yielding
-  have installed := FiberSum.install_le (fun fiber => frame root q fiber.frame)
-    next.machine fiber.id next.fiber shape.2 (shape.1.symm ▸ unique)
-  change fibers root q (next.machine.update next.fiber) ≤
-    outside root q fiber.id next.machine + frame root q next.fiber.frame at installed
-  have partition := outside_split root q m fiber unique member
-  have oldRows : outside root q fiber.id next.machine = outside root q fiber.id m := by
-    unfold outside
-    rw [shape.1]
-  have sameTrace : recorded q (next.machine.update next.fiber) = recorded q next.machine := rfl
-  change recorded q (next.machine.update next.fiber) + fibers root q (next.machine.update next.fiber) ≤ _
-  rw [sameTrace]
-  change recorded q next.machine + frame root q next.fiber.frame ≤ _ at bounded
-  omega
 
 /-- An admitted source begins with at most one active selected opportunity and no recorded pushes.
 Consumer: whole-history source opportunity initialization. -/

@@ -50,12 +50,6 @@ theorem entrants_le_with (root : NativeEff) (q : List Nat) (weight : NCode → N
     change ((actionAt.entrants rest (point.child 1)).map (weight)).sum ≤ below q (point.path ++ [1]) at right
     omega
 
-/-- The original entrant budget is an instance of the common source-address bound. -/
-theorem entrants_le (root : NativeEff) (q : List Nat) (bodies : Effs NativeOp) (p : Point)
-    (found : Node.at_ (.eff root) p.path = some (.effs bodies)) :
-    ((actionAt.entrants bodies p).map (current root q)).sum ≤ below q p.path :=
-  entrants_le_with root q (current root q) (compile_le root q) bodies p found
-
 /-- A stored administrative action cannot introduce another selected source opportunity.
 Consumer: native action interpreter debit. -/
 theorem store_action_zero (root : NativeEff) (q : List Nat) (clear : ClearFinalizers root q)

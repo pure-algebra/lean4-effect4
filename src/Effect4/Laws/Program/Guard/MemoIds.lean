@@ -445,24 +445,4 @@ theorem edits (p : NativeEff) (table : RowTable) :
 
 end MemoIds
 
-/-- Every raw native decision keeps memo-map ids distinct and below the next fresh name.
-This theorem does not instantiate the reference evaluator. -/
-theorem steppedBy_memoIdsOk (p : NativeEff) (table : RowTable) (fuel : Nat)
-    (m : NativeMachine) (decision : NativeDecision) (hs : m.state.MemoIdsOk) :
-    (steppedBy p fuel table m decision).state.MemoIdsOk := by
-  letI := evaluatorFor p table
-  exact Lift.machineFact_stepDecision (interpOf p table) (fun m => m.state.MemoIdsOk)
-    (fun m c rest _ h => MemoIds.driveStep p table m c rest h)
-    (MemoIds.edits p table) fuel m decision hs
-
-/-- All native machines reachable from `Api.load` have distinct memo-map ids, each below
-`nextName`. Reachability quantifies over raw decisions and all per-decision fuel budgets;
-no host-answer admission or reference-machine claim is added. -/
-theorem reachable_memoIdsOk (p : NativeEff) (table : RowTable) (compileFuel : Nat)
-    (m : NativeMachine)
-    (reachable : Reachable p table compileFuel m) : m.state.MemoIdsOk := by
-  apply reachable_lift_pure p table compileFuel (fun m => m.state.MemoIdsOk)
-    (load := Stores.empty_memoIdsOk)
-    (pres := fun m fuel d h => steppedBy_memoIdsOk p table fuel m d h) m reachable
-
 end Effect4.Program.Guard

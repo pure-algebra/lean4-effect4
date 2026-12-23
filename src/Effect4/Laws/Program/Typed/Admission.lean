@@ -441,7 +441,6 @@ def regionTypingAlgebra (src : ProgramSource) (w : World) :
       ∀ service, key = some service → ∃ carrier, w.serviceTy service = some carrier ∧
         Ty.subN bodyTy.answer carrier = true ∧ flatCarrier carrier = true
 
-
 /-- Source admission for the existing Region data, through its generated algebra.
 Consumer: BodyTyped.region and BodyTyped.contextEntry. -/
 def RegionTyped (src : ProgramSource) (w : World) (region : Region) (ty : EffTy) : Prop :=
@@ -521,10 +520,6 @@ explicit defect-exclusion premise: `cleanExit` alone admits `badName` and `notIm
 theorem strongExit_of_clean (w : World) (ty : EffTy) (c : CauseV)
     (h : cleanExit (.failure c) = true) (shape : NoShapeDefect ty (.failure c)) :
     ExitOk w ty (.failure c) := ⟨fitsExit_of_clean w ty c h shape, shape⟩
-
-/-- At a `never` error column a fitting failure is clean: no value has type `never`. -/
-theorem cleanExit_of_never (w : World) (ty : EffTy) (c : CauseV) (never : ty.error = .never)
-    (h : ExitOk w ty (.failure c)) : cleanExit (.failure c) = true := cleanExit_of_never_fits w ty c never h.1
 
 /-! ## `π` for services (C5) -/
 

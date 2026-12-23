@@ -73,47 +73,6 @@ def Handle.image : Image Handle where
         | exact nomatch hv
     · exact nomatch hv
 
-theorem Handle.keys_toStore (h : Handle) : Val.keys (Handle.toStore h) = [h] := by
-  cases h <;> rfl
-
-theorem Handle.handles_toStore (h : Handle) : (Handle.toStore h).handles = [h.code] := by
-  cases h <;> rfl
-
-/-! ## Receipts: the spellings are the table's shapes -/
-
-theorem Val.fiber_eq (id : FiberId) : Val.fiber id = Value.fiber id.value := rfl
-theorem Val.cell_eq (k : RefKey) : Val.cell k = Value.cell k.index := rfl
-theorem Val.promise_eq (k : DeferredKey) : Val.promise k = Value.promise k.index := rfl
-theorem Val.scopeHandle_eq (s : Nat) : Val.scopeHandle s = Value.scope s := rfl
-theorem Val.exitOk_eq (v : Val) : Val.exitOk v = Value.exitOk v := rfl
-theorem Val.exitErr_eq (c : CauseV) : Val.exitErr c = Value.exitErr (causeImage.toVal c) := rfl
-theorem Val.exitNil_eq : Val.exitNil = Store.Val.list [] := rfl
-theorem Val.context_eq' (ctx : Ctx) : Val.context ctx = ctxImage.toVal ctx := rfl
-theorem exitsVal_eq (exits : List ExitV) : exitsVal exits = Store.Val.list (exits.map reifyExitVal) := rfl
-
-/-- Codes that all read back are the codes of the handles they read back to. -/
-theorem Handle.codes_of_all (codes : List (UInt8 × Nat))
-    (hall : ∀ c ∈ codes, (Handle.ofCode c).isSome) :
-    codes = (codes.filterMap Handle.ofCode).map Handle.code := by
-  induction codes with
-  | nil => rfl
-  | cons c rest ih =>
-    rw [List.filterMap_cons]
-    have hc' := hall c (List.mem_cons_self ..)
-    cases hc : Handle.ofCode c with
-    | none => rw [hc] at hc'; exact nomatch hc'
-    | some handle =>
-      rw [List.map_cons, Handle.code_ofCode hc,
-        ← ih (fun x hx => hall x (List.mem_cons_of_mem _ hx))]
-
-/-- The migration check of the key discipline, restated on the identity: what U0 proved as
-`(toStore v).handles = v.keys.map Handle.code` is now `Val.keys_eq_handles` plus this, on a
-value whose handle frames are all frame-machine handles. -/
-theorem Val.handles_eq_keys_code (v : Val) (hall : ∀ h ∈ v.handles, (Handle.ofCode h).isSome) :
-    v.handles = v.keys.map Handle.code := by
-  rw [Val.keys_eq_handles]
-  exact Handle.codes_of_all v.handles hall
-
 /-! ## Receipts -/
 
 #guard Val.fiber ⟨3⟩ = Store.Val.handle 1 3

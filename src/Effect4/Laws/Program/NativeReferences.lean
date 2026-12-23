@@ -86,13 +86,6 @@ theorem register_refs (root : NativeEff) (completed) (table : RowTable) (name : 
   case store name => cases name <;> rfl
   all_goals rfl
 
-/-- Countdown parking installs callbacks without changing references. -/
-theorem countdown_refs (root : NativeEff) (completed) (table : RowTable) (m : NativeMachine)
-    (fiber : SourceFiber) (targets : List FiberId) (resume : Resume EffName) (failFast : Bool) :
-    (countdownPark (interpAt root completed table) m fiber targets resume failFast).1.state.refs = m.state.refs := by
-  exact congrArg Stores.refs (StatePreservation.countdown_state (interpAt root completed table)
-    m fiber targets resume failFast)
-
 /-- Spawning stores only a fiber and its provenance. -/
 theorem spawn_refs (root : NativeEff) (table : RowTable) (m : NativeMachine) (host : SourceFiber)
     (program : NCode) (options : Supervision.ForkOptions) (site : List Nat) :
@@ -206,19 +199,6 @@ theorem drain_refs (m : NativeMachine) (due : List (Owed NCode)) :
     cases first.mode with
     | now => exact ih m
     | scheduled owner priority => exact (ih _).trans (post_refs m owner priority _)
-
-/-- Interrupting a target list edits only saved fiber state. -/
-theorem interrupt_each_refs (root : NativeEff) (table : RowTable) (who : FiberId)
-    (extra : ReasonAnnotations Ann) (targets : List FiberId) (acc : NativeMachine × List SourceCommand) :
-    (interruptEach (interpOf root table) who extra targets acc).1.state.refs = acc.1.state.refs := by
-  induction targets generalizing acc with
-  | nil => rfl
-  | cons target rest ih =>
-    unfold interruptEach
-    rw [List.foldl_cons]
-    split
-    · exact ih acc
-    · exact ih _
 
 /-- Removing a finalizer edits only the scope store. -/
 theorem drop_refs (root : NativeEff) (table : RowTable) (scope key : Nat) (state next : Stores)

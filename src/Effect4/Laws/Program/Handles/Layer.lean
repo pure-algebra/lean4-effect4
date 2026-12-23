@@ -73,17 +73,6 @@ theorem Val.handles_context (ctx : Ctx) :
   rw [Env.entries_handles, List.append_nil]
   rfl
 
-theorem Val.handles_builtContext (s : Env.Ctx) :
-    Store.Val.handles (builtContext s) = Env.Context.rawHandles s :=
-  Val.handles_context (Ctx.withServices s)
-
-theorem Val.context?_handles {v : Val} {ctx : Ctx} (h : Val.context? v = some ctx) :
-    Env.Context.rawHandles ctx.services ⊆ Store.Val.handles v := by
-  rw [Val.context?_exact h, Val.handles_context]
-  exact List.Subset.refl _
-
-theorem Env.Context.rawHandles_empty : Env.Context.rawHandles Env.Context.empty = [] := rfl
-
 theorem Env.Context.rawHandles_addV (s : Env.Ctx) (key : ServiceKey) (v : Val) :
     Env.Context.rawHandles (s.addV key v) ⊆ Store.Val.handles v ++ Env.Context.rawHandles s :=
   Env.Context.flatMap_setEntries_subset (fun e => Store.Val.handles e.valueVal) key v s.entries
@@ -108,58 +97,6 @@ theorem Env.Context.rawHandles_mergeEntries (self : Env.Ctx) :
 theorem Env.Context.rawHandles_merge (a b : Env.Ctx) :
     Env.Context.rawHandles (a.merge b) ⊆ Env.Context.rawHandles a ++ Env.Context.rawHandles b :=
   Env.Context.rawHandles_mergeEntries a b.entries
-
-theorem Env.Context.rawHandles_foldl_merge : ∀ (cs : List Env.Ctx) (acc : Env.Ctx),
-    Env.Context.rawHandles (cs.foldl Env.Context.merge acc) ⊆
-      Env.Context.rawHandles acc ++ cs.flatMap Env.Context.rawHandles
-  | [], acc => by
-    simp only [List.foldl_nil, List.flatMap_nil, List.append_nil]
-    exact List.Subset.refl _
-  | c :: rest, acc => by
-    simp only [List.foldl_cons, List.flatMap_cons]
-    intro x hx
-    rcases List.mem_append.mp (Env.Context.rawHandles_foldl_merge rest (acc.merge c) hx) with h | h
-    · rcases List.mem_append.mp (Env.Context.rawHandles_merge acc c h) with h | h
-      · exact List.mem_append_left _ h
-      · exact List.mem_append_right _ (List.mem_append_left _ h)
-    · exact List.mem_append_right _ (List.mem_append_right _ h)
-
-theorem Env.Context.rawHandles_mergeAll : ∀ cs : List Env.Ctx,
-    Env.Context.rawHandles (Env.Context.mergeAll cs) ⊆ cs.flatMap Env.Context.rawHandles
-  | [] => List.nil_subset _
-  | c :: rest => by
-    simp only [Env.Context.mergeAll, List.flatMap_cons]
-    exact Env.Context.rawHandles_foldl_merge rest c
-
-/-- The contexts read back from awaited exits carry only the exits' raw frames. -/
-theorem contextsOfList_handles : ∀ (vs : List Val) (cs : List Env.Ctx), contextsOfList vs = some cs →
-    cs.flatMap Env.Context.rawHandles ⊆ vs.flatMap Store.Val.handles
-  | [], cs, h => by
-    simp only [contextsOfList, Option.some.injEq] at h
-    subst h
-    exact List.nil_subset _
-  | x :: rest, cs, h => by
-    simp only [contextsOfList] at h
-    split at h
-    · next c hc =>
-      split at h
-      · next ctx ctxs hctx hrest =>
-        simp only [Option.some.injEq] at h
-        subst h
-        simp only [List.flatMap_cons]
-        refine List.append_subset.mpr ⟨?_, ?_⟩
-        · have hx : Store.Val.handles c ⊆ Store.Val.handles x := by
-            rw [exitImage.ofVal_exact hc]
-            intro y hy
-            show y ∈ Store.Val.handles c ++ []
-            rw [List.append_nil]
-            exact hy
-          exact List.Subset.trans (Val.context?_handles hctx)
-            (List.Subset.trans hx (List.subset_append_left _ _))
-        · exact List.Subset.trans (contextsOfList_handles rest ctxs hrest)
-            (List.subset_append_right _ _)
-      · cases h
-    · cases h
 
 theorem compileLayer_keys : ∀ (l : LayerTerm NativeOp) (q : Point) (m : MemoMapId) (scope : Nat),
     nativeKeys (compileLayer l q m scope) ⊆ Handle.scope scope :: Handle.memoMap m.index :: q.keys

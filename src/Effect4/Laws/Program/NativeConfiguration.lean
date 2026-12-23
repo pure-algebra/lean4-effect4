@@ -155,14 +155,6 @@ theorem configuration_begin_race_programs (root : NativeEff) (completed) (table 
         race.programs = entrants ∧ (∀ code ∈ race.programs, Permission code) :=
   CodeClosure.Configuration.configuration_begin_race_programs (configurationModel root) root completed table m fiber yielding entrants site mode owned new Permission permissions
 
-/-- A new race stores the exact source-owned entrant list. -/
-theorem configuration_begin_race (root : NativeEff) (completed) (table : RowTable)
-    (m : NativeMachine) (fiber : SourceFiber) (yielding : Bool) (entrants : List NCode)
-    (site : Option (List Nat)) (mode : Supervision.RaceMode) (owned : ConfigurationAt root m)
-    (new : (∀ code ∈ entrants, CodeAt root code) ∧ RaceAllowed root) :
-    ConfigurationAt root (beginRace (interpAt root completed table) m fiber yielding entrants site mode).machine :=
-  CodeClosure.Configuration.configuration_begin_race (configurationModel root) root completed table m fiber yielding entrants site mode owned new
-
 /-- Editing every fiber retains its source fields when each edited row does. -/
 theorem configuration_map_fibers (root : NativeEff) (m : NativeMachine) (edit : SourceFiber → SourceFiber)
     (owned : ConfigurationAt root m) (keeps : ∀ fiber, FiberAt root fiber → FiberAt root (edit fiber)) :

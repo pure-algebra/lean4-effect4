@@ -79,8 +79,4 @@ theorem guardState_reachable (p : NativeEff) (table : RowTable) (compileFuel : N
   exact guardState_executePrefix p table (Api.load p compileFuel) history
     (guardState_load p compileFuel)
 
-theorem requestsOwned_reachable (p : NativeEff) (table : RowTable) (compileFuel : Nat)
-    (m : NativeMachine) (reachable : Reachable p table compileFuel m) : RequestsOwned m :=
-  (guardState_reachable p table compileFuel m reachable).requestsOwned
-
 end Effect4.Program.Guard

@@ -299,28 +299,6 @@ theorem raceSites_loopResumeAt (root : NativeEff) (q : Point) (cursor answer : V
     · rfl
   · rfl
 
-theorem hooksNoRace_interpOf (root : NativeEff) (table : RowTable) :
-    HooksNoRace (interpOf root table).toPrimInterp := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact raceSites_contAOf root
-  · exact raceSites_contEOf root
-  · exact raceSites_suspendBodyAt root
-  · intro name cursor
-    refine ⟨?_, fun value => ?_⟩
-    · cases name with
-      | loop p => exact raceSites_loopNextAt root _ cursor
-      | _ => rfl
-    · cases name with
-      | loop p => exact raceSites_loopResumeAt root _ cursor value
-      | _ => rfl
-  · intro name cause
-    exact raceSites_cancelProgramOf name
-  · intro name value
-    cases name <;> first
-      | rfl
-      | exact raceSites_runStmts _ _ _ _ _ _
-      | exact raceSites_store_iterNext _ _
-
 theorem hooksNoRace_interpAt (root : NativeEff) (completed : List (FiberId × ExitV))
     (table : RowTable) : HooksNoRace (interpAt root completed table).toPrimInterp := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩

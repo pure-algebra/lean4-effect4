@@ -318,15 +318,6 @@ theorem step_running_shape (interp : PrimInterp ν σ β ε δ ι α)
   have ordinary := fields.2 noValue noCause noSync
   exact ⟨ordinary.1, ordinary.2.2⟩
 
-/-- An ordinary native head retains its actual deferred-interruption bit.
-Consumer: the pending masked-loop permission in Timeout's numeric history producer. -/
-theorem step_nonresume_deferred (interp : PrimInterp ν σ β ε δ ι α)
-    (f next : FrameFiber ν σ β ε δ ι α) (running : (f.step interp).fst = FrameStep.running next)
-    (noValue : ∀ value, f.current ≠ .success value) (noCause : ∀ cause, f.current ≠ .failure cause)
-    (noSync : ∀ thunk, f.current ≠ .sync thunk) :
-    next.deferredInterrupt = f.deferredInterrupt :=
-  ((step_running_fields interp f next running).2 noValue noCause noSync).2.1
-
 /-- The existing mask reader consumes the same actual running-step classification as saved-stack custody.
 Consumer: saved-mask-pop-discipline and the Timeout numeric native producer. -/
 @[semantics "scope-lifetime-finalization"]
@@ -335,15 +326,6 @@ theorem step_maskChain (base : Bool) (interp : PrimInterp ν σ β ε δ ι α)
     (next : FrameFiber ν σ β ε δ ι α) (running : (f.step interp).fst = FrameStep.running next) :
     MaskChain base next.interruptible next.stack :=
   (step_running_shape interp f next running).1 base valid
-
-/-- An ordinary head retains its actual saved suffix and interruption flag.
-Consumer: the authored-finalizer custody field of Timeout's pending native producer. -/
-theorem step_nonresume_fields (interp : PrimInterp ν σ β ε δ ι α)
-    (f next : FrameFiber ν σ β ε δ ι α) (running : (f.step interp).fst = FrameStep.running next)
-    (noValue : ∀ value, f.current ≠ .success value) (noCause : ∀ cause, f.current ≠ .failure cause)
-    (noSync : ∀ thunk, f.current ≠ .sync thunk) :
-    next.interruptible = f.interruptible ∧ f.stack.Sublist next.stack :=
-  (step_running_shape interp f next running).2 noValue noCause noSync
 
 /-- **A pop that answers nothing ends at an empty stack**, from an empty scratch stack. Every
 frame is passed, and one drain empties what each hook pushed (`passPushed_ensure_stack_nil`). An
@@ -991,7 +973,6 @@ theorem spawn_maskRuns (interp : RunInterp ν σ β ε δ ι α χ St) (bases : 
 
 end Invariant
 
-
 /-! ### The command condition, and the pending condition -/
 
 section Pending
@@ -1126,7 +1107,6 @@ theorem cleared_maskChain_iff (base : Bool) (interp : RunInterp ν σ β ε δ �
   Iff.rfl
 
 end Pending
-
 
 /-! ### The driver's helpers -/
 
@@ -1328,7 +1308,6 @@ theorem countdownPark_keepsMask {m m₁ : RunMachine ν σ β ε δ ι α χ St}
       MaskLater.refl _⟩
 
 end Helpers
-
 
 /-! ### One evaluation's facts, the exit path and the loop's write -/
 
@@ -1546,7 +1525,6 @@ theorem outcomeOf_unfinished (stuck : Option Stuck) (parked : Bool) (exit : Exit
 
 end Exit
 
-
 /-! ### Interrupts, links and observers -/
 
 section Interrupts
@@ -1715,7 +1693,6 @@ theorem interruptEdit_maskAged (interp : RunInterp ν σ β ε δ ι α χ St)
       (interruptRecord_maskLater interp who extra t), rfl⟩
 
 end Interrupts
-
 
 /-! ### One evaluation of the frame evaluator -/
 
@@ -1921,7 +1898,6 @@ theorem evaluatePrim_keepsMask (interp : RunInterp ν σ β ε δ ι α χ St)
       · exact stepFrame_keepsMask interp m f y
 
 end Evaluate
-
 
 /-! ### One command, and the lift through `Machine.Lift` -/
 
@@ -2301,7 +2277,6 @@ theorem runSyncExit_maskRuns (interp : RunInterp ν σ β ε δ ι α χ St)
   · exact kept₂
 
 end Step
-
 
 /-! ### The frame evaluator, and the placed theorem -/
 

@@ -30,20 +30,6 @@ theorem Analysis.resolved_iff (analysis : Analysis) :
       ∀ use ∈ analysis.uses, use.Resolved := by
   simp only [Analysis.resolved, Bool.and_eq_true, List.all_eq_true, useResolved_iff]
 
-/-- Every syntax child contributes its requirements; a failed child cannot be lost. -/
-theorem Analysis.append_resolved (left right : Analysis) :
-    (left.append right).resolved = true ↔ left.resolved = true ∧ right.resolved = true := by
-  simp only [Analysis.resolved, Analysis.append, List.all_append, Bool.and_eq_true]
-  constructor
-  · rintro ⟨⟨lv, rv⟩, lu, ru⟩
-    exact ⟨⟨lv, lu⟩, rv, ru⟩
-  · rintro ⟨⟨lv, lu⟩, rv, ru⟩
-    exact ⟨⟨lv, rv⟩, lu, ru⟩
-
-theorem Analysis.require_resolved (analysis : Analysis) (valid : Bool) :
-    (analysis.require valid).resolved = true ↔ valid = true ∧ analysis.resolved = true := by
-  simp [Analysis.resolved, Analysis.require, Bool.and_assoc]
-
 /-- The original imports are lawful and every retained lexical use resolves.
 The validity field is the traversal's explicit shape/spelling restriction. -/
 structure WellBound (allowed : List Origin) (module : TypeScript.Module) : Prop where
@@ -78,12 +64,6 @@ theorem validate_iff (allowed : List Origin) (module : TypeScript.Module) :
     let checked : Checked allowed module := ⟨(check_iff allowed module).mpr bound⟩
     exact ⟨checked, checked.recheck⟩
 
-theorem validate_refusal_iff (allowed : List Origin) (module : TypeScript.Module) :
-    validate allowed module = none ↔ ¬ WellBound allowed module := by
-  rw [← check_iff]
-  unfold validate
-  split <;> simp_all
-
 /-- The selected binding is unique, has the requested name and capability, and
 belongs to the actual occurrence environment. -/
 theorem Checked.use_binding {allowed : List Origin} {module : TypeScript.Module}
@@ -110,32 +90,5 @@ theorem resolve_pending (env : List Binding) (names : List String) (name : Strin
       cases space <;> simp [pendingEnv, pendingBinding, resolve, Binding.available]
     · have mem : name ∈ rest := (List.mem_cons.mp declared).resolve_left (Ne.symm same)
       simpa [pendingEnv, pendingBinding, resolve, same] using ih mem
-
-/-- Once reached, a local value declaration resolves to that local, independently
-of same-named pending entries and enclosing imports. -/
-theorem resolve_active_value (env : List Binding) (name : String) :
-    resolve (valueBinding name :: env) name .value = some (valueBinding name) := by
-  simp [resolve, valueBinding, Binding.available]
-
-/-- A local value cannot accidentally expose an enclosing type of the same name. -/
-theorem resolve_active_type_denied (env : List Binding) (name : String) :
-    resolve (valueBinding name :: env) name .type = none := by
-  simp [resolve, valueBinding, Binding.available]
-
-/-- Sequential declarations analyze the initializer under the preceding scope,
-then expose the declared value in the remainder of this same block. -/
-theorem stmtsUses_letInit (env : List Binding) (locals : List String) (name : String)
-    (value : Expr) (type : Option TypeRef) (rest : List Stmt) :
-    stmtsUses env locals (.letInit name value type :: rest) =
-      (stmtUses env locals (.letInit name value type)).append
-        (stmtsUses (valueBinding name :: env) (name :: locals) rest) := rfl
-
-/-- A child block is analyzed, but its bindings do not extend the following
-statements of the parent. Each child's own locals are masked at its entry. -/
-theorem stmtsUses_ifElse (env : List Binding) (locals : List String) (test : Expr)
-    (yes no rest : List Stmt) :
-    stmtsUses env locals (.ifElse test yes no :: rest) =
-      ((exprUses env test).append ((stmtsUses (blockEnv env yes) [] yes).append
-        (stmtsUses (blockEnv env no) [] no))).append (stmtsUses env locals rest) := rfl
 
 end Effect4.Codegen.SourceBindings

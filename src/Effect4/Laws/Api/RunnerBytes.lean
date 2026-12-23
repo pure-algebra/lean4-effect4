@@ -33,11 +33,6 @@ theorem commandOf_commandBytes (c : Command) (h : (Canonical.toVal c).WF) :
     commandOf (commandBytes c) = some c :=
   Canonical.decode_encode c h
 
-/-- Two rows that read as one command are one row. -/
-theorem row_unique {a b : Bytes} {c : Command} (ha : commandOf a = some c)
-    (hb : commandOf b = some c) : a = b := by
-  rw [(commandOf_exact ha).1, (commandOf_exact hb).1]
-
 /-- Playing a row is playing its command. -/
 theorem stepRow_command (p : Runner) {row : Bytes} {c : Command} (h : commandOf row = some c) :
     stepRow p row = ((step p c).1, some (step p c).2) := by
@@ -49,13 +44,6 @@ theorem stepRow_unreadable (p : Runner) {row : Bytes} (h : commandOf row = none)
     stepRow p row = (p, none) := by
   unfold stepRow
   rw [h]
-
-/-- The written row of a well-formed command plays as the command. -/
-theorem stepRow_commandBytes (p : Runner) (c : Command) (h : (Canonical.toVal c).WF) :
-    stepRow p (commandBytes c) = ((step p c).1, some (step p c).2) :=
-  stepRow_command p (commandOf_commandBytes c h)
-
-theorem replayRows_nil (p : Runner) : replayRows p [] = (p, []) := rfl
 
 theorem replayRows_cons (p : Runner) (row : Bytes) (rest : List Bytes) :
     replayRows p (row :: rest) =
@@ -87,19 +75,6 @@ theorem replayRows_eq_replay (p : Runner) (rows : List Bytes) (commands : List C
     obtain ⟨c, hc, cs, hcs, hx⟩ := h
     subst hx
     rw [replayRows_cons, stepRow_command p hc, ih (step p c).1 cs hcs, replay_cons]
-    rfl
-
-/-- The written journal of well-formed commands replays as the commands. -/
-theorem replayRows_commandBytes (p : Runner) (commands : List Command)
-    (h : ∀ c ∈ commands, (Canonical.toVal c).WF) :
-    replayRows p (commands.map commandBytes) =
-      ((replay p commands).1, (replay p commands).2.map some) := by
-  apply replayRows_eq_replay
-  induction commands with
-  | nil => rfl
-  | cons c rest ih =>
-    rw [List.map_cons, List.mapM_cons, commandOf_commandBytes c (h c (List.mem_cons_self ..)),
-      ih (fun c' hc' => h c' (List.mem_cons_of_mem _ hc'))]
     rfl
 
 end Effect4.Api.Runner

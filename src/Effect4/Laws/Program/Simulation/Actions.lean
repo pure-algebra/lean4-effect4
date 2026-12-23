@@ -123,7 +123,6 @@ theorem interruptWithCause_frame_eq (cause : CauseV)
     FiberCore.answerWith, FiberCore.failure, FiberCore.interruptedCause, frameCore]
   cases f.frame.interruptedCause <;> rfl
 
-
 theorem interruptRecord_frame_eq (i : FInterp) (who : Option FiberId) (extra : ReasonAnnotations Ann)
     (f : FRun) :
     interruptRecord i who extra f =
@@ -167,27 +166,6 @@ theorem interruptWithCause_term_eq (cause : CauseV)
     FiberCore.answerWith, FiberCore.failure, FiberCore.interruptedCause, termCore]
   cases f.frame.interruptedCause <;> rfl
 
-
-theorem interruptRecord_term_eq (i : RInterp) (who : Option FiberId) (extra : ReasonAnnotations Ann)
-    (f : RFiber) :
-    interruptRecord i who extra f =
-      if f.exit.isSome then (f, false)
-      else if f.frame.interruptible then
-        if f.running then
-          ({ f with frame := { f.frame with
-              interruptedCause := some (accumulatedCause i who extra f), deferredInterrupt := true } },
-            false)
-        else
-          ({ f with
-              parked := .notParked
-              pending := []
-              frame := { f.frame with
-                interruptedCause := some (accumulatedCause i who extra f)
-                current := .pure (.failure (accumulatedCause i who extra f)) } }, true)
-      else ({ f with frame := { f.frame with interruptedCause := some (accumulatedCause i who extra f) } },
-        false) :=
-  interruptWithCause_term_eq (interruptCause i who extra f.id) f
-
 /-- Applying equal fresh causes to related current fibers retains the book and wake verdict. -/
 theorem interruptWithCause_rel (root : NativeEff) (cause : CauseV) {t₁ : FRun} {t₂ : RFiber}
     (ht : FMeans root t₁ t₂) :
@@ -220,7 +198,6 @@ theorem interruptWithCause_rel (root : NativeEff) (cause : CauseV) {t₁ : FRun}
     · have hint₂ : ¬ t₂.frame.interruptible = true := by rw [← ht.interruptible]; exact hint
       rw [if_neg hint, if_neg hint₂]
       exact ⟨ht.withFrame ⟨ht.interruptible, rfl, ht.deferred, ht.current, ht.stack, ht.maskInv⟩, rfl⟩
-
 
 /-- `interruptUnsafe` on related fibers: related fibers, the same verdict. -/
 theorem interruptRecord_rel (root : NativeEff) {i₁ : FInterp} {i₂ : RInterp} (hi : InterpAgree (table := table) i₁ i₂)
@@ -413,23 +390,6 @@ theorem countdownParkEdits_rel (root : NativeEff) (c : List (FiberId × ExitV)) 
       · rw [hf.id]
         exact means_pushAsyncFinalizer hf.means _
       · simp only [RunFiber.park, hf.id]
-
-theorem countdownPark_rel (root : NativeEff) (c : List (FiberId × ExitV)) {m₁ : FMachine} {m₂ : RState}
-    (hok : MachineOk (StoresOk table) m₁) (hm : BMeans root m₁ m₂) {f₁ : FRun} {f₂ : RFiber}
-    (hf : FMeans root f₁ f₂) (targets : List FiberId) (resume : Resume EffName)
-    (hres : ∀ name, resume ≠ Resume.continueWith name) (failFast : Bool) :
-    TripleRel (table := table) root Eq (countdownPark (interpAt root c table) m₁ f₁ targets resume failFast)
-      (countdownPark (interpRAt root c table) m₂ f₂ targets resume failFast) := by
-  have plan := countdownParkEdits_rel root c hok hm hf targets resume hres failFast
-  unfold countdownPark
-  generalize countdownParkEdits (interpAt root c table) m₁ f₁ targets resume failFast = first at plan ⊢
-  generalize countdownParkEdits (interpRAt root c table) m₂ f₂ targets resume failFast = last at plan ⊢
-  obtain ⟨held₁, next₁, parked₁, edits₁⟩ := first
-  obtain ⟨held₂, next₂, parked₂, edits₂⟩ := last
-  obtain ⟨heldOk, heldRel, nextRel, equal⟩ := plan
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj equal
-  have phase := fiberEdits_rel root edits₁ heldOk heldRel
-  exact ⟨phase.1, phase.2.1, nextRel, rfl⟩
 
 @[aesop unsafe 90% apply (rule_sets := [Effect4.Fibers])]
 theorem beginRace_rel (root : NativeEff) (c : List (FiberId × ExitV)) {m₁ : FMachine} {m₂ : RState}
@@ -793,19 +753,6 @@ theorem interruptAs_rel (target who : FiberId) :
       ListRel.cons ⟨hf.id, rfl, rfl⟩ ListRel.nil, ?_⟩
     simp only [interruptCause, hf.id, related.id,
       (interpAgree_at (table := table) root c c).encodeFiber, (interpAgree_at (table := table) root c c).stackAnnotations]
-
-theorem interruptScoped_rel (target : FiberId) {a₁ : FAnswer} {a₂ : RAnswer} (ha : AnswerRel root a₁ a₂) :
-    IterRel table root (FiberAction.interruptScoped (interpAt root c table) m₁ f₁ y target a₁)
-      (FiberAction.interruptScoped (interpRAt root c table) m₂ f₂ y target a₂) := by
-  unfold FiberAction.interruptScoped
-  by_cases h : target = f₁.id
-  · have h₂ : target = f₂.id := by rw [← hf.id]; exact h
-    rw [if_pos h, if_pos h₂]
-    exact iterRel_answer hok hm hf ha _ y _
-  · have h₂ : ¬ target = f₂.id := by rw [← hf.id]; exact h
-    rw [if_neg h, if_neg h₂]
-    exact ⟨hok, hm, hf.withFrame (means_answerWith hf.means (interruptCode_means (table := table) root target)), rfl,
-      rfl, ListRel.nil, rfl⟩
 
 theorem interruptAll_rel (targets : List FiberId) (who : Option FiberId) :
     IterRel table root (FiberAction.interruptAll (interpAt root c table) m₁ f₁ y targets who)

@@ -91,8 +91,6 @@ section popREqs
 
 variable (i : RInterp) (T : List ScopeFrame) (frame : RSaved)
 
-theorem popR_nil (ex : ExitV) : popR i ex [] frame = ({ frame with stack := [] }, some ex) := rfl
-
 theorem popR_answer (ex : ExitV) (next : ExitV → RProgram) :
     popR i ex (.answer next :: T) frame =
       (match next ex with
@@ -387,10 +385,6 @@ theorem ensure_mask_deferred (flag : Bool) (fiber : FFiber) :
       fiber.deferredInterrupt := by
   cases hcause : fiber.interruptedCause <;> cases flag <;> simp [Prim.ensure, hcause]
 
-theorem ensure_mask_current (flag : Bool) (fiber : FFiber) :
-    ((Prim.setInterruptible flag : NCode).ensure fiber).fst.current = fiber.current := by
-  cases hcause : fiber.interruptedCause <;> cases flag <;> simp [Prim.ensure, hcause]
-
 /-- The failure explicitly supplied by exit delivery; a success has no failure carrier. -/
 def causeOf : ExitV → Option CauseV
   | .success _ => none
@@ -486,20 +480,6 @@ private theorem pendingCause_present (frame : RSaved)
   cases hc : frame.interruptedCause with
   | none => simp only [hc, Option.isSome_none, Bool.and_false, Bool.false_eq_true] at hint
   | some interrupted => simp only [RSaved.pendingCause, hc, Option.getD_some]
-
-/-- A guard miss, or a passed non-handler such as the restoring mask, leaves the exit alone. -/
-theorem walkExit_pass (ex : ExitV) (frame : NCode) (rest : List NCode) (fiber : FFiber)
-    (hstack : (frame.ensure fiber).fst.stack = [])
-    (h : frame.answerOf (demandOf ex) (frame.ensure fiber).snd = none ∨
-      (skipOf ex && (frame.ensure fiber).fst.interrupted) = true)
-    (hc : skippedCause (demandOf ex) frame (frame.ensure fiber).fst (causeOf ex) = causeOf ex) :
-    walkExit ex (frame :: rest) fiber = walkExit ex rest (frame.ensure fiber).fst := by
-  rcases h with ha | hs
-  · simp only [walkExit, popFrom, ha, passOn, joinPushed, passPushed, hstack, FramePop.deliveredExit]
-  · cases ha : frame.answerOf (demandOf ex) (frame.ensure fiber).snd with
-    | none => simp only [walkExit, popFrom, ha, passOn, joinPushed, passPushed, hstack, FramePop.deliveredExit]
-    | some answer =>
-      simp only [walkExit, popFrom, ha, hs, ↓reduceIte, hc, passOn, joinPushed, passPushed, hstack, FramePop.deliveredExit]
 
 /-- The answering failure handler is skipped under interruption; the remainder of the
 walk receives the sanitized cause. This is U-01, checkpoint.exit-failcause-skip. -/
@@ -644,9 +624,6 @@ theorem toPrimInterp_contE (i : RunInterp EffName EffThunk Val Err Defect FiberI
 
 theorem toPrimInterp_iterNext (i : RunInterp EffName EffThunk Val Err Defect FiberId Ann Ctx Stores)
     (n : EffName) (v : Val) : i.toPrimInterp.iterNext n v = i.iterNext n v := rfl
-
-theorem toPrimInterp_loopResume (i : RunInterp EffName EffThunk Val Err Defect FiberId Ann Ctx Stores)
-    (n : EffName) (c v : Val) : i.toPrimInterp.loopResume n c v = i.loopResume n c v := rfl
 
 /-! ## The mask slot -/
 

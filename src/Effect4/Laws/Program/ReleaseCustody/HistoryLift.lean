@@ -37,11 +37,6 @@ theorem task_zero (q : List Nat) (root : NativeEff) (task : NTask) (source : Sou
   | start | wake => rfl
   | resume id token code => exact terminal_zero q code source.2
 
-/-- The entire source-owned snapshot carries zero reply-code credit. -/
-theorem tasks_zero (q : List Nat) (root : NativeEff) (tasks : List NTask)
-    (source : SourceScope.TasksAt root tasks) : Execution.TasksZero q tasks :=
-  fun task present => task_zero q root task (source task present)
-
 /-- Tasks emit commands which impose no condition on an owner's saved stack. -/
 theorem task_queue (m : NativeMachine) (task : NTask) : QueueStable m (taskCmds task) := by
   intro command member owner owns fiber found

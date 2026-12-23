@@ -238,15 +238,6 @@ theorem configuration_begin_race_programs (model : Model) (root : NativeEff) (co
       exact new
   · exact ⟨_, rfl, rfl, rfl, rfl, rfl, permissions⟩
 
-/-- A new race stores the exact source-owned entrant list. -/
-theorem configuration_begin_race (model : Model) (root : NativeEff) (completed) (table : RowTable)
-    (m : NativeMachine) (fiber : SourceFiber) (yielding : Bool) (entrants : List NCode)
-    (site : Option (List Nat)) (mode : Supervision.RaceMode) (owned : ConfigurationAt model m)
-    (new : (∀ code ∈ entrants, model.code code) ∧ model.races) :
-    ConfigurationAt model (beginRace (interpAt root completed table) m fiber yielding entrants site mode).machine := by
-  exact (configuration_begin_race_programs model root completed table m fiber yielding entrants site mode owned new
-    (fun _ => True) (fun _ _ => True.intro)).1
-
 /-- Editing every fiber retains its source fields when each edited row does. -/
 theorem configuration_map_fibers (model : Model) (m : NativeMachine) (edit : SourceFiber → SourceFiber)
     (owned : ConfigurationAt model m) (keeps : ∀ fiber, FiberAt model fiber → FiberAt model (edit fiber)) :

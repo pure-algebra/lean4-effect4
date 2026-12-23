@@ -140,12 +140,6 @@ theorem hooks (root : NativeEff) (q : List Nat) (table : RowTable)
     · exact ⟨held, trivial⟩
     · exact ⟨⟨held, trivial⟩, trivial⟩
 
-/-- Full source annotations instantiate the common saved-frame and current-head producer. -/
-def stableLaws (root : NativeEff) (q : List Nat) (table : RowTable)
-    (placed : OncePlaced (.eff root) q = true) :
-    AnswerSlots.StableLaws (CodeClosure.Family.sourceSpec root table (OrdinaryNameAt q) (NameAt q) (ThunkAt q)) :=
-  CodeClosure.Family.sourceLaws root table (OrdinaryNameAt q) (NameAt q) (ThunkAt q) (hooks root q table placed)
-
 /-- The full annotation supplies the shared primitive-arm contract without another walk. -/
 theorem templateArms (root : NativeEff) (q : List Nat) (view) (table : RowTable)
     (placed : OncePlaced (.eff root) q = true) :
@@ -216,12 +210,5 @@ theorem templateRules (root : NativeEff) (q : List Nat) (table : RowTable)
         (interp_finalizer root q view table callback exit program
           (ordinary_name q callback held.1.2) found).1).1
     all_goals cases installed
-
-/-- Full source slots and registration bodies use the common stable-family producer. -/
-def templateLaws (root : NativeEff) (q : List Nat) (table : RowTable)
-    (placed : OncePlaced (.eff root) q = true) :
-    AnswerSlots.StableLaws (CodeClosure.PredicateFamily.spec root table (TemplateAt q)
-      (templateRules root q table placed)) :=
-  CodeClosure.PredicateFamily.laws root table (TemplateAt q) (templateRules root q table placed)
 
 end Effect4.Program.FinalizerSource

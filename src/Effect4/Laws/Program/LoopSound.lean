@@ -43,12 +43,6 @@ def iterateStepWith (bad : ExitV) (body : List Val → Effects.Program StoreSig 
       | none => bad)))
   | _ => pure (.inl (some bad))
 
-theorem iterateStepWith_badShape (body : List Val → Effects.Program StoreSig (Option ExitV))
-    (env : List Val) (test step result : Term) (c : Val) :
-    iterateStepWith badShapeExit body env test step result c =
-      iterateStep body env test step result c := by
-  aesop
-
 /-- `denoteB`, with the wrong-shape exit as a parameter. -/
 def denoteBWith (bad : ExitV) (k : Nat) :
     NativeEff → List Val → Effects.Program StoreSig (Option ExitV)
@@ -87,70 +81,6 @@ theorem denoteBWith_leaf (bad : ExitV) (k : Nat) (e : NativeEff) (env : List Val
     denoteBWith bad k e env =
       if Straight e then some <$> denoteWith bad e env else pure (some outsideExit) := by
   rw [denoteBWith] <;> intros <;> subst_vars <;> cases h
-
-/-- At the wrong-shape exit the parameterized budgeted meaning is the budgeted meaning. -/
-theorem denoteBWith_badShape (k : Nat) : ∀ (e : NativeEff) (env : List Val),
-    denoteBWith badShapeExit k e env = denoteB k e env
-  | .iterate _ initial test step result body, env => by
-    rw [denoteBWith, denoteB]
-    cases evalTerm env initial with
-    | none => rfl
-    | some c₀ =>
-      have hbody : (fun env' => denoteBWith badShapeExit k body env') =
-          fun env' => denoteB k body env' := funext fun env' => denoteBWith_badShape k body env'
-      have hstep : iterateStepWith badShapeExit (fun env' => denoteBWith badShapeExit k body env')
-            env test step result =
-          iterateStep (fun env' => denoteB k body env') env test step result := by
-        funext c
-        rw [hbody]
-        exact iterateStepWith_badShape _ env test step result c
-      show Option.join <$> iter _ k c₀ = Option.join <$> iter _ k c₀
-      rw [hstep]
-  | .suspend b, env => by rw [denoteBWith, denoteB]; exact denoteBWith_badShape k b env
-  | .bind a b, env => by
-    rw [denoteBWith, denoteB, denoteBWith_badShape k a env]
-    congr 1
-    funext ex
-    cases ex with
-    | success v => exact denoteBWith_badShape k b (env ++ [v])
-    | failure c => rfl
-  | .select t d a b, env => by
-    rw [denoteBWith, denoteB]
-    cases (evalTerm env t).bind d.decide with
-    | none => rfl
-    | some r =>
-      obtain ⟨flag, bound⟩ := r
-      cases flag with
-      | true => exact denoteBWith_badShape k a (env ++ bound.toList)
-      | false => exact denoteBWith_badShape k b (env ++ bound.toList)
-  | .exit b, env => by rw [denoteBWith, denoteB, denoteBWith_badShape k b env]
-  | .catchCause b h, env => by
-    rw [denoteBWith, denoteB, denoteBWith_badShape k b env]
-    congr 1
-    funext ex
-    cases ex with
-    | success v => rfl
-    | failure c => exact denoteBWith_badShape k h (env ++ [Val.exitErr c])
-  | .matchCause b v c, env => by
-    rw [denoteBWith, denoteB, denoteBWith_badShape k b env]
-    congr 1
-    funext ex
-    cases ex with
-    | success x => exact denoteBWith_badShape k v (env ++ [x])
-    | failure cause => exact denoteBWith_badShape k c (env ++ [Val.exitErr cause])
-  | .onExit b f, env => by
-    rw [denoteBWith, denoteB, denoteBWith_badShape k b env]
-    congr 1
-    funext ex
-    rw [denoteBWith_badShape k f (env ++ [reifyExitVal ex])]
-  | .succeed _, env | .fail _, env | .failCause _, env | .sync _, env
-  | .perform _ _, env | .gen _, env | .uninterruptible _, env | .interruptible _, env
-  | .yieldNow _, env | .awaitFiber _ _, env
-  | .withFiber _, env | .scoped _, env | .acquireRelease _ _, env | .provideLayer _ _ _, env
-  | .service _, env | .provideService _ _ _, env | .catchIf _ _ _, env | .restore _ _, env
-  | .defs _ _ _ _, env | .invoke _ _ _, env | .provideContext _ _, env => by
-    rw [denoteBWith_leaf badShapeExit k _ env rfl, denoteB_leaf k _ env rfl, leafB,
-      denoteWith_badShape]
 
 /-! ## Soundness of a budgeted run -/
 

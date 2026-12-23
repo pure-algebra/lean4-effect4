@@ -8,14 +8,6 @@ R12-b closes the module: the tape frontier is empty exactly at a deadlock. -/
 set_option autoImplicit false
 namespace Effect4.Api
 open Effect4 Effect4.Machine Effect4.Program
-/-- Work inspection's runnable-ID reader names exactly a live unparked recorded fiber.
-This is the membership helper for Run's `run-work-selection` claim, not progress. -/
-theorem mem_runnableFibers (m : NativeMachine) (id : FiberId) :
-    id ∈ runnableFibers m ↔
-      ∃ f ∈ m.fibers, f.id = id ∧ f.exit.isNone = true ∧ f.parked = .notParked := by
-  simp only [runnableFibers, List.mem_map, List.mem_filter, isRunnable,
-    Bool.and_eq_true, beq_iff_eq]
-  aesop
 
 theorem awaitHost_mem (why : Exhaustion) (m : NativeMachine) (key : HostProtocol.Key) :
     .awaitHost key ∈ frontierReasons why m ↔ .awaitHost key ∈ hostReasons m := by
@@ -94,19 +86,6 @@ theorem observe_idle_tape_iff (m : NativeMachine)
       .awaitDecision ∈ frontierReasons .tape m := by
   rw [observe_idle_iff .tape, awaitDecision_iff]
   simp only [h, not_false_eq_true, true_and, ne_eq]
-
-/-- The observation and reason alphabet agree, with host priority explicit. -/
-theorem observe_of_reasons (why : Exhaustion) (m : NativeMachine) :
-    (HostProtocol.observe m = .awaitingAsync ↔ ∃ key, .awaitHost key ∈ frontierReasons why m) ∧
-    (HostProtocol.observe m = .terminated ↔
-      (¬ ∃ key, .awaitHost key ∈ frontierReasons why m) ∧
-      m.fibers.all (fun f => f.exit.isSome) = true) ∧
-    (HostProtocol.observe m = .idle ↔
-      (¬ ∃ key, .awaitHost key ∈ frontierReasons why m) ∧ hasRunnable m = true) ∧
-    (.awaitDecision ∈ frontierReasons why m ↔
-      why = .tape ∧ (hasRunnable m = true ∨ m.armed ≠ [])) :=
-  ⟨observe_awaitingAsync_iff why m, observe_terminated_iff why m,
-    observe_idle_iff why m, awaitDecision_iff why m⟩
 
 /-! ## R12-b: an empty frontier is a deadlock
 

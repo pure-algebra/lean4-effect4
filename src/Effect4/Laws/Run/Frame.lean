@@ -50,63 +50,6 @@ theorem Keeps.reached {I : Run → Prop} (keeps : Keeps (fun _ _ => True) I)
   | opened b id budget profile => exact opened b id budget profile
   | step s c _ ih => exact keeps s c trivial ih
 
-/-- Every row is allowed by the universal predicate. -/
-theorem allowed_all : ∀ s rows, Allowed (fun _ _ => True) s rows
-  | _, [] => trivial
-  | s, c :: cs => ⟨trivial, allowed_all (s.step c) cs⟩
-
-/-- Whether the tape reads one row at a run: the row ends at no frontier, and its decision, if
-any, is taken at a live machine with enough command fuel. It is `tapeFrom`'s own test
-(`src/Effect4/Run/Tape.lean`). -/
-def rowReads (s : Run) (c : Command) : Bool :=
-  !((Api.Runner.result s.runner c).phase == Phase.frontier) &&
-    (Run.decisionOf s c (Api.Runner.result s.runner c).phase).all (Run.readsOn s)
-
-/-- A tape that reads every row reads the first one, and the rest from the run after it. -/
-theorem tapeFrom_read_cons (s : Run) (c : Command) (rest : List Command)
-    (h : (Run.tapeFrom s (c :: rest)).2 = []) :
-    rowReads s c = true ∧ (Run.tapeFrom (s.step c) rest).2 = [] := by
-  cases hfront : ((Api.Runner.result s.runner c).phase == Phase.frontier) with
-  | true =>
-    rw [Run.tapeFrom_frontier s c rest hfront] at h
-    exact absurd h (List.cons_ne_nil c rest)
-  | false =>
-    cases hdec : Run.decisionOf s c (Api.Runner.result s.runner c).phase with
-    | none =>
-      rw [Run.tapeFrom_skip s c rest hfront hdec] at h
-      refine ⟨?_, h⟩
-      unfold rowReads
-      rw [hfront, hdec]
-      rfl
-    | some d =>
-      cases hreads : Run.readsOn s d with
-      | false =>
-        rw [Run.tapeFrom_stop s c rest d hfront hdec hreads] at h
-        exact absurd h (List.cons_ne_nil c rest)
-      | true =>
-        rw [Run.tapeFrom_take s c rest d hfront hdec hreads] at h
-        refine ⟨?_, h⟩
-        unfold rowReads
-        rw [hfront, hdec]
-        exact hreads
-
-/-- A funded row list satisfies its row permission at each intermediate run. -/
-theorem allowed_of_reads {allow : Command → Prop} :
-    ∀ rows s, (∀ c ∈ rows, allow c) → (tapeFrom s rows).2 = [] →
-      Allowed (fun s c => allow c ∧ rowReads s c = true) s rows
-  | [], _, _, _ => trivial
-  | c :: cs, s, ha, hr => by
-    obtain ⟨hc, hcs⟩ := tapeFrom_read_cons s c cs hr
-    exact ⟨⟨ha c List.mem_cons_self, hc⟩,
-      allowed_of_reads cs (s.step c) (fun d hd => ha d (List.mem_cons_of_mem c hd)) hcs⟩
-
-/-- Preservation over read rows lifts through a funded list. -/
-theorem Keeps.play_reads {allow : Command → Prop} {I : Run → Prop}
-    (keeps : Keeps (fun s c => allow c ∧ rowReads s c = true) I)
-    (rows : List Command) (s : Run) (ha : ∀ c ∈ rows, allow c)
-    (hr : (tapeFrom s rows).2 = []) (hi : I s) : I (s.play rows) :=
-  keeps.play rows s (allowed_of_reads rows s ha hr) hi
-
 /-- **A decision the session hands its machine.** A control is never an answer: `advance`
 refuses `answerAsync`. An answer reaches the machine only through `applyReply`, whose preflight
 returned it from `acceptReply` or `acceptAtInstance` at that machine. -/
@@ -409,24 +352,6 @@ theorem history_control {b : Api.Built} {compileFuel : Nat} {m : NativeMachine}
       · exact accepted_nil_control htable (hadm.1 () trivial)
       · exact ih _ hadm.2 x hx
   exact go history _ adm
-
-
-/-- Accepted answers name a parked host call, including admission at a call instance. -/
-theorem Accepted.host_request {app : SigApp}
-    {calls : List (List Nat × CallInstance NativeOp)} {m : NativeMachine}
-    {fiber : FiberId} {token : Nat} {answer : Completion Val Err Defect FiberId Ann}
-    (h : Accepted app calls m (.answerAsync fiber token answer)) :
-    (requestOf m fiber token).isSome = true := by
-  obtain ⟨r, hr | hr⟩ := h
-  · have hd := acceptReply_decision app m r _ hr
-    have he := acceptReply_envelope app m r _ hr
-    cases hd
-    rw [he.2.1]
-    rfl
-  · obtain ⟨he, hd⟩ := acceptAtInstance_sound app (fun origin => calls.lookup origin) m r _ hr
-    cases hd
-    rw [he.2.1]
-    rfl
 
 /-- Admitted machine histories are raw reachable histories with their stronger admission retained. -/
 theorem HistoryOf.reachable {b : Api.Built} {cf : Nat} {m : NativeMachine}

@@ -161,10 +161,6 @@ theorem exitScoped_scoped (root : NativeEff) (m : FMachine) (f : FRun) (y : Bool
     rw [hpop, ha]
     rfl
 
-theorem parkOf_ofExit (root : NativeEff) (completed : List (FiberId × ExitV)) (ex : ExitV) :
-    (interpAt root completed table).parkOf (Prim.ofExit ex) = none := by
-  cases ex <;> rfl
-
 theorem evaluatePrim_exit (root : NativeEff) (completed : List (FiberId × ExitV)) (m : FMachine)
     (f : FRun) (y : Bool) (ex : ExitV) (hcur : f.frame.current = Prim.ofExit ex) :
     evaluatePrim (interpAt root completed table) m f y =
@@ -395,16 +391,6 @@ theorem finalizer_bind_intro (root : NativeEff) (completed : List (FiberId × Ex
       exact codeMeans_finish root (.failure c) _
 
 /-! ## The scope close keeps the deferreds -/
-
-theorem scopeCloseSnapshot_deferreds {scope : Nat} {ex : ExitV} {s st : Stores}
-    {strategy : FinalizerStrategy} {order : List FinName}
-    (h : scopeCloseSnapshot scope ex s = some (st, strategy, order)) : st.deferreds = s.deferreds := by
-  unfold scopeCloseSnapshot at h
-  cases hentry : s.scopes.entryAt scope with
-  | none => simp [hentry] at h
-  | some entry =>
-    simp [hentry] at h
-    rw [← h.1]
 
 /-- The close writes the state (`internal/effect.ts:3784`) but registers nothing, so the
 registration-key bound survives. -/

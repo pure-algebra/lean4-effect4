@@ -29,23 +29,6 @@ theorem StackLinks.update_from {m n : NativeMachine} (links : StackLinks m n)
     exact seen
   · exact stack.trans same.symm
 
-/-- Recording any finite list of interrupts preserves every saved continuation. -/
-theorem interruptEach_links (root : NativeEff) (table : RowTable) (who : FiberId)
-    (extra : ReasonAnnotations Ann) (targets : List FiberId)
-    (m : NativeMachine) (commands : List NCmd) :
-    StackLinks m (interruptEach (interpOf root table) who extra targets (m, commands)).1 := by
-  induction targets generalizing m commands with
-  | nil => exact .refl m
-  | cons target targets ih =>
-    cases found : m.fiber? target with
-    | none => simpa only [interruptEach, List.foldl_cons, found] using ih m commands
-    | some fiber =>
-      have first := (interrupt_links root table m fiber
-        (by simpa only [fiber_id_of_lookup found] using found) (some who) extra).emit
-          [RunEvent.interruptRecorded (some who) target]
-      simpa only [interruptEach, List.foldl_cons, found] using
-        first.trans (ih _ _)
-
 /-- Scope linking edits observers or records an interrupt, retaining every saved stack. -/
 theorem linkScope_links (root : NativeEff) (table : RowTable) (m : NativeMachine)
     (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId)
@@ -109,12 +92,6 @@ theorem fireObserver_links (root : NativeEff) (table : RowTable) (m : NativeMach
   rw [Edits.observer_word]
   exact Edits.run_preserves_at (fun _ _ _ edge => edge.1) (StackLinks m)
     (fun _ _ _ edge kept => kept.trans edge.2) path (.refl m)
-
-/-- The countdown adapter uses the same observer path after each current-record lookup. -/
-theorem countdownObserver_links (root : NativeEff) (table : RowTable) (m : NativeMachine)
-    (id : FiberId) (exit : ExitV) (commands : List NCmd) (waiter : FiberId) (token : Nat) :
-    StackLinks m (fireObserver (interpOf root table) id exit (m, commands) (.countdown waiter token)).1 :=
-  fireObserver_links root table m id exit commands (.countdown waiter token)
 
 /-- Commands without an active owner preserve all stacks, except explicit exit clearing. -/
 theorem unowned_command_links (root : NativeEff) (table : RowTable) (m : NativeMachine)

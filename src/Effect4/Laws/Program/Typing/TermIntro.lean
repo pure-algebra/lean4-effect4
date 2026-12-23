@@ -119,18 +119,6 @@ theorem record_normal_fields {fields : List (String × Bool × Ty)}
     obtain ⟨q, -, rfl⟩ := List.mem_map.mp member
     exact normalize_idem q.2.2
 
-/-- Two types in normal form, each below the other, are one type. Used by `ite` at an arm
-below. -/
-theorem eq_of_sub_of_sub {a b : Ty} (ha : a.normalize = a) (hb : b.normalize = b)
-    (hab : sub a b = true) (hba : sub b a = true) : a = b :=
-  congrArg Subtype.val (sub_antisymm_canonical ⟨a, ha⟩ ⟨b, hb⟩ hab hba)
-
-/-- Among the types in normal form, nothing but the empty union is below it. Used by `cons` on
-the empty list. -/
-theorem eq_never_of_sub_never {t : Ty} (canonical : t.normalize = t)
-    (below : sub t .never = true) : t = .never :=
-  eq_of_sub_of_sub canonical rfl below (OrderProof.sub_never t)
-
 /-- The order under a list head. -/
 theorem sub_list (a b : Ty) : sub (.list a) (.list b) = sub a b := by
   rw [sub_args_list]
@@ -142,24 +130,6 @@ theorem sub_option (a b : Ty) : sub (.option a) (.option b) = sub a b := by
   rw [sub_args_option]
   show (sub a b && true) = sub a b
   rw [Bool.and_true]
-
-/-- The order under a product head. -/
-theorem sub_prod (a1 a2 b1 b2 : Ty) :
-    sub (.prod a1 a2) (.prod b1 b2) = (sub a1 b1 && sub a2 b2) := by
-  rw [sub_args_prod]
-  show (sub a1 b1 && (sub a2 b2 && true)) = (sub a1 b1 && sub a2 b2)
-  rw [Bool.and_true]
-
-/-- A tuple is below a tuple of its arity whose items are above its own, one by one. Used by
-the take step: the reply of the arm that waits is below the reply of the arm that consumes. -/
-theorem sub_tuple_of_items {xs ys : List Ty} (arity : xs.length = ys.length)
-    (items : ∀ p ∈ xs.zip ys, sub p.1 p.2 = true) : sub (.tuple xs) (.tuple ys) = true := by
-  rw [sub_args_tuple xs ys (by simp only [sameHead, arity, decide_true])]
-  unfold argsBelow
-  simp only [args]
-  rw [List.zip_map, List.all_map, List.all_eq_true]
-  intro p member
-  exact items p member
 
 /-! ## Templates: a parameter's first and second occurrence -/
 

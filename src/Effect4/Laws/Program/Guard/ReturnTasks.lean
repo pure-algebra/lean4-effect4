@@ -114,11 +114,6 @@ theorem countdownEdits_returned (interp : NInterp) (m : NativeMachine) (f : NFib
   dsimp only
   split <;> exact returned_same _ _ _ rfl rfl
 
-theorem countdown_returned (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resumeWith : Resume EffName) (failFast : Bool) :
-    Returned m f (countdownPark interp m f targets resumeWith failFast).2.1 :=
-  countdownEdits_returned interp m f targets resumeWith failFast
-
 theorem countdownEdits_result_returned (interp : NInterp) (m : NativeMachine) (f : NFiber)
     (targets : List FiberId) (resumeWith : Resume EffName) (failFast : Bool)
     (after : NativeMachine) (next : NFiber) (parked : Bool) (edits : List (FiberEdit Err Defect FiberId Ann))
@@ -235,14 +230,6 @@ theorem evaluateNative_fiberKeys_refined (p : NativeEff) (table : RowTable)
       (evaluateNative p m f yielding table).fiber.parked = .withGuard m.nextToken) :=
   (evaluateNative_returned p table m f yielding).keys key hk
 
-theorem evaluateNative_fiberKeys_subset (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    fiberKeys (evaluateNative p m f yielding table).fiber ⊆ fiberKeys f ++ [(f.id, m.nextToken)] := by
-  intro key hk
-  rcases evaluateNative_fiberKeys_refined p table m f yielding key hk with old | fresh
-  · exact List.mem_append_left _ old
-  · exact List.mem_append_right _ (List.mem_singleton.mpr fresh.1)
-
 theorem evaluateNative_external_fiberKeys (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) (request : NativeOp × Val)
     (external : externalRequest (evaluateNative p m f yielding table).fiber.frame.current = some request) :
@@ -264,16 +251,6 @@ theorem iteration_fiberKeys_refined (p : NativeEff) (table : RowTable)
         (iteration (interpOf p table) m f yielding).fiber.parked = .withGuard m.nextToken) := by
   letI := evaluatorFor p table
   exact (iteration_returned p table m f yielding).keys key
-
-theorem iteration_fiberKeys_subset (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    letI := evaluatorFor p table
-    fiberKeys (iteration (interpOf p table) m f yielding).fiber ⊆ fiberKeys f ++ [(f.id, m.nextToken)] := by
-  letI := evaluatorFor p table
-  intro key hk
-  rcases iteration_fiberKeys_refined p table m f yielding key hk with old | fresh
-  · exact List.mem_append_left _ old
-  · exact List.mem_append_right _ (List.mem_singleton.mpr fresh.1)
 
 theorem iteration_external_fiberKeys (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) (request : NativeOp × Val) :

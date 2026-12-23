@@ -58,19 +58,6 @@ theorem interrupt_each (root : NativeEff) (table : RowTable) (q : List Nat)
       exact ⟨Nat.le_trans rest.1 debit, rest.2.1.trans ids, rest.2.2.1.trans starts,
         rest.2.2.2.1.trans registrations, rest.2.2.2.2.trans queuedCredit⟩
 
-/-- Administrative fiber metadata cannot increase off-owner credit. -/
-theorem modify_outside (q : List Nat) (m : NativeMachine) (owner target : FiberId)
-    (edit : Fiber → Fiber) (unique : (m.fibers.map RunFiber.id).Nodup)
-    (key : ∀ fiber, (edit fiber).id = fiber.id)
-    (debit : ∀ fiber, fiberCredits q (edit fiber) ≤ fiberCredits q fiber) :
-    outsideCredits q owner (m.modify target edit) ≤ outsideCredits q owner m := by
-  unfold RunMachine.modify
-  split
-  · exact Nat.le_refl _
-  · rename_i fiber found
-    exact outside_update_le q m owner fiber (edit fiber) unique
-      (by simpa only [fiber_id_of_lookup found] using found) (key fiber) (debit fiber)
-
 /-- Native countdown completion shapes create no foreign finalizer credit. -/
 theorem countdown_zero (root : NativeEff) (table : RowTable) (q : List Nat)
     (resume : Resume EffName) (exits : List ExitV)

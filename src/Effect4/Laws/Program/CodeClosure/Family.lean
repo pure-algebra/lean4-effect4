@@ -49,10 +49,6 @@ def sourceSpec (root : NativeEff) (table : RowTable) (names successNames : EffNa
   success _ _ _ := trivial
   failure _ _ := trivial
 
-/-- Every exit representation contains no delayed source environment. -/
-theorem source_ofExit (names successNames : EffName → Prop) (thunks : EffThunk → Prop) (exit : ExitV) : RoleCode names successNames thunks (Prim.ofExit exit) := by
-  cases exit <;> trivial
-
 /-- Existing leaf annotations supply the shared actual-arm constructor contract. -/
 theorem armRules (root : NativeEff) (table : RowTable) (names successNames : EffName → Prop)
     (thunks : EffThunk → Prop) (hooks : Hooks root table names successNames thunks) (view) :
@@ -114,19 +110,6 @@ theorem source_path (names successNames : EffName → Prop) (thunks : EffThunk �
   | cons frame rest ih =>
     exact .cons (owned frame (.head _)) (ih (fun code member => owned code (.tail _ member)))
 
-/-- Reading an actual saved path recovers every frame's supplied source annotation. -/
-theorem source_path_owned (names successNames : EffName → Prop) (thunks : EffThunk → Prop)
-    {input output : Unit} {frames : List NCode}
-    (path : Contracts.Path (sourceEdge names successNames thunks ()) input output frames) :
-    ∀ code ∈ frames, RoleCode names successNames thunks code := by
-  induction path with
-  | nil kind => intro code member; cases member
-  | cons head tail ih =>
-    intro code member
-    rcases List.mem_cons.mp member with same | rest
-    · rw [same]; exact head
-    · exact ih code rest
-
 /-- The leaf annotation supplies the generic constructor-aware callback contract. -/
 theorem predicateRules (root : NativeEff) (table : RowTable) (names successNames : EffName → Prop)
     (thunks : EffThunk → Prop) (hooks : Hooks root table names successNames thunks) :
@@ -170,23 +153,6 @@ theorem source_family (root : NativeEff) (table : RowTable) (names successNames 
       (interpAt root view table).toPrimInterp (sourceEdge names successNames thunks) :=
   PredicateFamily.family root table (RoleCode names successNames thunks)
     (predicateRules root table names successNames thunks hooks) view
-
-/-- Every permitted current head consumes the same stable binding class. -/
-theorem source_head (root : NativeEff) (table : RowTable) (names successNames : EffName → Prop) (thunks : EffThunk → Prop)
-    (hooks : Hooks root table names successNames thunks) (view) (code : NCode) (owned : RoleCode names successNames thunks code) :
-    AnswerFlow.HeadAt ((sourceSpec root table names successNames thunks).model view)
-      (interpAt root view table).toPrimInterp (sourceEdge names successNames thunks) () () code :=
-  PredicateFamily.head root table (RoleCode names successNames thunks)
-    (predicateRules root table names successNames thunks hooks) view code owned
-
-/-- The existing stable interface accepts the shared point annotation at every actual view. -/
-def sourceLaws (root : NativeEff) (table : RowTable) (names successNames : EffName → Prop) (thunks : EffThunk → Prop)
-    (hooks : Hooks root table names successNames thunks) : StableLaws (sourceSpec root table names successNames thunks) where
-  Edge := sourceEdge names successNames thunks
-  family := source_family root table names successNames thunks hooks
-  head view kind code owned := by
-    cases kind
-    exact source_head root table names successNames thunks hooks view code owned
 
 /-- The shared value pop retains the source annotation of its selected callback.
 Consumer: selected-source frame accounting. -/

@@ -35,7 +35,6 @@ theorem run_part_extends {a b : SigData} (env : TyEnv) (q : NativeEff) (t : EffT
   exact (congrArg (fun out : List Table.Entry × Except TypeRefusal EffTy =>
     (⟨out.2, out.1⟩ : Verdict)) same).symm
 
-
 /-! ## The module's parts joined are the module check
 
 `deps` names one part check for each body with a declaration, one for the main program, and one
@@ -382,16 +381,6 @@ theorem support_of_positive {Op : Type} (sig : Signature Op) (program : Eff Op)
     supportB sig program = true := by
   rw [supportB_eq]
   exact hasTy_sigProgram (check_sound sig program env [] ty hp)
-
-theorem extension_hit_retains_positive (a b : SigData) (env : TyEnv) (q : NativeEff) (t : EffTy)
-    (he : a.extendsB b = true) (hp : (run (.part a env q)).result = .ok t) :
-    extension.hit (.part b env q) (.part a env q, run (.part a env q)) = true := by
-  have hc : Checker.check a.signature env [] q = .ok t := by
-    simpa only [run, Annotate.check_eq] using hp
-  have hs := support_of_positive a.signature q env t hc
-  have pos : (run (.part a env q)).result.toBool = true := by rw [hp]; rfl
-  simp only [extension, extensionHit, Bool.and_eq_true, decide_eq_true_eq]
-  exact ⟨⟨⟨⟨True.intro,True.intro⟩,he⟩,pos⟩,hs⟩
 
 def ExplanationReplays (input key : CheckInput) (why : TypeRefusal) : Prop :=
   match input with

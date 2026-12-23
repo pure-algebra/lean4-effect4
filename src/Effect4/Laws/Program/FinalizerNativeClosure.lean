@@ -111,26 +111,4 @@ theorem primitive_frame (root : NativeEff) (q : List Nat) (view) (table : RowTab
     | none => trivial
     | some callback => exact waiter_at q callback fiber.id machine.nextToken (names.2 callback rfl)
 
-/-- Existing stored rows and actual child births retain their own complete templates. -/
-theorem primitive_rows (root : NativeEff) (q : List Nat) (view) (table : RowTable)
-    (machine : NativeMachine) (fiber : SourceScope.SourceFiber) (yielding : Bool)
-    (held : TemplateFrame q fiber.frame)
-    (rows : ∀ row ∈ machine.fibers, TemplateFrame q row.frame) :
-    ∀ row ∈ (evaluatePrim (interpAt root view table) machine fiber yielding).machine.fibers,
-      TemplateFrame q row.frame := by
-  apply NativeFrameRows.primitive_rows (interpAt root view table) machine fiber yielding _
-    (Moves.evaluatePrim_producer (interpAt root view table) machine fiber yielding)
-    (fun _ frame => TemplateFrame q frame) rows
-  intro suspended action selected _ found
-  have owned := held.1.1
-  rw [selected] at owned
-  have programs := interp_action_at root q view table suspended action owned found
-  apply SourceScope.with_fiber_frame_rows_at (races := True) (parallel := True)
-    root view table (TemplateAt q) (fun _ frame => TemplateFrame q frame)
-    machine fiber yielding action 0 (Nat.zero_le _) rows
-    (SourceScope.ActionProgramsWith.mono action programs (fun _ => trivial) (fun _ => trivial)
-      (by intro role code owned; cases role <;> trivial))
-  intro id _ frame current empty
-  exact ⟨current, by rw [empty]; intro code member; cases member⟩
-
 end Effect4.Program.FinalizerSource

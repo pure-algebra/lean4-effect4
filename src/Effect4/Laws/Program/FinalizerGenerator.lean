@@ -53,15 +53,6 @@ private theorem order_trans (first middle last : List Nat)
 def remaining (q base pc : List Nat) : Nat :=
   if base.isPrefixOf q = true ∧ base ++ pc ≤ q then 1 else 0
 
-/-- A generator reservation stays within its enclosing source body. -/
-theorem remaining_le (q base pc : List Nat) : remaining q base pc ≤ below q base := by
-  unfold remaining below
-  split
-  · rename_i held
-    rw [if_pos held.1]
-    exact Nat.le_refl 1
-  · exact Nat.zero_le _
-
 /-- Entering a generator reserves its whole source body. -/
 theorem remaining_start (q base : List Nat) : remaining q base [] = below q base := by
   unfold remaining below
@@ -116,39 +107,6 @@ theorem yield_split (q base pc : List Nat) :
     simp only [below, selected, ↓reduceIte, remaining]
     rw [if_neg (fun held => held.2 before), if_pos ⟨basePrefix, currentOrder⟩]
     exact Nat.le_refl 1
-
-/-- A path between adjacent child addresses lies below the earlier child.
-Consumer: repeated while-body exclusion when a generator counter returns to its head. -/
-theorem between_prefix (base q : List Nat) (lower : base ++ [0] ≤ q)
-    (upper : q < base ++ [1]) : (base ++ [0]).isPrefixOf q = true := by
-  induction base generalizing q with
-  | nil =>
-    cases q with
-    | nil => exact False.elim (lower (List.nil_lt_cons 0 []))
-    | cons head tail =>
-      have high := List.cons_lt_cons_iff.mp upper
-      have headZero : head = 0 := by
-        cases high with
-        | inl less => omega
-        | inr equal => exact False.elim (List.not_lt_nil tail equal.2)
-      cases headZero
-      exact List.isPrefixOf_iff_prefix.mpr ⟨tail, rfl⟩
-  | cons head base ih =>
-    cases q with
-    | nil =>
-      apply False.elim
-      apply lower
-      exact List.Lex.nil
-    | cons next tail =>
-      have high := List.cons_lt_cons_iff.mp upper
-      cases high with
-      | inl less => exact False.elim (lower (List.Lex.rel less))
-      | inr equal =>
-        obtain ⟨equal, highTail⟩ := equal
-        cases equal
-        have lowTail : base ++ [0] ≤ tail := fun less => lower (List.Lex.cons less)
-        obtain ⟨suffix, tailEq⟩ := List.isPrefixOf_iff_prefix.mp (ih tail lowTail highTail)
-        exact List.isPrefixOf_iff_prefix.mpr ⟨suffix, by rw [← tailEq]; rfl⟩
 
 /-- A source subtree forms an interval in the constructive path order.
 Consumer: generator loop-return reservations outside the excluded while body. -/

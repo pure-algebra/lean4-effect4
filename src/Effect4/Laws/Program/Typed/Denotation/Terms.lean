@@ -390,28 +390,6 @@ theorem pointTyped_scope {src : ProgramSource} {w : World} {path : List Nat} {c 
   rw [← hscope] at hstack
   exact ⟨c, env, hat, hcheck, henv, hview, hstack⟩
 
-/-- The actual child keeps the same captured parameter stack and its ambient annotation.
-Consumer: recursive source arms in the original closed M5 proof. -/
-theorem ambientPointTyped_child {src : ProgramSource} {w : World} {available : Env.Requirement}
-    {parent q : Point} {e c : NativeEff} {parentTy ty : EffTy} {i : Nat} {env : List Ty}
-    (typed : AmbientPointTyped src w available parent parentTy)
-    (hat : Node.at_ (.eff src.program) parent.path = some (.eff e))
-    (hc : (Node.eff e).child i = some (.eff c)) (hpath : q.path = parent.path ++ [i])
-    (sameParams : q.params = parent.params)
-    (checked : Checker.check (src.scopeSig parent.path) env (parent.path ++ [i])
-      (Eff.expandIn src.program c) = .ok ty)
-    (values : EnvTyped w env q.env)
-    (view : ∀ entry ∈ q.completed, ∃ declared, w.Γ entry.1 = some declared ∧ ExitOk w declared entry.2) :
-    AmbientPointTyped src w available q ty := by
-  obtain ⟨_, _, _, _, _, _, stack⟩ := typed.1
-  have stackAt : StackTyped src w (scopeParams src.program parent.path) q.params :=
-    sameParams.symm ▸ stack
-  refine ⟨pointTyped_child hat hc hpath checked values view stackAt, ?_⟩
-  have scope : scopeParams src.program q.path = scopeParams src.program parent.path :=
-    hpath ▸ scopeParams_child hat i
-  exact (congrArg (fun declarations => AmbientStackTyped src w available declarations q.params)
-    scope).mpr (sameParams.symm ▸ typed.2)
-
 /-- The actual child retains its parameter frame and the existing certificate policy.
 Consumer: recursive ambient source arms in the closed M5 proof. -/
 theorem ambientStackTyped_child {src : ProgramSource} {w : World} {available : Env.Requirement}
@@ -1120,30 +1098,6 @@ theorem PointTyped.at_node {src : ProgramSource} {w : World} {p : Point} {ty : E
   cases hat'
   exact ⟨env, hcheck, henv, hview, hstack⟩
 
-/-- A live frontier is typed at every type: its post admits no answer (fuel exhaustion is not an
-exit, DB-04). -/
-theorem pending_typed (root : ProgramSource) (w : World) (ty : EffTy) (reason : PendingReason)
-    (q : Point) : TypedProg root w ty (pending reason q) :=
-  TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ _ _ h => nomatch h) () trivial (fun _ _ _ post => (post : False).elim)
-
-/-- The counted suspend: its continuation at every later world. -/
-theorem suspendR_typed (root : ProgramSource) {w : World} {ty : EffTy} {q : Point}
-    {body : RProgram} (h : ∀ w', w.leHost w' → TypedProg root w' ty body) :
-    TypedProg root w ty (suspendR q body) :=
-  TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ _ _ h => nomatch h) () trivial (fun w' o _ _ => h w' o)
-
-/-- The construction: its continuation at every later world, at every completed view the post
-admits, the view a constructed point carries (`PointTyped`'s fourth conjunct). -/
-theorem constructR_typed (root : ProgramSource) {w : World} {ty : EffTy}
-    {k : List (FiberId × ExitV) → RProgram}
-    (h : ∀ w', w.leHost w' → ∀ completed,
-      (∀ q ∈ completed, ∃ fty, w'.Γ q.1 = some fty ∧ ExitOk w' fty q.2) →
-        TypedProg root w' ty (k completed)) : TypedProg root w ty (constructR k) :=
-  TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ _ _ h => nomatch h) () trivial (fun w' o ans post => h w' o ans post)
-
 /-! ## Arms: terms and `pure` -/
 
 section TermArms
@@ -1235,7 +1189,6 @@ theorem yieldNow_arm {priority : Nat} (hfuel : p.fuel ≠ 0)
   exact .pure ⟨strongExit_success w' _ _ trivial, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
 
 end TermArms
-
 
 /-- The existing M5 child judgment retains its actual entry and common completion row. -/
 def ChildDenotes (root : ProgramSource) (f : Nat) (c : NativeEff) (path : List Nat) : Prop :=

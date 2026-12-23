@@ -50,27 +50,6 @@ theorem ActionProgramsAt.mono (root : NativeEff) {P Q : ProgramRole → NCode �
 /-- Child steps use the existing point operation and list fold. -/
 def childPoint (parent : Point) (indices : List Nat) : Point := indices.foldl Point.child parent
 
-/-- The list fold retains captured fields and records the actual child address and fuel debit. -/
-theorem childPoint_spec (parent : Point) (indices : List Nat) :
-    (childPoint parent indices).path = parent.path ++ indices ∧
-    (childPoint parent indices).fuel = parent.fuel - indices.length ∧
-    {childPoint parent indices with path := parent.path, fuel := parent.fuel} = parent := by
-  induction indices generalizing parent with
-  | nil => exact ⟨(List.append_nil parent.path).symm, rfl, rfl⟩
-  | cons index rest ih =>
-    have previous := ih (parent.child index)
-    refine ⟨?_, ?_, ?_⟩
-    · change (childPoint (parent.child index) rest).path = parent.path ++ (index :: rest)
-      rw [previous.1]
-      change (parent.path ++ [index]) ++ rest = parent.path ++ (index :: rest)
-      rw [List.append_assoc]
-      rfl
-    · change (childPoint (parent.child index) rest).fuel = parent.fuel - (rest.length + 1)
-      rw [previous.2.1]
-      change (parent.fuel - 1) - rest.length = parent.fuel - (rest.length + 1)
-      rw [Nat.sub_sub, Nat.add_comm 1 rest.length]
-    · exact congrArg (fun q : Point => {q with path := parent.path, fuel := parent.fuel}) previous.2.2
-
 /-- Every source program slot retains its exact point, node, scope, and resolution. -/
 def ChildProgramUnder (root : NativeEff) (P : Point → Prop) (parent : Point) (indices : List Nat) (program : NCode) : Prop :=
   ∃ effect, Node.at_ (.eff root) (childPoint parent indices).path = some (.eff effect) ∧
@@ -174,20 +153,6 @@ theorem entrants_children_under (root : NativeEff) (P : Point → Prop) (closed 
       have prefixed := ChildProgramUnder.parent root P p 1 (List.replicate index 1 ++ [0]) body held
       simpa only [List.replicate_succ, List.cons_append] using prefixed
 
-/-- The original entrant caller uses lexical scope in the common child producer. -/
-theorem entrants_children (root : NativeEff) (bodies : Effs NativeOp) (p : Point)
-    (found : Node.at_ (.eff root) p.path = some (.effs bodies)) (owned : At root p) :
-    ∀ body ∈ actionAt.entrants bodies p, ∃ index, ChildProgramAt root p (List.replicate index 1 ++ [0]) body :=
-  entrants_children_under root (At root) (scopeChildClosure root) bodies p found owned
-
-/-- Every compiled entrant retains the actual child address of its source spine. -/
-theorem entrants_at (root : NativeEff) (fragment : Fragment root) (bodies : Effs NativeOp) (p : Point)
-    (found : Node.at_ (.eff root) p.path = some (.effs bodies)) (owned : At root p) :
-    ∀ body ∈ actionAt.entrants bodies p, CodeAt root body := by
-  intro body member
-  obtain ⟨index, held⟩ := entrants_children root bodies p found owned body member
-  exact ChildProgramAt.scope root fragment p _ body held
-
 /-- Stored named actions retain every program hidden beneath their existing wrappers. -/
 theorem store_action_at (root : NativeEff) (name : ActionName) (owned : StoreActionAt root name) :
     ActionAt root (embedAction (actionOf name)) := by
@@ -205,13 +170,6 @@ theorem store_action_at (root : NativeEff) (name : ActionName) (owned : StoreAct
     cases race <;> aesop (add norm simp [actionOf, embedAction, ActionAt, ActionProgramsAt, ActionProgramsWith, raceEntrants,
       List.mem_cons, CodeAt, embed, ThunkAt, StoreThunkAt, ProgAt, NameAt, StoreNameAt]) (add safe apply [progOf_at])
   all_goals trivial
-
-/-- Resolving a mask body retains its actual source scope. -/
-theorem mask_action_at (root : NativeEff) (fragment : Fragment root) (p : Point) (e : NativeEff)
-    (found : Node.at_ (.eff root) p.path = some (.eff e)) (owned : At root p)
-    (level : levelAt (.eff e) p.env.length [0] = some p.env.length) :
-    CodeAt root (resolve root (p.child 0)) :=
-  resolve_child_at root fragment p 0 (next_of_at root p e 0 0 found owned level)
 
 set_option maxHeartbeats 2000000 in
 /-- Reading a source action retains every exact program child point. -/
@@ -330,13 +288,6 @@ theorem scoped_fork_at (root : NativeEff) (fragment : Fragment root) (p : Point)
     ActionAt root action := by
   exact ActionProgramsAt.mono root action (scoped_fork_children root p scope action owned found)
     (SourceProgramAt.scope root fragment p)
-
-/-- The actual source thunk producer retains its exact compiled child points. -/
-theorem interp_source_children (root : NativeEff) (completed) (table : RowTable)
-    (p : Point) (action : NAction) (owned : At root p)
-    (found : (interpAt root completed table).withFiberOf (.act p) = some action) :
-    ActionProgramsAt root (SourceProgramAt root p) action :=
-  source_action_children root p action owned found
 
 /-- The native interpreter requests closure only for program slots it actually constructs.
 Consumer: lexical source ownership and the full finalizer source annotation. -/

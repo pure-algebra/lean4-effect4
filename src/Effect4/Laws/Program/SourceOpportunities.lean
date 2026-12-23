@@ -25,7 +25,6 @@ def fin (q : List Nat) : FinName → Nat
   | .foreign capture => below q (capture.path ++ [1])
   | _ => 0
 
-
 /-- The selected source lies outside every authored finalizer child.
 The walk is the existing generated address census, not a new source traversal. -/
 def ClearFinalizers (root : NativeEff) (q : List Nat) : Prop :=
@@ -83,13 +82,6 @@ def name (q : List Nat) : EffName → Nat
   | .provideMask _ (.program p) | .updateThen _ (.program p) _ | .bodyThen (.program p) _ _ =>
     below q p.path
   | _ => 0
-
-
-/-- Actual authored finalizer callbacks have no application-selected future opportunity.
-Consumer: native finalizer invocation and frame-pop source debit. -/
-theorem finalizer_zero (root : NativeEff) (q : List Nat) (clear : ClearFinalizers root q)
-    (p : Point) (owned : NameAt root (.fin p)) : name q (.fin p) = 0 :=
-  exit_clear root q p.path clear owned.2
 
 /-- Native source thunks retain the syntax they have not yet interpreted. -/
 def thunk (root : NativeEff) (q : List Nat) : EffThunk → Nat
@@ -177,7 +169,6 @@ theorem parent_child_le (q path : List Nat) (i : Nat) :
   · simp only [here, equal, ↓reduceIte, Nat.zero_add]
     exact child_le q path i
 
-
 /-- Asynchronous source routes introduce no future source registration.
 Consumer: compiler opportunity initialization. -/
 theorem async_zero (root : NativeEff) (q : List Nat) (op : NativeOp) (request : Term) (p : Point) :
@@ -258,7 +249,6 @@ theorem compile_le (root : NativeEff) (q : List Nat) (e : NativeEff) (p : Point)
   all_goals aesop (add norm simp [current, cata_prim, thunk, name, push, frontier, badShape,
     Prim.ofExit, updateContextAt, found, foldedAsync]) (add safe apply [child_le, child_point_le])
 
-
 /-- Resolving an existing source point retains the compiler's opportunity bound.
 Consumer: actual Atomic and Workers initial source readers. -/
 theorem resolve_le (root : NativeEff) (q : List Nat) (p : Point) :
@@ -267,24 +257,6 @@ theorem resolve_le (root : NativeEff) (q : List Nat) (p : Point) :
   split
   · exact compile_le root q _ p (by assumption)
   · exact Nat.zero_le _
-
-
-/-- A source child cannot return to its parent's selected registration address.
-Consumer: actual acquisition and finalizer response equations. -/
-theorem child_self_zero (path : List Nat) (i : Nat) : below path (path ++ [i]) = 0 := by
-  have noPrefix : (path ++ [i]).isPrefixOf path = false := by
-    apply Bool.eq_false_iff.mpr
-    intro yes
-    have length := (List.isPrefixOf_iff_prefix.mp yes).length_le
-    simp only [List.length_append, List.length_singleton] at length
-    omega
-  simp only [below, noPrefix, Bool.false_eq_true, ↓reduceIte]
-
-/-- A captured release cannot revisit its acquisition's own source address.
-Consumer: the actual Workers registration producer. -/
-theorem fin_self_zero (p : Point) (acquired : Val) (context : Ctx) :
-    fin p.path (.foreign (p.capture acquired context)) = 0 := by
-  exact child_self_zero p.path 1
 
 /-- The frame projection counts active execution separately from saved future callbacks. -/
 def frame (root : NativeEff) (q : List Nat)
@@ -295,86 +267,5 @@ def frame (root : NativeEff) (q : List Nat)
 def event (q : List Nat) : FrameEvent EffName EffThunk Val Err Defect FiberId Ann → Nat
   | .pushed code => push q code
   | _ => 0
-
-/-- An actual onExit push records the opportunity and excludes the body's saved copy.
-Consumer: actual Atomic source-use reader. -/
-theorem exit_push (root : NativeEff) (q : List Nat)
-    (interp : PrimInterp EffName EffThunk Val Err Defect FiberId Ann)
-    (f : FrameFiber EffName EffThunk Val Err Defect FiberId Ann) (body : NCode)
-    (p : Point) (flag : Bool) :
-    frame root q {f with current := body, stack := .onExit body (.fin p) flag :: f.stack} +
-      event q (.pushed (.onExit body (.fin p) flag)) =
-      frame root q {f with current := .onExit body (.fin p) flag} ∧
-    ({f with current := .onExit body (.fin p) flag}).step interp =
-      (.running {f with current := body, stack := .onExit body (.fin p) flag :: f.stack},
-        [.pushed (.onExit body (.fin p) flag)]) := by
-  refine ⟨?_, FrameFiber.step_onExit interp f body (.fin p) flag⟩
-  simp only [frame, current, cata_prim, saved, event, push, List.map_cons, List.sum_cons]
-  omega
-
-/-- An actual acquisition registration push consumes its source opportunity.
-Consumer: actual Workers source-use reader. -/
-theorem registration_push (root : NativeEff) (q : List Nat)
-    (interp : PrimInterp EffName EffThunk Val Err Defect FiberId Ann)
-    (f : FrameFiber EffName EffThunk Val Err Defect FiberId Ann) (scope : Nat)
-    (acquired : Val) (capture : Capture) :
-    let body : NCode := .sync (.op (.scopeAdd scope (.foreign capture)))
-    let callback : EffName := .afterScopeAdd acquired (.foreign capture)
-    frame root q {f with current := body, stack := .onSuccess body callback :: f.stack} +
-      event q (.pushed (.onSuccess body callback)) =
-      frame root q {f with current := .onSuccess body callback} ∧
-    ({f with current := .onSuccess body callback}).step interp =
-      (.running {f with current := body, stack := .onSuccess body callback :: f.stack},
-        [.pushed (.onSuccess body callback)]) := by
-  dsimp only
-  refine ⟨?_, FrameFiber.step_onSuccess interp f _ _⟩
-  simp only [frame, current, cata_prim, saved, event, push, List.map_cons, List.sum_cons]
-  omega
-
-
-/-- The actual acquisition child cannot reserve another visit to the acquisition point.
-Consumer: Workers acquisition-to-registration source flow. -/
-theorem acquired_child_zero (root : NativeEff) (p : Point) :
-    current root p.path (resolve root (p.child 0)) = 0 := by
-  have bound := resolve_le root p.path (p.child 0)
-  change current root p.path (resolve root (p.child 0)) ≤ below p.path (p.path ++ [0]) at bound
-  rw [child_self_zero] at bound
-  exact Nat.le_zero.mp bound
-
-/-- A successful acquisition retains exactly one future registration opportunity.
-Consumer: Workers acquisition-to-registration source flow. -/
-theorem acquire_in_one (root : NativeEff) (p : Point) (context : Ctx) (scope : Nat) :
-    current root p.path (contAOf root (.acquireIn p context) (.scopeHandle scope)) = 1 := by
-  change current root p.path (resolve root (p.child 0)) +
-    (here p.path p.path + below p.path (p.path ++ [1])) + 0 = 1
-  simp only [acquired_child_zero, child_self_zero, here, ↓reduceIte, Nat.zero_add, Nat.add_zero]
-
-/-- Acquiring a value turns its one opportunity into the matching registration template.
-Consumer: Workers registration push debit. -/
-theorem acquired_one (root : NativeEff) (p : Point) (context : Ctx) (scope : Nat) (acquired : Val) :
-    current root p.path (contAOf root (.acquired p context scope) acquired) = 1 := by
-  simp only [contAOf, current, cata_prim, thunk, name, push, fin_self_zero, Nat.zero_add]
-  simp only [here, Point.capture, ↓reduceIte]
-
-/-- Every response to that exact registration resolves no second acquisition opportunity.
-Consumer: Workers registration response debit. -/
-theorem response_zero (root : NativeEff) (p : Point) (context : Ctx) (acquired answer : Val) :
-    current root p.path (contAOf root (.afterScopeAdd acquired (.foreign (p.capture acquired context))) answer) = 0 := by
-  unfold contAOf
-  split
-  · rfl
-  · split
-    · simp only [finProgram, embed, current, cata_prim, thunk, name, push, fin_self_zero, Nat.add_zero]
-    · rfl
-
-
-/-- The impending selected push is part of its active source opportunity.
-Consumer: actual Atomic source initialization. -/
-theorem push_le_current (root : NativeEff) (q : List Nat) (code : NCode) :
-    push q code ≤ current root q code := by
-  fun_cases push q code
-  case case1 => exact Nat.le_add_left _ _
-  case case2 => exact Nat.le_add_left _ _
-  case case3 => exact Nat.zero_le _
 
 end Effect4.Program.SourceScope.Opportunities

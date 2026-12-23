@@ -186,12 +186,6 @@ theorem extRows_of_at (table : RowTable) (root : NativeEff)
   | .defs _ _ _ _, _, _, hstr, _ => by
     cases hstr
 
-theorem extRows_of_source (table : RowTable) (root : NativeEff)
-    (hstr : StraightRows table root = true) (hnc : NoCauseHandler root = true)
-    (external : SourceScope.ExternalOnly root) :
-    ExtRows table root = true :=
-  extRows_of_at table root external root [] rfl hstr hnc
-
 theorem ExtRows.suspendDecided_iff {table : RowTable} {e : NativeEff}
     (he : ExtRows table e = true) :
     e.suspendDecided = true ↔
@@ -271,12 +265,6 @@ theorem ExtPlainCode.noWithFiber {table : RowTable} {code : NCode}
   intro same
   subst code
   cases h
-
-theorem ExtPlainCode.not_sync_op {table : RowTable} {c : NCode} (h : ExtPlainCode table c = true) :
-    ∀ o, c ≠ Prim.sync (EffThunk.op o) := by
-  intro o heq
-  subst heq
-  simp only [ExtPlainCode, Bool.false_eq_true] at h
 
 theorem ExtPlainCode.extCall_of_isCall {table : RowTable} {c : NCode}
     (h : ExtPlainCode table c = true) (hc : IsCall c = true) : ExtCall table c = true := by
@@ -598,14 +586,6 @@ theorem YieldStack.not_contAll {cur : NCode} {K : List NCode} {cur' : NCode} {K'
     rcases List.mem_cons.mp hfr with rfl | hfr
     · rfl
     · exact ih fr hfr
-
-theorem YieldStack.eq_of_isCall {cur : NCode} {K : List NCode} {cur' : NCode} {K' : List NCode}
-    (hys : YieldStack cur K cur' K') (hc : IsCall cur' = true) :
-    cur' = cur ∧ K' = K := by
-  cases hys with
-  | plain => exact ⟨rfl, rfl⟩
-  | yielding _ => simp only [IsCall, Bool.false_eq_true] at hc
-  | resuming _ => simp only [IsCall, Bool.false_eq_true] at hc
 
 /-- Reaching a live local fiber under any suffix of the reply tape. -/
 def LeadsTape (table : RowTable) (types : TyDecls) (root : NativeEff)
@@ -1682,17 +1662,6 @@ private theorem FiberMode.notParked_of_running {root : NativeEff} {table : RowTa
     | withGuard tok =>
       obtain ⟨_, hr, _⟩ := hpark tok hp
       rw [hrun] at hr; cases hr
-  · exact hp
-
-private theorem FiberMode.notParked_of_exit {root : NativeEff} {table : RowTable}
-    {types : TyDecls} {cf : Nat}
-    {journal : List Command} {nt : Nat} {f : NRunFiber}
-    (hm : FiberMode root table types cf journal nt f) (hex : f.exit.isSome = true) :
-    f.parked = .notParked := by
-  rcases hm with ⟨_, _, _, hexit, _, _, _, _, _, _, _, _⟩ |
-    ⟨_, _, _, hexit, _, _, _, _, _, _⟩ | ⟨hp, _⟩
-  · rw [hexit] at hex; cases hex
-  · rw [hexit] at hex; cases hex
   · exact hp
 
 private theorem lift_interrupt {root : NativeEff} {table : RowTable} {types : TyDecls} {cf : Nat}
@@ -2889,88 +2858,5 @@ theorem bound_in_tree (s : Run) (reached : Run.Reached s)
   intro ex member
   obtain ⟨reply, recorded, completion⟩ := submitted ex member
   exact ⟨reply, recordedBefore _ recorded, completion⟩
-
-/-- A sequence's run waits where its first part waits, or where its rest waits after the first
-part ended. -/
-theorem andThen_eq_waiting {A B σ : Type} {r : RowsEnd A σ} {k : A → Stores → σ → RowsEnd B σ}
-    {i : Nat} {v : Val} {s : Stores} {st : σ} (h : r.andThen k = .waiting i v s st) :
-    r = .waiting i v s st ∨ ∃ a s' st', r = .done a s' st' ∧ k a s' st' = .waiting i v s st := by
-  cases r with
-  | done a s' st' => exact Or.inr ⟨a, s', st', rfl, h⟩
-  | waiting i' v' s' st' =>
-    cases h
-    exact Or.inl rfl
-
-/-- The detailed run of the tree's own bind. -/
-theorem runRowsO_pbind {table : RowTable} {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    {A B : Type} (p : Effects.Program (RowsSig table) A)
-    (k : A → Effects.Program (RowsSig table) B) (s : Stores) (st : σ) :
-    runRowsO host (Effects.Program.bind p k) s st =
-      (runRowsO host p s st).andThen fun a s st => runRowsO host (k a) s st :=
-  runRowsO_bind host k p s st
-
-/-- Where a tree waits, read off its detailed run. -/
-theorem treeWaits_eq (table : RowTable) {types : TyDecls} (program : NativeEff) (T : ReplyTape) :
-    treeWaits table program T types =
-      (match runRowsO (admittedTapeHost table types) (denoteRows table program []) Stores.empty T with
-        | .done a _ _ => RowsStop.finished a
-        | .waiting i v _ _ => RowsStop.waiting i v) := by
-  unfold treeWaits
-  rw [observeRows_eq_runRowsO]
-  show (RowsEnd.observe (runRowsO (admittedTapeHost table types)
-    (Effects.Program.bind (denoteRows table program []) fun a => Effects.Program.pure (some a))
-    Stores.empty T)).stop = _
-  rw [runRowsO_pbind]
-  cases runRowsO (admittedTapeHost table types) (denoteRows table program []) Stores.empty T <;> rfl
-
-/-- The admitted reply host at a call: the tape's next exit where the row admits it, else a
-wait. -/
-theorem runRowsO_admitted_vis {table : RowTable} {types : TyDecls} (op : (RowSig table).Op)
-    (k : ExitV → Effects.Program (RowsSig table) ExitV) (s : Stores) (ex : ExitV)
-    (rest : ReplyTape) :
-    runRowsO (admittedTapeHost table types) (.vis (.inr op) k) s (ex :: rest) =
-      if externalAdmits ⟨table, [], types⟩ op.1.val (.ofExit ex) then
-        runRowsO (admittedTapeHost table types) (k ex) s rest
-      else .waiting op.1.val op.2 s (ex :: rest) := by
-  rw [runRowsO.eq_def]
-  dsimp only
-  unfold admittedTapeHost
-  dsimp only
-  cases externalAdmits ⟨table, [], types⟩ op.1.val (.ofExit ex) with
-  | true => rfl
-  | false => rfl
-
-/-- A handler's continuation, as `denoteRows` writes it for `catchIf`. -/
-def catchK (table : RowTable) (env : List Val) (test : Term) (h : NativeEff) :
-    ExitV → Effects.Program (RowsSig table) ExitV
-  | Exit.success v => pure (Exit.success v)
-  | Exit.failure cause =>
-    match caughtErrorValue? env test cause with
-    | some value => denoteRows table h (env ++ [value])
-    | none => pure (Exit.failure cause)
-
-/-- A handler that answers a term never waits. -/
-theorem catchK_done (table : RowTable) {types : TyDecls} (env : List Val) (test response : Term)
-    (a : ExitV)
-    (s : Stores) (st : ReplyTape) :
-    ∃ x s' st', runRowsO (admittedTapeHost table types)
-      (catchK table env test (.succeed response) a) s st = .done x s' st' := by
-  cases a with
-  | success v => exact ⟨_, _, _, rfl⟩
-  | failure cause =>
-    simp only [catchK]
-    cases caughtErrorValue? env test cause with
-    | some value => exact ⟨_, _, _, rfl⟩
-    | none => exact ⟨_, _, _, rfl⟩
-
-/-- A response after a sequence never waits. -/
-theorem seqSucceed_done (table : RowTable) {types : TyDecls} (term : Term) (a : ExitV) (s : Stores)
-    (st : ReplyTape) :
-    ∃ x s' st', runRowsO (admittedTapeHost table types)
-      (seqRows (fun v => denoteRows table (.succeed term) ([] ++ [v])) a) s st =
-        .done x s' st' := by
-  cases a with
-  | success v => exact ⟨_, _, _, rfl⟩
-  | failure cause => exact ⟨_, _, _, rfl⟩
 
 end Effect4.Run.CallTree

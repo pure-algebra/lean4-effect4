@@ -90,14 +90,6 @@ theorem mem_rupdate {m : RState} {g x : RFiber} (hx : x ∈ (m.update g).fibers)
   · rw [if_neg h]
     exact Or.inr ⟨hy, h⟩
 
-theorem mem_rupdate_of_ne {m : RState} {g x : RFiber} (hx : x ∈ m.fibers) (hne : x.id ≠ g.id) :
-    x ∈ (m.update g).fibers :=
-  List.mem_map.mpr ⟨x, hx, if_neg hne⟩
-
-theorem mem_rupdate_self {m : RState} {f g : RFiber} (hf : f ∈ m.fibers) (hid : f.id = g.id) :
-    g ∈ (m.update g).fibers :=
-  List.mem_map.mpr ⟨f, hf, if_pos hid⟩
-
 theorem rupdate_ids (m : RState) (g : RFiber) :
     (m.update g).fibers.map RunFiber.id = m.fibers.map RunFiber.id := by
   unfold RunMachine.update
@@ -133,29 +125,6 @@ theorem internalKeys_rupdate (m : RState) (g : RFiber) :
     rcases mem_rupdate hz with rfl | ⟨hold, _⟩
     · exact List.mem_append_right _ hkz
     · exact List.mem_append_left _ (fiberKeys_internal hold hkz)
-
-/-- After a fiber edit, every old key not carried by the replaced fiber is still a key. -/
-theorem internalKeys_rupdate_old {m : RState} {f g : RFiber} (hf : f ∈ m.fibers)
-    (nodup : (m.fibers.map RunFiber.id).Nodup) (hid : g.id = f.id) :
-    Guard.internalKeys m ⊆ Guard.internalKeys (m.update g) ++ Guard.fiberKeys f := by
-  intro key hk
-  rw [internalKeys_fibers] at hk
-  rcases List.mem_append.mp hk with hstore | hfs
-  · apply List.mem_append_left
-    rw [internalKeys_fibers]
-    exact List.mem_append_left _ hstore
-  · obtain ⟨z, hz, hkz⟩ := List.mem_flatMap.mp hfs
-    by_cases hzid : z.id = g.id
-    · have same : z = f := by
-        have hz' := rfiber?_of_mem nodup hz
-        have hf' := rfiber?_of_mem nodup hf
-        rw [hzid, hid] at hz'
-        exact Option.some.inj (hz'.symm.trans hf')
-      subst same
-      exact List.mem_append_right _ hkz
-    · apply List.mem_append_left
-      rw [internalKeys_fibers]
-      exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨z, mem_rupdate_of_ne hz hzid, hkz⟩)
 
 /-! ## `J` split at the fibers
 
@@ -2730,15 +2699,6 @@ theorem scopeStoreOk_closeState {root : ProgramSource} {w : World} {e : Expect} 
         cases hex'
         exact hex
 
-/-- The internal keys do not read the scope store. -/
-theorem internalKeys_scopes (m : RState) (scopes : ScopeStore) (nextName : Nat) :
-    Guard.internalKeys { m with state := { m.state with scopes := scopes, nextName := nextName } } =
-      Guard.internalKeys m := rfl
-
-theorem internalKeys_scopes' (m : RState) (scopes : ScopeStore) :
-    Guard.internalKeys { m with state := { m.state with scopes := scopes } } =
-      Guard.internalKeys m := rfl
-
 /-- On an open scope, a registration is `setEntry` of the scope with the finalizer added. -/
 theorem addFinalizer_open_eq {st : ScopeStore} {scope key : Nat} {fin : FinName}
     {entry : ScopeEntry} (hentry : st.entryAt scope = some entry)
@@ -3542,19 +3502,5 @@ theorem completion_due_typed {root : ProgramSource} {rootTy : EffTy}
     subst same
     rw [code]
     exact completionStrong_await demand (strong a e declaredCell)
-
-/-- The same due typing at an explicitly related world with unchanged token declarations.
-This is a small transport used after the concrete complete_world witness. -/
-theorem completion_due_typed_later {root : ProgramSource} {rootTy : EffTy}
-    {w newer : Effect4.Program.Typed.World} {m : RState} (wide : MachineWide root rootTy w m)
-    (cell : DeferredKey) (completion : Completion Val Err Defect FiberId Ann)
-    (strong : ∀ a e, w.«Π» cell = some (a, e) →
-      CompletionStrong w ⟨a, e, Env.Requirement.empty⟩ completion)
-    (ord : w.leHost newer) (tokens : newer.Θ = w.Θ) :
-    ∀ o ∈ (m.state.deferreds.complete cell completion).1.due, ∀ ty,
-      newer.Θ o.waiter o.token = some ty → CompletionStrong newer ty o.code := by
-  intro o ho ty declared
-  rw [tokens] at declared
-  exact completionStrong_mono ord (completion_due_typed wide cell completion strong o ho ty declared)
 
 end Effect4.Program.Typed.CompletionDue

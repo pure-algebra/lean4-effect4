@@ -315,11 +315,6 @@ theorem hasTy_exitErr (c : CauseV) (a e : Ty) (allocated : List String) :
   rw [causeImage.ofVal_toVal]
   exact causeAdmits_congr e (fun _ => rfl) c
 
-/-- The retained public wrapper is the default-allocation cause membership arm. -/
-theorem hasTy_causeOf_eq_hasTyCause (v : Val) (e : Ty) :
-    Val.hasTy v (.causeOf e) = hasTyCause v e := by
-  aesop
-
 /-- The registration case of `hasTy_mono`: a value typed before an allocation is typed
 after it. `hasTy_mono` itself lives in `Effect4.Laws.Program.Admits` as the corollary of
 `cata_admits_extend`. -/
@@ -381,20 +376,6 @@ theorem Fits.singleton_inv {vs : List Val} {t : Ty} (h : Fits vs [t]) :
     ∃ v, vs = [v] ∧ Val.hasTy v t = true := by
   cases h with
   | cons hv hrest => cases hrest; exact ⟨_, rfl, hv⟩
-
-/-- A fit against strings only is a list whose every member fits `.string` (the `strings`
-atom's premise). -/
-theorem Fits.all_string {vs : List Val} {tys : TyEnv} (h : Fits vs tys)
-    (hall : tys.all (· == Ty.string) = true) : ∀ v ∈ vs, Val.hasTy v .string = true := by
-  induction h with
-  | nil => intro v hv; cases hv
-  | cons hv _ ih =>
-    simp only [List.all_cons, Bool.and_eq_true, beq_iff_eq] at hall
-    obtain ⟨rfl, hrest⟩ := hall
-    intro w hw
-    cases hw with
-    | head => exact hv
-    | tail _ hw => exact ih hrest w hw
 
 /-- Under subsumption (DI-15, the 2026-09-12 clause): values fitting types that are each a
 subtype of one type are values of that type, by `hasTy_sub`. The variadic scheme's premise
@@ -698,10 +679,6 @@ theorem NativeAtom.projectProduct_typed (second : Bool) (input output : Ty)
 theorem NativeAtom.isSome_none : NativeAtom.eval .isSome [Store.Val.none] = some (.bool false) := rfl
 theorem NativeAtom.isSome_some (v : Val) :
     NativeAtom.eval .isSome [Store.Val.some v] = some (.bool true) := rfl
-theorem NativeAtom.getOrElse_none (fallback : Val) :
-    NativeAtom.eval .getOrElse [Store.Val.none, fallback] = some fallback := rfl
-theorem NativeAtom.getOrElse_some (v fallback : Val) :
-    NativeAtom.eval .getOrElse [Store.Val.some v, fallback] = some v := rfl
 
 /-! String-map operations at the Boolean value check.
 These helpers serve `denote-typed` through native-atom soundness, with the existing premises. -/
@@ -1413,7 +1390,6 @@ theorem build {fields : List (String × Bool × Ty)}
           (ascending_names_sublist predicates canonical hsorted hcanonical hsubset) hlookup
     next hchecks => cases hcheck
 
-
 /-- The Boolean record check supplies a frame with string names and distinct fields.
 Lookup consumes the existing value. -/
 theorem entries {v : Val} {fields : List (String × Bool × Ty)}
@@ -1429,7 +1405,6 @@ theorem entries {v : Val} {fields : List (String × Bool × Ty)}
   have hend := (namedFit_names_sublist _ es hnamed).nodup hnd
   refine ⟨es, ?_, hnamed⟩
   simp only [Record.entries, hparts, Option.bind_eq_bind, Option.bind_some, readColumns_frame, if_pos hend]
-
 
 /-- A declared field's actual lookup either returns its member or proves optional absence.
 The term evaluator consumes this bridge for both field-read modes. -/
@@ -1452,7 +1427,6 @@ theorem lookup {v : Val} {fields : List (String × Bool × Ty)}
   refine ⟨Field.firstOf name es, ?_, namedFit_lookup _ es hnd hnamed _ hq⟩
   simp only [Record.lookup, hentries, Option.map_some]
 
-
 /-- Required lookup finds the existing field accepted by its declared type check.
 The native term theorem `evalTerm_isSome` consumes this operation result. -/
 theorem required {v : Val} {fields : List (String × Bool × Ty)}
@@ -1465,7 +1439,6 @@ theorem required {v : Val} {fields : List (String × Bool × Ty)}
   | none => exact Bool.noConfusion hresult
   | some value => exact ⟨value, hlookup, hresult⟩
 
-
 /-- Optional lookup wraps presence, including present `undefined` or an inner empty option. -/
 theorem optional {v : Val} {fields : List (String × Bool × Ty)}
     {name : String} {optional : Bool} {type : Ty}
@@ -1477,7 +1450,6 @@ theorem optional {v : Val} {fields : List (String × Bool × Ty)}
   cases result with
   | none => trivial
   | some value => exact hresult
-
 
 /-- The single-record field rule returns the actual fitting read result in either mode. -/
 theorem fieldOf {value : Val} {target answer : Ty}
@@ -1521,7 +1493,6 @@ theorem fieldOf {value : Val} {target answer : Ty}
             Bool.false_eq_true, ↓reduceIte]
   | _ => cases htype
 
-
 /-- Field typing covers every union branch and returns an actual fitting read result. The
 record-only law `fieldOf`, lifted (`UnionRule.ReadsUnion.lift_sound`). -/
 theorem fieldType {value : Val} {target answer : Ty}
@@ -1530,7 +1501,6 @@ theorem fieldType {value : Val} {target answer : Ty}
     (hfit : Has value target) :
     ∃ out, Record.read optional value name = some out ∧ Has out answer :=
   has_reads.lift_sound (fun _ _ typed fit => fieldOf typed fit) htype hfit
-
 
 /-- A sorted frame fits a record when its names and all declared lookups fit. -/
 theorem frame {fields : List (String × Bool × Ty)}
@@ -1550,7 +1520,6 @@ theorem frame {fields : List (String × Bool × Ty)}
   · intro q hq
     obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hq
     exact hlookup f hf
-
 
 /-- Overwrite returns a fitting record with the replacement field required at its new type.
 No subtype relation to the input record is asserted. -/
@@ -1605,7 +1574,6 @@ theorem set {value replacement : Val}
         simp only [Field.firstOf, if_neg hn, hlookup]
         exact hresult
 
-
 /-- The record-only overwrite rule returns the actual fitting value. -/
 theorem setOf {value replacement : Val} {target answer replacementType : Ty}
     {name : String}
@@ -1618,7 +1586,6 @@ theorem setOf {value replacement : Val} {target answer replacementType : Ty}
     exact set hfit hreplacement
   | _ => cases htype
 
-
 /-- Overwrite typing covers every union branch and returns an actual fitting value. The
 record-only law `setOf`, lifted (`UnionRule.ReadsUnion.lift_sound`). -/
 theorem setType {value replacement : Val} {target answer replacementType : Ty}
@@ -1627,7 +1594,6 @@ theorem setType {value replacement : Val} {target answer replacementType : Ty}
     (hfit : Has value target) (hreplacement : Has replacement replacementType) :
     ∃ out, Record.set value name replacement = some out ∧ Has out answer :=
   has_reads.lift_sound (fun _ _ typed fit => setOf typed fit hreplacement) htype hfit
-
 
 end RecordChecks
 

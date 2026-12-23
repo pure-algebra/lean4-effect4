@@ -30,15 +30,6 @@ theorem pending_iff (model : Model) (fiber : SourceFiber) :
     case continueWith callback => exact (allowed callback actual).elim
     all_goals trivial
 
-/-- Actual native evaluation reuses the existing proof that no countdown stores a callback. -/
-theorem native_pending (model : Model) (root : NativeEff) (table : RowTable)
-    (machine : NativeMachine) (fiber : SourceFiber) (yielding : Bool)
-    (held : ∀ pending ∈ fiber.pending, ResumeAt model pending.resumeWith) :
-    ∀ pending ∈ (evaluateNative root machine fiber yielding table).fiber.pending,
-      ResumeAt model pending.resumeWith :=
-  (pending_iff model _).mpr (Sched.evaluateNative_pendingOk (table := table) root machine fiber yielding
-    ((pending_iff model fiber).mp held))
-
 /-- Every actual primitive action shares the stored-row and scheduler producer. -/
 theorem primitive_rows_dispatcher (model : Model) (root : NativeEff) (view) (table : RowTable)
     (machine : NativeMachine) (fiber : SourceFiber) (yielding : Bool)

@@ -35,22 +35,6 @@ def NoCancel : NativeDecision → Prop
   | .interruptFrom _ _ _ => False
   | _ => True
 
-theorem held_of_singleton {m : NativeMachine} {f : NFiber} {fiber : FiberId}
-    {token : Nat} {request : NativeOp × Val} (state : GuardState m)
-    (single : m.fibers = [f]) (hr : requestOf m fiber token = some request) :
-    Held m fiber token request := by
-  obtain ⟨g, hg, hpark, _⟩ := requestOf_shape hr
-  have hmem := List.mem_of_find?_eq_some hg
-  rw [single] at hmem
-  have he : g = f := List.mem_singleton.mp hmem
-  subst g
-  refine ⟨?_, hr, state.requestsOwned fiber token request hr⟩
-  intro g hmem
-  rw [single] at hmem
-  have he : g = f := List.mem_singleton.mp hmem
-  subst g
-  exact ⟨fiber_id_of_lookup hg, hpark⟩
-
 theorem only_update {m : NativeMachine} {fiber : FiberId} {token : Nat}
     (h : Only m fiber token) (g : NFiber)
     (hg : g.id = fiber ∧ g.parked = .withGuard token) : Only (m.update g) fiber token :=
@@ -422,50 +406,5 @@ theorem held_steppedBy (p : NativeEff) (table : RowTable) (fuel : Nat)
   | interruptFrom who annotations target => exact False.elim noCancel
   | installMiddleware => exact ⟨h.only, h.request, h.key⟩
   | advance millis => exact held_advanceState p table fuel millis fuel h
-
-/-- The exact dispatched internal equality clause. There is no cause, decision
-admission, command-sufficiency, or additional public-law premise. -/
-theorem requestOf_singleton_steppedBy (p : NativeEff) (table : RowTable) (fuel : Nat)
-    {m : NativeMachine} {f : NFiber} {fiber : FiberId} {token : Nat} {request : NativeOp × Val}
-    (state : GuardState m) (single : m.fibers = [f])
-    (hr : requestOf m fiber token = some request) (d : NativeDecision)
-    (noCancel : NoCancel d) (otherAnswer : NotKeyAnswer fiber token d) :
-    requestOf (steppedBy p fuel table m d) fiber token = some request :=
-  (held_steppedBy p table fuel (held_of_singleton state single hr) d noCancel otherAnswer).request
-
-theorem noCancel_iff (d : NativeDecision) :
-    NoCancel d ↔ ∀ who annotations target, d ≠ .interruptFrom who annotations target := by
-  cases d <;> simp [NoCancel]
-
-/-- Prefix entries retain their independent command budgets and raw decisions: the history
-lift (`Machine.Lift.foldl_lift`) applied to `held_steppedBy`. -/
-theorem held_executePrefix (p : NativeEff) (table : RowTable)
-    {m : NativeMachine} {fiber : FiberId} {token : Nat} {request : NativeOp × Val}
-    (h : Held m fiber token request) (history : Prefix)
-    (safe : ∀ entry ∈ history, NoCancel entry.2 ∧ NotKeyAnswer fiber token entry.2) :
-    Held (executePrefix p table m history) fiber token request := by
-  obtain ⟨_, _, held⟩ := Lift.foldl_lift Lift.unitOrder (fun _ m => Held m fiber token request)
-    (fun _ _ entry => NoCancel entry.2 ∧ NotKeyAnswer fiber token entry.2)
-    (fun m s => steppedBy p s.1 table m s.2)
-    (fun _ m entry hj ha => ⟨(), trivial, held_steppedBy p table entry.1 hj entry.2 ha.1 ha.2⟩)
-    history () m h (Lift.admitted_of_forall _ _ _ history (fun entry he _ _ _ => safe entry he) m)
-  exact held
-
-theorem requestOf_singleton_executePrefix (p : NativeEff) (table : RowTable)
-    {m : NativeMachine} {f : NFiber} {fiber : FiberId} {token : Nat} {request : NativeOp × Val}
-    (state : GuardState m) (single : m.fibers = [f])
-    (hr : requestOf m fiber token = some request) (history : Prefix)
-    (safe : ∀ entry ∈ history, NoCancel entry.2 ∧ NotKeyAnswer fiber token entry.2) :
-    requestOf (executePrefix p table m history) fiber token = some request :=
-  (held_executePrefix p table (held_of_singleton state single hr) history safe).request
-
-theorem requestOf_singleton_takePrefix (p : NativeEff) (table : RowTable)
-    {m : NativeMachine} {f : NFiber} {fiber : FiberId} {token : Nat} {request : NativeOp × Val}
-    (state : GuardState m) (single : m.fibers = [f])
-    (hr : requestOf m fiber token = some request) (history : Prefix) (length : Nat)
-    (safe : ∀ entry ∈ history, NoCancel entry.2 ∧ NotKeyAnswer fiber token entry.2) :
-    requestOf (executePrefix p table m (history.take length)) fiber token = some request :=
-  requestOf_singleton_executePrefix p table state single hr _
-    (fun entry he => safe entry (List.mem_of_mem_take he))
 
 end Effect4.Program.Guard.SingleGuard

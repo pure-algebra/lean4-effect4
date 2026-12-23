@@ -47,12 +47,8 @@ theorem cmeans_resume (root : NativeEff) {a b : FiberId} (h : a = b) (token : Na
     CMeans root (.resume a token c₁) (.resume b token c₂) := ⟨h, rfl, hc⟩
 theorem cmeans_launch (root : NativeEff) (r : Nat) : CMeans root (.launch r) (.launch r) :=
   by aesop
-theorem cmeans_enrollRace (root : NativeEff) (r : Nat) (c : FiberId) :
-    CMeans root (.enrollRace r c) (.enrollRace r c) := ⟨rfl, rfl⟩
 theorem cmeans_enrollRace' (root : NativeEff) (r : Nat) {a b : FiberId} (h : a = b) :
     CMeans root (.enrollRace r a) (.enrollRace r b) := ⟨rfl, h⟩
-theorem cmeans_registrationDone (root : NativeEff) (r : Nat) (y : Bool) :
-    CMeans root (.registrationDone r y) (.registrationDone r y) := ⟨rfl, rfl⟩
 theorem cmeans_interruptTarget (root : NativeEff) (t : FiberId) (w : Option FiberId)
     {x₁ x₂ : ReasonAnnotations Ann} (hx : x₁ = x₂) :
     CMeans root (.interruptTarget t w x₁) (.interruptTarget t w x₂) := ⟨rfl, rfl, hx⟩
@@ -61,18 +57,9 @@ theorem cmeans_afterInterrupt (root : NativeEff) (h : FiberId) (y : Bool) (k : P
 theorem cmeans_raceCancel (root : NativeEff) (r : Nat) (h : FiberId) (y : Bool)
     (rem vis : List FiberId) :
     CMeans root (.raceCancel r h y rem vis) (.raceCancel r h y rem vis) := ⟨rfl, rfl, rfl, rfl, rfl⟩
-theorem cmeans_trackChild (root : NativeEff) (p c : FiberId) :
-    CMeans root (.trackChild p c) (.trackChild p c) := ⟨rfl, rfl⟩
-theorem cmeans_observe (root : NativeEff) {a b : FiberId} (h : a = b) (e : ExitV) (o : Observer) :
-    CMeans root (.observe a e o) (.observe b e o) := ⟨h, rfl, rfl⟩
 theorem cmeans_exitDone (root : NativeEff) {a b : FiberId} (h : a = b) :
     CMeans root (.exitDone a) (.exitDone b) :=
   by aesop
-theorem cmeans_closeParAwait (root : NativeEff) (h : FiberId) (y : Bool) (fs : List FiberId) :
-    CMeans root (.closeParAwait h y fs) (.closeParAwait h y fs) := ⟨rfl, rfl, rfl⟩
-theorem cmeans_link (root : NativeEff) (md : Supervision.ScopeMode) (s : Nat) (t : FiberId)
-    (i : Option FiberId) (x : ReasonAnnotations Ann) :
-    CMeans root (.link md s t i x) (.link md s t i x) := ⟨rfl, rfl, rfl, rfl, rfl⟩
 theorem cmeans_drainDue (root : NativeEff) : CMeans root .drainDue .drainDue := trivial
 
 theorem listRel_observe (root : NativeEff) {a b : FiberId} (hab : a = b) (exit : ExitV) :
@@ -351,7 +338,6 @@ theorem settle_rel (root : NativeEff) {it₁ : FIter} {it₂ : RIter} (h : IterR
         ⟨changed.1, changed.2.1, related, h.yielding, h.outcome,
           ListRel.append changed.2.2 h.nested, rfl⟩
       exact settleOutcome_rel root result (pendingOk_of_fiber? changed.1 left) hid hr
-
 
 /-! ## One iteration -/
 

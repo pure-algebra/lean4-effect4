@@ -105,40 +105,4 @@ theorem guardQueue_settle (p : NativeEff) (table : RowTable)
   · rw [stopped]; exact guardQueue_nil p table _
   · rw [continues]; exact joined
 
-theorem native_settle_rest (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (id : FiberId) (rest : List NCmd) (f : NFiber) (yielding : Bool)
-    (state : GuardState m) (lookup : m.fiber? f.id = some f)
-    (running : f.running = true) (park : f.parked = .notParked)
-    (queue : GuardQueue p table m rest) (registration : RegistrationQueue rest)
-    (freshOwner : f.id ∉ rest.filterMap (commandOwner m)) :
-    GuardQueue p table (settle id rest (evaluateNative p m f yielding table)).1 rest := by
-  have hid := Effect4.Program.Guard.Interruption.evaluateNative_id p table m f yielding
-  apply guardQueue_settle_rest p table m id rest (evaluateNative p m f yielding table)
-  · rw [hid]; exact ⟨f, lookup, running, park⟩
-  · exact queue
-  · exact registration
-  · rw [hid]; exact freshOwner
-  · exact evaluateNative_state p table state f yielding ⟨f, lookup⟩
-  · exact evaluateNative_links p table m f yielding
-  · exact evaluateNative_freshPark p table m f yielding park
-
-theorem iteration_settle_rest (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (id : FiberId) (rest : List NCmd) (f : NFiber) (yielding : Bool)
-    (state : GuardState m) (lookup : m.fiber? f.id = some f)
-    (running : f.running = true) (park : f.parked = .notParked)
-    (queue : GuardQueue p table m rest) (registration : RegistrationQueue rest)
-    (freshOwner : f.id ∉ rest.filterMap (commandOwner m)) :
-    letI := evaluatorFor p table
-    GuardQueue p table (settle id rest (iteration (interpOf p table) m f yielding)).1 rest := by
-  letI := evaluatorFor p table
-  have hid := Effect4.Program.Guard.Interruption.iteration_id p table m f yielding
-  apply guardQueue_settle_rest p table m id rest (iteration (interpOf p table) m f yielding)
-  · rw [hid]; exact ⟨f, lookup, running, park⟩
-  · exact queue
-  · exact registration
-  · rw [hid]; exact freshOwner
-  · exact iteration_state p table state f yielding ⟨f, lookup⟩
-  · exact iteration_links p table m f yielding
-  · exact iteration_freshPark p table m f yielding park
-
 end Effect4.Program.Guard.NativeQueueTail

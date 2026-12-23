@@ -413,10 +413,6 @@ theorem payloadRule_args {a b : Ty} (h : payloadRule a b = true) : a.args = [] �
   case case1 => intro _; exact ⟨rfl, rfl⟩
   case case2 => intro h; exact Bool.noConfusion h
 
-theorem payloadRule_contextOf (available promised) :
-    payloadRule (.contextOf available) (.contextOf promised) =
-      decide (Effect4.Row.Subset promised available) := rfl
-
 theorem payloadRule_sub {a b : Ty} (h : payloadRule a b = true) : sub a b = true := by
   revert h
   fun_cases payloadRule a b
@@ -502,20 +498,6 @@ theorem payloadRule_antisymm_sub {a b : Ty} (hab : payloadRule a b = true)
     intro hab hba
     rw [Effect4.Program.Ty.sub_contextOf] at hba; exact payloadRule_antisymm hab hba
   case case2 => intro hab _; exact Bool.noConfusion hab
-
-theorem payloadRule_leaf_left {a b : Ty} {head : LeafHead}
-    (h : leafHead a = some head) : payloadRule a b = false := by
-  revert h
-  fun_cases payloadRule a b
-  case case1 => intro h; cases h
-  case case2 => intro _; rfl
-
-theorem payloadRule_leaf_right {a b : Ty} {head : LeafHead}
-    (h : leafHead b = some head) : payloadRule a b = false := by
-  revert h
-  fun_cases payloadRule a b
-  case case1 => intro h; cases h
-  case case2 => intro _; rfl
 
 theorem payloadRule_sameHead {a b : Ty} (hh : sameHead a b = true) :
     payloadRule a a = payloadRule a b := by

@@ -25,22 +25,10 @@ def observerDeliveredType (mode : Supervision.ObserverMode) (sourceTy : EffTy) :
   | .joinEffect => sourceTy
   | .awaitValue => EffTy.pure (.exitOf sourceTy.answer sourceTy.error)
 
-def observerDeliveredExit (mode : Supervision.ObserverMode) (exit : ExitV) : ExitV :=
-  match mode with
-  | .joinEffect => exit
-  | .awaitValue => .success (reifyExitVal exit)
-
 /-- Reification is exactly the value at Exit<A,E> in FitsExit's definition. -/
 theorem reifyExitVal_fits (w : World) (ty : EffTy) (exit : ExitV)
     (typed : FitsExit w ty exit) :
     Fits w (reifyExitVal exit) (.exitOf ty.answer ty.error) := typed
-
-theorem observerDeliveredExit_fits (w : World) (ty : EffTy) (exit : ExitV)
-    (mode : Supervision.ObserverMode) (typed : FitsExit w ty exit) :
-    FitsExit w (observerDeliveredType mode ty) (observerDeliveredExit mode exit) := by
-  cases mode with
-  | joinEffect => exact typed
-  | awaitValue => exact reifyExitVal_fits w ty exit typed
 
 /-- The actual interpreter hook constructs the result just typed above. -/
 theorem observer_exitValue_typed (root : ProgramSource) (w : World) (ty : EffTy)
@@ -379,11 +367,6 @@ def HostEdgeAt {Object Input : Type}
   Contracts.FrameArrow TP Ex hooks inputOf restoreInput guardInput w tin tout frame ∨
     RegistrationArrowAt Ex inputOf typeOf w m host tin tout frame
 
-/-- The original type-only host edge specializes the shared annotated edge. -/
-abbrev HostEdge (root : ProgramSource) :=
-  HostEdgeAt (fun w (_ : Unit) => TypedProg root w) (fun w (_ : Unit) => ExitOk w)
-    (frameProtocols root) (fun _ _ => ()) (fun _ => ()) (fun _ _ _ => ()) id
-
 /-- A host's saved stack is the existing ordered path over its complete edge positions. -/
 abbrev HostStackAt {Object Input : Type}
     (TP : World → Input → Object → RProgram → Prop)
@@ -462,31 +445,11 @@ theorem registrationArrowAt_mono {Object Input : Type}
     exact .mk marker (fun w'' o c hc => skip w'' (leHost_trans _ _ _ ord o) c hc) found hosted
       (ord.1.2.2.2.2.2.1 _ _ _ token)
 
-theorem registrationArrow_mono {w w' : World} {m : RState} {host : FiberId} {a b : EffTy}
-    {frame : ScopeFrame} (ord : w.leHost w') (h : RegistrationArrow w m host a b frame) :
-    RegistrationArrow w' m host a b frame :=
-  registrationArrowAt_mono ord h
-
-theorem registrationArrow_races {w : World} {m m' : RState} {host : FiberId} {a b : EffTy}
-    {frame : ScopeFrame} (kept : RacesKept m m') (h : RegistrationArrow w m host a b frame) :
-    RegistrationArrow w m' host a b frame := by
-  cases h with
-  | mk marker skip found hosted token =>
-    obtain ⟨race', found', host', token', _⟩ := kept _ _ found
-    exact .mk marker skip found' (host'.trans hosted) (by rw [host', token']; exact token)
-
 theorem hostStack_of_stackAccepts {root : ProgramSource} {w : World} {m : RState}
     {host : FiberId} {tin final : EffTy} {stack : List ScopeFrame}
     (h : Contracts.StackAccepts (TypedProg root) ExitOk (frameProtocols root) w tin final stack) :
     HostStack root w m host tin final stack :=
   (Contracts.framePath_of_stackAccepts h).map fun _ _ _ e => .inl e
-
-theorem codeOk_of_saved {root : ProgramSource} {w : World} {m : RState} {host : FiberId}
-    {final : EffTy} {x : RSaved}
-    (h : Contracts.SavedOk (TypedProg root) ExitOk (frameProtocols root) w final x) :
-    CodeOk root w m host final x := by
-  obtain ⟨tin, code, stack, provenance⟩ := h
-  exact ⟨tin, code, hostStack_of_stackAccepts stack, provenance⟩
 
 /-- World growth retains the full correlated host path without changing its entry positions.
 Consumer: unit and ambient current-code world transport. -/
@@ -520,30 +483,6 @@ theorem hostStack_mono {root : ProgramSource} {w w' : World} {m : RState} {host 
     {tin final : EffTy} {stack : List ScopeFrame} (ord : w.leHost w')
     (h : HostStack root w m host tin final stack) : HostStack root w' m host tin final stack :=
   hostStackAt_mono ord h
-
-theorem hostStack_races {root : ProgramSource} {w : World} {m m' : RState} {host : FiberId}
-    {tin final : EffTy} {stack : List ScopeFrame} (kept : RacesKept m m')
-    (h : HostStack root w m host tin final stack) : HostStack root w m' host tin final stack :=
-  h.map fun _ _ _ e => e.imp id (registrationArrow_races kept)
-
-/-- A frame pushed on a host stack. -/
-theorem hostStack_push {root : ProgramSource} {w : World} {m : RState} {host : FiberId}
-    {a b final : EffTy} {f : ScopeFrame} {stack : List ScopeFrame}
-    (hf : Contracts.FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w a b f)
-    (h : HostStack root w m host b final stack) : HostStack root w m host a final (f :: stack) :=
-  .cons (.inl hf) h
-
-theorem codeOk_mono {root : ProgramSource} {w w' : World} {m : RState} {host : FiberId}
-    {final : EffTy} {x : RSaved} (ord : w.leHost w') (h : CodeOk root w m host final x) :
-    CodeOk root w' m host final x :=
-  CodeArrow.mono (TP := fun w (_ : Unit) => TypedProg root w)
-    (fun {w w'} {_ ty code} ordered typed => typedProg_mono root w w' ty code ordered typed) ord h
-
-theorem codeOk_races {root : ProgramSource} {w : World} {m m' : RState} {host : FiberId}
-    {final : EffTy} {x : RSaved} (kept : RacesKept m m') (h : CodeOk root w m host final x) :
-    CodeOk root w m' host final x := by
-  obtain ⟨tin, code, stack, provenance⟩ := h
-  exact ⟨tin, code, hostStack_races kept stack, provenance⟩
 
 /-- **A position arrow** (decisions row 188 (b)), for the generated position clause, which reads no
 machine: a success callback whose every success answer is a registration marker, typed by the
@@ -580,10 +519,6 @@ abbrev PositionStackAt {Object Input : Type}
     (guardInput : GuardKind → Object → ExitV → Input) (w : World) :=
   Effect4.Contracts.Path (PositionEdgeAt TP Ex hooks inputOf restoreInput guardInput w)
 
-abbrev PositionEdge (root : ProgramSource) :=
-  PositionEdgeAt (fun w (_ : Unit) => TypedProg root w) (fun w (_ : Unit) => ExitOk w)
-    (frameProtocols root) (fun _ _ => ()) (fun _ => ()) (fun _ _ _ => ())
-
 abbrev PositionStack (root : ProgramSource) :=
   PositionStackAt (fun w (_ : Unit) => TypedProg root w) (fun w (_ : Unit) => ExitOk w)
     (frameProtocols root) (fun _ _ => ()) (fun _ => ()) (fun _ _ _ => ())
@@ -599,12 +534,6 @@ theorem positionArrow_of_registration {w : World} {m : RState} {host : FiberId} 
   cases h with
   | mk marker skip _ _ _ => exact .mk (fun v => by rw [marker v]; rfl) skip
 
-theorem positionStack_of_stackAccepts {root : ProgramSource} {w : World} {tin final : EffTy}
-    {stack : List ScopeFrame}
-    (h : Contracts.StackAccepts (TypedProg root) ExitOk (frameProtocols root) w tin final stack) :
-    PositionStack root w tin final stack :=
-  (Contracts.framePath_of_stackAccepts h).map fun _ _ _ e => .inl e
-
 theorem positionStack_mono {root : ProgramSource} {w w' : World} {tin final : EffTy}
     {stack : List ScopeFrame} (ord : w.leHost w') (h : PositionStack root w tin final stack) :
     PositionStack root w' tin final stack :=
@@ -615,7 +544,6 @@ theorem positionStack_of_host {root : ProgramSource} {w : World} {m : RState} {h
     {tin final : EffTy} {stack : List ScopeFrame} (h : HostStack root w m host tin final stack) :
     PositionStack root w tin final stack :=
   h.map fun _ _ _ e => e.imp id positionArrow_of_registration
-
 
 /-! ## Machine stacks and current code (decisions row 349)
 

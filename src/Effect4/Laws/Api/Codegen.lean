@@ -32,11 +32,6 @@ theorem checkSourceBindings_iff (module : TypeScript.Module)
       Effect4.Codegen.SourceBindings.WellBound allowed module :=
   Effect4.Codegen.SourceBindings.validate_iff allowed module
 
-/-- The shared certificate exposes precisely the existing application type result. -/
-theorem checkTyping_type (program : Program) (table : RowTable) :
-    (checkTyping program table).map TypedProgram.ty = typeOf program table :=
-  checkTypedProgram_type _ _
-
 /-- **The facade's equation.** `Api.explain` tests one thing before it answers the whole module's
 refusal of the expansion (`Checker.checkModule`, decisions row 328): the references are well
 formed. Where they are not, it refuses at the first ill-formed reference, with its fault

@@ -59,33 +59,6 @@ open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Authoring
 open Effect4.Modules
 open Effect4.Constructive.List (fromFirst_find? decide_length_zero)
 
-/-! ## The model's side, in closed form
-
-Steps of the step goals: the two takes on each side of their test, and a visit from the waiters
-that start at the first fitting one. -/
-
-theorem take_fits {s : State} {n : Nat} (id : Nat) (fitsNow : n ≤ free s) :
-    take s id n = ({ s with taken := s.taken + n, waiters := without s.waiters id }, true) := by
-  unfold take
-  rw [if_pos fitsNow]
-
-theorem take_enrols {s : State} {n : Nat} (id : Nat) (tooMany : ¬ n ≤ free s) :
-    take s id n =
-      ({ s with waiters := without s.waiters id ++ [⟨id, n, s.next⟩], next := s.next + 1 },
-        false) := by
-  unfold take
-  rw [if_neg tooMany]
-
-theorem takeIfAvailable_fits {s : State} {n : Nat} (fitsNow : n ≤ free s) :
-    takeIfAvailable s n = ({ s with taken := s.taken + n }, true) := by
-  unfold takeIfAvailable
-  rw [if_pos fitsNow]
-
-theorem takeIfAvailable_stays {s : State} {n : Nat} (tooMany : ¬ n ≤ free s) :
-    takeIfAvailable s n = (s, false) := by
-  unfold takeIfAvailable
-  rw [if_neg tooMany]
-
 /-! ## The five step goals -/
 
 /-- **The take-if-available step agrees with the model's `takeIfAvailable`.** The reply is

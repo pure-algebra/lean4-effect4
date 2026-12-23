@@ -351,21 +351,6 @@ a chain by `denoteRowsB_approx`. -/
 def effChain (table : RowTable) (e : NativeEff) (env : List Val) : Chain (RowsSig table) ExitV :=
   ⟨fun k => denoteRowsB table k e env, fun hk => denoteRowsB_approx table hk e env⟩
 
-/-- The chain finishes under a row host routed beside the stores exactly where the budgeted run
-(`hostRunB`) finishes at some budget. -/
-theorem effChain_finishes_iff {table : RowTable} {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    (e : NativeEff) (env : List Val) (s : Stores) (st : σ) (ex : ExitV) (s' : Stores) (st' : σ) :
-    (effChain table e env).Finishes (rowsHost host) (s, st) ex (s', st') ↔
-      ∃ k, hostRunB host k e env s st = some (some ex, (s', st')) :=
-  Iff.rfl
-
-/-- The chain waits under a row host exactly where the budgeted run leaves a call unanswered. -/
-theorem effChain_waits_iff {table : RowTable} {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    (e : NativeEff) (env : List Val) (s : Stores) (st : σ) :
-    (effChain table e env).Waits (rowsHost host) (s, st) ↔
-      ∃ k, hostRunB host k e env s st = none :=
-  Iff.rfl
-
 /-- **Closing a body with a term is the body at the extended environment**: the chain of
 `bind (succeed t) b` is `b`'s at the environment extended by `t`'s value. Placement: concept
 `translation-simulation`, a step of the proposed claim `call-chain-equivalence`. Reach: every

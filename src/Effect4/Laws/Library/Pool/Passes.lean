@@ -32,7 +32,6 @@ theorem leased_flatMap (items : List Item) (i l : Nat) :
     · rw [if_neg same, decide_eq_false same, if_neg Bool.false_ne_true, List.nil_append]
       exact ih
 
-
 abbrev ItemCarrier := Bool × Nat × Val × Nat × Unit
 abbrev CellCarrier := List Nat × Bool × List ItemCarrier × Nat × List (DeferredKey × DeferredKey × Unit) × Unit
 
@@ -52,27 +51,7 @@ theorem lease_takes {s : State} (id : Nat) {i : Nat} {rest : List Nat}
   unfold lease
   rw [open_, if_neg Bool.false_ne_true, front]
 
-theorem giveBack_returns {s : State} {i l : Nat} (held : s.items.any (·.heldBy i l) = true) :
-    giveBack s i l =
-      ({ s with items := freed s.items i l, available := i :: s.available }, true,
-        !s.waiters.isEmpty) := by
-  unfold giveBack
-  rw [if_pos held]
-
 variable {Γ : List Ty}
-
-/-- The front pass evaluates on the independent cell carrier. -/
-theorem headStamp_eval (tb : Table) (res : Nat → Val) (s : State)
-    (cell : Input Γ (cellTy P)) (vs : Inputs Leaves.deferredKeys Γ)
-    (hc : cell.get vs = cellC tb res s) :
-    (Data.headStamp P cell).eval Leaves.deferredKeys vs = s.available.headD 0 := by
-  unfold Data.headStamp
-  rw [Step.Lists.eval_headOr]
-  let cv : CellCarrier := cell.get vs
-  have hcv : cv = cellC tb res s := hc
-  change cv.1.head?.getD 0 = _
-  rw [hcv]
-  exact List.headD_eq_head?_getD.symm
 
 /-- The borrowed-item pass evaluates on the independent cell carrier. -/
 theorem outstanding_eval (tb : Table) (res : Nat → Val) (s : State)
@@ -87,24 +66,6 @@ theorem outstanding_eval (tb : Table) (res : Nat → Val) (s : State)
   rw [hcv]
   dsimp only [cellC]
   rw [List.any_map]
-  rfl
-
-
-/-- The held-item test evaluates on the independent item's carrier. -/
-theorem holds_eval (res : Nat → Val) (it : Item) (i l : Nat)
-    (stamp lease : Input Γ .nat) (item : Input Γ (itemTy P))
-    (vs : Inputs Leaves.deferredKeys Γ) (hi : stamp.get vs = i)
-    (hl : lease.get vs = l) (hx : item.get vs = itemC res it) :
-    (Data.holds P stamp lease item).eval Leaves.deferredKeys vs = it.heldBy i l := by
-  let sv : Nat := stamp.get vs
-  let lv : Nat := lease.get vs
-  have hsv : sv = i := hi
-  have hlv : lv = l := hl
-  let xv : ItemCarrier := item.get vs
-  have hxv : xv = itemC res it := hx
-  change (decide (xv.2.2.2.1 = sv) &&
-    (xv.1 && decide (xv.2.1 = lv))) = _
-  rw [hsv, hlv, hxv]
   rfl
 
 /-- The existence test evaluates on the independent model's items. -/
@@ -157,7 +118,6 @@ theorem freed_eval (tb : Table) (res : Nat → Val) (s : State) (i l : Nat)
   change (if it.heldBy i l then (false, (itemC res it).2) else itemC res it) = _
   simp only [Function.comp_apply, itemC]
   cases it.heldBy i l <;> simp only [Bool.false_eq_true, ↓reduceIte]
-
 
 /-- The lease-marking pass evaluates on the independent model's items. -/
 theorem marked_eval (tb : Table) (res : Nat → Val) (s : State)
@@ -215,8 +175,6 @@ theorem leasedOf_list_eval (tb : Table) (res : Nat → Val) (s : State)
   · rw [decide_eq_false h, if_neg Bool.false_ne_true, if_neg h]
     rfl
 
-
-
 /-- The selected lease is the head of the pass's list. -/
 theorem leasedOf_eval (tb : Table) (res : Nat → Val) (s : State)
     (cell : Input Γ (cellTy P)) (vs : Inputs Leaves.deferredKeys Γ)
@@ -256,7 +214,6 @@ theorem withdrawn_eval (tb : Table) (injective : tb.Injective) (res : Nat → Va
     ((cell.get vs).2.2.2.1, ((Data.removed P id cell).eval Leaves.deferredKeys vs, ()))))) = _
   rw [hc, removed_eval tb injective res s i id cell vs hi hc]
   rfl
-
 
 /-- Renewal frames the carrier of every other waiter's record. -/
 theorem waiterC_renew {tb : Table} {i w : Nat} (other : w ≠ i) (hint : DeferredKey) :
@@ -302,7 +259,6 @@ theorem enrolled_eval (tb : Table) (injective : tb.Injective) (res : Nat → Val
   change _ = (s.available, (s.closing, (s.items.map (itemC res), (s.next,
     ((without s.waiters i).map (waiterC tb) ++ [(if i = i then hint else tb.hint i, (tb.handle i, ()))], ())))))
   rw [if_pos rfl]
-
 
 /-- The returned-item operation evaluates to the independent return model. -/
 theorem giveBack_eval (tb : Table) (res : Nat → Val) (s : State) (i l : Nat) :
@@ -361,7 +317,6 @@ theorem drain_eval (tb : Table) (injective : tb.Injective) (res : Nat → Val)
   cases h : s.items.any (fun it => it.borrowed) with
   | false => rw [if_neg Bool.false_ne_true, drain_drained i h]
   | true => rw [if_pos rfl, drain_enrols i h]
-
 
 /-- The lease operation evaluates to the independent lease model and renewed table. -/
 theorem lease_eval (tb : Table) (injective : tb.Injective) (res : Nat → Val)

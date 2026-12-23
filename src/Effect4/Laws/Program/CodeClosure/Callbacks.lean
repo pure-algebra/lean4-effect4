@@ -23,7 +23,6 @@ theorem operation_at (point : Point → Prop) (env : List Val → Prop) (binding
   fun_cases NativeOp.syncOpOf row bindings value
   all_goals aesop (rule_sets := [Effect4.CodeClosure]) (add norm simp [NativeOp.syncOpOf, OpAt, Qualified.OpAt, Qualified.EnvironmentWrites])
 
-
 abbrev asyncRoute_at (point : Point → Prop) (env : List Val → Prop) := @Qualified.asyncRoute_at point env (Qualified.EnvironmentWrites env)
 
 theorem compile_contract (root : NativeEff) (point : Point → Prop) (env : List Val → Prop)
@@ -32,16 +31,6 @@ theorem compile_contract (root : NativeEff) (point : Point → Prop) (env : List
   Qualified.compile_contract root point env (Qualified.EnvironmentWrites env) transport
     (fun p row _ value op _ held _ selected =>
       operation_at point env p.env row value op (transport.environment held) selected)
-
-abbrev Contract (root : NativeEff) (point : Point → Prop) (env : List Val → Prop) := @Qualified.Contract root point env (Qualified.EnvironmentWrites env)
-
-theorem Contract.of_transport (root : NativeEff) (point : Point → Prop) (env : List Val → Prop)
-    (transport : Transport point env) : Contract root point env where
-  compilation := compile_contract root point env transport
-  child := transport.child
-  childWith := transport.childWith
-  capture := transport.capture
-
 
 abbrev compile_at (root : NativeEff) (_fragment : SourceScope.Fragment root)
     (point : Point → Prop) (env : List Val → Prop) := @Qualified.compile_at root _fragment point env (Qualified.EnvironmentWrites env)
@@ -87,8 +76,6 @@ abbrev suspend_at (root : NativeEff) (fragment : SourceScope.Fragment root)
     (point : Point → Prop) (env : List Val → Prop) := @Qualified.suspend_at root fragment point env (Qualified.EnvironmentWrites env)
 
 abbrev cancel_at (point : Point → Prop) (env : List Val → Prop) := @Qualified.cancel_at point env (Qualified.EnvironmentWrites env)
-
-abbrev ViewStable := @Qualified.ViewStable
 
 abbrev interp_contA_at (root : NativeEff) (fragment : SourceScope.Fragment root)
     (point : Point → Prop) (env : List Val → Prop) := @Qualified.interp_contA_at root fragment point env (Qualified.EnvironmentWrites env)

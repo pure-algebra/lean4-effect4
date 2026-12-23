@@ -26,18 +26,6 @@ def checkTyping (sig : Signature Op) (env : TyEnv) (program : Eff Op) :
   | none => .error ⟨[], .checkerRefusal⟩
   | some t => .ok ⟨t, effTy_sound sig program env t h⟩
 
-/-- A refusal states exactly that the executable checker did not return a type. It does not
-claim that no broader language could assign one. -/
-theorem checkTyping_refuses_iff (sig : Signature Op) (env : TyEnv) (program : Eff Op) :
-    checkTyping sig env program = .error ⟨[], .checkerRefusal⟩ ↔
-      effTy sig env program = none := by
-  unfold checkTyping
-  split
-  · rename_i untyped
-    exact ⟨fun _ => untyped, fun _ => rfl⟩
-  · rename_i t typed
-    exact ⟨fun refused => (nomatch refused), fun untyped => nomatch typed.symm.trans untyped⟩
-
 /-- Independent obligations remain visible even after a typing result is proved. -/
 structure TypingAssessment (sig : Signature Op) (env : TyEnv) (program : Eff Op) where
   typing : Except TypingRefusal { t : EffTy // HasTy sig env program t }

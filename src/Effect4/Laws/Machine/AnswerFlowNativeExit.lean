@@ -35,27 +35,6 @@ def ResultOf (Post : FrameStep EffName EffThunk Val Err Defect FiberId Ann → P
   | .finished exit => Post (.finished exit)
   | _ => Post (.running result.fiber.frame)
 
-/-- The existing native frame proof transports an arbitrary actual step predicate.
-The semantic result reader remains its family-permission instance. -/
-theorem step_frame_post (Post : FrameStep EffName EffThunk Val Err Defect FiberId Ann → Prop)
-    (machine : NativeMachine) (fiber : RunFiber EffName EffThunk Val Err Defect FiberId Ann Ctx)
-    (yielding : Bool) (typed : Post (fiber.frame.step interp.toPrimInterp).1) :
-    ResultOf Post (evaluatePrim.stepFrame interp machine fiber yielding) := by
-  unfold evaluatePrim.stepFrame
-  cases actual : fiber.frame.step interp.toPrimInterp with
-  | mk step events =>
-    rw [actual] at typed
-    cases step with
-    | running frame => exact typed
-    | finished exit => exact typed
-
-/-- The actual native frame dispatcher retains the exit permission of a completed frame. -/
-theorem step_frame_result (world : World) (output : Kind) (machine : NativeMachine)
-    (fiber : RunFiber EffName EffThunk Val Err Defect FiberId Ann Ctx) (yielding : Bool)
-    (typed : FamilyStep model Edge world output (fiber.frame.step interp.toPrimInterp).1) :
-    ResultAt model Edge world output (evaluatePrim.stepFrame interp machine fiber yielding) := by
-  exact step_frame_post interp (FamilyStep model Edge world output) machine fiber yielding typed
-
 /-- The actual fused continuation pop retains the current primitive. -/
 theorem getCont_current (fiber : FrameFiber EffName EffThunk Val Err Defect FiberId Ann)
     (demand : Effect4.Arm) (skip : Bool) (cause : Option CauseV) :
@@ -154,7 +133,6 @@ theorem pure_exit_step (world : World) (input output : Kind)
       exact causes incoming _
     · intro selected chosen delivered carried
       simpa only [Option.map_some, FramePop.deliveredExit, carried, Option.getD_some] using pure selected chosen
-
 
 /-- The actual finalizer dispatcher reuses contextual local return and installation producers. -/
 theorem finalizer_dispatch (machine : NativeMachine)

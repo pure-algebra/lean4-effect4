@@ -387,17 +387,6 @@ theorem first_profile_closed (s : State) (op : Op) (h : FirstProfile s)
   | dropPeek id => exact absurd isFirst Bool.false_ne_true
   | dropAwait id => exact absurd isFirst Bool.false_ne_true
 
-/-- The model's own word for the identities: in a profile state no two waiting requests share
-one. -/
-theorem waiting_nodup {s : State} (h : FirstProfile s) : (waiting s).Nodup := by
-  unfold waiting
-  rw [h.peekers, h.awaiters, List.append_nil, List.append_nil]
-  refine List.pairwise_append.mpr ⟨h.takersDistinct, h.offersDistinct, ?_⟩
-  intro a ha b hb
-  obtain ⟨t, ht, rfl⟩ := List.mem_map.mp ha
-  obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hb
-  exact h.apart t ht o ho
-
 /-- The empty queue of a positive capacity is of the profile. -/
 theorem empty_profile (c : Nat) : FirstProfile { capacity := some (c + 1) } where
   opened := rfl

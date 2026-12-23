@@ -175,46 +175,6 @@ def meaningRows (table : RowTable) (e : NativeEff) (env : List Val) (s : Stores)
 
 /-! ## The laws of the first slice -/
 
-/-- The fragment extends `Straight`: a straight-line program calls no host row. A step of
-`denoteRows_straight`'s use: a consumer that holds `Straight` gets `StraightRows`. -/
-theorem straightRows_of_straight (table : RowTable) :
-    ∀ (e : NativeEff), Straight e = true → StraightRows table e = true
-  | .succeed _, _ => rfl
-  | .fail _, _ => rfl
-  | .failCause _, _ => rfl
-  | .sync _, _ => rfl
-  | .suspend b, h => straightRows_of_straight table b h
-  | .perform op _, h => by
-    cases op with
-    | external _ => cases h
-    | _ => exact h
-  | .bind a b, h => by
-    have hab := Straight.bind h
-    simp only [StraightRows, straightRows_of_straight table a hab.1,
-      straightRows_of_straight table b hab.2, Bool.and_self]
-  | .select _ _ a b, h => by
-    have hab := Straight.select h
-    simp only [StraightRows, straightRows_of_straight table a hab.1,
-      straightRows_of_straight table b hab.2, Bool.and_self]
-  | .exit b, h => straightRows_of_straight table b h
-  | .catchCause b hd, h => by
-    have hab := Straight.catchCause h
-    simp only [StraightRows, straightRows_of_straight table b hab.1,
-      straightRows_of_straight table hd hab.2, Bool.and_self]
-  | .matchCause b v c, h => by
-    have hab := Straight.matchCause h
-    simp only [StraightRows, straightRows_of_straight table b hab.1,
-      straightRows_of_straight table v hab.2.1, straightRows_of_straight table c hab.2.2,
-      Bool.and_self]
-  | .onExit b f, h => by
-    have hab := Straight.onExit h
-    simp only [StraightRows, straightRows_of_straight table b hab.1,
-      straightRows_of_straight table f hab.2, Bool.and_self]
-  | .gen _, h | .uninterruptible _, h | .interruptible _, h | .yieldNow _, h
-  | .awaitFiber _ _, h | .withFiber _, h | .scoped _, h | .acquireRelease _ _, h
-  | .provideLayer _ _ _, h | .service _, h | .provideService _ _ _, h | .catchIf _ _ _, h
-  | .iterate _ _ _ _ _ _, h | .restore _ _, h => by cases h
-
 /-- A host row called inside the fragment is a position of the table. A step of
 `denoteR_straightRows` and of `denoteRows_append`. -/
 theorem lt_of_dataRow {table : RowTable} {i : Nat} (h : dataRow table i = true) :

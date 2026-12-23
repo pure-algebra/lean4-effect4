@@ -543,15 +543,6 @@ theorem meaning_never_wrong (bad : ExitV) (e : NativeEff) (t : EffTy) (hs : Stra
     runP (denoteWith bad e []) Stores.empty = meaning e [] Stores.empty :=
   (sound bad e [] [] (Typed.initialWorld t) t hs hty (TypedAt.empty t)).independent
 
-/-- The stores a typed straight program leaves are typed by a world: they are well-formed, and every
-cell holds a value of its declared type. -/
-theorem meaning_stores (e : NativeEff) (t : EffTy) (hs : Straight e = true)
-    (hty : effTy nativeSignature [] e = some t) :
-    ∃ w, w.state = (meaning e [] Stores.empty).2 ∧ StoreFits w := by
-  obtain ⟨w', hs', ok, _⟩ :=
-    (sound badShapeExit e [] [] (Typed.initialWorld t) t hs hty (TypedAt.empty t)).reaches
-  exact ⟨w', hs', ok.store⟩
-
 open Effect4.Program.Agreement in
 /-- **The machine, on the straight fragment.** The ordinary run of a typed straight program,
 at `run_eq_meaning`'s budget, finishes with an exit of the program's type. -/

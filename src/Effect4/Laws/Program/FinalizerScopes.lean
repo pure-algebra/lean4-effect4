@@ -110,15 +110,4 @@ theorem close_native_zero (root : NativeEff) (q : List Nat) (view) (table : RowT
     exact (Machine.ScopeFields.close_public_at (scopeModel q) _ (closeWeightPrograms root q)
       scope exit flag state after (some body) held closed).2 body rfl
 
-/-- The common scope-field invariant reads permissions at the actual command's active head. -/
-theorem command_scopes (root : NativeEff) (q : List Nat) (table : RowTable)
-    (machine : NativeMachine) (command : SourceScope.SourceCommand) (rest : List SourceScope.SourceCommand)
-    (held : ScopesAt q machine.state.scopes)
-    (active : ∀ id yielding fiber, machine.fiber? id = some fiber →
-      (command = .loop id yielding ∨ command = .deliver id yielding) → TemplateAt q fiber.frame.current) :
-    ScopesAt q (driveStep (evaluator := evaluatorFor root table)
-      (interpOf root table) machine command rest).1.state.scopes :=
-  ScopeFields.command_scopes (scopeModel q) (fun _ _ => trivial) root table machine command rest held
-    (fun id yielding fiber found selected => scope_current q _ (active id yielding fiber found selected))
-
 end Effect4.Program.FinalizerSource

@@ -111,17 +111,6 @@ theorem interrupt_commands_producer (interp : RunInterp ν σ β ε δ ι α χ 
         And.intro (rest.1.trans cost) (fun command member =>
           (rest.2 command member).elim (members command) Or.inr)
 
-/-- Interrupt commands contain only zero-cost evaluations.
-Consumer: the observer producer path retains its generated queue cost. -/
-theorem interrupt_commands_cost (interp : RunInterp ν σ β ε δ ι α χ St κ)
-    (weight : Cmd ν σ β ε δ ι α κ → Nat)
-    (evaluateCost : ∀ target, weight (.evaluate target) = 0)
-    (who : FiberId) (extra : ReasonAnnotations α) (targets : List FiberId)
-    (acc : RunMachine ν σ β ε δ ι α χ St κ φ η × List (Cmd ν σ β ε δ ι α κ)) :
-    (((interruptEach interp who extra targets acc).2).map weight).sum = (acc.2.map weight).sum :=
-  (interrupt_commands_producer interp weight (fun _ => True)
-    (fun target => ⟨evaluateCost target, True.intro⟩) who extra targets acc).1
-
 /-- One actual observer path retains administrative payloads and generated command cost.
 Consumers: release custody, Timeout metadata, and operation-counter command accounting.
 The actual update retains the counter, independently of saved-frame equality. -/
@@ -273,7 +262,6 @@ theorem observer_producer_path_races
   case case13.refine_2 =>
     split <;> simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
       raceCost _ _ _ _ _ rfl, Nat.add_zero]
-
 
   case case2.refine_3 | case3.refine_3 | case4.refine_3 | case5.refine_3 | case6.refine_3 |
       case11.refine_3 | case12.refine_3 | case14.refine_3 | case15.refine_3 =>
@@ -609,6 +597,5 @@ theorem observer_path
   have equation := run_of_path realized path.1
   rw [observer_word, equation]
   exact path.1
-
 
 end Effect4.Machine.Edits

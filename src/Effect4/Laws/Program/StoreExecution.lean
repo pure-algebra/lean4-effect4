@@ -68,18 +68,4 @@ inductive RefTransfer (interp : RunInterp EffName EffThunk Val Err Defect FiberI
       (answer : interp.syncState thunk before = some (after, value)) :
       RefTransfer interp input before after
 
-/-- A reference predicate uses its actual source permission only at the executed synchronous row. -/
-theorem RefTransfer.preserves
-    {interp : RunInterp EffName EffThunk Val Err Defect FiberId Ann Ctx Stores}
-    {input : NCode} {before after : Stores}
-    (step : RefTransfer interp input before after) (P : RefHeap → Prop)
-    (held : P before.refs)
-    (sync : ∀ thunk next value, input = .sync thunk → interp.parkOf input = none →
-      interp.syncState thunk before = some (next, value) → P next.refs) : P after.refs := by
-  cases step with
-  | same next refs => exact refs ▸ held
-  | sync thunk next value current unparked answer => exact sync thunk _ value current unparked answer
-
-
-
 end Effect4.Program.StoreExecution

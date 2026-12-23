@@ -22,34 +22,6 @@ theorem ledger_kept (choose : EffName → Bool) (p : NativeEff) (table : RowTabl
   cancel _ _ := Nat.le_refl _
   iterator _ _ _ := Nat.le_refl _
 
-/-- An observer records no finalizer start and retains every frame credit. -/
-theorem observer_same (choose : EffName → Bool) (interp : Native.NInterp) (id : FiberId)
-    (exit : ExitV) (acc : NativeMachine × List Native.NCmd) (observer : Observer) (ok : Ok acc.1) :
-    Same choose acc.1 (fireObserver interp id exit acc observer).1 :=
-  (ledger_same choose _ _).mp ((ledger choose).observer_same interp id exit acc observer ok)
-
-/-- Publishing a fiber retains its credit, and clearing it can only discard credit. -/
-theorem exit_funded (choose : EffName → Bool) (interp : Native.NInterp)
-    (m : NativeMachine) (f : NFiber) (exit : ExitV) (ok : Ok m)
-    (stored : atFiber choose m f.id = fiberCredits choose f) (funded : Funded choose m) :
-    Funded choose (exitFiber interp m f exit).1 :=
-  (ledger_funded choose _).mp ((ledger choose).exit_funded interp m f exit ok stored
-    ((ledger_funded choose _).mpr funded))
-
-/-- A lookup supplies the stored credit at its row's own identity. -/
-theorem found_credit (choose : EffName → Bool) (m : NativeMachine) (id : FiberId)
-    (f : NFiber) (found : m.fiber? id = some f) : atFiber choose m f.id = fiberCredits choose f :=
-  (ledger choose).found_weight m id f found
-
-/-- A neutral iteration carries its stored credit through the driver's settlement. -/
-theorem settle_view (choose : EffName → Bool) (m : NativeMachine) (next : Native.NIter)
-    (ok : Ok next.machine) (funded : Funded choose m) (same : Same choose m next.machine)
-    (stored : atFiber choose m next.fiber.id = fiberCredits choose next.fiber)
-    (id : FiberId) (rest : List Native.NCmd) : Funded choose (settle id rest next).1 :=
-  (ledger_funded choose _).mp ((ledger choose).settle_view m next ok
-    ((ledger_funded choose _).mpr funded) ((ledger_same choose _ _).mpr same)
-    (Nat.le_of_eq stored.symm) id rest)
-
 /-- Every actual native command respects finalizer registration custody. -/
 theorem command_funded (choose : EffName → Bool) (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (cmd : Native.NCmd) (rest : List Native.NCmd)
@@ -59,13 +31,6 @@ theorem command_funded (choose : EffName → Bool) (p : NativeEff) (table : RowT
   letI := evaluatorFor p table
   exact (ledger_funded choose _).mp ((ledger choose).command_funded p table (ledger_kept choose p table)
     m cmd rest ok ((ledger_funded choose _).mpr funded))
-
-/-- The outer interrupt edit records events before updating the selected row. -/
-theorem interrupt_same (choose : EffName → Bool) (interp : Native.NInterp)
-    (m : NativeMachine) (ok : Ok m) (who : Option FiberId) (extra : ReasonAnnotations Ann)
-    (target : FiberId) (f : NFiber) (found : m.fiber? target = some f) :
-    Same choose m (Lift.interruptEdit interp m who extra target f) :=
-  (ledger_same choose _ _).mp ((ledger choose).interrupt_same interp m ok who extra target f found)
 
 /-- The existing allocation invariant supplies the distinct identities used by credit sums. -/
 def Holds (choose : EffName → Bool) (m : NativeMachine) : Prop := Ok m ∧ Funded choose m

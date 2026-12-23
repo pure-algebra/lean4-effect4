@@ -30,12 +30,6 @@ variable {Op : Type} {sig : Signature Op} {program : Eff Op}
   unfold checkTypedProgram
   split <;> simp_all
 
-/-- Every returned certificate states the original whole-program typing equation. -/
-theorem checkTypedProgram_sound {checked : TypedProgram sig program}
-    (_ : checkTypedProgram sig program = some checked) :
-    typeOfProgram sig program = some checked.ty :=
-  checked.typed
-
 /-- There is only one recorded type for a fixed program and signature. -/
 theorem TypedProgram.type_unique (left right : TypedProgram sig program) :
     left.ty = right.ty :=

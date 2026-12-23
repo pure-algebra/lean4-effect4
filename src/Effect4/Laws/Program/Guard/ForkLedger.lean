@@ -34,18 +34,6 @@ theorem countdownEdits_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
   cases walk : countdownWalk {m with nextToken := m.nextToken + 1} targets [] with
   | mk exits target => cases target <;> exact h
 
-theorem countdown_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resume : Resume EffName) (failFast : Bool) (h : Ok m) :
-    Ok (countdownPark interp m f targets resume failFast).1 :=
-  fiberEdits_ok _ (countdownEdits_ok interp m f targets resume failFast h)
-
-theorem countdown_result_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resume : Resume EffName) (failFast : Bool)
-    (after : NativeMachine) (next : NFiber) (parked : Bool) (h : Ok m)
-    (step : countdownPark interp m f targets resume failFast = (after, next, parked)) :
-    Ok after := by
-  simpa only [step] using countdown_ok interp m f targets resume failFast h
-
 theorem countdownEdits_result_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
     (targets : List FiberId) (resume : Resume EffName) (failFast : Bool)
     (after : NativeMachine) (next : NFiber) (parked : Bool) (edits : List (FiberEdit Err Defect FiberId Ann))
@@ -221,51 +209,10 @@ theorem steppedBy_ok (p : NativeEff) (table : RowTable) (fuel : Nat)
     (fun m c rest _ hm => driveStep_ok p table m c rest hm)
     (Effect4.Machine.ForkLedger.Invariant.edits (interpOf p table)) fuel m decision h
 
-theorem drive_ok (p : NativeEff) (table : RowTable) (fuel : Nat)
-    (m : NativeMachine) (cmds : List NCmd) (h : Ok m) :
-    letI := evaluatorFor p table
-    Ok (drive (interpOf p table) fuel m cmds) := by
-  letI := evaluatorFor p table
-  exact Lift.driveState_lift_unit (interpOf p table) (fun m _ => Ok m)
-    (fun m c rest _ hm => driveStep_ok p table m c rest hm) fuel m cmds h
-
-/-- Root creation is a separate append; no fork record is fabricated for it. -/
-theorem runFork_ok (p : NativeEff) (table : RowTable) (fuel : Nat)
-    (m : NativeMachine) (program : NCode) (context : Ctx) (h : Ok m) :
-    letI := evaluatorFor p table
-    Ok (runFork (interpOf p table) fuel m program context).1 := by
-  letI := evaluatorFor p table
-  unfold runFork
-  dsimp only
-  exact drive_ok p table fuel _ _ (appendRoot_ok h _ rfl)
-
-theorem runCallback_ok (p : NativeEff) (table : RowTable) (fuel : Nat)
-    (m : NativeMachine) (program : NCode) (context : Ctx) (key : Nat) (h : Ok m) :
-    letI := evaluatorFor p table
-    Ok (runCallback (interpOf p table) fuel m program context key).1 := by
-  letI := evaluatorFor p table
-  unfold runCallback
-  dsimp only
-  exact drive_ok p table fuel _ _ (appendRoot_ok h _ rfl)
-
 theorem reachable_ok (p : NativeEff) (table : RowTable) (compileFuel : Nat)
     (m : NativeMachine) (reachable : Reachable p table compileFuel m) : Ok m :=
   reachable_lift_pure p table compileFuel Ok (load_ok p compileFuel)
     (fun m fuel decision hm => steppedBy_ok p table fuel m decision hm) m reachable
-
-/-- These four public consequences answer the four facts in the plan, on raw native prefixes. -/
-theorem reachable_unique (p : NativeEff) (table : RowTable) (fuel : Nat)
-    (m : NativeMachine)
-    (hr : Reachable p table fuel m) : (m.forks.map (·.child)).Nodup :=
-  (reachable_ok p table fuel m hr).childrenUnique
-
-theorem reachable_bounded (p : NativeEff) (table : RowTable) (fuel : Nat)
-    (m : NativeMachine)
-    (hr : Reachable p table fuel m) :
-    (∀ f ∈ m.fibers, f.id.value < m.nextId) ∧
-    (∀ r ∈ m.forks, r.child.value < m.nextId) :=
-  ⟨fiber_below (reachable_ok p table fuel m hr),
-    record_below (reachable_ok p table fuel m hr)⟩
 
 theorem reachable_corresponding (p : NativeEff) (table : RowTable) (fuel : Nat)
     (m : NativeMachine)
@@ -274,23 +221,5 @@ theorem reachable_corresponding (p : NativeEff) (table : RowTable) (fuel : Nat)
   ⟨(reachable_ok p table fuel m hr).idsUnique,
     record_corresponds (reachable_ok p table fuel m hr)⟩
 
-theorem reachable_fresh (p : NativeEff) (table : RowTable) (fuel : Nat)
-    (m : NativeMachine)
-    (hr : Reachable p table fuel m) :
-    (⟨m.nextId⟩ : FiberId) ∉ m.fibers.map (·.id) ∧
-    (⟨m.nextId⟩ : FiberId) ∉ m.forks.map (·.child) :=
-  fresh (reachable_ok p table fuel m hr)
-
 end Native
 end Effect4.Machine.ForkLedger.Invariant
-
-namespace Effect4.Machine.ForkLedger.Invariant.Native
-open Effect4 Effect4.Machine Effect4.Program
-
-/-- Replacing a fiber requires the named ID-preservation normalization rule. -/
-theorem update_with_bank (m : NativeMachine) (f : Guard.NFiber)
-    (h : Effect4.Machine.ForkLedger.Invariant.Ok m) :
-    Effect4.Machine.ForkLedger.Invariant.Ok (m.update f) := by
-  aesop (rule_sets := [Effect4.StepInv])
-
-end Effect4.Machine.ForkLedger.Invariant.Native

@@ -61,19 +61,6 @@ theorem countdownEdits_external (interp : NInterp) (m : NativeMachine)
   · exact .unparked _ _ park
   · exact .noExternal _ _ code
 
-theorem countdown_external (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (targets : List FiberId) (resume : Resume EffName)
-    (failFast : Bool) (outcome : Effect4.Machine.Outcome EffName EffThunk Val Err Defect FiberId Ann)
-    (nested : List NCmd) (park : f.parked = .notParked)
-    (code : externalRequest f.frame.current = none) :
-    let result := countdownPark interp m f targets resume failFast
-    ExternalParkKeys m ⟨result.1, result.2.1, yielding, outcome, nested, []⟩ := by
-  unfold countdownPark countdownParkEdits
-  dsimp only
-  split
-  · exact .unparked _ _ park
-  · exact .noExternal _ _ code
-
 theorem countdownEdits_external_result (interp : NInterp) (m : NativeMachine)
     (f : NFiber) (yielding : Bool) (targets : List FiberId) (resume : Resume EffName)
     (failFast : Bool) (outcome : Effect4.Machine.Outcome EffName EffThunk Val Err Defect FiberId Ann)
@@ -93,12 +80,6 @@ theorem withFiber_external (interp : NInterp) (m : NativeMachine)
   all_goals repeat' split
   all_goals aesop (add unsafe 90% apply [ExternalParkKeys.unparked, ExternalParkKeys.noExternal, countdownEdits_external],
     unsafe 90% forward [countdownEdits_external_result])
-
-theorem parkOf_noExternal (p : NativeEff) (table : RowTable) (completed)
-    (code : NCode) (kind : Except CauseV ParkKind)
-    (h : (interpAt p completed table).parkOf code = some kind) :
-    externalRequest code = none := by
-  cases code <;> aesop (add norm simp [externalRequest, interpAt, interpOf])
 
 theorem async_external (p : NativeEff) (table : RowTable) (completed)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) (register : EffName)

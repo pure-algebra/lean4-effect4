@@ -37,7 +37,6 @@ theorem source_control (root : NativeEff) (q : List Nat) :
     simp only [frame, List.map_nil, List.sum_nil, Nat.add_zero]
     omega
 
-
 /-- Source accounting assigns zero weight to unrelated queued places.
 Consumer: primitive and admitted-history place funding. -/
 theorem source_no_queue (root : NativeEff) (q : List Nat) :
@@ -145,31 +144,6 @@ theorem async_cancel_zero (q : List Nat) (callback : EffName) (held : AsyncCance
     case cancelAwait | cancelSleep => rfl
     all_goals cases held
   all_goals cases held
-
-/-- Owned native Async code has no active selected source opportunity.
-Consumer: immediate answers and parked cancellation frames. -/
-theorem async_current_zero (root : NativeEff) (q : List Nat) (register : EffName)
-    (signal : Bool) (cancel : Option EffName) (held : CodeAt root (.async register signal cancel)) :
-    current root q (.async register signal cancel) = 0 := by
-  cases cancel with
-  | none => rfl
-  | some callback =>
-    exact async_cancel_zero q callback (held.2 callback rfl).2
-
-/-- An immediate native answer retains saved opportunities and the existing trace.
-Consumer: Async, refused waits, Sync, and completed joins. -/
-theorem answer_debit (root : NativeEff) (q : List Nat) (m next : NativeMachine)
-    (fiber : SourceFiber) (yielding : Bool) (code : NCode)
-    (outcome : Outcome EffName EffThunk Val Err Defect FiberId Ann) (commands : List SourceCommand)
-    (rows : next.fibers = m.fibers) (trace : next.trace = m.trace)
-    (zero : current root q code = 0) :
-    Debit root q m fiber ⟨next, {fiber with frame := {fiber.frame with current := code}},
-      yielding, outcome, commands, []⟩ := by
-  apply same_rows_debit root q m fiber _ rows
-  unfold recorded
-  rw [trace]
-  simp only [frame, zero, Nat.zero_add]
-  omega
 
 /-- Native joins deliver only an exit value or cause.
 Consumer: completed-join primitive evaluation. -/
@@ -341,6 +315,5 @@ theorem native_debit (root : NativeEff) (q : List Nat) (fragment : Fragment root
   · exact scopedExit _ (by assumption)
   · exact scopedExit _ (by assumption)
   · exact primitive
-
 
 end Effect4.Program.SourceScope.Opportunities

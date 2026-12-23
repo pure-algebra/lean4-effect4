@@ -48,27 +48,8 @@ variable {ν σ : Type u} {β : Type v} {ε δ ι α χ : Type u} {St : Type (ma
 section update
 variable (f : RunFiber ν σ β ε δ ι α χ κ φ)
 
-theorem update_keeps_races : Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.races) (·.update f) :=
-  fun m => Edit.frame (.update f) .races m (by intro impossible; cases impossible)
-theorem update_keeps_nextId : Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.nextId) (·.update f) :=
-  fun m => Edit.frame (.update f) .nextId m (by intro impossible; cases impossible)
-theorem update_keeps_nextToken :
-    Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.nextToken) (·.update f) :=
-  fun m => Edit.frame (.update f) .nextToken m (by intro impossible; cases impossible)
-theorem update_keeps_nextRace :
-    Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.nextRace) (·.update f) :=
-  fun m => Edit.frame (.update f) .nextRace m (by intro impossible; cases impossible)
-theorem update_keeps_middleware :
-    Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.middlewareInstalled) (·.update f) :=
-  fun m => Edit.frame (.update f) .middlewareInstalled m (by intro impossible; cases impossible)
-theorem update_keeps_armed : Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.armed) (·.update f) :=
-  fun m => Edit.frame (.update f) .armed m (by intro impossible; cases impossible)
-theorem update_keeps_state : Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.state) (·.update f) :=
-  fun m => Edit.frame (.update f) .state m (by intro impossible; cases impossible)
 theorem update_keeps_trace : Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.trace) (·.update f) :=
   fun m => Edit.frame (.update f) .trace m (by intro impossible; cases impossible)
-theorem update_keeps_stuck : Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.stuck) (·.update f) :=
-  fun m => Edit.frame (.update f) .stuck m (by intro impossible; cases impossible)
 
 /-- Replacing a fiber keeps the fiber ids, in order. -/
 theorem update_keeps_ids :
@@ -137,29 +118,6 @@ end update
 
 section emit
 variable (events : List (RunEvent ν σ β ε δ ι α χ κ η))
-
-theorem emit_keeps_fibers :
-    Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.fibers) (·.emit events) :=
-  fun m => Edit.frame (.emit events) .fibers m (by intro impossible; cases impossible)
-theorem emit_keeps_races : Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.races) (·.emit events) :=
-  fun m => Edit.frame (.emit events) .races m (by intro impossible; cases impossible)
-theorem emit_keeps_nextId : Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.nextId) (·.emit events) :=
-  fun m => Edit.frame (.emit events) .nextId m (by intro impossible; cases impossible)
-theorem emit_keeps_nextToken :
-    Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.nextToken) (·.emit events) :=
-  fun m => Edit.frame (.emit events) .nextToken m (by intro impossible; cases impossible)
-theorem emit_keeps_nextRace :
-    Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.nextRace) (·.emit events) :=
-  fun m => Edit.frame (.emit events) .nextRace m (by intro impossible; cases impossible)
-theorem emit_keeps_middleware :
-    Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.middlewareInstalled) (·.emit events) :=
-  fun m => Edit.frame (.emit events) .middlewareInstalled m (by intro impossible; cases impossible)
-theorem emit_keeps_armed : Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.armed) (·.emit events) :=
-  fun m => Edit.frame (.emit events) .armed m (by intro impossible; cases impossible)
-theorem emit_keeps_state : Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.state) (·.emit events) :=
-  fun m => Edit.frame (.emit events) .state m (by intro impossible; cases impossible)
-theorem emit_keeps_stuck : Keeps (fun m : RunMachine ν σ β ε δ ι α χ St κ φ η => m.stuck) (·.emit events) :=
-  fun m => Edit.frame (.emit events) .stuck m (by intro impossible; cases impossible)
 
 -- A lookup through `emit` is `RunMachine.fiber?_emit` (`Laws/Machine/Clauses.lean`).
 
@@ -230,12 +188,6 @@ theorem applyFiberEdit_state (edit : FiberEdit ε δ ι α)
     (m : RunMachine ν σ β ε δ ι α χ St κ φ η) : (applyFiberEdit edit m).1.state = m.state := by
   have same := congrArg (fun held : RunMachine ν σ β ε δ ι α χ St κ φ η => held.state)
     (applyFiberEdit_shape edit m).1
-  exact same
-
-theorem applyFiberEdits_state (edits : List (FiberEdit ε δ ι α))
-    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) : (applyFiberEdits edits m).1.state = m.state := by
-  have same := congrArg (fun held : RunMachine ν σ β ε δ ι α χ St κ φ η => held.state)
-    (applyFiberEdits_shape edits m).1
   exact same
 
 end fiberEdits

@@ -178,16 +178,6 @@ theorem storeStep_typed {root : ProgramSource} {op : SyncOp} (impl : StoreImplem
   obtain ⟨st', ans, step, w', ord, hstate, store', post⟩ := impl w cert store pre
   exact ⟨st', ans, step, w', ord, hstate, store', next w' ord ans post⟩
 
-/-- A typed store operation never reaches the evaluator's frontier branch, which answers
-`unit` whatever the row's post says. -/
-theorem storeStep_answers {root : ProgramSource} {op : SyncOp} (impl : StoreImplements root op)
-    {w : World} {ty : EffTy} {k : Val → RProgram}
-    (typed : TypedProg root w ty (.vis (.inl op) k)) (store : StoreTyped root w) :
-    syncOpStep op w.state ≠ none := by
-  obtain ⟨st', ans, step, _⟩ := storeStep_typed impl typed store
-  rw [step]
-  exact fun h => nomatch h
-
 /-! ## Moving the world along a store step
 
 The cell columns move once (`CellsTyped.restate`, `CellsTyped.addRef`, `CellsTyped.addPromise`);
@@ -749,99 +739,6 @@ theorem CellImplements.implements {root : ProgramSource} {op : SyncOp}
   exact ⟨st', ans, step, w', ord, hstate,
     store.step step hstate ord cells (layerCells_of_not_build step notBuild), post⟩
 
-theorem scopeRemove_implements (root : ProgramSource) (scope key : Nat) :
-    StoreImplements root (.scopeRemove scope key) := by
-  intro w _ store _
-  obtain ⟨ord, store'⟩ := restate_world (op := .scopeRemove scope key) store rfl rfl rfl
-    (fun _ c' h => ⟨c', h, rfl⟩) rfl
-  exact ⟨_, _, rfl, _, ord, rfl, store', rfl⟩
-
-theorem scopeAdd_implements (root : ProgramSource) (scope : Nat) (fin : FinName) :
-    StoreImplements root (.scopeAdd scope fin) := by
-  intro w cert store pre
-  -- the finalizer's admission (decisions row 151 (a″)) is the scope store's typing, not the
-  -- store's: the handler needs the scope's presence only
-  replace pre : (w.state.scopes.entryAt scope).isSome = true := pre.1
-  cases hentry : w.state.scopes.entryAt scope with
-  | none =>
-    rw [hentry] at pre
-    cases pre
-  | some entry =>
-    cases hexit : entry.scope.closingExit? with
-    | some ex =>
-      have step : syncOpStep (.scopeAdd scope fin) w.state = some (w.state, reifyExitVal ex) := by
-        simp only [syncOpStep, hentry, hexit]
-      exact same_world store (post := fun w' a => storePost w' (.scopeAdd scope fin) cert a)
-        (Or.inr ⟨ex, rfl, store.scopeExits entry (List.mem_of_find?_eq_some hentry) ex hexit⟩) step
-    | none =>
-      have step : syncOpStep (.scopeAdd scope fin) w.state = some ({ w.state with
-          scopes := w.state.scopes.setEntry
-            { entry with scope := entry.scope.addUnsafe w.state.nextName fin }
-          nextName := w.state.nextName + 1 }, Val.unit) := by
-        simp only [syncOpStep, hentry, hexit]
-      obtain ⟨ord, store'⟩ := restate_world store step rfl rfl (fun _ c' h => ⟨c', h, rfl⟩) rfl
-      exact ⟨_, _, step, _, ord, rfl, store', Or.inl rfl⟩
-
-theorem deferredAwaitCleanup_implements (root : ProgramSource) (cell : DeferredKey) (waiter : FiberId)
-    (token : Nat) : StoreImplements root (.deferredAwaitCleanup cell waiter token) := by
-  intro w _ store _
-  obtain ⟨ord, store'⟩ := restate_world (op := .deferredAwaitCleanup cell waiter token) store rfl rfl
-    (DeferredStore.cancel_cells_length _ _ _ _) (fun key c' h => cancel_completions _ _ _ _ key c' h) rfl
-  exact ⟨_, _, rfl, _, ord, rfl, store', rfl⟩
-
-theorem memoRelease_implements (root : ProgramSource) (layer : LayerId) (memoMap : MemoMapId) :
-    StoreImplements root (.memoRelease layer memoMap) := by
-  intro w cert store _
-  cases hentry : w.state.memo.entryAt memoMap layer with
-  | none =>
-    exact same_world store (post := fun w' a => storePost w' (.memoRelease layer memoMap) cert a)
-      (Or.inl rfl) (syncOpStep_memoRelease_none _ _ _ hentry)
-  | some entry =>
-    by_cases hobs : entry.observers ≤ 1
-    · have step := syncOpStep_memoRelease_last _ _ _ hentry hobs
-      obtain ⟨ord, store'⟩ := restate_world store step rfl rfl (fun _ c' h => ⟨c', h, rfl⟩) rfl
-      obtain ⟨m, hm, _, hmem⟩ := MemoWorld.entryAt_mem hentry
-      exact ⟨_, _, step, _, ord, rfl, store',
-        Or.inr (fits_scopeHandle _ _ (store.memo m hm _ hmem).2)⟩
-    · have step := syncOpStep_memoRelease_dec _ _ _ hentry hobs
-      obtain ⟨ord, store'⟩ := restate_world store step rfl rfl (fun _ c' h => ⟨c', h, rfl⟩) rfl
-      exact ⟨_, _, step, _, ord, rfl, store', Or.inl rfl⟩
-
-theorem refModify_implements (root : ProgramSource) (cell : RefKey) (f : Term) (env : List Val) :
-    StoreImplements root (.refModify cell f env) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
-
-theorem refModifySome_implements (root : ProgramSource) (cell : RefKey) (f : Term)
-    (env : List Val) : StoreImplements root (.refModifySome cell f env) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
-
-/-- The six rows whose term answers the cell's new value or an option of it: the cell holds a value
-of its declared type, the term maps it to one (`TermMaps`), and the answer is the old value, the
-new value or `unit` as the row says (`kernel_typed`). -/
-theorem refUpdate_implements (root : ProgramSource) (cell : RefKey) (f : Term) (env : List Val) :
-    StoreImplements root (.refUpdate cell f env) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
-
-theorem refGetAndUpdate_implements (root : ProgramSource) (cell : RefKey) (f : Term)
-    (env : List Val) : StoreImplements root (.refGetAndUpdate cell f env) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
-
-theorem refUpdateAndGet_implements (root : ProgramSource) (cell : RefKey) (f : Term)
-    (env : List Val) : StoreImplements root (.refUpdateAndGet cell f env) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
-
-theorem refUpdateSome_implements (root : ProgramSource) (cell : RefKey) (f : Term)
-    (env : List Val) : StoreImplements root (.refUpdateSome cell f env) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
-
-theorem refGetAndUpdateSome_implements (root : ProgramSource) (cell : RefKey) (f : Term)
-    (env : List Val) : StoreImplements root (.refGetAndUpdateSome cell f env) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
-
-theorem refUpdateSomeAndGet_implements (root : ProgramSource) (cell : RefKey) (f : Term)
-    (env : List Val) : StoreImplements root (.refUpdateSomeAndGet cell f env) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
-
 /-- `refMake`'s world: the fresh cell declared at the certificate over the grown heap, typed. -/
 theorem refMake_world (root : ProgramSource) (w : World) (initial : Val) (cert : Ty)
     (store : StoreTyped root w) (fits : Fits w initial cert) :
@@ -851,26 +748,6 @@ theorem refMake_world (root : ProgramSource) (w : World) (initial : Val) (cert :
   have step := syncOpStep_refMake w.state initial
   obtain ⟨ord, cells⟩ := store.toCellsTyped.addRef initial cert fits
   exact ⟨ord, store.step step rfl ord cells (layerCells_of_not_build step (fun _ _ h => nomatch h))⟩
-
-theorem refMake_implements (root : ProgramSource) (initial : Val) :
-    StoreImplements root (.refMake initial) :=
-  CellImplements.implements (refMake_cellImplements root initial) fun _ _ h => nomatch h
-
-theorem refGet_implements (root : ProgramSource) (cell : RefKey) :
-    StoreImplements root (.refGet cell) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
-
-theorem refSet_implements (root : ProgramSource) (cell : RefKey) (v : Val) :
-    StoreImplements root (.refSet cell v) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
-
-theorem refGetAndSet_implements (root : ProgramSource) (cell : RefKey) (v : Val) :
-    StoreImplements root (.refGetAndSet cell v) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
-
-theorem refSetAndGet_implements (root : ProgramSource) (cell : RefKey) (v : Val) :
-    StoreImplements root (.refSetAndGet cell v) :=
-  CellImplements.implements (kernel_cellImplements root rfl) fun _ _ h => nomatch h
 
 /-- `deferredMake`'s world: the fresh cell declared at the certificate over the grown cells, typed. -/
 theorem deferredMake_world (root : ProgramSource) (w : World) (cert : Ty × Ty)
@@ -885,85 +762,11 @@ theorem deferredMake_world (root : ProgramSource) (w : World) (cert : Ty × Ty)
     { w.state with deferreds := w.state.deferreds.make.2 } rfl rfl rfl le
   exact ⟨ord, store.step step rfl ord cells (layerCells_of_not_build step (fun _ _ h => nomatch h))⟩
 
-theorem deferredMake_implements (root : ProgramSource) : StoreImplements root .deferredMake :=
-  CellImplements.implements (deferredMake_cellImplements root) fun _ _ h => nomatch h
-
-theorem deferredIsDone_implements (root : ProgramSource) (key : DeferredKey) :
-    StoreImplements root (.deferredIsDone key) :=
-  CellImplements.implements (deferredIsDone_cellImplements root key) fun _ _ h => nomatch h
-
-theorem deferredPoll_implements (root : ProgramSource) (key : DeferredKey) :
-    StoreImplements root (.deferredPoll key) :=
-  CellImplements.implements (deferredPoll_cellImplements root key) fun _ _ h => nomatch h
-
-theorem deferredCompleteWith_implements (root : ProgramSource) (key : DeferredKey)
-    (completion : Completion Val Err Defect FiberId Ann) :
-    StoreImplements root (.deferredCompleteWith key completion) :=
-  CellImplements.implements (deferredCompleteWith_cellImplements root key completion)
-    fun _ _ h => nomatch h
-
-theorem deferredInterruptWith_implements (root : ProgramSource) (key : DeferredKey)
-    (interruptor : FiberId) : StoreImplements root (.deferredInterruptWith key interruptor) := by
-  intro w _ store _
-  obtain ⟨ord, store'⟩ := complete_world (op := .deferredInterruptWith key interruptor)
-    (cell := key) (effect := .ofExit (.failure (Cause.interrupt (some interruptor))))
-    store rfl rfl rfl rfl (fun _ _ => rfl)
-  exact ⟨_, _, rfl, _, ord, rfl, store', ⟨_, rfl⟩⟩
-
-theorem clockNow_implements (root : ProgramSource) : StoreImplements root .clockNow :=
-  CellImplements.implements (clockNow_cellImplements root) fun _ _ h => nomatch h
-
-theorem sleepCancel_implements (root : ProgramSource) (waiter : FiberId) (token : Nat) :
-    StoreImplements root (.sleepCancel waiter token) := by
-  intro w _ store _
-  obtain ⟨ord, store'⟩ := restate_world (op := .sleepCancel waiter token) store rfl rfl rfl
-    (fun _ c' h => ⟨c', h, rfl⟩) rfl
-  exact ⟨_, _, rfl, _, ord, rfl, store', rfl⟩
-
 /-- The allocation installs the scope it answers (`ScopeStore.entryAt_make_self`), so the
 handle fits `Ty.scope` at the answer world (decisions row 156). -/
 theorem scopeMake_implements (root : ProgramSource) (strategy : FinalizerStrategy) :
     StoreImplements root (.scopeMake strategy) :=
   CellImplements.implements (scopeMake_cellImplements root strategy) fun _ _ h => nomatch h
-
-theorem scopeIsClosed_implements (root : ProgramSource) (scope : Nat) :
-    StoreImplements root (.scopeIsClosed scope) := by
-  intro w cert store pre
-  change (w.state.scopes.entryAt scope).isSome = true at pre
-  cases hentry : w.state.scopes.entryAt scope with
-  | none =>
-    rw [hentry] at pre
-    cases pre
-  | some entry =>
-    have step : syncOpStep (.scopeIsClosed scope) w.state =
-        some (w.state, Val.bool entry.scope.isClosed) := by
-      simp only [syncOpStep, hentry, Option.map_some]
-    exact same_world store (post := fun w' x => storePost w' (.scopeIsClosed scope) cert x)
-      ⟨_, rfl⟩ step
-
-theorem scopeFork_implements (root : ProgramSource) (parent : Nat) (strategy : FinalizerStrategy) :
-    StoreImplements root (.scopeFork parent strategy) := by
-  intro w _ store pre
-  change (w.state.scopes.entryAt parent).isSome = true at pre
-  cases hentry : w.state.scopes.entryAt parent with
-  | none =>
-    rw [hentry] at pre
-    cases pre
-  | some entry =>
-    have step : syncOpStep (.scopeFork parent strategy) w.state = some ({ w.state with
-        scopes := w.state.scopes.forkChild parent w.state.nextName (w.state.nextName + 1) strategy
-        nextName := w.state.nextName + 2 }, Val.scopeHandle w.state.nextName) := by
-      simp only [syncOpStep, hentry]
-    obtain ⟨ord, store'⟩ := restate_world store step rfl rfl (fun _ c' h => ⟨c', h, rfl⟩) rfl
-    exact ⟨_, _, step, _, ord, rfl, store',
-      fits_scopeHandle _ _ (ScopeStore.entryAt_forkChild_child _ _ _ _ _ hentry)⟩
-
-theorem memoFork_implements (root : ProgramSource) (parent : Option MemoMapId) :
-    StoreImplements root (.memoFork parent) := by
-  intro w _ store _
-  obtain ⟨ord, store'⟩ := restate_world (op := .memoFork parent) store rfl rfl rfl
-    (fun _ c' h => ⟨c', h, rfl⟩) rfl
-  exact ⟨_, _, rfl, _, ord, rfl, store', ⟨_, rfl, MemoWorld.mapAt_append_self _ _⟩⟩
 
 /-- `memoBuild`'s world: the entry's fresh cell declared at the certificate over the new store,
 typed; the memo table declares it at the layer's columns (the pre). -/
@@ -1098,24 +901,6 @@ theorem seqFrame_typed {root : ProgramSource} {w : World} {outer tin : EffTy}
     exact TypedProg.pure
       (strongExit_of_clean w' outer c (cleanExit_of_never_fits w' tin c never hex.1) hex.2)
 
-theorem closeScope_frame {root : ProgramSource} {w : World} {outer : EffTy} {scope : Nat}
-    {exit : ExitV} {next : ExitV → RProgram}
-    (h : TypedProg root w outer (.vis (.inr (.closeScope scope exit)) next)) :
-    FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w (EffTy.pure .unit) outer
-      (.answer next) := by
-  obtain ⟨_, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact answerFrame_typed (fun _ _ _ hex => hex) typed
-
-theorem closeIter_frame {root : ProgramSource} {w : World} {outer : EffTy}
-    {strategy : FinalizerStrategy} {order : List FinName} {exit : ExitV} {next : ExitV → RProgram}
-    (h : TypedProg root w outer (.vis (.inr (.closeIter strategy order exit)) next)) :
-    FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w (EffTy.pure .unit) outer
-      (.answer next) := by
-  obtain ⟨_, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact answerFrame_typed (fun _ _ _ hex => hex) typed
-
 theorem awaitValue_frame {root : ProgramSource} {w : World} {outer ty : EffTy} {target : FiberId}
     {next : Val → RProgram} (declared : w.Γ target = some ty)
     (h : TypedProg root w outer (.vis (.inr (.await target .awaitValue)) next)) :
@@ -1144,151 +929,7 @@ theorem joinEffect_delivered {w : World} {target : FiberId} {ty : EffTy} {ex : E
     (typed : ExitOk w ty ex) : fiberPost w (.await target .joinEffect) cert ex :=
   ⟨ty, declared, typed⟩
 
-/-! The rows answered with the exit of the code they install or the registration they wait on,
-at their certificate. -/
-
-theorem mask_frame {root : ProgramSource} {w : World} {outer : EffTy} {flag : Bool} {body : Body}
-    {next : ExitV → RProgram} (h : TypedProg root w outer (.vis (.inr (.mask flag body)) next)) :
-    ∃ cert : EffTy, FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w cert outer
-      (.answer next) := by
-  obtain ⟨cert, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact ⟨cert, answerFrame_typed (fun _ _ _ hex => hex) typed⟩
-
-theorem scoped_frame {root : ProgramSource} {w : World} {outer : EffTy} {body : Point}
-    {next : ExitV → RProgram} (h : TypedProg root w outer (.vis (.inr (.scoped body)) next)) :
-    ∃ cert : EffTy, FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w cert outer
-      (.answer next) := by
-  obtain ⟨cert, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact ⟨cert, answerFrame_typed (fun _ _ _ hex => hex) typed⟩
-
-theorem gen_frame {root : ProgramSource} {w : World} {outer : EffTy} {p : Point}
-    {next : ExitV → RProgram} (h : TypedProg root w outer (.vis (.inr (.gen p)) next)) :
-    ∃ cert : EffTy, FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w cert outer
-      (.answer next) := by
-  obtain ⟨cert, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact ⟨cert, answerFrame_typed (fun _ _ _ hex => hex) typed⟩
-
-theorem loop_frame {root : ProgramSource} {w : World} {outer : EffTy} {p : Point} {cursor : Val}
-    {next : ExitV → RProgram} (h : TypedProg root w outer (.vis (.inr (.loop p cursor)) next)) :
-    ∃ cert : EffTy, FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w cert outer
-      (.answer next) := by
-  obtain ⟨cert, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact ⟨cert, answerFrame_typed (fun _ _ _ hex => hex) typed⟩
-
-theorem raceAll_frame {root : ProgramSource} {w : World} {outer : EffTy} {entrants : List Point} {site : List Nat}
-    {next : ExitV → RProgram} (h : TypedProg root w outer (.vis (.inr (.raceAll entrants site)) next)) :
-    ∃ cert : EffTy, FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w cert outer
-      (.answer next) := by
-  obtain ⟨cert, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact ⟨cert, answerFrame_typed (fun _ _ _ hex => hex) typed⟩
-
-/-- First-exit races save the same typed answer frame for the accepted exit. -/
-theorem raceAllFirst_frame {root : ProgramSource} {w : World} {outer : EffTy} {entrants : List Point} {site : List Nat}
-    {next : ExitV → RProgram} (h : TypedProg root w outer (.vis (.inr (.raceAllFirst entrants site)) next)) :
-    ∃ cert : EffTy, FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w cert outer
-      (.answer next) := by
-  obtain ⟨cert, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact ⟨cert, answerFrame_typed (fun _ _ _ hex => hex) typed⟩
-
-theorem raceRegister_frame {root : ProgramSource} {w : World} {outer : EffTy} {race : Nat}
-    {next : ExitV → RProgram} (h : TypedProg root w outer (.vis (.inr (.raceRegister race)) next)) :
-    ∃ cert : EffTy, FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w cert outer
-      (.answer next) := by
-  obtain ⟨cert, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact ⟨cert, answerFrame_typed (fun _ _ _ hex => hex) typed⟩
-
-theorem async_frame {root : ProgramSource} {w : World} {outer : EffTy} {register : EffName} {request : Val}
-    {next : ExitV → RProgram} (h : TypedProg root w outer (.vis (.inr (.async register request)) next)) :
-    ∃ cert : EffTy, FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w cert outer
-      (.answer next) := by
-  obtain ⟨cert, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact ⟨cert, answerFrame_typed (fun _ _ _ hex => hex) typed⟩
-
-/-! The rows whose continuation reads `void` through `seqR`: the saved frame accepts `⟨unit,
-never⟩`. -/
-
-theorem yieldNow_frame {root : ProgramSource} {w : World} {outer : EffTy} {priority : Nat}
-    {next : Val → RProgram} (h : TypedProg root w outer (.vis (.inr (.yieldNow priority)) next)) :
-    FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w (EffTy.pure .unit) outer
-      (.answer (seqR next)) := by
-  obtain ⟨_, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact seqFrame_typed rfl (fun _ _ v hv => fits_unit_inv hv) typed
-
-theorem interrupt_frame {root : ProgramSource} {w : World} {outer : EffTy} {target : FiberId}
-    {next : Val → RProgram} (h : TypedProg root w outer (.vis (.inr (.interrupt target)) next)) :
-    FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w (EffTy.pure .unit) outer
-      (.answer (seqR next)) := by
-  obtain ⟨_, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact seqFrame_typed rfl (fun _ _ v hv => fits_unit_inv hv) typed
-
-theorem interruptAs_frame {root : ProgramSource} {w : World} {outer : EffTy} {target who : FiberId}
-    {next : Val → RProgram} (h : TypedProg root w outer (.vis (.inr (.interruptAs target who)) next)) :
-    FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w (EffTy.pure .unit) outer
-      (.answer (seqR next)) := by
-  obtain ⟨_, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact seqFrame_typed rfl (fun _ _ v hv => fits_unit_inv hv) typed
-
-theorem interruptScoped_frame {root : ProgramSource} {w : World} {outer : EffTy} {target : FiberId}
-    {next : Val → RProgram} (h : TypedProg root w outer (.vis (.inr (.interruptScoped target)) next)) :
-    FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w (EffTy.pure .unit) outer
-      (.answer (seqR next)) := by
-  obtain ⟨_, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact seqFrame_typed rfl (fun _ _ v hv => fits_unit_inv hv) typed
-
-theorem interruptAll_frame {root : ProgramSource} {w : World} {outer : EffTy} {targets : List FiberId} {who : Option FiberId}
-    {next : Val → RProgram} (h : TypedProg root w outer (.vis (.inr (.interruptAll targets who)) next)) :
-    FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w (EffTy.pure .unit) outer
-      (.answer (seqR next)) := by
-  obtain ⟨_, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact seqFrame_typed rfl (fun _ _ v hv => fits_unit_inv hv) typed
-
-theorem cancelRace_frame {root : ProgramSource} {w : World} {outer : EffTy} {race : Nat}
-    {next : Val → RProgram} (h : TypedProg root w outer (.vis (.inr (.cancelRace race)) next)) :
-    FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w (EffTy.pure .unit) outer
-      (.answer (seqR next)) := by
-  obtain ⟨_, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact seqFrame_typed rfl (fun _ _ v hv => fits_unit_inv hv) typed
-
-theorem awaitNewChildren_frame {root : ProgramSource} {w : World} {outer : EffTy} {snapshot : List FiberId}
-    {next : Val → RProgram} (h : TypedProg root w outer (.vis (.inr (.awaitNewChildren snapshot)) next)) :
-    FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w (EffTy.pure .unit) outer
-      (.answer (seqR next)) := by
-  obtain ⟨_, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact seqFrame_typed rfl (fun _ _ v hv => fits_unit_inv hv) typed
-
 /-! The join-all rows: the saved frame accepts the list of exits the certificate names. -/
-
-theorem awaitAll_frame {root : ProgramSource} {w : World} {outer : EffTy} {targets : List FiberId}
-    {next : Val → RProgram} (h : TypedProg root w outer (.vis (.inr (.awaitAll targets)) next)) :
-    ∃ cert : Ty, FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w (EffTy.pure cert)
-      outer (.answer (seqR next)) := by
-  obtain ⟨cert, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact ⟨cert, seqFrame_typed rfl (fun _ _ _ hv => hv) typed⟩
-
-theorem awaitAllFailFast_frame {root : ProgramSource} {w : World} {outer : EffTy}
-    {targets : List FiberId} {next : Val → RProgram}
-    (h : TypedProg root w outer (.vis (.inr (.awaitAllFailFast targets)) next)) :
-    ∃ cert : Ty, FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w (EffTy.pure cert)
-      outer (.answer (seqR next)) := by
-  obtain ⟨cert, _, typed⟩ := TypedProg.fiber_inv h (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  exact ⟨cert, seqFrame_typed rfl (fun _ _ _ hv => hv) typed⟩
 
 /-- The exits a join-all delivers (`exitsVal`, the reference's `exitsValue`) fit the
 certificate's list of exits when each fits the columns the pre bounds the targets by. -/
@@ -1299,19 +940,7 @@ theorem awaitAll_delivered {w : World} {targets : List FiberId} {a e : Ty} {exit
   obtain ⟨ex, hex, rfl⟩ := List.mem_map.mp hx
   exact typed ex hex
 
-theorem awaitAllFailFast_delivered {w : World} {targets : List FiberId} {a e : Ty}
-    {exits : List ExitV} (typed : ∀ ex ∈ exits, FitsExit w ⟨a, e, Env.Requirement.empty⟩ ex) :
-    fiberPost w (.awaitAllFailFast targets) (.list (.exitOf a e)) (exitsVal exits) := by
-  intro x hx
-  obtain ⟨ex, hex, rfl⟩ := List.mem_map.mp hx
-  exact typed ex hex
-
 /-! The rows answered at once, through the reference interpreter's value hooks. -/
-
-theorem getId_answers (root : ProgramSource) (w : World) (id : FiberId) :
-    fiberPost w .getId () ((interpR root.program).fiberIdValue id) := ⟨id, rfl⟩
-
-theorem sync_answers (w : World) (v : Val) : fiberPost w (.sync v) () v := rfl
 
 /-- The ambient-scope read answers the context's scope handle (`FiberAction.ambientScope`,
 `Machine/Fibers.lean:1491-1498`); it lies in the post when the scope is present, which `J`
@@ -1322,52 +951,12 @@ theorem ambientScope_answers (root : ProgramSource) (w : World) (scope : Nat)
     fiberPost w .ambientScope () ((interpR root.program).scopeValue scope) :=
   fits_scopeHandle w scope live
 
-theorem setContext_answers (root : ProgramSource) (w : World) (ctx : Ctx) :
-    fiberPost w (.setContext ctx) () (interpR root.program).voidValue := rfl
-
-theorem fork_answers {w : World} {id : FiberId} {cert : EffTy} (root : ProgramSource)
-    (body : Body) (options : Supervision.ForkOptions) (site : List Nat) (fresh : w.Γ id = none) :
-    w.leHost (w.addFiber id cert) ∧
-      fiberPost (w.addFiber id cert) (.fork body options site) cert
-        ((interpR root.program).fiberValue id) := by
-  obtain ⟨le, here, _⟩ := fork_extension w id cert fresh
-  exact ⟨⟨le, fun _ _ h => h⟩, id, rfl, here⟩
-
-theorem forkIn_answers {w : World} {id : FiberId} {cert : EffTy} (root : ProgramSource)
-    (child : Point) (options : Supervision.ForkOptions) (scope : Nat) (site : List Nat)
-    (fresh : w.Γ id = none) :
-    w.leHost (w.addFiber id cert) ∧
-      fiberPost (w.addFiber id cert) (.forkIn child options scope site) cert
-        ((interpR root.program).fiberValue id) := by
-  obtain ⟨le, here, _⟩ := fork_extension w id cert fresh
-  exact ⟨⟨le, fun _ _ h => h⟩, id, rfl, here⟩
-
-theorem forkScoped_answers {w : World} {id : FiberId} {cert : EffTy} (root : ProgramSource)
-    (child : Point) (options : Supervision.ForkOptions) (site : List Nat) (fresh : w.Γ id = none) :
-    w.leHost (w.addFiber id cert) ∧
-      fiberPost (w.addFiber id cert) (.forkScoped child options site) cert
-        (.success ((interpR root.program).fiberValue id)) := by
-  obtain ⟨le, here, _⟩ := fork_extension w id cert fresh
-  exact ⟨⟨le, fun _ _ h => h⟩, id, rfl, here⟩
-
 /-- The context read: the fiber's context, whose services the state types and whose handles
 are declared, fits the context handle. -/
 theorem getContext_answers (root : ProgramSource) (w : World) (ctx : Ctx)
     (services : ServicesFit w ctx.services) (live : Live w (Val.context ctx)) :
     fiberPost w .getContext (.handle Ty.contextTarget) ((interpR root.program).contextValue ctx) :=
   ⟨rfl, ctx, Val.context?_context ctx, services, live⟩
-
-theorem runIn_answers (root : ProgramSource) (w : World) (target : FiberId) (scope : Nat) :
-    fiberPost w (.runIn target scope) () (interpR root.program).voidValue := rfl
-
-theorem dropObservers_answers (root : ProgramSource) (w : World) (token : Nat) :
-    fiberPost w (.dropObservers token) () (interpR root.program).voidValue := rfl
-
-theorem closeWalk_answers (w : World) (strategy : FinalizerStrategy) (order : List FinName)
-    (exit : ExitV) : fiberPost w (.closeWalk strategy order exit) () Val.unit := rfl
-
-theorem foreignRelease_answers (w : World) (c : Capture) (exit : ExitV) :
-    fiberPost w (.foreignRelease c exit) () Val.unit := rfl
 
 /-- A child snapshot fits the list of fibers at `(unknown, unknown)` when each child is declared. -/
 theorem snapshotChildren_answers (root : ProgramSource) (w : World) (children : List FiberId)

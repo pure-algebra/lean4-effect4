@@ -38,14 +38,6 @@ structure ExceptView (m m' : RState) (key : FiberId × Nat) : Prop where
   races : ∀ r, m'.race? r = m.race? r
   scopes : ∀ sc, m.state.ScopeLive sc → m'.state.ScopeLive sc
 
-theorem ExceptView.obs_trans {m m' m'' : RState} {key : FiberId × Nat} (a : ObsView m m')
-    (b : ExceptView m' m'' key) : ExceptView m m'' key := by
-  refine ⟨fun id f'' h'' => ?_, fun id h => b.exists_ id (a.exists_ id h),
-    fun r => (b.races r).trans (a.races r), fun sc h => b.scopes sc (a.scopes sc h)⟩
-  obtain ⟨f', h', hid', except⟩ := b.fibers id f'' h''
-  obtain ⟨f, h, hid, weak⟩ := a.fibers id f' h'
-  exact ⟨f, h, hid'.trans hid, fun token p skip hp => weak token p (except token p skip hp)⟩
-
 /-- A countdown correlation at another key moves along the view. -/
 theorem countdownAt_except {w : World} {m m' : RState} {key : FiberId × Nat}
     (view : ExceptView m m' key) {waiter : FiberId} {token : Nat}
@@ -388,23 +380,6 @@ theorem interruptView_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = 
     · exact ⟨f, rfiber?_mem hf, kept⟩
     · exact ⟨x', hold, KeptFields.refl x'⟩
 
-/-- An interrupt view drops pending records, never adds one: an observer view. -/
-theorem obsView_of_pending {m m' : RState} (view : InterruptView m m')
-    (pending : ∀ id x', m'.fiber? id = some x' → ∀ x, m.fiber? id = some x →
-      PendingWeaker x.pending x'.pending) : ObsView m m' := by
-  refine ⟨fun id x' h => ?_, fun id h => ?_, fun r => ?_, fun sc h => ?_⟩
-  · obtain ⟨x, h0, kept⟩ := view.lookup id x' h
-    exact ⟨x, h0, kept.1, pending id x' h x h0⟩
-  · obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp h
-    obtain ⟨x', h', _⟩ := view.lookupFwd id x hx
-    rw [h']
-    rfl
-  · unfold RunMachine.race?
-    rw [view.races]
-  · show Stores.ScopeLive m'.state sc
-    rw [view.state]
-    exact h
-
 /-- The walk over the targets: `I` kept on the queue that follows, the collected commands
 evaluations, the fibers the old ones up to interrupts, each pending record kept or dropped. -/
 theorem configTyped_interruptEach (root : ProgramSource) (rootTy : EffTy) {w : World}
@@ -537,32 +512,6 @@ theorem InterruptView.requests {m m' : RState} (v : InterruptView m m') {id : Fi
         cases hp
     · rw [requestOfR_of_not_parked h' hp] at h
       cases h
-
-/-- The await-all walk reads only lookups and exits, which an interrupt view keeps. -/
-theorem countdownWalk_view {m m' : RState} (v : InterruptView m m') :
-    ∀ (l : List FiberId) (exits : List ExitV), countdownWalk m' l exits = countdownWalk m l exits
-  | [], _ => rfl
-  | t :: rest, exits => by
-    simp only [countdownWalk]
-    cases h' : m'.fiber? t with
-    | none =>
-      have h0 : m.fiber? t = none := by
-        cases h0 : m.fiber? t with
-        | none => rfl
-        | some x =>
-          obtain ⟨x', hx', _⟩ := v.lookupFwd t x h0
-          rw [h'] at hx'
-          cases hx'
-      rw [h0]
-      exact countdownWalk_view v rest exits
-    | some x' =>
-      obtain ⟨x, h0, kept⟩ := v.lookup t x' h'
-      rw [h0]
-      dsimp only
-      rw [kept.2.1]
-      cases x.exit with
-      | none => rfl
-      | some ex => exact countdownWalk_view v rest (exits ++ [ex])
 
 /-- What the await-all walk returns: the collected exits followed by those of exited targets, and
 the first live target with the targets after it. -/
@@ -965,30 +914,6 @@ theorem countdown_parked {root : ProgramSource} {w : World} {m : RState} {wf : R
       exact ⟨by rw [← ht, h0], single, ptok⟩
     · rw [decide_eq_false h0] at hp
       cases hp
-
-/-- Lookups on an updated machine come back to an older machine's, through the replaced
-record. -/
-theorem lookupBack_update {m M : RState} {y g : RFiber}
-    (back : ∀ id f', M.fiber? id = some f' → ∃ f, m.fiber? id = some f ∧ f'.id = f.id)
-    (hy : M.fiber? y.id = some y) (hid : g.id = y.id) :
-    ∀ id f', (M.update g).fiber? id = some f' → ∃ f, m.fiber? id = some f ∧ f'.id = f.id := by
-  intro id f' h
-  rw [rfiber?_update] at h
-  cases h2 : M.fiber? id with
-  | none =>
-    rw [h2] at h
-    cases h
-  | some x =>
-    rw [h2, Option.map_some] at h
-    cases h
-    obtain ⟨x0, hx0, k⟩ := back id x h2
-    by_cases hx : x.id = g.id
-    · rw [if_pos hx]
-      have same : x = y := rfiber?_same hy h2 (hx.trans hid)
-      subst same
-      exact ⟨x0, hx0, hid.trans k⟩
-    · rw [if_neg hx]
-      exact ⟨x0, hx0, k⟩
 
 /-- An observer at the key is the countdown at the key. -/
 theorem countdown_of_not_offKey {key : FiberId × Nat} {o : Observer} (h : ¬ OffKey key o) :

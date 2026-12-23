@@ -178,16 +178,6 @@ theorem observer_queue {interp : RunInterp ν σ β ε δ ι α χ St} {id : Fib
   dsimp only
   (repeat' split) <;> queue_chain with queue_hops interp
 
-theorem observers_queue {interp : RunInterp ν σ β ε δ ι α χ St} {id : FiberId}
-    {exit : Exit β ε δ ι α} {observers : List Observer}
-    {acc : RunMachine ν σ β ε δ ι α χ St × List (Cmd ν σ β ε δ ι α)} :
-    QueueKeeps acc.1 (observers.foldl (fireObserver interp id exit) acc).1 := by
-  induction observers generalizing acc with
-  | nil => exact queue_refl _
-  | cons o os ih =>
-    rw [List.foldl_cons]
-    exact queue_trans (observer_queue (interp := interp)) ih
-
 theorem exit_queue {interp : RunInterp ν σ β ε δ ι α χ St} {m : RunMachine ν σ β ε δ ι α χ St}
     {f : RunFiber ν σ β ε δ ι α χ} {exit : Exit β ε δ ι α} :
     QueueKeeps m (exitFiber interp m f exit).1 := by

@@ -124,18 +124,4 @@ theorem configuration_load (root : NativeEff) (q : List Nat) (compileFuel : Nat)
   · intro race member; cases member
   · intro scope member; cases member
 
-/-- The full source configuration follows every raw native history at every explicit budget. -/
-theorem configuration_reachable (root : NativeEff) (q : List Nat) (table : RowTable)
-    (placed : OncePlaced (.eff root) q = true) (compileFuel : Nat) (machine : NativeMachine)
-    (reached : Guard.Reachable root table compileFuel machine) :
-    CodeClosure.Configuration.ConfigurationAt (configurationModel q) machine := by
-  apply Guard.reachable_lift_pure root table compileFuel
-    (CodeClosure.Configuration.ConfigurationAt (configurationModel q))
-    (configuration_load root q compileFuel) ?_ machine reached
-  intro before fuel decision held
-  letI := evaluatorFor root table
-  obtain ⟨_, _, kept⟩ := Lift.stepDecisionState_lift (configuration_lift root q table placed)
-    fuel () before decision held trivial
-  exact kept
-
 end Effect4.Program.FinalizerSource

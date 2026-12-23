@@ -333,14 +333,6 @@ only through a finite derivation, as `MemberIn` reads it. At a world that declar
 one level with no oracle read (`fits_types_nil`). -/
 def Fits (w : World) (v : Val) (t : Ty) : Prop := FitsAt w.types w (NameFits w.types w) v t
 
-/-- The field-list companion of `Fits`. -/
-def fitters (w : World) : List (String × Bool × Ty) → List (String × Bool × (Val → Prop)) :=
-  fittersAt w.types w (NameFits w.types w)
-
-/-- The item-list companion of `Fits`. -/
-def itemFitters (w : World) : List Ty → List (Val → Prop) :=
-  itemFittersAt w.types w (NameFits w.types w)
-
 /-- The exit judgment is the value judgment at the reified exit (`reifyExitVal`,
 `Machine/Stores.lean:1637`): an exit is a value of `Exit<A, E>`. -/
 def FitsExit (w : World) (ty : EffTy) (ex : ExitV) : Prop :=
@@ -534,15 +526,6 @@ theorem itemFittersAt_eq_map (decls : TyDecls) (w : World) (o : String → Val �
     (ts : List Ty) : itemFittersAt decls w o ts = ts.map (fun t x => FitsAt decls w o x t) := by
   rw [itemFittersAt.eq_foldr, ← List.map_eq_foldr, List.map_map]
   rfl
-
-/-- The field companion of `Fits` is a payload map. -/
-theorem fitters_eq_map (w : World) (fs : List (String × Bool × Ty)) :
-    fitters w fs = fs.map (fun q => (q.1, fitterOf w q.2)) :=
-  fittersAt_eq_map _ _ _ fs
-
-theorem itemFitters_eq_map (w : World) (ts : List Ty) :
-    itemFitters w ts = ts.map (fun t x => Fits w x t) :=
-  itemFittersAt_eq_map _ _ _ ts
 
 /-- The record arm under an oracle, named: the canonical fields read by name. -/
 theorem fitsAt_record (decls : TyDecls) (w : World) (o : String → Val → Prop) {v : Val}
@@ -1347,8 +1330,6 @@ theorem live_handle {w : World} {kind : UInt8} {index : Nat} {target : String}
     rw [HandleKind.ofByte?_exact hk]
     exact live_kind (k := .external) (List.getElem?_eq_some_iff.mp h.2).1
   · exact h.elim
-
-theorem live_some {w : World} {x : Val} (h : Live w x) : Live w (.some x) := h
 
 theorem live_pair {w : World} {a x : Val} (ha : Live w a) (hx : Live w x) : Live w (.pair a x) := by
   intro k hk
@@ -2727,18 +2708,6 @@ theorem fits_pair {w : World} {x y : Val} {a b : Ty} (hx : Fits w x a) (hy : Fit
     Fits w (.list [x, y]) (.prod a b) :=
   ⟨hx, hy⟩
 
-/-- `fst` (`Machine/Term.lean:375`) keeps the first column's fit, handle declarations included. -/
-theorem fits_fst {w : World} {v r : Val} {a b : Ty} (h : Fits w v (.prod a b))
-    (hr : NativeAtom.eval .fst [v] = some r) : Fits w r a := by
-  simp only [Fits, FitsAt] at h
-  split at h
-  · rename_i x y
-    have hx : NativeAtom.eval .fst [.list [x, y]] = some x := rfl
-    rw [hx] at hr
-    cases hr
-    exact h.1
-  · exact h.elim
-
 /-- Awaiting a fiber whose handle fits `fiberOf a e`: whatever exit the await answers at the
 fiber's declared type in a later world fits `(a, e)`. -/
 theorem await_fits {w w' : World} {id : FiberId} {a e : Ty} {ty : EffTy} {ex : ExitV}
@@ -2923,38 +2892,6 @@ theorem fits_contextOf_inv {w : World} {v : Val} {keys : Env.Requirement}
         ctx.services.getV key = some value ∧ FlatFits w value carrier := by
   obtain ⟨ctx, decoded, coverage, services, _, members⟩ := fit
   exact ⟨ctx, decoded, services, coverage, members⟩
-
-/-- Providing a typed context supplies the removed keys at their actual declared carriers.
-The provider's entry transition consumes the old row difference and the supplied row. -/
-theorem fits_contextOf_provide {w : World} {previous supplied : Ctx}
-    {required keys : Env.Requirement}
-    (ambient : Fits w (Val.context previous) (.contextOf (Row.diff required keys)))
-    (given : Fits w (Val.context supplied) (.contextOf keys)) :
-    Fits w (Val.context (Ctx.withServices (previous.services.merge supplied.services)))
-      (.contextOf required) := by
-  obtain ⟨before, decoded, beforeServices, beforeKeys, beforeMembers⟩ := fits_contextOf_inv ambient
-  have same : before = previous := Option.some.inj (((Val.context?_context previous).symm.trans decoded).symm)
-  subst before
-  obtain ⟨provided, decoded, providedServices, providedKeys, providedMembers⟩ := fits_contextOf_inv given
-  have same : provided = supplied := Option.some.inj (((Val.context?_context supplied).symm.trans decoded).symm)
-  subst provided
-  have fromBefore := Provision.satisfies_merge_left previous.services supplied.services
-    (Row.diff required keys) beforeKeys
-  have fromGiven := Provision.satisfies_merge_right previous.services supplied.services keys providedKeys
-  refine fits_contextOf_intro (servicesFit_merge beforeServices providedServices) ?_ ?_
-  · intro key member
-    by_cases bound : key ∈ keys
-    · exact fromGiven key bound
-    · exact fromBefore key ((Row.mem_diff key required keys).mpr ⟨member, bound⟩)
-  · intro key member
-    by_cases bound : key ∈ keys
-    · obtain ⟨carrier, _, declared, _, _⟩ := providedMembers key bound
-      rw [declared]
-      rfl
-    · obtain ⟨carrier, _, declared, _, _⟩ := beforeMembers key
-        ((Row.mem_diff key required keys).mpr ⟨member, bound⟩)
-      rw [declared]
-      rfl
 
 /-- A member of the context handle type is a context whose services fit: no handle kind takes
 the context target (the context read's answer, `getContext_answers`, read back; decisions row 151
@@ -3202,12 +3139,6 @@ theorem valueVarsAlg_tuple (ts : List Ty) :
       (ts.all fun t => (cata_ty Ty.valueVarsAlg t).1, ts.all fun t => (cata_ty Ty.valueVarsAlg t).2) := by
   rw [cata_ty_tuple]
   exact Prod.ext List.all_map List.all_map
-
-/-- `Ty.valueVarsAlg` at a reference: its arguments are unread by membership. -/
-theorem valueVarsAlg_app (n : String) (ts : List Ty) :
-    cata_ty Ty.valueVarsAlg (.app n ts) = (ts.all fun t => (cata_ty Ty.valueVarsAlg t).1, true) := by
-  rw [cata_ty_app]
-  exact Prod.ext List.all_map rfl
 
 /-- `Ty.valueVars` at a record reads every field. -/
 theorem valueVars_record_fields {fs : List (String × Bool × Ty)} (h : Ty.valueVars (.record fs) = true) :
@@ -4098,7 +4029,6 @@ theorem atomFits (a : NativeAtom) : AtomFits a := by
       trivial
     · exact nomatch hty
 
-
 /-! ### Terms -/
 
 /-- A literal's value fits its argument type under either const flag: a `str s` fits `lit s`
@@ -4114,7 +4044,6 @@ theorem fits_lit (w : World) (const : Bool) (l : Lit) (v : Val) (h : l.toVal = s
   | unit => cases Option.some.inj h; trivial
   | nat n => cases Option.some.inj h; trivial
   | bool b => cases Option.some.inj h; trivial
-
 
 /-! ## Inhabitance agrees with membership (decisions row 127; DI-67)
 
@@ -4948,45 +4877,6 @@ theorem inhabited_iff_fits (t : Ty) :
   · rintro ⟨w, v, hw, h⟩
     exact inhabited_of_fits w hw t v h
 
-/-- The agreement on the data fragment, with the witness world fixed (probe B's statement). -/
-theorem inhabited_iff_handleFree (t : Ty) (hf : handleFree t = true) :
-    inhabited t = true ↔ ∃ (w : World) (v : Val), w.types = [] ∧ Fits w v t := by
-  constructor
-  · intro hi
-    obtain ⟨v, hv⟩ := fits_of_inhabited_handleFree t hf hi
-    exact ⟨initialWorld (EffTy.pure .unit), v, rfl, hv _⟩
-  · rintro ⟨w, v, hw, h⟩
-    exact inhabited_of_fits w hw t v h
-
-/-! ### The handle witnesses -/
-
-/-- A fiber declared at the columns, even `never, never` (a fiber that never completes). -/
-theorem fiber_inhabited (a e : Ty) :
-    Fits (initialWorld ⟨a, e, Env.Requirement.empty⟩) (Val.fiber Api.root) (.fiberOf a e) :=
-  ⟨⟨a, e, Env.Requirement.empty⟩, rfl, Ty.subN_refl _, Ty.subN_refl _⟩
-
-/-- A cell declared at the type. -/
-theorem cell_inhabited (t : Ty) :
-    Fits { initialWorld (EffTy.pure .unit) with Ρ := fun _ => some t } (Val.cell ⟨0⟩) (.refOf t) :=
-  ⟨t, rfl, Ty.subN_refl _, Ty.subN_refl _⟩
-
-/-- A deferred declared at the columns. -/
-theorem promise_inhabited (a e : Ty) :
-    Fits { initialWorld (EffTy.pure .unit) with «Π» := fun _ => some (a, e) } (Val.promise ⟨0⟩)
-      (.deferredOf a e) :=
-  ⟨a, e, rfl, ⟨Ty.subN_refl _, Ty.subN_refl _⟩, ⟨Ty.subN_refl _, Ty.subN_refl _⟩⟩
-
-/-- Every `handle` target a kind owns has a member in some world: the three internal spellings
-and an external allocation (the types verifier's `handle_inhabited`). The two retired spellings
-have none (`Val.hasTy_handle_retired`, the state plan's T3a). -/
-theorem handle_inhabited (target : String) (hr : retiredHandleTargets.contains target = false) :
-    ∃ (w : World) (v : Val), Fits w v (.handle target) := by
-  obtain ⟨w, v, _, h⟩ := (inhabited_iff_fits (.handle target)).mp (by
-    show (!retiredHandleTargets.contains target) = true
-    rw [hr]
-    rfl)
-  exact ⟨w, v, h⟩
-
 /-! ### Closure: the raw order, the checker's order, normalization and the join -/
 
 theorem inhabited_sub {a b : Ty} (hsub : Ty.sub a b = true) (h : inhabited a = true) :
@@ -5022,11 +4912,6 @@ theorem admitColumn_iff (t : Ty) :
   unfold admitColumn
   rw [Bool.or_eq_true, beq_iff_eq, inhabited_iff_fits]
 
-/-- The column check is invariant under normalization. -/
-theorem admitColumn_normalize (t : Ty) : admitColumn t.normalize = admitColumn t := by
-  unfold admitColumn
-  rw [Ty.normalize_idem, inhabited_normalize]
-
 /-- **E4-TYPED-CE-015, the counterexample (proved):** `prod never nat` has no member in any
 world, and it is canonical, not `never`. -/
 theorem prod_never_nat_empty (w : World) (v : Val) : ¬ Fits w v (.prod .never .nat) := by
@@ -5045,12 +4930,6 @@ theorem except_never_never_empty (w : World) (v : Val) : ¬ Fits w v (.except .n
 theorem prod_never_nat_no_hasTy (v : Val) (alloc : List String) :
     Val.hasTy v (.prod .never .nat) alloc = false := by
   cases h : Val.hasTy v (.prod .never .nat) alloc with
-  | false => rfl
-  | true => exact absurd (inhabited_of_hasTy _ v alloc h) (by decide)
-
-theorem except_never_never_no_hasTy (v : Val) (alloc : List String) :
-    Val.hasTy v (.except .never .never) alloc = false := by
-  cases h : Val.hasTy v (.except .never .never) alloc with
   | false => rfl
   | true => exact absurd (inhabited_of_hasTy _ v alloc h) (by decide)
 

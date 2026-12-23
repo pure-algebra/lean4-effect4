@@ -304,35 +304,6 @@ theorem iteration_returnedFiber_valid_at (p : NativeEff) (table : RowTable)
       state.racesBelow (state.frameCodes f mem)
   · exact tasks
 
-theorem native_settledFiber_valid (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) (state : GuardState m)
-    (lookup : m.fiber? f.id = some f) (running : f.running = true)
-    (park : f.parked = .notParked)
-    (nextId : m.nextId ≤ (evaluateNative p m f yielding table).machine.nextId)
-    (tasks : ∀ bucket ∈ (evaluateNative p m f yielding table).fiber.dispatcher.buckets,
-      ∀ task ∈ bucket.tasks, taskRaceSites task = []) :
-    FiberGuardState (evaluateNative p m f yielding table).machine
-      (settledFiber (evaluateNative p m f yielding table)) := by
-  exact settledFiber_valid_of_active _
-    (native_returnedFiber_valid_at p table m f yielding state lookup running park nextId tasks)
-    (evaluateNative_ready p table m f yielding park)
-
-theorem iteration_settledFiber_valid (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) (state : GuardState m)
-    (lookup : m.fiber? f.id = some f) (running : f.running = true)
-    (park : f.parked = .notParked) :
-    letI := evaluatorFor p table
-    m.nextId ≤ (iteration (interpOf p table) m f yielding).machine.nextId →
-    (∀ bucket ∈ (iteration (interpOf p table) m f yielding).fiber.dispatcher.buckets,
-      ∀ task ∈ bucket.tasks, taskRaceSites task = []) →
-    FiberGuardState (iteration (interpOf p table) m f yielding).machine
-      (settledFiber (iteration (interpOf p table) m f yielding)) := by
-  letI := evaluatorFor p table
-  intro nextId tasks
-  exact settledFiber_valid_of_active _
-    (iteration_returnedFiber_valid_at p table m f yielding state lookup running park nextId tasks)
-    (iteration_ready p table m f yielding park)
-
 theorem returnedFiber_reserved (m : NativeMachine) (f : NFiber) (it : NIter)
     (state : GuardState m) (member : f ∈ m.fibers)
     (next : m.nextToken ≤ it.machine.nextToken)

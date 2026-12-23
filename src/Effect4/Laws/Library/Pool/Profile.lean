@@ -474,17 +474,6 @@ theorem lease_enrols_iff {s : State} (h : Profile s) (id : Nat) :
   · rw [if_neg enrols]
     exact ⟨fun member => absurd rfl (mem_without.mp member).2, fun both => absurd both enrols⟩
 
-/-- A lease that enrols changes the waiters alone, and it answers neither a refusal nor an
-item. -/
-theorem lease_enrolled {s : State} {id : Nat} (enrolled : id ∈ (lease s id).1.waiters) :
-    lease s id = ({ s with waiters := without s.waiters id ++ [id] }, false, none) := by
-  rw [lease_waiters] at enrolled
-  by_cases enrols : s.closing = false ∧ s.available = []
-  · unfold lease
-    rw [enrols.1, if_neg Bool.false_ne_true, enrols.2]
-  · rw [if_neg enrols] at enrolled
-    exact absurd rfl (mem_without.mp enrolled).2
-
 /-! ## One selection -/
 
 /-- **A selection takes the first waiters of the state that it finds, at most its count, and

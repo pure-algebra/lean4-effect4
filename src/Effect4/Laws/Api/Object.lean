@@ -42,11 +42,6 @@ theorem open_ok_iff (o : Object) :
   · rintro ⟨a⟩
     exact ⟨_, Api.Built.ofProgram_of_admitted o.app o.program a⟩
 
-/-- built-admission-exact at objects: opening retains the admission procedure's exact refusal. -/
-theorem open_error_iff (o : Object) (why : AdmitRefusal) :
-    o.open = .error why ↔ admitProgram o.program o.app = .error why :=
-  Api.Built.ofProgram_error_iff o.app o.program why
-
 /-- Helper of object-load-exact: well-formed node bytes read back to the object. -/
 theorem read_bytes (o : Object) (h : (toVal o).WF) : read (bytes o) = .ok o := by
   unfold read bytes
@@ -150,19 +145,6 @@ theorem load_bytes (b : Api.Built) (hwf : (toVal (ofBuilt b)).WF) :
     rw [hl] at h
     cases h
     rfl
-
-/-- Helper of object-load-exact: successful loading accepts only that program's exact object
-bytes. The composite's exactness. -/
-theorem load_exact {bs : Bytes} {b : Api.Built} (h : load bs = .ok b) :
-    bs = bytes (ofBuilt b) :=
-  (builtObject.comp objectBytes).exact (by rw [← load_toOption, h]; rfl)
-
-/-- program-digest-exact at objects: equal references give equality or an exhibited collision. -/
-theorem ref_eq_or_collision {o p : Object} (ho : (toVal o).WF) (hp : (toVal p).WF)
-    (h : o.ref = p.ref) :
-    o = p ∨ ((nodeOf o).encode ≠ (nodeOf p).encode ∧
-      sha256 (nodeOf o).encode = sha256 (nodeOf p).encode) :=
-  address_eq_or_collision ho hp h
 
 /-- Helper of source-annotation-agrees: the address table is the existing source annotation. -/
 theorem table_eq (o : Object) :

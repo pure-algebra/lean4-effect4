@@ -30,13 +30,6 @@ theorem region_at (root : NativeEff) (fragment : Fragment root) (region : Region
   | buildAdding _ _ _ => exact owned.elim
   | construct _ _ => exact owned.elim
 
-/-- A context update retains the source region in its callback. -/
-theorem update_at (root : NativeEff) (update : Env.ContextUpdate) (region : Region)
-    (owned : RegionAt root region) : CodeAt root (updateContextAt update region) := by
-  refine ⟨trivial, owned, ?_⟩
-  intro _ _ wrong
-  cases wrong
-
 set_option maxHeartbeats 2000000 in
 /-- Calling a saved value callback retains every residual source address it exposes. -/
 theorem contA_at (root : NativeEff) (fragment : Fragment root) (name : EffName) (value : Val)
@@ -91,7 +84,6 @@ theorem select_scope_at (root : NativeEff) (p : Point)
   all_goals aesop (erase simp [Nat.left_eq_add]) (add norm simp [Decision.decide, levelAt, Node.childLevel,
     Node.closedChild, Node.binders, Node.child, Option.toList_none, Option.toList_some,
     List.length_nil, List.length_singleton]) (add safe cases [Bool])
-
 
 /-- Resolving the decided branch retains its exact generated lexical scope.
 Consumer: native source interpretation and the existing heap history invariant. -/

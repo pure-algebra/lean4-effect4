@@ -97,18 +97,6 @@ cell's hold the resource's type, so their normal forms take its normal form. -/
 
 theorem waiterTy_normal : Pool.waiterTy.normalize = Pool.waiterTy := rfl
 
-theorem waiterFields_formed :
-    Formation.check (Formation.sites false [] (.record Pool.waiterFields)) = none := by
-  decide
-
-theorem waiter_idTy : Record.fieldType false Pool.waiterTy "id" = some idTy :=
-  Record.fieldType_normal waiterTy_normal rfl
-
-/-- A waiter's construction, each field at its declared type, answers a waiter's type. -/
-theorem waiter_checkTy :
-    Record.check Pool.waiterFields ["id", "hint"] [idTy, idTy] = some Pool.waiterTy :=
-  Record.check_declared (fields := Pool.waiterFields) (by decide)
-
 section Records
 
 variable {A : Ty} (canonical : A.normalize = A)
@@ -153,66 +141,11 @@ theorem cellFields_normal : Ty.normalize (.record (Pool.cellFields A)) = Pool.ce
 theorem leaseReplyTy_normal : (leaseReplyTy A).normalize = leaseReplyTy A :=
   Ty.normalize_prod_canonical rfl (Ty.normalize_option_canonical (itemTy_normal canonical)) rfl rfl
 
-theorem cell_itemsTy :
-    Record.fieldType false (Pool.cellTy A) "items" = some (.list (Pool.itemTy A)) :=
-  Record.fieldType_normal (cellTy_normal canonical) rfl
-
-theorem cell_availableTy :
-    Record.fieldType false (Pool.cellTy A) "available" = some (.list .nat) :=
-  Record.fieldType_normal (cellTy_normal canonical) rfl
-
-theorem cell_waitersTy :
-    Record.fieldType false (Pool.cellTy A) "waiters" = some (.list Pool.waiterTy) :=
-  Record.fieldType_normal (cellTy_normal canonical) rfl
-
-theorem cell_closingTy : Record.fieldType false (Pool.cellTy A) "closing" = some .bool :=
-  Record.fieldType_normal (cellTy_normal canonical) rfl
-
-theorem cell_nextTy : Record.fieldType false (Pool.cellTy A) "next" = some .nat :=
-  Record.fieldType_normal (cellTy_normal canonical) rfl
-
 theorem item_stampTy : Record.fieldType false (Pool.itemTy A) "stamp" = some .nat :=
-  Record.fieldType_normal (itemTy_normal canonical) rfl
-
-theorem item_borrowedTy : Record.fieldType false (Pool.itemTy A) "borrowed" = some .bool :=
   Record.fieldType_normal (itemTy_normal canonical) rfl
 
 theorem item_leaseTy : Record.fieldType false (Pool.itemTy A) "lease" = some .nat :=
   Record.fieldType_normal (itemTy_normal canonical) rfl
-
-/-- The items' overwrite keeps the cell's type. -/
-theorem cell_setItemsTy :
-    Record.setType (Pool.cellTy A) "items" (.list (Pool.itemTy A)) = some (Pool.cellTy A) :=
-  Record.setType_same (cellTy_normal canonical) rfl
-    (Ty.normalize_list_canonical (itemTy_normal canonical))
-
-/-- The idle stamps' overwrite keeps the cell's type. -/
-theorem cell_setAvailableTy :
-    Record.setType (Pool.cellTy A) "available" (.list .nat) = some (Pool.cellTy A) :=
-  Record.setType_same (cellTy_normal canonical) rfl rfl
-
-/-- The waiters' overwrite keeps the cell's type. -/
-theorem cell_setWaitersTy :
-    Record.setType (Pool.cellTy A) "waiters" (.list Pool.waiterTy) = some (Pool.cellTy A) :=
-  Record.setType_same (cellTy_normal canonical) rfl rfl
-
-/-- The overwrite of `closing` keeps the cell's type. -/
-theorem cell_setClosingTy :
-    Record.setType (Pool.cellTy A) "closing" .bool = some (Pool.cellTy A) :=
-  Record.setType_same (cellTy_normal canonical) rfl rfl
-
-/-- The overwrite of `next` keeps the cell's type. -/
-theorem cell_setNextTy : Record.setType (Pool.cellTy A) "next" .nat = some (Pool.cellTy A) :=
-  Record.setType_same (cellTy_normal canonical) rfl rfl
-
-/-- The overwrite of `borrowed` keeps an item's type. -/
-theorem item_setBorrowedTy :
-    Record.setType (Pool.itemTy A) "borrowed" .bool = some (Pool.itemTy A) :=
-  Record.setType_same (itemTy_normal canonical) rfl rfl
-
-/-- The overwrite of `lease` keeps an item's type. -/
-theorem item_setLeaseTy : Record.setType (Pool.itemTy A) "lease" .nat = some (Pool.itemTy A) :=
-  Record.setType_same (itemTy_normal canonical) rfl rfl
 
 /-- An item's construction, each field at its declared type, answers an item's type. -/
 theorem item_checkTy :
@@ -258,93 +191,10 @@ include canonical
 
 /-! ## The cell's fields and overwrites, at a source of the cell's type -/
 
-theorem types_cellItems {s : TermSrc} (hs : TypesEach sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (field s "items") env path types (.list (Pool.itemTy A)) :=
-  fun _ => types_field (hs false) (cell_itemsTy canonical)
-
-theorem types_cellAvailable {s : TermSrc}
-    (hs : TypesEach sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (field s "available") env path types (.list .nat) :=
-  fun _ => types_field (hs false) (cell_availableTy canonical)
-
-theorem types_cellWaiters {s : TermSrc} (hs : TypesEach sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (field s "waiters") env path types (.list Pool.waiterTy) :=
-  fun _ => types_field (hs false) (cell_waitersTy canonical)
-
-theorem types_cellClosing {s : TermSrc} (hs : TypesEach sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (field s "closing") env path types .bool :=
-  fun _ => types_field (hs false) (cell_closingTy canonical)
-
-theorem types_cellNext {s : TermSrc} (hs : TypesEach sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (field s "next") env path types .nat :=
-  fun _ => types_field (hs false) (cell_nextTy canonical)
-
-theorem types_setItems {s v : TermSrc} (hs : TypesEach sig s env path types (Pool.cellTy A))
-    (hv : TypesEach sig v env path types (.list (Pool.itemTy A))) :
-    TypesEach sig (recordSet s "items" v) env path types (Pool.cellTy A) :=
-  fun _ => types_recordSet (hs false) (hv true) (cell_setItemsTy canonical)
-
-theorem types_setAvailable {s v : TermSrc} (hs : TypesEach sig s env path types (Pool.cellTy A))
-    (hv : TypesEach sig v env path types (.list .nat)) :
-    TypesEach sig (recordSet s "available" v) env path types (Pool.cellTy A) :=
-  fun _ => types_recordSet (hs false) (hv true) (cell_setAvailableTy canonical)
-
-theorem types_setWaiters {s v : TermSrc} (hs : TypesEach sig s env path types (Pool.cellTy A))
-    (hv : TypesEach sig v env path types (.list Pool.waiterTy)) :
-    TypesEach sig (recordSet s "waiters" v) env path types (Pool.cellTy A) :=
-  fun _ => types_recordSet (hs false) (hv true) (cell_setWaitersTy canonical)
-
-theorem types_setClosing {s v : TermSrc} (hs : TypesEach sig s env path types (Pool.cellTy A))
-    (hv : TypesEach sig v env path types .bool) :
-    TypesEach sig (recordSet s "closing" v) env path types (Pool.cellTy A) :=
-  fun _ => types_recordSet (hs false) (hv true) (cell_setClosingTy canonical)
-
-theorem types_setNext {s v : TermSrc} (hs : TypesEach sig s env path types (Pool.cellTy A))
-    (hv : TypesEach sig v env path types .nat) :
-    TypesEach sig (recordSet s "next" v) env path types (Pool.cellTy A) :=
-  fun _ => types_recordSet (hs false) (hv true) (cell_setNextTy canonical)
-
-/-- `leasedAs`: an item as a lease of a stamp holds it. -/
-theorem types_leasedAs {lease it : TermSrc} (hlease : TypesEach sig lease env path types .nat)
-    (hit : TypesEach sig it env path types (Pool.itemTy A)) :
-    TypesEach sig (Pool.leasedAs lease it) env path types (Pool.itemTy A) :=
-  fun _ => types_recordSet
-    (types_recordSet (hit false) (types_bool true true) (item_setBorrowedTy canonical))
-    (hlease true) (item_setLeaseTy canonical)
-
-/-- The folded item as the next lease holds it, under a fold's binders. -/
-theorem types_leasedItem {s : TermSrc} {accT : Ty} (depth : types.length = env.names.length)
-    (hs : CapturedTy sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (Pool.leasedAs (field s "next") (minted (env.mint "item")))
-      (env.push [env.mint "acc", env.mint "item"]) path (types ++ [accT, Pool.itemTy A])
-      (Pool.itemTy A) :=
-  types_leasedAs canonical (types_cellNext canonical (hs.underFold accT (Pool.itemTy A)))
-    (types_minted_item depth path accT (Pool.itemTy A))
-
 variable (atoms : sig.atomOf = nativeAtomTy)
 include atoms
 
 /-! ## The passes, typed once -/
-
-/-- `withdrawn`: the cell without the request. The shared removal pass, at a waiter's type. -/
-theorem types_withdrawn {id s : TermSrc} (depth : types.length = env.names.length)
-    (hid : CapturedTy sig id env path types idTy)
-    (hs : TypesEach sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (Pool.withdrawn id s) env path types (Pool.cellTy A) := by
-  refine Step.typed (Γ := [idTy, Pool.cellTy A]) sig atoms (Input.types_cons hid.atScope (Input.types_cons hs Input.types_nil)) (Data.withdrawn A (.var (.here _ _)) (.var (.there _ (.here _ _)))) ?_ depth
-  · have cellN : (Ty.record (Pool.cellRecord A)).normalize = Ty.record (Pool.cellRecord A) := cellTy_normal canonical
-    have itemN : (Ty.record (Pool.itemRecord A)).normalize = Ty.record (Pool.itemRecord A) := itemTy_normal canonical
-    have cellAliasN := cellTy_normal canonical
-    have itemAliasN := itemTy_normal canonical
-    have replyN := leaseReplyTy_normal canonical
-    dsimp only [Step.Lists.headOr, Step.Lists.filterMap, Step.Lists.filterMapWith, Step.Lists.map, Step.Lists.mapWith, Step.Lists.filter, Step.Lists.removeBy, Step.Lists.any, Step.Lists.withAccumulator, Step.rename, Step.renameAlg, Step.renamedFields, Step.Facts, Step.cata, Step.cataFields, Step.factsAlg, FieldResults.All, Data.lease, Data.giveBack, Data.drain, Data.withdraw, Data.enrolled, Data.mkWaiter, Data.withdrawn, Data.removed, Data.marked, Data.leasedOf, Data.headStamp, Data.leasedAs, Data.holds, Data.heldBy, Data.freed, Data.outstanding, Data.noItem, Pool.waiterRecord]
-    aesop (add safe apply [Ty.normalize_prod_canonical, Ty.normalize_list_canonical,
-      Ty.normalize_option_canonical])
-
-/-- `noItem`: no item, at the type of an option of an item. -/
-theorem types_noItem {s : TermSrc} (hs : TypesEach sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (Pool.noItem s) env path types (.option (Pool.itemTy A)) :=
-  types_head atoms (types_noneOf atoms (types_cellItems canonical hs))
 
 /-- `headStamp` reads the first idle stamp or zero through the native option operation.
 The former fold-scope premise remains for source compatibility. -/
@@ -362,121 +212,7 @@ theorem types_headStamp {s : TermSrc} (depth : types.length = env.names.length)
     aesop (add safe apply [Ty.normalize_prod_canonical, Ty.normalize_list_canonical,
       Ty.normalize_option_canonical])
 
-/-- The test of the lease's two folds, under their binders: the folded item's stamp against
-the front idle stamp of the caller's cell. -/
-theorem types_atFront {s : TermSrc} {accT : Ty} (depth : types.length = env.names.length)
-    (hs : CapturedTy sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (app "eq" [field (minted (env.mint "item")) "stamp", Pool.headStamp s])
-      (env.push [env.mint "acc", env.mint "item"]) path (types ++ [accT, Pool.itemTy A]) .bool :=
-  types_eq atoms
-    (fun _ => types_field (types_minted_item depth path accT (Pool.itemTy A) false)
-      (item_stampTy canonical))
-    (types_headStamp canonical atoms
-      (depth_under depth (env.mint "acc") (env.mint "item") accT (Pool.itemTy A))
-      (hs.underFold accT (Pool.itemTy A)))
-
-/-- `marked`: the items, with the front idle item leased. The cell stands in the fold's body,
-so it is taken with its typed capture. -/
-theorem types_marked {s : TermSrc} (depth : types.length = env.names.length)
-    (hs : CapturedTy sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (Pool.marked s) env path types (.list (Pool.itemTy A)) := by
-  refine Step.typed (Γ := [Pool.cellTy A]) sig atoms (Input.types_cons hs.atScope Input.types_nil) (Data.marked A (.var (.here _ _))) ?_ depth
-  · have cellN : (Ty.record (Pool.cellRecord A)).normalize = Ty.record (Pool.cellRecord A) := cellTy_normal canonical
-    have itemN : (Ty.record (Pool.itemRecord A)).normalize = Ty.record (Pool.itemRecord A) := itemTy_normal canonical
-    have cellAliasN := cellTy_normal canonical
-    have itemAliasN := itemTy_normal canonical
-    have replyN := leaseReplyTy_normal canonical
-    dsimp only [Step.Lists.headOr, Step.Lists.filterMap, Step.Lists.filterMapWith, Step.Lists.map, Step.Lists.mapWith, Step.Lists.filter, Step.Lists.removeBy, Step.Lists.any, Step.Lists.withAccumulator, Step.rename, Step.renameAlg, Step.renamedFields, Step.Facts, Step.cata, Step.cataFields, Step.factsAlg, FieldResults.All, Data.lease, Data.giveBack, Data.drain, Data.withdraw, Data.enrolled, Data.mkWaiter, Data.withdrawn, Data.removed, Data.marked, Data.leasedOf, Data.headStamp, Data.leasedAs, Data.holds, Data.heldBy, Data.freed, Data.outstanding, Data.noItem, Pool.waiterRecord]
-    aesop (add safe apply [Ty.normalize_prod_canonical, Ty.normalize_list_canonical,
-      Ty.normalize_option_canonical])
-
-/-- `leasedOf`: the front idle item as its new lease holds it. -/
-theorem types_leasedOf {s : TermSrc} (depth : types.length = env.names.length)
-    (hs : CapturedTy sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (Pool.leasedOf s) env path types (.list (Pool.itemTy A)) := by
-  refine Step.typed (Γ := [Pool.cellTy A]) sig atoms (Input.types_cons hs.atScope Input.types_nil) (Data.leasedOf A (.var (.here _ _))) ?_ depth
-  · have cellN : (Ty.record (Pool.cellRecord A)).normalize = Ty.record (Pool.cellRecord A) := cellTy_normal canonical
-    have itemN : (Ty.record (Pool.itemRecord A)).normalize = Ty.record (Pool.itemRecord A) := itemTy_normal canonical
-    have cellAliasN := cellTy_normal canonical
-    have itemAliasN := itemTy_normal canonical
-    have replyN := leaseReplyTy_normal canonical
-    dsimp only [Step.Lists.headOr, Step.Lists.filterMap, Step.Lists.filterMapWith, Step.Lists.map, Step.Lists.mapWith, Step.Lists.filter, Step.Lists.removeBy, Step.Lists.any, Step.Lists.withAccumulator, Step.rename, Step.renameAlg, Step.renamedFields, Step.Facts, Step.cata, Step.cataFields, Step.factsAlg, FieldResults.All, Data.lease, Data.giveBack, Data.drain, Data.withdraw, Data.enrolled, Data.mkWaiter, Data.withdrawn, Data.removed, Data.marked, Data.leasedOf, Data.headStamp, Data.leasedAs, Data.holds, Data.heldBy, Data.freed, Data.outstanding, Data.noItem, Pool.waiterRecord]
-    aesop (add safe apply [Ty.normalize_prod_canonical, Ty.normalize_list_canonical,
-      Ty.normalize_option_canonical])
-
-/-- `holdsT`: whether a lease holds an item, at one item's record. -/
-theorem types_holdsT {i l it : TermSrc} (hi : TypesEach sig i env path types .nat)
-    (hl : TypesEach sig l env path types .nat)
-    (hit : TypesEach sig it env path types (Pool.itemTy A)) :
-    TypesEach sig (Pool.holdsT i l it) env path types .bool :=
-  types_andT atoms
-    (types_eq atoms (fun _ => types_field (hit false) (item_stampTy canonical)) hi)
-    (types_andT atoms (fun _ => types_field (hit false) (item_borrowedTy canonical))
-      (types_eq atoms (fun _ => types_field (hit false) (item_leaseTy canonical)) hl))
-
-/-- `heldBy`: whether a lease holds an item. The two stamps stand in the fold's body. -/
-theorem types_heldBy {i l s : TermSrc} (depth : types.length = env.names.length)
-    (hi : CapturedTy sig i env path types .nat) (hl : CapturedTy sig l env path types .nat)
-    (hs : TypesEach sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (Pool.heldBy i l s) env path types .bool := by
-  refine Step.typed (Γ := Data.returnΓ A) sig atoms (Input.types_cons hi.atScope (Input.types_cons hl.atScope (Input.types_cons hs Input.types_nil))) (Data.heldBy A (Data.returnStamp A) (Data.returnLease A) (Data.returnCell A)) ?_ depth
-  · have cellN : (Ty.record (Pool.cellRecord A)).normalize = Ty.record (Pool.cellRecord A) := cellTy_normal canonical
-    have itemN : (Ty.record (Pool.itemRecord A)).normalize = Ty.record (Pool.itemRecord A) := itemTy_normal canonical
-    have cellAliasN := cellTy_normal canonical
-    have itemAliasN := itemTy_normal canonical
-    have replyN := leaseReplyTy_normal canonical
-    dsimp only [Step.Lists.headOr, Step.Lists.filterMap, Step.Lists.filterMapWith, Step.Lists.map, Step.Lists.mapWith, Step.Lists.filter, Step.Lists.removeBy, Step.Lists.any, Step.Lists.withAccumulator, Step.rename, Step.renameAlg, Step.renamedFields, Step.Facts, Step.cata, Step.cataFields, Step.factsAlg, FieldResults.All, Data.lease, Data.giveBack, Data.drain, Data.withdraw, Data.enrolled, Data.mkWaiter, Data.withdrawn, Data.removed, Data.marked, Data.leasedOf, Data.headStamp, Data.leasedAs, Data.holds, Data.heldBy, Data.freed, Data.outstanding, Data.noItem, Pool.waiterRecord]
-    aesop (add safe apply [Ty.normalize_prod_canonical, Ty.normalize_list_canonical,
-      Ty.normalize_option_canonical])
-
-/-- `freed`: the items, with the returned item idle again. -/
-theorem types_freed {i l s : TermSrc} (depth : types.length = env.names.length)
-    (hi : CapturedTy sig i env path types .nat) (hl : CapturedTy sig l env path types .nat)
-    (hs : TypesEach sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (Pool.freed i l s) env path types (.list (Pool.itemTy A)) := by
-  refine Step.typed (Γ := Data.returnΓ A) sig atoms (Input.types_cons hi.atScope (Input.types_cons hl.atScope (Input.types_cons hs Input.types_nil))) (Data.freed A (Data.returnStamp A) (Data.returnLease A) (Data.returnCell A)) ?_ depth
-  · have cellN : (Ty.record (Pool.cellRecord A)).normalize = Ty.record (Pool.cellRecord A) := cellTy_normal canonical
-    have itemN : (Ty.record (Pool.itemRecord A)).normalize = Ty.record (Pool.itemRecord A) := itemTy_normal canonical
-    have cellAliasN := cellTy_normal canonical
-    have itemAliasN := itemTy_normal canonical
-    have replyN := leaseReplyTy_normal canonical
-    dsimp only [Step.Lists.headOr, Step.Lists.filterMap, Step.Lists.filterMapWith, Step.Lists.map, Step.Lists.mapWith, Step.Lists.filter, Step.Lists.removeBy, Step.Lists.any, Step.Lists.withAccumulator, Step.rename, Step.renameAlg, Step.renamedFields, Step.Facts, Step.cata, Step.cataFields, Step.factsAlg, FieldResults.All, Data.lease, Data.giveBack, Data.drain, Data.withdraw, Data.enrolled, Data.mkWaiter, Data.withdrawn, Data.removed, Data.marked, Data.leasedOf, Data.headStamp, Data.leasedAs, Data.holds, Data.heldBy, Data.freed, Data.outstanding, Data.noItem, Pool.waiterRecord]
-    aesop (add safe apply [Ty.normalize_prod_canonical, Ty.normalize_list_canonical,
-      Ty.normalize_option_canonical])
-
-/-- `outstanding`: whether a lease is outstanding. A fold whose body reads no caller's term. -/
-theorem types_outstanding {s : TermSrc} (depth : types.length = env.names.length)
-    (hs : TypesEach sig s env path types (Pool.cellTy A)) :
-    TypesEach sig (Pool.outstanding s) env path types .bool := by
-  refine Step.typed (Γ := [Pool.cellTy A]) sig atoms (Input.types_cons hs Input.types_nil) (Data.outstanding A (.var (.here _ _))) ?_ depth
-  · have cellN : (Ty.record (Pool.cellRecord A)).normalize = Ty.record (Pool.cellRecord A) := cellTy_normal canonical
-    have itemN : (Ty.record (Pool.itemRecord A)).normalize = Ty.record (Pool.itemRecord A) := itemTy_normal canonical
-    have cellAliasN := cellTy_normal canonical
-    have itemAliasN := itemTy_normal canonical
-    have replyN := leaseReplyTy_normal canonical
-    dsimp only [Step.Lists.headOr, Step.Lists.filterMap, Step.Lists.filterMapWith, Step.Lists.map, Step.Lists.mapWith, Step.Lists.filter, Step.Lists.removeBy, Step.Lists.any, Step.Lists.withAccumulator, Step.rename, Step.renameAlg, Step.renamedFields, Step.Facts, Step.cata, Step.cataFields, Step.factsAlg, FieldResults.All, Data.lease, Data.giveBack, Data.drain, Data.withdraw, Data.enrolled, Data.mkWaiter, Data.withdrawn, Data.removed, Data.marked, Data.leasedOf, Data.headStamp, Data.leasedAs, Data.holds, Data.heldBy, Data.freed, Data.outstanding, Data.noItem, Pool.waiterRecord]
-    aesop (add safe apply [Ty.normalize_prod_canonical, Ty.normalize_list_canonical,
-      Ty.normalize_option_canonical])
-
-/-- A lease's reply: a Boolean and an option of an item. -/
-theorem types_leaseReply {closed item : TermSrc}
-    (hclosed : TypesEach sig closed env path types .bool)
-    (hitem : TypesEach sig item env path types (.option (Pool.itemTy A))) :
-    TypesEach sig (tuple [closed, item]) env path types (leaseReplyTy A) :=
-  types_tuple2 atoms hclosed hitem rfl
-    (Ty.normalize_option_canonical (itemTy_normal canonical)) rfl rfl
-
 end Builders
-
-/-- A waiter's record, built from an identity and a hint. -/
-theorem types_mkWaiter {Op : Type} {sig : Signature Op} {env : Env} {path : List Nat}
-    {types : List Ty} {id hint : TermSrc} (hid : TypesEach sig id env path types idTy)
-    (hhint : TypesEach sig hint env path types idTy) :
-    TypesEach sig (Pool.mkWaiter id hint) env path types Pool.waiterTy := by
-  intro mode
-  exact types_record (fields := Pool.waiterRecord) (by decide)
-    (.cons (hhint true) (.cons (hid true) .nil))
-    (Record.check_declared (fields := Pool.waiterRecord) (by decide))
 
 /-! ## The initial value's items and stamps
 

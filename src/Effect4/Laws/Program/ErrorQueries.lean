@@ -16,28 +16,11 @@ set_option autoImplicit false
 namespace Effect4.Program
 open Effect4 Effect4.Machine
 
-/-- The selected error occurs before every other Fail that could be selected. -/
-theorem firstFailure?_eq_some_iff (cause : CauseV) (error : Err) :
-    firstFailure? cause = some error ↔
-      ∃ before reason after, cause.reasons = before ++ reason :: after ∧
-        reason.error? = some error ∧ ∀ previous ∈ before, previous.error? = none :=
-  List.findSome?_eq_some_iff
-
-theorem firstFailure?_head (error : Err) (annotations : ReasonAnnotations Ann)
-    (tail : List (Reason Err Defect FiberId Ann)) :
-    firstFailure? ⟨.fail error annotations :: tail⟩ = some error := rfl
-
-theorem firstErrorValue?_boom (annotations : ReasonAnnotations Ann)
-    (tail : List (Reason Err Defect FiberId Ann)) :
-    firstErrorValue? ⟨.fail .boom annotations :: tail⟩ = none := rfl
-
 theorem queryReasons?_exitErr (cause : CauseV) :
     queryReasons? (Val.exitErr cause) = some cause.reasons := by
   change (Val.cause? (Val.exitErr cause)).map Cause.reasons = _
   rw [Val.cause?_exitErr]
   rfl
-
-theorem queryReasons?_exitOk (value : Val) : queryReasons? (Val.exitOk value) = some [] := rfl
 
 /-- Successful extraction belongs to the declared error type at the same allocation. -/
 theorem firstErrorValue?_typed (cause : CauseV) (error : Ty) (allocated : List String)

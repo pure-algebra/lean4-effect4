@@ -208,9 +208,4 @@ theorem filter_map_eq_flatMap {A B : Type} (p : A → Bool) (f : A → B) : ∀ 
     · change f item :: (rest.filter p).map f = f item :: rest.flatMap _
       rw [filter_map_eq_flatMap]
 
-/-- Head consumption computes the list head with the supplied default. -/
-theorem eval_headOr (L : Leaves) (xs : Step Γ (.list a)) (fallback : Step Γ a)
-    (vs : Inputs L Γ) :
-    (headOr xs fallback).eval L vs = (xs.eval L vs).head?.getD (fallback.eval L vs) := rfl
-
 end Effect4.Modules.Step.Lists

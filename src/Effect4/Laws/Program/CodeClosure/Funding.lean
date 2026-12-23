@@ -46,11 +46,6 @@ theorem exit_zero (weights : PrimWeights.Model EffName EffThunk) (exit : ExitV) 
     current weights (Prim.ofExit exit) = 0 := by
   cases exit <;> rfl
 
-/-- The generated active projection of a constant continuation agrees with the scalar fold. -/
-theorem constant_saved (weights : PrimWeights.Model EffName EffThunk) (successWeight : EffName → Nat)
-    (body next : NCode) : saved weights successWeight (.onSuccessConst body next) = current weights next :=
-  PrimWeights.paired_current weights successWeight next
-
 /-- A value arm spends the saved reservation of its actual callback role. -/
 theorem armA (weights : PrimWeights.Model EffName EffThunk) (successWeight : EffName → Nat)
     (names successNames : EffName → Prop) (thunks : EffThunk → Prop)

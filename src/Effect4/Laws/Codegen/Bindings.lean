@@ -78,41 +78,6 @@ theorem Resolves.available {env : List Binding} {name : String} {space : Space}
   | here _ available => exact available
   | there _ _ ih => exact ih
 
-/-- Successful lookup returns an existing binding with the requested name and
-capability, without asserting anything about its host implementation. -/
-theorem resolve_properties {env : List Binding} {name : String} {space : Space}
-    {binding : Binding} (resolved : resolve env name space = some binding) :
-    binding ∈ env ∧ binding.name = name ∧ binding.available space = true :=
-  let relation := resolve_iff.mp resolved
-  ⟨relation.mem, relation.name, relation.available⟩
-
-/-- A shadowing binding with the wrong capability prevents outer resolution. -/
-theorem resolve_shadowed (binding : Binding) (rest : List Binding) (space : Space)
-    (disabled : binding.available space = false) :
-    resolve (binding :: rest) binding.name space = none := by
-  simp [resolve, disabled]
-
-/-- A type-only namespace import cannot expose an outer value with its alias. -/
-theorem namespace_typeOnly_denied (name path : String) (outer : List Binding) :
-    resolve (ofImport (.all name path true) ++ outer) name .value = none := by
-  simp [ofImport, resolve, Binding.available]
-
-/-- The two type-only markers combine by disjunction, rather than one replacing
-the other. This equation also records the imported/local-name distinction. -/
-theorem named_import_binding (binding : TypeScript.ImportBinding) (path : String)
-    (typeOnly : Bool) :
-    ofImport (.named [binding] path typeOnly) =
-      [⟨binding.localName, .imported path (some binding.imported),
-        !(typeOnly || binding.typeOnly), true⟩] := rfl
-
-theorem named_typeOnly_denied (binding : TypeScript.ImportBinding) (path : String)
-    (typeOnly : Bool) (outer : List Binding)
-    (marked : typeOnly = true ∨ binding.typeOnly = true) :
-    resolve (ofImport (.named [binding] path typeOnly) ++ outer)
-      binding.localName .value = none := by
-  rcases marked with marked | marked <;>
-    simp [ofImport, resolve, Binding.available, marked]
-
 /-- Declarative import conditions, stated without calling the checker. -/
 structure LawfulImports (allowed : List Origin) (imports : List TypeScript.Import) : Prop where
   unique : ((ofImports imports).map (·.name)).Nodup
@@ -129,21 +94,5 @@ theorem lawfulImports_iff (allowed : List Origin) (imports : List TypeScript.Imp
   · intro admitted
     exact ⟨admitted.unique, fun binding mem =>
       ⟨admitted.legal binding mem, admitted.permitted binding mem⟩⟩
-
-/-- Resolving through an admitted import list yields a permitted origin. Its
-local spelling and requested capability are established by the same lookup. -/
-theorem lawfulImports_resolve {allowed : List Origin} {imports : List TypeScript.Import}
-    {name : String} {space : Space} {binding : Binding}
-    (lawful : lawfulImports allowed imports = true)
-    (resolved : resolve (ofImports imports) name space = some binding) :
-    binding.name = name ∧ binding.available space = true ∧
-      TypeScript.targetIdentifier binding.name = true ∧ binding.origin ∈ allowed := by
-  have admitted := (lawfulImports_iff allowed imports).mp lawful
-  obtain ⟨mem, same, available⟩ := resolve_properties resolved
-  exact ⟨same, available, admitted.legal binding mem, admitted.permitted binding mem⟩
-
-theorem ofImports_append (left right : List TypeScript.Import) :
-    ofImports (left ++ right) = ofImports left ++ ofImports right := by
-  simp [ofImports]
 
 end Effect4.Codegen.Bindings

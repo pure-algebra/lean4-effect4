@@ -449,7 +449,6 @@ theorem Decision.decide_bound_keys (d : Decision) (v : Val) (first : Bool) (w : 
     cases h.2
     exact List.Subset.refl _
 
-
 theorem Point.childBind_keys_subset (p : Point) (i : Nat) (w : Option Val)
     (hw : ∀ v, w = some v → Val.keys v ⊆ p.keys) : (p.childBind i w).keys ⊆ p.keys := by
   cases w with
@@ -540,18 +539,6 @@ theorem suspendBodyAt_keys (root : NativeEff) (t : EffThunk) : nativeKeys (suspe
   | restoreRegion _ _ | setCtx _ | closeScope _ _
   | acquireMasked _ _ | releaseMasked _ _ | forkLayer _ _ _ | awaitAllFailFast _ =>
     simp only [suspendBodyAt]; exact List.nil_subset _
-
-theorem env_bind_keys (p : Point) (v : Val) (bind : Bool) :
-    (if bind then p.env ++ [v] else p.env).flatMap Val.keys ⊆ p.keys ++ v.keys := by
-  cases bind with
-  | false =>
-    change p.env.flatMap Val.keys ⊆ p.keys ++ v.keys
-    exact List.Subset.trans p.env_keys_subset (List.subset_append_left _ _)
-  | true =>
-    change (p.env ++ [v]).flatMap Val.keys ⊆ p.keys ++ v.keys
-    simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-    exact List.append_subset.mpr
-      ⟨List.Subset.trans p.env_keys_subset (List.subset_append_left _ _), List.subset_append_right _ _⟩
 
 theorem point_bind_keys (p : Point) (v : Val) (bind : Bool) :
     ({ p with env := if bind then p.env ++ [v] else p.env } : Point).keys ⊆ p.keys ++ v.keys := by

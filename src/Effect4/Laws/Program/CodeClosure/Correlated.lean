@@ -184,12 +184,4 @@ theorem registration_success (body : NCode) (callback : EffName)
   intro acquired fin same
   exact False.elim (ordinary acquired fin same)
 
-/-- An actual scope-add callback carries exactly its own operation body. -/
-theorem registration_add (scope : Nat) (acquired : Val) (fin : FinName) :
-    RegistrationCode (.onSuccess (.sync (.op (.scopeAdd scope fin))) (.afterScopeAdd acquired fin)) := by
-  refine ⟨True.intro, ?_⟩
-  intro value other same
-  cases same
-  exact ⟨scope, rfl⟩
-
 end Effect4.Program.CodeClosure

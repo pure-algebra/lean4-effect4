@@ -250,20 +250,6 @@ theorem Interferes.update {m : NativeMachine} {t t' : NFiber} (mem : t ∈ m.fib
   · exact .inl ⟨t, mem, eq ▸ edit⟩
   · exact .inl ⟨g, memOld, eq ▸ .refl _⟩
 
-/-- Appending to the trace after an interference. -/
-theorem Interferes.thenEmit {m m' : NativeMachine} (h : Interferes m m') (events : List NRunEvent) :
-    Interferes m (m'.emit events) :=
-  ⟨h.nextId, h.births⟩
-
-/-- A machine edit that keeps the fiber list and does not lower the counter. -/
-theorem Interferes.thenSame {m m' m'' : NativeMachine} (h : Interferes m m')
-    (fibers : m''.fibers = m'.fibers) (nextId : m'.nextId ≤ m''.nextId) : Interferes m m'' := by
-  obtain ⟨born, rows⟩ := h.births
-  refine ⟨Nat.le_trans h.nextId nextId, born, fun g mem => ?_⟩
-  rcases rows g (fibers ▸ mem) with old | ⟨lower, upper, word⟩
-  · exact .inl old
-  · exact .inr ⟨lower, Nat.lt_of_lt_of_le upper nextId, word⟩
-
 /-- Appending to the trace keeps the fibers. -/
 theorem Interferes.emit (m : NativeMachine) (events : List NRunEvent) : Interferes m (m.emit events) :=
   .ofFibers rfl (Nat.le_refl _)
@@ -290,19 +276,6 @@ theorem Interferes.filterObservers (m : NativeMachine) (keep : Observer → Bool
   refine ⟨Nat.le_refl _, fun _ => Birth.empty, fun g' mem => ?_⟩
   obtain ⟨g, memOld, eq⟩ := List.mem_map.mp mem
   exact .inl ⟨g, memOld, eq ▸ .tail (.refl g) (.filterObservers g keep)⟩
-
-/-! ## Applied from the outside in -/
-
-/-- A spawn after an interference. -/
-theorem Interferes.thenSpawn {m m' : NativeMachine} (h : Interferes m m') (interp : NInterp)
-    (parent : NFiber) (program : NCode) (options : Supervision.ForkOptions) (site : List Nat) :
-    Interferes m (Machine.spawn interp m' parent program options site).1 :=
-  h.trans (.spawn interp m' parent program options site)
-
-/-- Replacing a fiber by an edit of it, after an interference. -/
-theorem Interferes.thenUpdate {m m' : NativeMachine} {t t' : NFiber} (h : Interferes m m')
-    (mem : t ∈ m'.fibers) (edit : OtherEdits t t') : Interferes m (m'.update t') :=
-  h.trans (.update mem edit)
 
 /-! ## The classification -/
 
@@ -426,9 +399,6 @@ theorem InterferesWithLookup.modify (m : NativeMachine) (target : FiberId) (edit
 theorem InterferesWithLookup.emit (m : NativeMachine) (events : List NRunEvent) :
     InterferesWithLookup m (m.emit events) := ⟨.emit _ _, .ofFibers rfl⟩
 
-theorem InterferesWithLookup.thenEmit {m n : NativeMachine} (held : InterferesWithLookup m n)
-    (events : List NRunEvent) : InterferesWithLookup m (n.emit events) := held.trans (.emit _ _)
-
 theorem InterferesWithLookup.thenObserve {m n : NativeMachine} (held : InterferesWithLookup m n)
     (target : FiberId) (observer : Observer) :
     InterferesWithLookup m (n.modify target fun fiber => {fiber with observers := fiber.observers ++ [observer]}) :=
@@ -535,20 +505,10 @@ theorem InterferesWithLookup.thenStart {m n : NativeMachine} (held : InterferesW
     (parent : NFiber) (child : FiberId) (immediate : Bool) :
     InterferesWithLookup m (Machine.start n parent child immediate).1 := held.trans (.start _ _ _ _)
 
-theorem InterferesWithLookup.thenUpdate {m n : NativeMachine} {target : FiberId} {fiber next : NFiber}
-    (held : InterferesWithLookup m n) (found : n.fiber? target = some fiber)
-    (edits : OtherEdits fiber next) : InterferesWithLookup m (n.update next) := held.trans (.update found edits)
-
 /-- Editing a first lookup projects the single stronger modification law. -/
 theorem Interferes.modify {m : NativeMachine} (id : FiberId) (k : NFiber → NFiber)
     (edit : ∀ g, OtherEdits g (k g)) : Interferes m (m.modify id k) :=
   (InterferesWithLookup.modify m id k edit).backward
-
-/-- Appending one observer to the fiber an id names, after an interference. -/
-theorem Interferes.thenObserve {m m' : NativeMachine} (h : Interferes m m') (id : FiberId)
-    (o : Observer) :
-    Interferes m (m'.modify id fun g => { g with observers := g.observers ++ [o] }) :=
-  h.trans (.modify id _ fun g => .tail (.refl g) (.observe g o))
 
 /-- Appending one observer to the fiber an id names. -/
 theorem Interferes.observe (m : NativeMachine) (id : FiberId) (o : Observer) :
@@ -577,30 +537,6 @@ theorem Interferes.linkScope (interp : NInterp) (m : NativeMachine) (mode : Supe
     (scope : Nat) (target : FiberId) (interruptor : Option FiberId) (extra : ReasonAnnotations Ann) :
     Interferes m (linkScope interp m mode scope target interruptor extra).1 :=
   (InterferesWithLookup.linkScope interp m mode scope target interruptor extra).backward
-
-/-- A start after an interference. -/
-theorem Interferes.thenStart {m m' : NativeMachine} (h : Interferes m m') (parent : NFiber)
-    (child : FiberId) (immediately : Bool) : Interferes m (Machine.start m' parent child immediately).1 :=
-  h.trans (.start m' parent child immediately)
-
-/-- The countdown park after an interference. -/
-theorem Interferes.thenCountdown {m m' : NativeMachine} (h : Interferes m m') (interp : NInterp)
-    (f : NFiber) (targets : List FiberId) (resumeWith : Resume EffName) (failFast : Bool) :
-    Interferes m (Machine.countdownPark interp m' f targets resumeWith failFast).1 :=
-  h.trans (.countdownPark interp m' f targets resumeWith failFast)
-
-/-- The parallel close's forks after an interference. -/
-theorem Interferes.thenForkFinalizers {m m' : NativeMachine} (h : Interferes m m')
-    (interp : NInterp) (host : NFiber) (programs : List NCode) :
-    Interferes m (Machine.forkFinalizers interp m' host programs).1 :=
-  h.trans (Interferes.forkFinalizers interp host m' programs)
-
-/-- A scope link after an interference. -/
-theorem Interferes.thenLink {m m' : NativeMachine} (h : Interferes m m') (interp : NInterp)
-    (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId) (interruptor : Option FiberId)
-    (extra : ReasonAnnotations Ann) :
-    Interferes m (Machine.linkScope interp m' mode scope target interruptor extra).1 :=
-  h.trans (.linkScope interp m' mode scope target interruptor extra)
 
 /-- The frame machine's step, delegated, appends to the trace alone. -/
 theorem stepFrame_interference (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool) :
@@ -768,19 +704,6 @@ theorem iteration_interference (root : NativeEff) (table : RowTable) (interp : N
   · exact evaluateNative_interference _ _ _ _ _
 
 /-! Existing interfaces project the single strengthened evaluator census. -/
-
-theorem stepFrame_interferes (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    Interferes m (evaluatePrim.stepFrame interp m f yielding).machine :=
-  (stepFrame_interference interp m f yielding).backward
-
-theorem finalizerOr_interferes (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (exit : ExitV) :
-    Interferes m (evaluatePrim.finalizerOr interp m f yielding exit).machine :=
-  (finalizerOr_interference interp m f yielding exit).backward
-
-theorem withFiber_interferes (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
-    (action : NAction) : Interferes m (evaluatePrim.withFiber interp m f yielding action).machine :=
-  (withFiber_interference interp m f yielding action).backward
 
 @[semantics "reactive-scheduling"]
 theorem evaluatePrim_interferes (interp : NInterp) (m : NativeMachine) (f : NFiber)

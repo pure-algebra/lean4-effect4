@@ -90,56 +90,12 @@ theorem moves_interruptedCause {f g : NFrame} (word : Moves.Moves f g) :
   word.keeps (fun next => next.interruptedCause = f.interruptedCause)
     (fun _ _ changed held => (move_interruptedCause changed).trans held) rfl
 
-theorem stepFrame_interruptedCause (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) :
-    (evaluatePrim.stepFrame interp m f yielding).fiber.frame.interruptedCause =
-      f.frame.interruptedCause :=
-  moves_interruptedCause (Moves.stepFrame_moves interp m f yielding)
-
-theorem finalizerOr_interruptedCause (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (exit : ExitV) :
-    (evaluatePrim.finalizerOr interp m f yielding exit).fiber.frame.interruptedCause =
-      f.frame.interruptedCause :=
-  moves_interruptedCause (Moves.finalizerOr_moves interp m f yielding exit)
-
-theorem withFiber_interruptedCause (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (action : NAction) :
-    (evaluatePrim.withFiber interp m f yielding action).fiber.frame.interruptedCause =
-      f.frame.interruptedCause :=
-  moves_interruptedCause (Moves.withFiber_moves interp m f yielding action)
-
-theorem evaluatePrim_interruptedCause (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) :
-    (evaluatePrim interp m f yielding).fiber.frame.interruptedCause =
-      f.frame.interruptedCause :=
-  moves_interruptedCause (Moves.evaluatePrim_moves interp m f yielding)
-
-theorem exitScoped_interruptedCause (p : NativeEff) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (exit : ExitV) :
-    (exitScoped p m f yielding exit).fiber.frame.interruptedCause =
-      f.frame.interruptedCause :=
-  moves_interruptedCause (Moves.exitScoped_moves p m f yielding exit)
-
 @[semantics "reactive-scheduling"]
 theorem evaluateNative_interruptedCause (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) :
     (evaluateNative p m f yielding table).fiber.frame.interruptedCause =
       f.frame.interruptedCause :=
   moves_interruptedCause (Moves.evaluateNative_moves p table m f yielding)
-
-theorem runloopTop_interruptedCause (f : NFiber) :
-    (runloopTop f).frame.interruptedCause = f.frame.interruptedCause := by
-  unfold runloopTop
-  split <;> rfl
-
-theorem injectYield_interruptedCause (m : NativeMachine) (f : NFiber) (yielding : Bool)
-    (it : Iter EffName EffThunk Val Err Defect FiberId Ann Ctx Stores)
-    (h : injectYield m f yielding = some it) :
-    it.fiber.frame.interruptedCause = f.frame.interruptedCause := by
-  unfold injectYield at h
-  split at h
-  · injection h with h'; subst h'; rfl
-  · cases h
 
 @[semantics "reactive-scheduling"]
 theorem iteration_interruptedCause (p : NativeEff) (table : RowTable)
@@ -148,36 +104,6 @@ theorem iteration_interruptedCause (p : NativeEff) (table : RowTable)
     (iteration (interpOf p table) m f yielding).fiber.frame.interruptedCause =
       f.frame.interruptedCause :=
   moves_interruptedCause (Moves.iteration_moves p table (interpOf p table) m f yielding)
-
-theorem stepFrame_id (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) :
-    (evaluatePrim.stepFrame interp m f yielding).fiber.id =
-      f.id :=
-  (Moves.stepFrame_footprint interp m f yielding).id
-
-theorem finalizerOr_id (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (exit : ExitV) :
-    (evaluatePrim.finalizerOr interp m f yielding exit).fiber.id =
-      f.id :=
-  (Moves.finalizerOr_footprint interp m f yielding exit).id
-
-theorem withFiber_id (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (action : NAction) :
-    (evaluatePrim.withFiber interp m f yielding action).fiber.id =
-      f.id :=
-  (Moves.withFiber_footprint interp m f yielding action).id
-
-theorem evaluatePrim_id (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) :
-    (evaluatePrim interp m f yielding).fiber.id =
-      f.id :=
-  (Moves.evaluatePrim_footprint interp m f yielding).id
-
-theorem exitScoped_id (p : NativeEff) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (exit : ExitV) :
-    (exitScoped p m f yielding exit).fiber.id =
-      f.id :=
-  (Moves.exitScoped_footprint p m f yielding exit).id
 
 theorem evaluateNative_id (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) :
@@ -206,55 +132,17 @@ theorem iteration_id (p : NativeEff) (table : RowTable)
       f.id :=
   (Moves.iteration_footprint p table (interpOf p table) m f yielding).id
 
-theorem stepFrame_exit (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) :
-    (evaluatePrim.stepFrame interp m f yielding).fiber.exit =
-      f.exit :=
-  (Moves.stepFrame_footprint interp m f yielding).exit
-
-theorem finalizerOr_exit (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (exit : ExitV) :
-    (evaluatePrim.finalizerOr interp m f yielding exit).fiber.exit =
-      f.exit :=
-  (Moves.finalizerOr_footprint interp m f yielding exit).exit
-
-theorem withFiber_exit (interp : NInterp) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (action : NAction) :
-    (evaluatePrim.withFiber interp m f yielding action).fiber.exit =
-      f.exit :=
-  (Moves.withFiber_footprint interp m f yielding action).exit
-
 theorem evaluatePrim_exit (interp : NInterp) (m : NativeMachine)
     (f : NFiber) (yielding : Bool) :
     (evaluatePrim interp m f yielding).fiber.exit =
       f.exit :=
   (Moves.evaluatePrim_footprint interp m f yielding).exit
 
-theorem exitScoped_exit (p : NativeEff) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (exit : ExitV) :
-    (exitScoped p m f yielding exit).fiber.exit =
-      f.exit :=
-  (Moves.exitScoped_footprint p m f yielding exit).exit
-
 theorem evaluateNative_exit (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) :
     (evaluateNative p m f yielding table).fiber.exit =
       f.exit :=
   (Moves.evaluateNative_footprint p table m f yielding).exit
-
-theorem runloopTop_exit (f : NFiber) :
-    (runloopTop f).exit = f.exit := by
-  unfold runloopTop
-  split <;> rfl
-
-theorem injectYield_exit (m : NativeMachine) (f : NFiber) (yielding : Bool)
-    (it : Iter EffName EffThunk Val Err Defect FiberId Ann Ctx Stores)
-    (h : injectYield m f yielding = some it) :
-    it.fiber.exit = f.exit := by
-  unfold injectYield at h
-  split at h
-  · injection h with h'; subst h'; rfl
-  · cases h
 
 theorem iteration_exit (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) :

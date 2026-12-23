@@ -45,32 +45,4 @@ theorem iteration_debit (root : NativeEff) (q : List Nat) (table : RowTable)
     exact native_debit root q table placed next row flag (template_frame_at q _ supplied.1)
       supplied.1.1 supplied.2.1 supplied.2.2
 
-/-- The real charged iteration retains full templates at its returned frame and stored rows. -/
-theorem iteration_frames (root : NativeEff) (q : List Nat) (table : RowTable)
-    (placed : OncePlaced (.eff root) q = true) (machine : NativeMachine)
-    (fiber : SourceScope.SourceFiber) (yielding : Bool)
-    (held : TemplateFrame q fiber.frame) (scopes : ScopesAt q machine.state.scopes)
-    (rows : ∀ row ∈ machine.fibers, TemplateFrame q row.frame) :
-    letI := evaluatorFor root table
-    let next := Machine.iteration (interpOf root table) machine fiber yielding
-    TemplateFrame q next.fiber.frame ∧ ∀ row ∈ next.machine.fibers, TemplateFrame q row.frame := by
-  letI := evaluatorFor root table
-  have charged := charged_frame q fiber held
-  unfold Machine.iteration
-  dsimp only
-  cases injected : injectYield machine (countOp (runloopTop fiber)) yielding with
-  | none =>
-    exact ⟨native_frame root q table placed machine _ yielding charged scopes,
-      native_rows root q table machine _ yielding charged rows⟩
-  | some next =>
-    unfold injectYield at injected
-    split at injected
-    · cases injected
-      have wrapped : TemplateFrame q {(countOp (runloopTop fiber)).frame with
-          current := Prim.onSuccessConst (Prim.yieldNowWith 0) (countOp (runloopTop fiber)).frame.current} :=
-        ⟨yield_template q _ charged.1, charged.2⟩
-      exact ⟨native_frame root q table placed _ _ true wrapped scopes,
-        native_rows root q table _ _ true wrapped rows⟩
-    · cases injected
-
 end Effect4.Program.FinalizerSource

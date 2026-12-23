@@ -785,15 +785,6 @@ theorem ambient_setContext_guarantees (root : ProgramSource) (w : World)
   subst answer
   exact .pure ⟨strongExit_success _ _ _ True.intro, Row.subset_refl _⟩ ⟨returned, returned⟩
 
-/-- The internal setter enters its actual supplied key row, rather than retaining the entry row.
-The provider and restoration callbacks use this transition. -/
-theorem ambient_setContext_typed (root : ProgramSource) (w : World) (available : Env.Requirement)
-    (ctx : Ctx) (services : ServicesFit w ctx.services)
-    (kept : Row.Subset available ctx.services.keysRow) :
-    AmbientProg root w available (EffTy.pure .unit, ctx.services.keysRow, available)
-      (fiberValR (.setContext ctx) rfl) :=
-  ambient_setContext_guarantees root w available available ctx services (Row.subset_refl available) kept
-
 namespace TypedProg
 
 variable {root : ProgramSource}
@@ -906,21 +897,6 @@ theorem guard_inv_of_ne {root : ProgramSource} {w : World} {ty : EffTy} {kind : 
   rcases guard_inv h with plain | ⟨same, _⟩
   · exact plain
   · exact absurd same hk
-
-/-- A guard whose run arm is not a scope's exit callback is an ordinary guard: its body, run and
-skip arms (the `scopedGuard` constructor's callbacks hold at every exit). -/
-theorem guard_inv_ordinary {root : ProgramSource} {w : World} {ty : EffTy} {kind : GuardKind}
-    {k : Option ExitV → RProgram} (h : TypedProg root w ty (.vis (.inr (.guard_ kind)) k))
-    (ordinary : Contracts.scopeExitCallback? (k (some (.success .unit))) = none) :
-    ∃ mid : EffTy, TypedProg root w mid (k none) ∧
-      (∀ w', w.leHost w' → ∀ ex, fiberPost w' (.guard_ kind) mid (some ex) →
-        TypedProg root w' ty (k (some ex))) ∧
-      (∀ w', w.leHost w' → ∀ ex, ExitOk w' mid ex → kind.hasExitArm ex = false →
-        ExitOk w' ty ex) := by
-  rcases guard_inv h with plain | ⟨_, _, _, _, _, callback, _⟩
-  · exact plain
-  · rw [callback] at ordinary
-    cases ordinary
 
 end TypedProg
 
@@ -1096,19 +1072,6 @@ theorem frameAccepts_iter {root : ProgramSource} {w : World} {tin tout : EffTy} 
     Contracts.FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w tin tout (.iter name) :=
   .iter name (by aesop (rule_sets := [Effect4.Coind]))
 
-/-- A loop frame is accepted by a protocol at the current world. -/
-theorem frameAccepts_loop {root : ProgramSource} {w : World} {tin tout : EffTy} {name : EffName}
-    {cursor : Val} (h : LoopProtocol root w tin tout name cursor) :
-    Contracts.FrameAccepts (TypedProg root) ExitOk (frameProtocols root) w tin tout
-      (.loop name cursor) :=
-  .loop name cursor (by aesop (rule_sets := [Effect4.Coind]))
-
-/-- The async finalizer's clause holds at every later world. -/
-theorem asyncFinalizerProtocol_mono {root : ProgramSource} {w w' : World} (ord : w.leHost w')
-    {tin tout : EffTy} {name : EffName} (h : (frameProtocols root).asyncFinalizer w tin tout name) :
-    (frameProtocols root).asyncFinalizer w' tin tout name :=
-  ⟨h.1, fun w'' o => h.2 w'' (leHost_trans _ _ _ ord o)⟩
-
 namespace TypedProg
 
 /-- **A guard's typing is the saved frame's arrow**: the body is typed at `mid`, and the frame
@@ -1127,66 +1090,10 @@ theorem guard_frame {root : ProgramSource} {w : World} {ty : EffTy} {kind : Guar
 
 end TypedProg
 
-/-! ## Settling Case 1: Polymorphic ref allocation and read on heterogeneous heap -/
-
-def refAllocCont : Val → RProgram
-  | .handle 2 index => .vis (.inl (.refGet ⟨index⟩)) fun v => .pure (.success v)
-  | _ => .pure (.success (Val.bool false))
-
-def refAllocGetProg : RProgram :=
-  .vis (.inl (.refMake (Val.bool true))) refAllocCont
-
-theorem strongValue_bool_true (w : World) : Fits w (Val.bool true) .bool := trivial
-
-theorem strongExit_bool (w : World) (v : Val) (hv : Fits w v .bool) :
-    ExitOk w (EffTy.pure .bool) (.success v) := strongExit_success w (EffTy.pure .bool) v hv
-
-theorem settling_ref_allocation (root : ProgramSource) (w : World) (_h0 : HeapTypedAt w ⟨0⟩ .nat) :
-    TypedProg root w (EffTy.pure .bool) refAllocGetProg := by
-  refine TypedProg.store (cert := Ty.bool) (strongValue_bool_true w) ?_
-  intro w' _ ans hpost
-  rcases hpost with ⟨key, rfl, hkey⟩
-  dsimp only [refAllocCont]
-  refine TypedProg.store (cert := ()) ⟨Ty.bool, hkey⟩ ?_
-  intro w'' hle v hpost'
-  rcases hpost' with ⟨ty', hkey', hv⟩
-  have extendsΡ := hle.1.2.2.2.1
-  have sameKey : w''.Ρ key = some Ty.bool := extendsΡ key Ty.bool hkey
-  change w''.Ρ key = some ty' at hkey'
-  rw [sameKey] at hkey'
-  cases hkey'
-  exact TypedProg.pure (strongExit_bool w'' v hv)
-
-theorem settling_ref_preserves_nat (w w' : World) (ordered : w.leHost w') (h0 : HeapTypedAt w ⟨0⟩ .nat) :
-    HeapTypedAt w' ⟨0⟩ .nat :=
-  heapTypedAt_mono w w' ⟨0⟩ .nat ordered h0
-
 /-! ## Settling Case 2: Addressed fork and mask with body admission -/
 
 def forkProg (child : Body) : RProgram :=
   .vis (.inr (.fork child ⟨false, false, .inherit⟩ [])) fun ans => .pure (.success ans)
-
-def maskProg (flag : Bool) (body : Body) : RProgram :=
-  .vis (.inr (.mask flag body)) fun ans => .pure ans
-
-theorem settling_fork (root : ProgramSource) (w : World) (child : Body) (cert : EffTy)
-    (hbody : BodyTyped root w child cert) :
-    TypedProg root w (EffTy.pure (.fiberOf cert.answer cert.error)) (forkProg child) := by
-  refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ _ _ h => nomatch h) cert hbody ?_
-  intro w' _ ans hpost
-  dsimp only [Ψ_F, fiberPost] at hpost
-  rcases hpost with ⟨id, rfl, hid⟩
-  exact TypedProg.pure ⟨⟨cert, hid, Ty.sub_refl _, Ty.sub_refl _⟩, trivial⟩
-
-theorem settling_mask (root : ProgramSource) (w : World) (flag : Bool) (body : Body) (cert : EffTy)
-    (hbody : BodyTyped root w body cert) :
-    TypedProg root w cert (maskProg flag body) := by
-  refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ _ _ h => nomatch h) cert hbody ?_
-  intro w' _ ans hpost
-  dsimp only [Ψ_F, fiberPost] at hpost
-  exact TypedProg.pure hpost
 
 /-! FR-09's payload inversions, restated over the one judgment under their M3a names. -/
 
@@ -1196,11 +1103,6 @@ world its answer arrives in, so only the leaves, the demands and a guard's body 
 the leaves by the membership transport laws, the demands by `storePre_mono` and
 `fiberPre_mono`, the body by induction. The saved stack is Kripke-closed (`Contracts`), so a
 saved frame transports once its code does (`savedOk_mono`). -/
-
-/-- Value membership persists along the host-world order, with the ledger's binder order. -/
-theorem strongValue_mono (w w' : World) (ty : Ty) (v : Val) :
-    w.leHost w' → Fits w v ty → Fits w' v ty :=
-  fun ordered h => fits_mono ordered h
 
 /-- Exit membership persists along the host-world order, with the ledger's binder order. -/
 theorem strongExit_mono (w w' : World) (ty : EffTy) (ex : ExitV) :

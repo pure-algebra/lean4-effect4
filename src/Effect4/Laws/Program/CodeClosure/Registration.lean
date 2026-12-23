@@ -76,13 +76,6 @@ theorem registration_compile (root : NativeEff) (effect : NativeEff) (point : Po
     RegistrationCode (compileEff effect point) :=
   indexed_compile_closure (registration_compile_contract root) effect point () found True.intro
 
-/-- Resolution retains the registration template at every actual source node. -/
-theorem registration_resolve (root : NativeEff) (point : Point) : RegistrationCode (resolve root point) := by
-  unfold resolve
-  split
-  · exact registration_compile root _ point ‹_›
-  · trivial
-
 /-- Stored code has no native registration callback, by agreement of its existing folds. -/
 theorem registration_embed (body : Program) : RegistrationCode (embed body) := by
   let alg : PrimAlgebra Name Thunk Val Err Defect FiberId Ann Prop :=

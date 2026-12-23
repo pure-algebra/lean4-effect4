@@ -38,8 +38,6 @@ inductive Nested (p : NativeEff) (table : RowTable) (it : NIter) : Prop
       (commands : it.nested = [.launch rid, .registrationDone rid it.yielding])
 
 theorem allSimple_nil : AllSimple [] := by simp [AllSimple]
-theorem allSimple_append {xs ys : List NCmd} (hx : AllSimple xs) (hy : AllSimple ys) :
-    AllSimple (xs ++ ys) := by simpa only [AllSimple, List.mem_append, or_imp, forall_and] using And.intro hx hy
 
 theorem allSimple_map {α : Type} (xs : List α) (fn : α → NCmd)
     (h : ∀ x, Simple (fn x)) : AllSimple (xs.map fn) := by
@@ -160,89 +158,12 @@ theorem lookup_present {m : NativeMachine} {id : FiberId} (h : Present m id) :
     have miss := List.find?_eq_none.mp hl g hg
     simp [gid] at miss
 
-theorem present_update (m : NativeMachine) (g : NFiber) (id : FiberId)
-    (h : Present m id) : Present (m.update g) id := by
-  obtain ⟨old, hm, hi⟩ := h
-  refine ⟨if old.id = g.id then g else old, List.mem_map.mpr ⟨old, hm, rfl⟩, ?_⟩
-  split
-  · next he => exact he.symm.trans hi
-  · exact hi
-
-theorem present_modify (m : NativeMachine) (target id : FiberId) (fn : NFiber → NFiber)
-    (h : Present m id) : Present (m.modify target fn) id := by
-  unfold RunMachine.modify
-  split
-  · exact h
-  · exact present_update _ _ _ h
-
-theorem present_append (m : NativeMachine) (extra : List NFiber) (id : FiberId)
-    (h : Present m id) : Present {m with fibers := m.fibers ++ extra} id := by
-  obtain ⟨g, hm, hi⟩ := h
-  exact ⟨g, List.mem_append_left _ hm, hi⟩
-
-theorem present_map (m : NativeMachine) (fn : NFiber → NFiber) (id : FiberId)
-    (same : ∀ g, (fn g).id = g.id) (h : Present m id) :
-    Present {m with fibers := m.fibers.map fn} id := by
-  obtain ⟨g, hm, hi⟩ := h
-  exact ⟨fn g, List.mem_map.mpr ⟨g, hm, rfl⟩, (same g).trans hi⟩
-
 /-- Forward lookup classification supplies the existing identifier-presence observation. -/
 theorem present_of_lookupEdits {m n : NativeMachine} (edits : Moves.LookupEdits m n)
     (id : FiberId) (present : Present m id) : Present n id := by
   obtain ⟨old, found⟩ := lookup_present present
   obtain ⟨next, lookup, _⟩ := edits id old found
   exact present_lookup lookup
-
-theorem present_forkFinalizers (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (programs : List NCode) (id : FiberId) (h : Present m id) :
-    Present (forkFinalizers interp m f programs).1 id := by
-  exact present_of_lookupEdits (Moves.InterferesWithLookup.forkFinalizers interp f m programs).lookup id h
-
-
-theorem present_linkScope (interp : NInterp) (m : NativeMachine)
-    (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) (id : FiberId)
-    (h : Present m id) : Present (linkScope interp m mode scope target who extra).1 id := by
-  exact present_of_lookupEdits (Moves.InterferesWithLookup.linkScope interp m mode scope target who extra).lookup id h
-
-
-theorem stepFrame_present (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (id : FiberId) (h : Present m id) :
-    Present (evaluatePrim.stepFrame interp m f yielding).machine id := by
-  exact present_of_lookupEdits (Moves.stepFrame_interference interp m f yielding).lookup id h
-
-
-theorem finalizerOr_present (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (exit : ExitV) (id : FiberId) (h : Present m id) :
-    Present (evaluatePrim.finalizerOr interp m f yielding exit).machine id := by
-  exact present_of_lookupEdits (Moves.finalizerOr_interference interp m f yielding exit).lookup id h
-
-
-theorem withFiber_present (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (action : Effect4.Program.Guard.ReturnFields.NAction)
-    (id : FiberId) (h : Present m id) :
-    Present (evaluatePrim.withFiber interp m f yielding action).machine id := by
-  exact present_of_lookupEdits (Moves.withFiber_interference interp m f yielding action).lookup id h
-
-
-theorem countdown_present (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resumeWith : Resume EffName) (failFast : Bool)
-    (id : FiberId) (h : Present m id) :
-    Present (countdownPark interp m f targets resumeWith failFast).1 id := by
-  exact present_of_lookupEdits (Moves.InterferesWithLookup.countdownPark interp m f targets resumeWith failFast).lookup id h
-
-
-theorem evaluatePrim_present (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (id : FiberId) (h : Present m id) :
-    Present (evaluatePrim interp m f yielding).machine id := by
-  exact present_of_lookupEdits (Moves.evaluatePrim_interference interp m f yielding).lookup id h
-
-
-theorem exitScoped_present (p : NativeEff) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (exit : ExitV) (id : FiberId) (h : Present m id) :
-    Present (exitScoped p m f yielding exit).machine id := by
-  exact present_of_lookupEdits (Moves.exitScoped_interference p m f yielding exit).lookup id h
-
 
 theorem evaluateNative_present (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) (id : FiberId)

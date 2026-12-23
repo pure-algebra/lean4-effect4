@@ -347,18 +347,6 @@ theorem countdownParkEdits_stuck (i : FInterp) (m : FMachine) (f : FRun) (target
   dsimp only
   split <;> rfl
 
-
-/-- The eager compatibility adapter changes no stuck marker after its countdown plan. -/
-theorem countdownPark_stuck (i : FInterp) (m : FMachine) (f : FRun) (targets : List FiberId)
-    (resume : Resume EffName) (failFast : Bool) :
-    (countdownPark i m f targets resume failFast).1.stuck = m.stuck := by
-  have shape := RunMachine.applyFiberEdits_shape
-    (countdownParkEdits i m f targets resume failFast).2.2.2
-    (countdownParkEdits i m f targets resume failFast).1
-  exact (congrArg (fun held : FMachine => held.stuck) shape.1).trans
-    (countdownParkEdits_stuck i m f targets resume failFast)
-
-
 theorem iterNext_gen_congr (root : NativeEff) (cv : List (FiberId × ExitV)) {p p' : Point}
     (hp : p'.path = p.path ∧ p'.env = p.env ∧ p'.fuel = p.fuel ∧ p'.tape = p.tape ∧ p'.root = p.root ∧
       p'.params = p.params ∧ p'.call = p.call) :

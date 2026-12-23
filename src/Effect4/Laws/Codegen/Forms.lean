@@ -57,30 +57,6 @@ theorem effTy_insert_append (sig : Signature NativeOp) (hw : sig.WeakenNatural)
       effTy sig env program := by
   simpa only [List.append_nil] using effTy_insert sig hw env inserted [] program
 
-/-- An effect slot transports its complete typing result when its recorded cut
-and count describe this environment insertion. Slot existence is explicit. -/
-theorem Template.argument_typed (sig : Signature NativeOp) (hw : sig.WeakenNatural)
-    (n slot offset count : Nat)
-    (args : Arguments) (program : Eff NativeOp) (pre inserted post : TyEnv)
-    (hslot : args.effects[slot]? = some program)
-    (hcut : n + offset = pre.length) (hcount : count = inserted.length) :
-    ((Template.argument slot offset count).expand n args).bind
-        (effTy sig (pre ++ inserted ++ post)) = effTy sig (pre ++ post) program := by
-  simp only [Template.expand, hslot, Option.map_some, Option.bind_some, hcut, hcount]
-  exact effTy_insert sig hw pre inserted post program
-
-/-- A bind template uses its continuation under the first argument's answer type.
-Both expansion and typing premises are explicit for each template argument. -/
-theorem Template.bind_typed (sig : Signature NativeOp) (env : TyEnv) (n : Nat)
-    (args : Arguments) (first rest : Template) (p q : Eff NativeOp) (a b : EffTy)
-    (hp : first.expand n args = some p) (hq : rest.expand n args = some q)
-    (ha : effTy sig env p = some a)
-    (hb : effTy sig (env ++ [a.answer]) q = some b) :
-    ((Template.bind first rest).expand n args).bind (effTy sig env) =
-      some ⟨b.answer, a.error.join b.error, a.requires.union b.requires⟩ := by
-  simp only [Template.expand, hp, hq, Option.bind_eq_bind, Option.bind_some,
-    Option.pure_def, Conform.Effect4.Typing.effTy_bind, ha, hb]
-
 /-- An exit template gives its finalizer an exit value, not the body's answer.
 The finalizer's answer is discarded; its errors and requirements remain. -/
 theorem Template.onExit_typed (sig : Signature NativeOp) (env : TyEnv) (n : Nat)

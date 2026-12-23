@@ -67,57 +67,12 @@ theorem waiterTy_normal : Semaphore.waiterTy.normalize = Semaphore.waiterTy := r
 
 theorem cellTy_normal : Semaphore.cellTy.normalize = Semaphore.cellTy := rfl
 
-theorem waiterFields_formed :
-    Formation.check (Formation.sites false [] (.record Semaphore.waiterFields)) = none := by
-  decide
-
 theorem cellFields_formed :
     Formation.check (Formation.sites false [] (.record Semaphore.cellFields)) = none := by
   decide
 
-theorem cell_permitsTy : Record.fieldType false Semaphore.cellTy "permits" = some .nat :=
-  Record.fieldType_normal cellTy_normal rfl
-
-theorem cell_takenTy : Record.fieldType false Semaphore.cellTy "taken" = some .nat :=
-  Record.fieldType_normal cellTy_normal rfl
-
-theorem cell_waitersTy :
-    Record.fieldType false Semaphore.cellTy "waiters" = some (.list Semaphore.waiterTy) :=
-  Record.fieldType_normal cellTy_normal rfl
-
-theorem cell_nextTy : Record.fieldType false Semaphore.cellTy "next" = some .nat :=
-  Record.fieldType_normal cellTy_normal rfl
-
-theorem waiter_idTy : Record.fieldType false Semaphore.waiterTy "id" = some idTy :=
-  Record.fieldType_normal waiterTy_normal rfl
-
-theorem waiter_needTy : Record.fieldType false Semaphore.waiterTy "need" = some .nat :=
-  Record.fieldType_normal waiterTy_normal rfl
-
 theorem waiter_stampTy : Record.fieldType false Semaphore.waiterTy "stamp" = some .nat :=
   Record.fieldType_normal waiterTy_normal rfl
-
-/-- The overwrite of `taken` keeps the cell's type. -/
-theorem cell_setTakenTy :
-    Record.setType Semaphore.cellTy "taken" .nat = some Semaphore.cellTy :=
-  Record.setType_same cellTy_normal rfl rfl
-
-/-- The waiters' overwrite keeps the cell's type. -/
-theorem cell_setWaitersTy :
-    Record.setType Semaphore.cellTy "waiters" (.list Semaphore.waiterTy) =
-      some Semaphore.cellTy :=
-  Record.setType_same cellTy_normal rfl rfl
-
-/-- The overwrite of `next` keeps the cell's type. -/
-theorem cell_setNextTy : Record.setType Semaphore.cellTy "next" .nat = some Semaphore.cellTy :=
-  Record.setType_same cellTy_normal rfl rfl
-
-/-- A waiter's construction, each field at its declared type, answers a waiter's type. -/
-theorem waiter_checkTy :
-    Record.check Semaphore.waiterFields ["id", "need", "hint", "stamp"]
-        [idTy, .nat, idTy, .nat] =
-      some Semaphore.waiterTy :=
-  Record.check_declared (fields := Semaphore.waiterFields) (by decide)
 
 /-- The initial value's construction answers the cell's type: the empty list of waiters is
 below the declared list. -/
@@ -149,124 +104,8 @@ variable {Op : Type} {sig : Signature Op} {env : Env} {path : List Nat} {types :
 
 /-! ## The cell's fields and overwrites, at a source of the cell's type -/
 
-theorem types_cellPermits {s : TermSrc} (hs : TypesEach sig s env path types Semaphore.cellTy) :
-    TypesEach sig (field s "permits") env path types .nat :=
-  fun _ => types_field (hs false) cell_permitsTy
-
-theorem types_cellTaken {s : TermSrc} (hs : TypesEach sig s env path types Semaphore.cellTy) :
-    TypesEach sig (field s "taken") env path types .nat :=
-  fun _ => types_field (hs false) cell_takenTy
-
-theorem types_cellWaiters {s : TermSrc} (hs : TypesEach sig s env path types Semaphore.cellTy) :
-    TypesEach sig (field s "waiters") env path types (.list Semaphore.waiterTy) :=
-  fun _ => types_field (hs false) cell_waitersTy
-
-theorem types_cellNext {s : TermSrc} (hs : TypesEach sig s env path types Semaphore.cellTy) :
-    TypesEach sig (field s "next") env path types .nat :=
-  fun _ => types_field (hs false) cell_nextTy
-
-theorem types_setTaken {s v : TermSrc} (hs : TypesEach sig s env path types Semaphore.cellTy)
-    (hv : TypesEach sig v env path types .nat) :
-    TypesEach sig (recordSet s "taken" v) env path types Semaphore.cellTy :=
-  fun _ => types_recordSet (hs false) (hv true) cell_setTakenTy
-
-theorem types_setWaiters {s v : TermSrc} (hs : TypesEach sig s env path types Semaphore.cellTy)
-    (hv : TypesEach sig v env path types (.list Semaphore.waiterTy)) :
-    TypesEach sig (recordSet s "waiters" v) env path types Semaphore.cellTy :=
-  fun _ => types_recordSet (hs false) (hv true) cell_setWaitersTy
-
-theorem types_setNext {s v : TermSrc} (hs : TypesEach sig s env path types Semaphore.cellTy)
-    (hv : TypesEach sig v env path types .nat) :
-    TypesEach sig (recordSet s "next" v) env path types Semaphore.cellTy :=
-  fun _ => types_recordSet (hs false) (hv true) cell_setNextTy
-
-/-- A waiter's record, built from an identity, a count, a hint and a stamp. -/
-theorem types_mkWaiter {id need hint stamp : TermSrc}
-    (hid : TypesEach sig id env path types idTy)
-    (hneed : TypesEach sig need env path types .nat)
-    (hhint : TypesEach sig hint env path types idTy)
-    (hstamp : TypesEach sig stamp env path types .nat) :
-    TypesEach sig (Semaphore.mkWaiter id need hint stamp) env path types Semaphore.waiterTy :=
-  fun _ => types_record waiterFields_formed
-    (.cons (hid true) (.cons (hneed true) (.cons (hhint true) (.cons (hstamp true) .nil))))
-    waiter_checkTy
-
 variable (atoms : sig.atomOf = nativeAtomTy)
 include atoms
-
-/-! ## The passes, typed once -/
-
-/-- `freeT`: the free count. -/
-theorem types_freeT {s : TermSrc} (hs : TypesEach sig s env path types Semaphore.cellTy) :
-    TypesEach sig (Semaphore.freeT s) env path types .nat :=
-  types_sub atoms (types_cellPermits hs) (types_cellTaken hs)
-
-/-- `fitsT`: whether a count fits the free count. -/
-theorem types_fitsT {need s : TermSrc} (hneed : TypesEach sig need env path types .nat)
-    (hs : TypesEach sig s env path types Semaphore.cellTy) :
-    TypesEach sig (Semaphore.fitsT need s) env path types .bool :=
-  types_notT atoms (types_lt atoms (types_freeT atoms hs) hneed)
-
-/-- `removeWaiter`: the waiters without the request. The shared fold, at a waiter's type. -/
-theorem types_removeWaiter {waiters id : TermSrc} (depth : types.length = env.names.length)
-    (hwaiters : TypesEach sig waiters env path types (.list Semaphore.waiterTy))
-    (hid : CapturedTy sig id env path types idTy) :
-    TypesEach sig (Semaphore.removeWaiter waiters id) env path types
-      (.list Semaphore.waiterTy) :=
-  types_removeById atoms depth waiterTy_normal waiter_idTy hwaiters hid
-
-/-- `eligibleT`: whether a visit may select a waiter. -/
-theorem types_eligibleT {cursor s w : TermSrc}
-    (hcursor : TypesEach sig cursor env path types .nat)
-    (hs : TypesEach sig s env path types Semaphore.cellTy)
-    (hw : TypesEach sig w env path types Semaphore.waiterTy) :
-    TypesEach sig (Semaphore.eligibleT cursor s w) env path types .bool :=
-  types_andT atoms
-    (types_notT atoms
-      (types_lt atoms (fun _ => types_field (hw false) waiter_stampTy) hcursor))
-    (types_notT atoms
-      (types_lt atoms (types_freeT atoms hs) (fun _ => types_field (hw false) waiter_needTy)))
-
-/-- `fromFirst`: the waiters from the first one that a visit may select. The cursor and the
-cell both stand in the fold's body, so each is taken with its typed capture. -/
-theorem types_fromFirst {cursor s : TermSrc} (depth : types.length = env.names.length)
-    (hcursor : CapturedTy sig cursor env path types .nat)
-    (hs : CapturedTy sig s env path types Semaphore.cellTy) :
-    TypesEach sig (Semaphore.fromFirst cursor s) env path types (.list Semaphore.waiterTy) :=
-  fun _ => types_foldWith_same (types_cellWaiters hs.atScope false)
-    (types_noneOf atoms (types_cellWaiters hs.atScope) false)
-    ((types_ifT atoms
-      (types_orT atoms
-        (types_notT atoms (types_isEmpty atoms
-          (types_minted_acc depth path (.list Semaphore.waiterTy) Semaphore.waiterTy)))
-        (types_eligibleT atoms
-          (hcursor.underFold (.list Semaphore.waiterTy) Semaphore.waiterTy)
-          (hs.underFold (.list Semaphore.waiterTy) Semaphore.waiterTy)
-          (types_minted_item depth path (.list Semaphore.waiterTy) Semaphore.waiterTy)))
-      (types_snoc atoms waiterTy_normal
-        (types_minted_acc depth path (.list Semaphore.waiterTy) Semaphore.waiterTy)
-        (types_minted_item depth path (.list Semaphore.waiterTy) Semaphore.waiterTy))
-      (types_minted_acc depth path (.list Semaphore.waiterTy) Semaphore.waiterTy)
-      (by rw [Ty.normalize, waiterTy_normal])) false)
-    (Ty.subN_refl (.list Semaphore.waiterTy))
-
-/-- `visitFrom`: a visit's reply and stored value, from the waiters that start at the selected
-one. -/
-theorem types_visitFrom {rest s : TermSrc}
-    (hrest : TypesEach sig rest env path types (.list Semaphore.waiterTy))
-    (hs : TypesEach sig s env path types Semaphore.cellTy) :
-    TypesEach sig (Semaphore.visitFrom rest s) env path types
-      (.prod visitReplyTy Semaphore.cellTy) :=
-  have waiters := types_cellWaiters hs
-  types_ifT atoms (types_isZero atoms (types_freeT atoms hs))
-    (types_pair atoms (types_head atoms (types_noneOf atoms waiters)) hs)
-    (types_pair atoms (types_head atoms hrest)
-      (types_setWaiters hs
-        (types_append atoms
-          (types_take atoms waiters
-            (types_sub atoms (types_len atoms waiters) (types_len atoms hrest)))
-          (types_drop atoms hrest (types_nat 1)) waiterTy_normal)))
-    (Ty.normalize_prod_canonical (Ty.normalize_option_canonical waiterTy_normal) cellTy_normal rfl rfl)
 
 end Builders
 

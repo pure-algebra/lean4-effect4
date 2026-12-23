@@ -137,32 +137,6 @@ theorem instance_exit_tape {app : SigApp} (closed : ConcreteReplies app.rows)
         simp only [absent, Bool.not_false, typed, Bool.true_and]
       · cases admitted
 
-/-- Every admitted history retains the existing source ownership carrier.
-Consumer: the actual external-call address in `request_leads`. -/
-theorem ExternalOnly.owned_history {built : Api.Built} (source : ExternalOnly built.program)
-    (compileFuel : Nat) (m : NativeMachine) (history : HistoryOf built compileFuel m) :
-    ConfigurationAt built.program m := by
-  have moved := history_keeps built compileFuel
-    (fun m => ConfigurationAt built.program m ∧ HeapSites.HeapOk (fun _ => True) m.state.refs)
-    ⟨load_at built.program source.fragment compileFuel,
-      load_heap built.program compileFuel (fun _ => True)⟩
-    (fun before row held _ => heap_reply_decision built.program source.fragment built.table
-      (fun _ => True) (source.sites _) row.1 before row.2 held.1 held.2) m history
-  exact moved.1
-
-/-- A live external request comes from an actual call in the authored source.
-Consumer: the operational call prefix retains the actual source row. -/
-theorem request_source {root : NativeEff} {m : NativeMachine} {fiber : FiberId} {token : Nat}
-    {op : NativeOp} {request : Val} (owned : ConfigurationAt root m)
-    (call : Program.requestOf m fiber token = some (op, request)) :
-    ∃ origin term, Node.at_ (.eff root) origin = some (.eff (.perform op term)) := by
-  obtain ⟨current, controller, cancel, origin, found, _, code⟩ :=
-    requestOf_current m fiber token op request call
-  have held := (configuration_fiber root m fiber current owned found).frame.1
-  rw [code] at held
-  obtain ⟨term, site⟩ := held.1
-  exact ⟨origin, term, site⟩
-
 /-- Neither admission branch accepts a delayed cell read from an empty reference heap.
 Consumer: the actual recorded reply tape in CallTree.request_leads. -/
 theorem accepted_exit (app : SigApp) (calls : List (List Nat × CallInstance NativeOp))
@@ -188,15 +162,5 @@ theorem accepted_exit (app : SigApp) (calls : List (List Nat × CallInstance Nat
       obtain ⟨_, _, _, _, _, checked, _, _, _, _, _, _, admitted⟩ := envelope
       rw [← same.2.2] at admitted
       cases admitted
-
-/-- Every accepted answer at a reached external-only run is an exit.
-Consumer: the actual session prefix's host tape, without a host-driven-script restriction. -/
-theorem reached_answer_exit (s : Run) (reached : Run.Reached s)
-    (source : ExternalOnly s.built.program) (fiber : FiberId) (token : Nat)
-    (answer : Completion Val Err Defect FiberId Ann)
-    (accepted : Accepted s.built.app s.session.calls s.machine (.answerAsync fiber token answer)) :
-    ∃ exit, answer = .ofExit exit :=
-  accepted_exit _ _ _ _ _ _
-    (source.empty_heap s.budget.compileFuel s.machine (Run.reached_history s reached).2) accepted
 
 end Effect4.Program.SourceScope

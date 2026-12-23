@@ -52,14 +52,6 @@ theorem exit_balance_at (control : Control L Free) (events : Events L)
         (control.clear_changed (fiber.publish exit) ((fiber.publish exit).cleared interp) rfl rfl rfl (Nat.le_refl _)))
     · exact before
 
-/-- The previous zero-place exit uses the same transfer. -/
-theorem exit_balance (control : Control L Free) (_quiet : NoQueue L) (events : Events L)
-    (interp : Native.NInterp) (admin : Administration L Free interp)
-    (m : NativeMachine) (old fiber : NFiber) (exit : ExitV) (ok : Ok m)
-    (found : m.fiber? old.id = some old) (key : fiber.id = old.id) (weight : L.fiber fiber ≤ L.fiber old) :
-    L.Balanced m [] [] (exitFiber interp m fiber exit).1 [] [] :=
-  exit_balance_at control events interp admin m old fiber exit ok found key weight
-
 /-- An admitted zero-weight entrant uses the original launch producer. -/
 theorem NoQueue.launch_balance (root : NativeEff) (table : RowTable)
     (control : Control L Free) (quiet : NoQueue L) (events : Events L)
@@ -279,7 +271,6 @@ theorem command_funded_at {cap : Nat} (root : NativeEff) (table : RowTable)
     simp only [commandAllowance, Nat.add_zero, driveStep]
     exact (PlaceLedger.state_balance L m _ [] [] (stores.wake list phase m.state)).funded L funded
 
-
 /-- The earlier zero-race command API is the same producer at the trivial race permission. -/
 theorem command_funded {cap : Nat} (root : NativeEff) (table : RowTable)
     (control : Control L Free) (quiet : NoQueue L) (events : Events L)
@@ -296,8 +287,6 @@ theorem command_funded {cap : Nat} (root : NativeEff) (table : RowTable)
   intro raceId selected
   exact NoQueue.launch_balance root table control quiet events m raceId rest ok
     (fun race code more found programs => inputs.entrant raceId race code more selected found programs)
-
-
 
 theorem commandAllowance_zero (m : NativeMachine) (command : Native.NCmd) :
     commandAllowance (fun _ _ _ => 0) m command = 0 := by

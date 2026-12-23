@@ -148,28 +148,6 @@ theorem ModuleEmission.annotation_complete (emission : ModuleEmission program ta
   obtain ⟨answer, error, annotation⟩ := declarationType_complete (printDecl_fields declaration).2.2.2
   exact ⟨layers, main, body, answer, error, block, declaration, annotation⟩
 
-/-- On raw formed input, a core typing refusal remains distinguishable. -/
-theorem emitModule_illTyped_iff (formed : Formation.InputFormed program table) :
-    emitModule name program table = .error .illTyped ↔
-      typeOfProgram (nativeSignature table) program = none := by
-  unfold emitModule
-  split
-  · rename_i why refused
-    rw [(Formation.checkInput_eq_none_iff program table).mpr formed] at refused
-    cases refused
-  · cases checked : checkTypedProgram (nativeSignature table) program with
-    | none =>
-      have typed := checkTypedProgram_refusal_iff.mp checked
-      simp only [typed]
-    | some typing =>
-      dsimp only
-      unfold emitFormedModule
-      split
-      · simp only [typing.typed, Except.error.injEq, reduceCtorEq]
-      split
-      · simp only [typing.typed, Except.error.injEq, reduceCtorEq]
-      · split <;> simp only [typing.typed, Except.error.injEq, reduceCtorEq]
-
 /-- The same core typing judgment belongs to the emitted program's certificate.
 This is the declarative module judgment (`ModuleHasTy`, decisions row 328), not a TypeScript
 judgment; for a program with no definition block it is the program judgment `HasTy`. -/

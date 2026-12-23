@@ -478,14 +478,6 @@ theorem poll_parameter (A : Ty) (s : TermSrc) :
   rfl
 
 /-- The runtime reading is independent of the message declaration, including arbitrary values. -/
-theorem size_parameter (A : Ty) (s : TermSrc) :
-    eraseSource (Queue.sizeStep A s) = eraseSource (Queue.sizeStep (.var 0) s) := by
-  change eraseSource ((size A).term (Input.source [s])) =
-    eraseSource ((size (.var 0)).term (Input.source [s]))
-  rw [Step.term_erase, Step.term_erase]
-  rfl
-
-/-- The runtime reading is independent of the message declaration, including arbitrary values. -/
 theorem withdrawTake_parameter (A : Ty) (id s : TermSrc) :
     eraseSource (Queue.withdrawTake A id s) = eraseSource (Queue.withdrawTake (.var 0) id s) := by
   change eraseSource ((withdrawTake A).term (Input.source [id, s])) =
@@ -556,7 +548,6 @@ theorem withdrawOffer_reads (A : Ty) (tb : Table) (msg : Nat → Val) (s : State
     (Data.withdrawOffer P) (by decide) (Step.scope_of_alignment _ depth)
     (by exact ⟨DeferredIdentity.deferredKeys⟩)
 
-
 /-- The withdrawal reading observes the model cell and ordered encoded takers. -/
 theorem withdrawOffer_encoded (A : Ty) (tb : Table) (injective : tb.Injective) (msg : Nat → Val) (s : State) (id : Nat)
     {idSrc cellSrc : TermSrc} {env : Env} {path : List Nat} {vals : List Val}
@@ -575,7 +566,6 @@ theorem withdrawOffer_encoded (A : Ty) (tb : Table) (injective : tb.Injective) (
   have encoded : w.map (fun t => (imageAt Leaves.deferredKeys takerTy).toVal (takerK tb t)) = w.map (takerVal tb) :=
     List.map_congr_left (fun t _ => takerK_image tb t)
   exact congrArg (fun values => Val.tuple [Val.list values, cellVal tb msg {s with offers := s.offers.filter (fun o => o.id != id)}]) encoded
-
 
 /-- Take reading uses only the original caller scope and exact input images. -/
 theorem take_reads (A : Ty) (tb : Table) (msg : Nat → Val) (s : State) (id : Nat) (hint : DeferredKey)

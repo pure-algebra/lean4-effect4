@@ -165,12 +165,6 @@ theorem FMeans.unparked (h : FMeans root f₁ f₂) :
   FMeans.mk' h.id rfl h.context h.running rfl h.finalizing h.exit h.opCount h.maxOps
     h.preventYield h.yieldOverride h.observers h.children h.dispatcher h.means
 
-theorem FMeans.withPending (h : FMeans root f₁ f₂)
-    (l : List (Pending EffName Val Err Defect FiberId Ann)) :
-    FMeans root { f₁ with pending := l } { f₂ with pending := l } :=
-  FMeans.mk' h.id h.parked h.context h.running rfl h.finalizing h.exit h.opCount h.maxOps
-    h.preventYield h.yieldOverride h.observers h.children h.dispatcher h.means
-
 theorem FMeans.withYield (h : FMeans root f₁ f₂) (v : Option Bool) :
     FMeans root { f₁ with yieldOverride := v } { f₂ with yieldOverride := v } :=
   fiberMeans_yield h v
@@ -363,18 +357,8 @@ theorem BMeans.fiber?_cases (h : BMeans root m₁ m₂) (id : FiberId) :
 
 theorem raceMeans_id {r₁ : FRace} {r₂ : RRace} (h : RaceMeans (CodeMeans root) r₁ r₂) :
     r₁.id = r₂.id := h.1
-theorem raceMeans_host {r₁ : FRace} {r₂ : RRace} (h : RaceMeans (CodeMeans root) r₁ r₂) :
-    r₁.host = r₂.host := h.2.1
-theorem raceMeans_token {r₁ : FRace} {r₂ : RRace} (h : RaceMeans (CodeMeans root) r₁ r₂) :
-    r₁.token = r₂.token := h.2.2.1
 theorem raceMeans_state {r₁ : FRace} {r₂ : RRace} (h : RaceMeans (CodeMeans root) r₁ r₂) :
     r₁.state = r₂.state := h.2.2.2.1
-theorem raceMeans_settled {r₁ : FRace} {r₂ : RRace} (h : RaceMeans (CodeMeans root) r₁ r₂) :
-    r₁.settled = r₂.settled := h.2.2.2.2.1
-theorem raceMeans_registering {r₁ : FRace} {r₂ : RRace} (h : RaceMeans (CodeMeans root) r₁ r₂) :
-    r₁.registering = r₂.registering := h.2.2.2.2.2.1
-theorem raceMeans_programs {r₁ : FRace} {r₂ : RRace} (h : RaceMeans (CodeMeans root) r₁ r₂) :
-    ListRel (CodeMeans root) r₁.programs r₂.programs := h.2.2.2.2.2.2.1
 
 @[aesop unsafe 90% apply (rule_sets := [Effect4.Fibers])]
 theorem raceMeans_nextSite {r₁ : FRace} {r₂ : RRace} (h : RaceMeans (CodeMeans root) r₁ r₂) :

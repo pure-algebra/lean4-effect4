@@ -577,30 +577,6 @@ theorem plainCode_contEOf_caughtError {root : NativeEff} (hroot : ContextFreeHoo
     · rfl
   · rfl
 
-theorem plainCode_contAOf {root : NativeEff} (hroot : ContextFreeHooks root) {n : EffName}
-    (hn : ContextFreeName n = true) (v : Val) : ContextFreeCode (contAOf root n v) = true := by
-  cases n <;> simp only [ContextFreeName, Bool.false_eq_true] at hn
-  case cont p => exact plainCode_resolve hroot _
-  case caught p => rfl
-  case caughtError p => rfl
-  case onValue p => exact plainCode_resolve hroot _
-  case onCause p => rfl
-  case fin p => rfl
-  case restore ex => exact plainCode_ofExit _
-  case merge ex => exact plainCode_ofExit _
-
-theorem plainCode_contEOf {root : NativeEff} (hroot : ContextFreeHooks root) {n : EffName}
-    (hn : ContextFreeName n = true) (c : CauseV) : ContextFreeCode (contEOf root n c) = true := by
-  cases n <;> simp only [ContextFreeName, Bool.false_eq_true] at hn
-  case cont p => rfl
-  case caught p => exact plainCode_resolve hroot _
-  case caughtError p => exact plainCode_contEOf_caughtError hroot _ _
-  case onValue p => rfl
-  case onCause p => exact plainCode_resolve hroot _
-  case fin p => rfl
-  case restore ex => exact plainCode_ofExit _
-  case merge ex => exact plainCode_ofExit _
-
 /-- Fresh source callbacks still answer plain code at any captured point. -/
 theorem plainCode_contAAt {root : NativeEff} (hroot : ContextFreeHooks root) {n : EffName}
     (hn : ContextFreeName n = true) (v : Val) : ContextFreeCode ((interpAt root []).contA n v) = true := by
@@ -1283,20 +1259,12 @@ theorem M_completedExits {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : 
     (M fr s k tr nt ctx).completedExits = [] :=
   by aesop
 
-theorem Myield_completedExits {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrace) (t : Nat) :
-    (Myield fr s k tr t ctx).completedExits = [] :=
-  by aesop
-
 theorem M_stuck {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) :
     (M fr s k tr nt ctx).stuck = none :=
   by aesop
 
 theorem M_state {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) :
     (M fr s k tr nt ctx).state = s :=
-  by aesop
-
-theorem M_middleware {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) :
-    (M fr s k tr nt ctx).middlewareInstalled = false :=
   by aesop
 
 theorem M_fiber? {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) :
@@ -1314,16 +1282,8 @@ theorem M_emit {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr ev : NTrace)
   | nil => simp only [List.append_nil]; rfl
   | cons _ _ => rfl
 
-theorem Mexit_stuck {ctx : Ctx} (root : NativeEff) (ex : ExitV) (fr : NFiber) (s : Stores) (k : Nat)
-    (tr : NTrace) (nt : Nat) : (Mexit root ex fr s k tr nt ctx).stuck = none :=
-  by aesop
-
 theorem Mexit_armed {ctx : Ctx} (root : NativeEff) (ex : ExitV) (fr : NFiber) (s : Stores) (k : Nat)
     (tr : NTrace) (nt : Nat) : (Mexit root ex fr s k tr nt ctx).armed = [] :=
-  by aesop
-
-theorem Mexit_state {ctx : Ctx} (root : NativeEff) (ex : ExitV) (fr : NFiber) (s : Stores) (k : Nat)
-    (tr : NTrace) (nt : Nat) : (Mexit root ex fr s k tr nt ctx).state = s :=
   by aesop
 
 theorem Mexit_finished {ctx : Ctx} (root : NativeEff) (ex : ExitV) (fr : NFiber) (s : Stores) (k : Nat)
@@ -1337,10 +1297,6 @@ theorem Mexit_exit {ctx : Ctx} (root : NativeEff) (ex : ExitV) (fr : NFiber) (s 
 
 theorem Myield_stuck {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrace) (t : Nat) :
     (Myield fr s k tr t ctx).stuck = none :=
-  by aesop
-
-theorem Myield_state {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrace) (t : Nat) :
-    (Myield fr s k tr t ctx).state = s :=
   by aesop
 
 theorem Myield_armed {ctx : Ctx} (fr : NFiber) (s : Stores) (k : Nat) (tr : NTrace) (t : Nat) :
@@ -1371,14 +1327,6 @@ theorem syncState_op (root : NativeEff) (o : SyncOp) (s : Stores) :
 
 theorem syncState_pure (root : NativeEff) (p : Point) (s : Stores) :
     (interpAt root []).syncState (EffThunk.pure p) s = none :=
-  by aesop
-
-theorem syncValue_op (root : NativeEff) (o : SyncOp) :
-    (interpAt root []).syncValue (EffThunk.op o) = Val.unit :=
-  by aesop
-
-theorem syncValue_pure (root : NativeEff) (p : Point) :
-    (interpAt root []).syncValue (EffThunk.pure p) = syncValueAt root (EffThunk.pure p) :=
   by aesop
 
 /-! ### `evaluatePrim` on a plain fiber is the local step -/
@@ -1620,7 +1568,6 @@ theorem popOf_plain_not_scoped (cur : NCode) (K : List NCode) (i : Bool)
           (fiberOf cur [] i)).answer ≠ _
         rw [(popFrom_pass Effect4.Arm.contE true _ K cur i rfl rfl).1]
         exact ih i hK'
-
 
 /-- The native exit adapter is the ordinary evaluator when the actual pop does
 not answer the scoped callback. -/
@@ -2191,22 +2138,6 @@ theorem plainContext_contAOf {root : NativeEff} (hroot : PlainHooks root) {n : E
     · split <;> rfl
     · rfl
 
-theorem plainContext_contEOf {root : NativeEff} (hroot : PlainHooks root) {n : EffName}
-    (hn : PlainName n = true) (c : CauseV) : PlainCode (contEOf root n c) = true := by
-  cases n <;> simp only [PlainName, Bool.false_eq_true] at hn
-  case cont p => rfl
-  case caught p => exact plainContext_resolve hroot _
-  case caughtError p => exact plainContext_contEOf_caughtError hroot _ _
-  case onValue p => rfl
-  case onCause p => exact plainContext_resolve hroot _
-  case fin p => rfl
-  case restore ex => exact plainContext_ofExit _
-  case merge ex => exact plainContext_ofExit _
-  case provideMask u region => rfl
-  case updateThen u region flag => rfl
-  case bodyThen region previous flag => rfl
-  case serviceLookup key => rfl
-
 /-- Fresh source callbacks still answer plain code at any captured point. -/
 theorem plainContext_contAAt {root : NativeEff} (hroot : PlainHooks root) {n : EffName}
     (hn : PlainName n = true) (v : Val) : PlainCode ((interpAt root []).contA n v) = true := by
@@ -2340,8 +2271,6 @@ theorem context_localStep_success_plain {root : NativeEff} (hroot : PlainHooks r
       cases h
       exact context_enter_plain q K i _ (plainContext_loopResumeAt hroot _ cursor v) hK'
 
-
-
 set_option linter.unusedSimpArgs false in
 theorem context_localStep_failure_plain {root : NativeEff} (hroot : PlainHooks root)
     (c : CauseV) (K : List NCode) (i : Bool) (s : Stores) (fr' : NFiber) (s' : Stores)
@@ -2399,8 +2328,6 @@ theorem context_localStep_failure_plain {root : NativeEff} (hroot : PlainHooks r
       next q =>
       rw [step_failure_pass_whileLoop] at h
       exact ih i hK' h
-
-
 
 -- The `PlainFrame` argument is spent in some branches of the frame case split and not in
 -- others; the linter reports the latter.
@@ -2766,7 +2693,6 @@ theorem popOf_plain_not_scoped_context (cur : NCode) (K : List NCode) (i : Bool)
           (fiberOf cur [] i)).answer ≠ _
         rw [(popFrom_pass Effect4.Arm.contE true _ K cur i rfl rfl).1]
         exact ih i hK'
-
 
 /-- Placement: rows-block-host/R6; consumer: the generalized command transitions.
 Reach: plain stacks and the no-scoped root hook, at every live context. -/

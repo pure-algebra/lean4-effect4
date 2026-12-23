@@ -46,10 +46,6 @@ theorem withoutPending_debit (L : Ledger) (m : NativeMachine) (fiber : Guard.NFi
   simp only [withoutPending, PlaceLedger.zero_sum, List.map_nil, List.sum_nil, Nat.add_zero] at debit ⊢
   omega
 
-/-- Empty queues give the same machine balance under either reading. -/
-theorem withoutPending_balance_iff (L : Ledger) (m n : NativeMachine) :
-    (withoutPending L).Balanced m [] [] n [] [] ↔ L.Balanced m [] [] n [] [] := Iff.rfl
-
 /-- Empty queues give the same funding claim under either reading. -/
 theorem withoutPending_funded_iff (L : Ledger) (cap : Nat) (m : NativeMachine) :
     (withoutPending L).Funded cap m [] [] ↔ L.Funded cap m [] [] := Iff.rfl

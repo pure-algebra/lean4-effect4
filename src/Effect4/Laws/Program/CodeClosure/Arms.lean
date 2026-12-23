@@ -84,13 +84,6 @@ theorem Rules.trivial (interp : PrimInterp EffName EffThunk Val Err Defect Fiber
     cases interp.loopResume callback cursor value <;>
       aesop (rule_sets := [Effect4.CodeClosure]) (add norm simp [Loop])
 
-/-- Actual value arms push only their concrete iterator or loop continuation frames. -/
-theorem value_pushed (interp : PrimInterp EffName EffThunk Val Err Defect FiberId Ann)
-    (frame : NCode) (value : Val) (provided : Option ExitV) (next : NCode) (pushed : List NCode)
-    (actual : frame.armA interp value provided = some (next, pushed)) :
-    ∀ code ∈ pushed, PushedFrame code :=
-  (value_facts (fun _ => True) interp (Rules.trivial interp) frame value provided next pushed True.intro actual).2.2
-
 /-- The actual cause arm preserves the predicate on its output and every pushed frame. -/
 theorem cause (P : NCode → Prop) (interp) (rules : Rules P interp)
     (frame : NCode) (cause : CauseV) (provided : Option ExitV) (next : NCode) (pushed : List NCode)

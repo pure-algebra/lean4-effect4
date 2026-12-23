@@ -86,21 +86,8 @@ theorem toWake_stored (s : State) : ∀ t ∈ toWake s, t ∈ s.takers := by
   · rw [if_neg empty] at member
     exact List.mem_of_mem_take member
 
-/-- The wake's pass on the encoding of a buffer and of takers reads the takers to wake. -/
-theorem wake_encoded (tb : Table) (msg : Nat → Val) (messages : List Nat) (takers : List Taker) :
-    (if (messages.map msg).length = 0 then [] else (takers.map (takerVal tb)).take 1) =
-      (if messages.length = 0 then [] else takers.take 1).map (takerVal tb) := by
-  rw [List.length_map]
-  by_cases empty : messages.length = 0
-  · rw [if_pos empty, if_pos empty]; rfl
-  · rw [if_neg empty, if_neg empty, List.map_take]
-
 theorem isDone_opened {s : State} (opened : s.phase = .opened) : isDone s = false := by
   unfold isDone
-  rw [opened]
-
-theorem isOpen_opened {s : State} (opened : s.phase = .opened) : isOpen s = true := by
-  unfold isOpen
   rw [opened]
 
 theorem settle_opened {s : State} (opened : s.phase = .opened) : settle s = (s, []) := by
@@ -304,36 +291,6 @@ theorem takerVal_renewed (tb : Table) (id : Nat) (hint : DeferredKey) {t : Taker
     (Val.promise (tb.handle t.id)) = _
   rw [if_pos same, same]
 
-section TakePasses
-
-variable {env : Env} {path : List Nat} {vals : List Val}
-
-/-- `renewHint`: the takers, with the request's hint replaced. On the encoding of the stored
-takers it reads their encoding through the table that holds the new hint. -/
-theorem reads_renewHint {takers id hint : TermSrc} (tb : Table) (injective : tb.Injective)
-    (ts : List Taker) (i : Nat) (h : DeferredKey) (depth : vals.length = env.names.length)
-    (htakers : Reads takers env path vals (Val.list (ts.map (takerVal tb))))
-    (hid : Captured id env path vals (Val.promise (tb.handle i)))
-    (hhint : Captured hint env path vals (Val.promise h)) :
-    Reads (Queue.renewHint takers id hint) env path vals
-      (Val.list (ts.map (takerVal (tb.renew i h)))) := by
-  have folded : Reads (Queue.renewHint takers id hint) env path vals
-      (Val.list (ts.foldl (fun out t => out ++ [takerVal (tb.renew i h) t]) [])) :=
-    reads_foldWith_model (takerVal tb) Val.list
-      (fun out t => out ++ [takerVal (tb.renew i h) t]) ts [] ⟨0, 1, 1⟩ htakers
-      (reads_noneOf htakers) fun out t => by
-        refine (reads_snoc (reads_minted_acc depth path (Val.list out) (takerVal tb t))
-          (reads_ifT (reads_sameTaker tb injective i depth hid (Val.list out) t)
-            (reads_mkTaker (hid.underFold (Val.list out) (takerVal tb t))
-              (hhint.underFold (Val.list out) (takerVal tb t)))
-            (reads_minted_item depth path (Val.list out) (takerVal tb t)))).to ?_
-        by_cases same : t.id = i
-        · rw [decide_eq_true same, if_pos rfl, takerVal_renewed tb i h same]
-        · rw [decide_eq_false same, if_neg Bool.false_ne_true, takerVal_renew same h]
-  exact folded.to (by rw [foldl_snoc_map, List.nil_append])
-
-end TakePasses
-
 /-- The model's test of a taker's turn, as the take step computes it: the request is the
 earliest taker, or it is not enrolled and no taker waits. -/
 theorem earlier_isEmpty (ts : List Taker) (id : Nat) :
@@ -401,7 +358,6 @@ theorem take_consumes {s : State} (h : FirstProfile s) {c : Nat}
     [] ++ (afterConsume { removeTaker s id with messages := ms }).2) = _
   rw [consumed]
   rfl
-
 
 /-- The cell where a waiting request's hint is replaced: the offers' records stay. -/
 theorem cell_renewed (tb : Table) (msg : Nat → Val) (s : State) (id : Nat) (hint : DeferredKey)

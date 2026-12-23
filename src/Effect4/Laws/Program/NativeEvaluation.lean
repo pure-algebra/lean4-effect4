@@ -261,15 +261,6 @@ theorem begin_race_programs (root : NativeEff) (completed) (table : RowTable)
   exact ⟨⟨configuration, fiber_current_at root fiber _ held trivial,
     by intro command member; cases member⟩, race⟩
 
-/-- Race entry retains its actual source programs and counted registration primitive. -/
-theorem begin_race_at (root : NativeEff) (completed) (table : RowTable)
-    (m : NativeMachine) (fiber : SourceFiber) (yielding : Bool) (programs : List NCode)
-    (site : Option (List Nat)) (mode : Supervision.RaceMode) (owned : ConfigurationAt root m)
-    (held : FiberAt root fiber) (entrants : (∀ code ∈ programs, CodeAt root code) ∧ RaceAllowed root) :
-    EvaluationAt root (beginRace (interpAt root completed table) m fiber yielding programs site mode) :=
-  (begin_race_programs root completed table m fiber yielding programs site mode owned held entrants
-    (fun _ => True) (fun _ _ => True.intro)).1
-
 /-- A fresh cause updates metadata or installs a failure, retaining all source captures. -/
 theorem interrupt_cause_at (root : NativeEff) (cause : CauseV)
     (fiber : SourceFiber) (held : FiberAt root fiber) :
@@ -310,15 +301,6 @@ theorem countdown_edits_at (root : NativeEff) (completed) (table : RowTable) (m 
     refine ⟨configuration_emit root _ _ grown, ?_⟩
     apply fiber_park_at root _ _ _ saved
     exact fiber_cancel_at root fiber _ held trivial
-
-/-- The eager countdown adapter applies the same source-preserving message word. -/
-theorem countdown_at (root : NativeEff) (completed) (table : RowTable) (m : NativeMachine)
-    (fiber : SourceFiber) (targets : List FiberId) (resume : Resume EffName) (failFast : Bool)
-    (owned : ConfigurationAt root m) (held : FiberAt root fiber) (saved : ResumeAt root resume) :
-    ConfigurationAt root (countdownPark (interpAt root completed table) m fiber targets resume failFast).1 ∧
-      FiberAt root (countdownPark (interpAt root completed table) m fiber targets resume failFast).2.1 :=
-  let next := countdown_edits_at root completed table m fiber targets resume failFast owned held saved
-  ⟨(fiber_edits_at root _ _ next.1).1, next.2⟩
 
 /-- Linking a fiber registers only its administrative interrupt finalizer. -/
 theorem scope_link_at (root : NativeEff) (completed) (table : RowTable) (mode : Supervision.ScopeMode)

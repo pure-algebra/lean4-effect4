@@ -141,8 +141,6 @@ theorem leHost_refl (w : World) : w.leHost w :=
 theorem leHost_trans (a b c : World) (ab : a.leHost b) (bc : b.leHost c) : a.leHost c :=
   ⟨order_trans a b c ab.1 bc.1, fun i name h => bc.2 i name (ab.2 i name h)⟩
 
-theorem leHost_base (w newer : World) (ordered : w.leHost newer) : w.le newer := ordered.1
-
 /-- The actual protocol order, without any global-validity assumption. -/
 def hostOrder : Effect4.Laws.Effects.WorldOrder World :=
   ⟨World.leHost, leHost_refl, fun h₁ h₂ => leHost_trans _ _ _ h₁ h₂⟩
@@ -177,27 +175,6 @@ theorem completion_transport (w newer : World) (types : Ty × Ty)
   | ofRefGet cell =>
     obtain ⟨ty, declared, sub⟩ := typed
     exact ⟨ty, table cell ty declared, sub⟩
-
-theorem valueOk_mono (w newer : World) (ty : Ty) (value : Val) (ordered : w.leHost newer) :
-    ValueOk w ty value → ValueOk newer ty value :=
-  fun h => value_transport w newer ty value ordered.2 h (le_types ordered.1)
-
-theorem completionOk_mono (w newer : World) (types : Ty × Ty)
-    (completion : Completion Val Err Defect FiberId Ann) (ordered : w.leHost newer) :
-    CompletionOk w types completion → CompletionOk newer types completion :=
-  fun h => completion_transport w newer types ordered.1.2.2.2.1 ordered.2 completion h
-    (le_types ordered.1)
-
-theorem heapTypedAt_mono (w newer : World) (key : RefKey) (ty : Ty) (ordered : w.leHost newer) :
-    HeapTypedAt w key ty → HeapTypedAt newer key ty := heap_typed_at_mono w newer key ty ordered.1
-
-theorem promiseTypedAt_mono (w newer : World) (key : DeferredKey) (types : Ty × Ty)
-    (ordered : w.leHost newer) : PromiseTypedAt w key types → PromiseTypedAt newer key types :=
-  promise_typed_at_mono w newer key types ordered.1
-
-theorem exitFits_mono (w newer : World) (ty : EffTy) (ex : ExitV) (ordered : w.leHost newer) :
-    ExitFits w ty ex → ExitFits newer ty ex :=
-  completionOk_mono w newer (ty.answer, ty.error) (.ofExit ex) ordered
 
 /-- The initial world is valid for the loaded machine, at every static service table (validity
 reads no service table). -/

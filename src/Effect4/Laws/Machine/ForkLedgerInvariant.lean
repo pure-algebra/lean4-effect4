@@ -101,20 +101,6 @@ theorem of_view {m m' : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok 
     (bound : m.nextId ≤ m'.nextId) : Ok m' :=
   ViewOk.of_view h ids children bound
 
-theorem fiber_ids_unique {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m) :
-    (m.fibers.map (·.id)).Nodup := h.idsUnique
-
-theorem record_children_unique {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m) :
-    (m.forks.map (·.child)).Nodup := h.childrenUnique
-
-theorem fiber_below {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m)
-    (f : RunFiber ν σ β ε δ ι α χ κ φ) (hf : f ∈ m.fibers) : f.id.value < m.nextId :=
-  h.idsBelow f.id (List.mem_map.mpr ⟨f, hf, rfl⟩)
-
-theorem record_below {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m)
-    (record : ForkRecord) (hr : record ∈ m.forks) : record.child.value < m.nextId :=
-  h.childrenBelow record.child (List.mem_map.mpr ⟨record, hr, rfl⟩)
-
 theorem record_corresponds {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m)
     (record : ForkRecord) (hr : record ∈ m.forks) :
     ∃ f ∈ m.fibers, f.id = record.child :=
@@ -124,19 +110,6 @@ theorem fresh {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m) :
     (⟨m.nextId⟩ : FiberId) ∉ m.fibers.map (·.id) ∧
       (⟨m.nextId⟩ : FiberId) ∉ m.forks.map (·.child) :=
   ⟨h.fresh_ids, h.fresh_children⟩
-
-theorem fresh_fiber_lookup {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m) :
-    m.fiber? ⟨m.nextId⟩ = none := by
-  apply List.find?_eq_none.mpr
-  intro f hf
-  change ¬ decide (f.id = ⟨m.nextId⟩) = true
-  intro he
-  have hid := of_decide_eq_true he
-  exact h.fresh_ids (List.mem_map.mpr ⟨f, hf, hid⟩)
-
-theorem empty_ok (s : St) : Ok (RunMachine.empty s : RunMachine ν σ β ε δ ι α χ St κ φ η) :=
-  ⟨List.nodup_nil, List.nodup_nil,
-    (fun _ hm => nomatch hm), (fun _ hm => nomatch hm), (fun _ hm => nomatch hm)⟩
 
 /-- Arbitrary update cannot create, remove or rename an identity: it replaces only matches. -/
 theorem update_ok {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m)
@@ -320,15 +293,6 @@ theorem edits (interp : RunInterp ν σ β ε δ ι α χ St κ) :
     owed := fun m owed h => drainOwed_ok m [owed] h
     prepare := fun _ _ _ _ h => state_ok h _ }
 
-/-- The remaining input is exposed here: command preservation has NOT been discharged. -/
-theorem stepDecision_ok (interp : RunInterp ν σ β ε δ ι α χ St κ)
-    (step : ∀ (m : RunMachine ν σ β ε δ ι α χ St κ φ η) c rest,
-      m.stuck = none → Ok m → Ok (driveStep interp m c rest).1)
-    (fuel : Nat) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
-    (decision : RunDecision ν σ β ε δ ι α) (h : Ok m) :
-    Ok (stepDecisionState interp fuel m decision).1 :=
-  Lift.machineFact_stepDecision interp Ok step (edits interp) fuel m decision h
-
 end WithCore
 end Generic
 section Normalization
@@ -389,12 +353,6 @@ theorem ok_state_token_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
 @[aesop norm simp (rule_sets := [Effect4.StepInv])]
 theorem ok_middleware_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η) :
     Ok { m with middlewareInstalled := true } ↔ Ok m := Iff.rfl
-
-theorem appendRoot_ok {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m)
-    (fiber : RunFiber ν σ β ε δ ι α χ κ φ) (id : fiber.id = ⟨m.nextId⟩) :
-    Ok { m with fibers := m.fibers ++ [fiber], nextId := m.nextId + 1 } := by
-  change ViewOk ((m.fibers ++ [fiber]).map (·.id)) (m.forks.map (·.child)) (m.nextId + 1)
-  simpa only [List.map_append, List.map_cons, List.map_nil, id] using ViewOk.root h
 
 -- No of_view, generic transitivity, or reverse spawn rule enters this bank.
 -- These simp equations have every right-hand variable on the left-hand side.

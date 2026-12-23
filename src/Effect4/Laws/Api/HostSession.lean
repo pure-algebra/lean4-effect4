@@ -166,13 +166,6 @@ theorem reply_commute {program : Api.Program} {app : SigApp}
     readReply_store_other _ _ _ different, readReply_store_other _ _ _ (Ne.symm different),
     storeReply_commute _ _ _ different]
 
-/-- The named fiber-disjoint specialization of the stronger key-disjoint receipt law. -/
-theorem reply_commute_disjoint {program : Api.Program} {app : SigApp}
-    (s : Session program app) (a b : Reply) (different : a.key.fiber ≠ b.key.fiber)
-    (ha : (submit s a).phase = .preflight) (hb : (submit s b).phase = .preflight) :
-    (submit (submit s a).session b).session = (submit (submit s b).session a).session :=
-  reply_commute s a b (fun h => different (congrArg HostProtocol.Key.fiber h)) ha hb
-
 theorem readReply_store_self (slots : List ReplySlot) (reply : Reply)
     (present : slots.any (fun slot => slot.key == reply.key) = true) :
     readReply (storeReply slots reply) reply.key = some reply := by
@@ -189,22 +182,6 @@ theorem readReply_store_self (slots : List ReplySlot) (reply : Reply)
       apply ih
       simpa [List.any_cons, h] using present
 
-/-- Within one key, a second receipt cannot replace an accepted pending completion. -/
-theorem submit_duplicate {program : Api.Program} {app : SigApp}
-    (s : Session program app) (reply : Reply) (h : (submit s reply).phase = .preflight) :
-    (submit (submit s reply).session reply).phase = .refused .pendingReply := by
-  obtain ⟨hp, ⟨d, hd⟩, hs, hl⟩ := submit_conditions s reply h
-  simp [submit, hp, hd, hs, hl, readReply_store_self s.pending reply hs]
-
-/-- Receipt leaves the outstanding set and every other key's stored reply unchanged. -/
-theorem submit_key_independence {program : Api.Program} {app : SigApp}
-    (s : Session program app) (reply : Reply) (key : Key) (different : key ≠ reply.key)
-    (h : (submit s reply).phase = .preflight) :
-    (submit s reply).session.active = s.active ∧
-    readReply (submit s reply).session.pending key = readReply s.pending key := by
-  obtain ⟨hp, ⟨d, hd⟩, hs, hl⟩ := submit_conditions s reply h
-  simp [submit, hp, hd, hs, hl, readReply_store_other s.pending reply key different]
-
 /-- Receipt never executes the machine, including on refusal. -/
 theorem submit_machine {program : Api.Program} {app : SigApp}
     (s : Session program app) (reply : Reply) : (submit s reply).session.machine = s.machine := by
@@ -217,25 +194,8 @@ theorem submit_machine {program : Api.Program} {app : SigApp}
       · rfl
       · split <;> rfl
 
-theorem submit_refusal_retains {program : Api.Program} {app : SigApp}
-    (s : Session program app) (reply : Reply) (why : Refusal)
-    (h : preflight s reply = .error why) : (submit s reply).session = s := by
-  unfold submit
-  split
-  · rfl
-  · rw [h]
-
-theorem applyPending_zero {program : Api.Program} {app : SigApp}
-    (s : Session program app) : applyPending s 0 = ⟨.frontier, s⟩ :=
-  by aesop
-
 theorem applyReply_zero {program : Api.Program} {app : SigApp}
     (s : Session program app) (key : Key) : applyReply s key 0 = ⟨.frontier, s⟩ :=
-  by aesop
-
-theorem advance_answer_refuses {program : Api.Program} {app : SigApp}
-    (s : Session program app) (fuel : Nat) (fiber : FiberId) (token : Nat) (reply : Answer) :
-    advance s fuel (.answerAsync fiber token reply) = ⟨.refused .directAnswer, s⟩ :=
   by aesop
 
 /-- The consumption receipt is absence of the exact applied guard, independently of
@@ -269,65 +229,6 @@ theorem applied_reply_refused {program : Api.Program} {app : SigApp}
     (h : (applyReply s bound.key fuel).phase = .applied) :
     acceptReply app (applyReply s bound.key fuel).session.machine (bound.record reply) = none :=
   acceptReply_none_of_unparked app _ _ (applied_guard_absent s fuel bound ha h)
-
-/-- The same reply is refused at its call's instance too, once applied: the guard is gone. -/
-theorem applied_reply_refused_instance {program : Api.Program} {app : SigApp}
-    (s : Session program app) (fuel : Nat) (bound : BoundCall) (reply : Reply)
-    (ha : s.active.find? (fun b => b.key == bound.key) = some bound)
-    (h : (applyReply s bound.key fuel).phase = .applied) :
-    acceptAtInstance app (applyReply s bound.key fuel).session.callInstance
-      (applyReply s bound.key fuel).session.machine (bound.record reply) = none :=
-  acceptAtInstance_none_of_unparked app _ _ _ (applied_guard_absent s fuel bound ha h)
-
-/-- Every accepted application is an edge of the projected protocol over the actual
-before/after machine observations. The selected decision is still justified by Envelope. -/
-theorem applyReply_conforms {program : Api.Program} {app : SigApp}
-    (s : Session program app) (key : Key) (fuel : Nat)
-    (h : (applyReply s key fuel).phase = .applied) :
-    HostProtocol.allows (HostProtocol.observe s.machine) (.answer key)
-      (HostProtocol.observe (applyReply s key fuel).session.machine) = true := by
-  cases fuel with
-  | zero => cases h
-  | succ fuel =>
-    cases ha : s.active.find? (fun bound => bound.key == key) with
-    | none => simp [applyReply, ha] at h
-    | some bound =>
-      cases hp : readReply s.pending key with
-      | none => simp [applyReply, ha, hp] at h
-      | some reply =>
-        cases hd : preflight s reply with
-        | error why => simp [applyReply, ha, hp, hd] at h
-        | ok decision =>
-          simp only [applyReply, ha, hp, hd] at h ⊢
-          split at h
-          · cases h
-          · rename_i hl
-            split at h
-            · rename_i removed
-              have allowed : HostProtocol.allows (HostProtocol.observe s.machine) (.answer key)
-                  (HostProtocol.observe (steppedBy program (fuel + 1) app.rows s.machine decision)) = true := by
-                simpa only [steppedBy, Bool.not_eq_true', Bool.not_eq_false] using hl
-              simpa only [hl, removed, retire, steppedBy, Bool.false_eq_true, ↓reduceIte,
-                Bool.not_eq_true', Bool.not_eq_false] using allowed
-            · cases h
-
-/-- Accepted scheduler/clock/cancellation controls follow a projected protocol edge over
-actual machine observations. A stuck or forbidden control is a refusal, not an edge. -/
-theorem advance_conforms {program : Api.Program} {app : SigApp}
-    (s : Session program app) (fuel : Nat) (decision : NativeDecision)
-    (h : (advance s fuel decision).phase = .progressed) :
-    HostProtocol.allows (HostProtocol.observe s.machine) (HostProtocol.controlLabel decision)
-      (HostProtocol.observe (advance s fuel decision).session.machine) = true := by
-  cases decision <;> simp only [advance] at h ⊢
-  all_goals try cases h
-  all_goals
-    split at h
-    · cases h
-    · rename_i live
-      split at h
-      · cases h
-      · rename_i allowed
-        simp_all [retire]
 
 /-! ## Accepted successful replies and the actual prepared value
 
@@ -507,11 +408,7 @@ theorem submit_success_prepared_fits {program : Api.Program} {app : SigApp}
   exact ⟨decision, accepted, preflight_success_prepared_fits s reply decision value
     live success accepted⟩
 
-
 /-! ## The call table stays through every transition (the session note's slice DM5) -/
-
-theorem retire_calls {program : Api.Program} {app : SigApp} (s : Session program app) :
-    (retire s).calls = s.calls := rfl
 
 theorem bindCall_calls {program : Api.Program} {app : SigApp} (s : Session program app)
     (call : Call) (token : Nat) : (bindCall s call token).session.calls = s.calls := by
@@ -546,9 +443,6 @@ Steps of `view_funded` (`src/Effect4/Laws/Api/Live.lean`): every transition but 
 application keeps `funded`, an applied one conjoins whether its step had enough command fuel at a
 live machine, and a control that progressed had enough fuel at a live machine. Concept
 `translation-simulation`; the proposed claim `view-funded`. They say nothing of a run's tape. -/
-
-theorem retire_funded {program : Api.Program} {app : SigApp} (s : Session program app) :
-    (retire s).funded = s.funded := rfl
 
 theorem bindCall_funded {program : Api.Program} {app : SigApp} (s : Session program app)
     (call : Call) (token : Nat) : (bindCall s call token).session.funded = s.funded := by

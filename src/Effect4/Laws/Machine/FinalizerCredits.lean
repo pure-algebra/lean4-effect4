@@ -100,20 +100,6 @@ theorem passPushed_le (choose : ν → Bool) (demand : Arm) (skip : Bool)
   have shared := FrameWeights.passPushed_le (weightModel choose) demand skip fiber none
   simpa only [weightModel_stack, weightModel_answer, pop, Nat.add_comm] using shared
 
-/-- Joining a hook pop to the remaining traversal retains one combined credit bound. -/
-theorem joinPushed_le (choose : ν → Bool) (demand : Arm) (skip : Bool)
-    (fiber : FrameFiber ν σ β ε δ ι α) (rest : List (Prim ν σ β ε δ ι α))
-    (tail : FramePop ν σ β ε δ ι α)
-    (bound : pop choose tail ≤ stack choose rest + stack choose fiber.stack) :
-    pop choose (FrameFiber.joinPushed demand skip fiber rest tail) ≤
-      stack choose rest + stack choose fiber.stack := by
-  have pushed := passPushed_le choose demand skip fiber
-  unfold FrameFiber.joinPushed
-  split
-  · exact bound
-  · simp only [pop, stack, List.countP_append] at pushed ⊢
-    omega
-
 /-- Every popped finalizer credit is transferred once or discarded. -/
 theorem popFrom_le (choose : ν → Bool) (demand : Arm) (skip : Bool) :
     ∀ (frames : List (Prim ν σ β ε δ ι α)) (fiber : FrameFiber ν σ β ε δ ι α),

@@ -837,7 +837,6 @@ theorem natVal?_exact {j : Json} {v : Val} (h : natVal? j = some v) : natJson v 
     simp only [natJson, if_pos hbound]
   · exact nomatch hv
 
-
 /-! ## Exactness of the two wires of the integers packet (slice 3): `int` and `number` -/
 
 /-- A datum whose sign bit is set is at least the sign bit. A step of `negJson_of_nat?`. -/
@@ -1680,33 +1679,6 @@ theorem decode_policy (names : KeyNames) (t : Ty) (j : Json) :
     decode names t j = (Codec.decodeRaw names (Codec.layout t.normalize) j).filter
       (fun v => Val.hasTy v t.normalize) := rfl
 
-/-- The exact three checks behind a successful encoding. -/
-theorem encode_eq_some {names : KeyNames} {t : CTy} {v : Val} {j : Json} :
-    encode names t.toRaw v = some j ↔
-      Val.hasTy v t.toRaw = true ∧ Codec.encodeRaw names (Codec.layout t.toRaw) v = some j ∧
-        Codec.decodeRaw names (Codec.layout t.toRaw) j = some v := by
-  have hn : t.toRaw.normalize = t.toRaw := t.property
-  rw [encode_policy, hn]
-  constructor
-  · intro h
-    split at h
-    · rename_i ht
-      cases he : Codec.encodeRaw names (Codec.layout t.toRaw) v with
-      | none => rw [he] at h; exact nomatch h
-      | some k =>
-        rw [he] at h
-        dsimp only at h
-        split at h
-        · rename_i hd
-          cases h
-          exact ⟨ht, rfl, hd⟩
-        · exact nomatch h
-    · exact nomatch h
-  · rintro ⟨ht, he, hd⟩
-    rw [if_pos ht, he]
-    dsimp only
-    rw [if_pos hd]
-
 /-- Executable admission is exactly the successful domain of the checked encoder. -/
 theorem encode_isSome_iff {names : KeyNames} {t : CTy} {v : Val} :
     (encode names t.toRaw v).isSome = true ↔ Ty.isCodecValue names t.toRaw v = true := by
@@ -1810,18 +1782,5 @@ names: a defect inside an exit or a cause included (`Codec.encodeDefect`). -/
 theorem encode_injective {names : KeyNames} {t : CTy} {v w : Val} {j : Json}
     (hv : encode names t.toRaw v = some j) (hw : encode names t.toRaw w = some j) : v = w := by
   exact Option.some.inj ((decode_of_encode hv).symm.trans (decode_of_encode hw))
-
-/-- All strings cross the JSON boundary, not merely the finite examples in the battery. -/
-theorem encode_string (names : KeyNames) (s : String) :
-    encode names .string (.str s) = some (.str s) := by
-  change (if some (Val.str s : Val) = some (.str s) then some (Json.str s) else none) = _
-  rw [if_pos rfl]
-
-theorem encode_bool (names : KeyNames) (b : Bool) :
-    encode names .bool (.bool b) = some (.bool b) := by
-  change (if some (Val.bool b : Val) = some (.bool b) then some (Json.bool b) else none) = _
-  rw [if_pos rfl]
-
-theorem encode_unit (names : KeyNames) : encode names .unit .unit = some .null := rfl
 
 end Effect4.Schema

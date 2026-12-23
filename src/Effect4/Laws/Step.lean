@@ -138,7 +138,6 @@ theorem check_mono {r₁ r₂ : List (String × Bool × Ty) → Bool} {a₁ a₂
   | _, _, .isZero a, h => check_mono hf hr ha a h
   | _, _, .pair a b, h => and_intro (check_mono hf hr ha a (and_true h).1) (check_mono hf hr ha b (and_true h).2)
 
-
   | _, _, .fst p, h => check_mono hf hr ha p h
   | _, _, .snd p, h => check_mono hf hr ha p h
   | _, _, .some a, h => check_mono hf hr ha a h
@@ -398,7 +397,6 @@ theorem tree_exists : ∀ {Γ : List Ty} {t : Ty} (e : Step Γ t)
         fun b => Except.ok (Term.fold Option.none l i b)) = _
     rw [hl, hi, hb]
     rfl
-
 
   | _, _, .record (fs := fs) fields, src, env, path, hin => by
     obtain ⟨trees, htrees⟩ := trees_exist fields hin
@@ -677,7 +675,6 @@ theorem sound_core : ∀ {Γ : List Ty} {vs : Inputs L Γ}
       exact fold_eval_image (imageAt L item) (imageAt L acc)
         (fun a i => body.eval (Γ := acc :: item :: Γ) L ((a, (i, vs)) : Inputs L (acc :: item :: Γ))) vals bt evaluates (xs.eval L vs) (init.eval L vs)
 
-
   | _, vs, src, env, path, vals, hin, _, .record (fs := fs) fields, h, req =>
     reads_record_image L fs _ (of_decide_eq_true (and_true h).1)
       (fields_names fields src) (sound_fields hin fields (and_true (and_true h).2).2 req)
@@ -796,7 +793,6 @@ theorem facts_of_normal : ∀ {Γ : List Ty} {s : Ty} (e : Step Γ s), e.normal 
     ⟨facts_of_normal xs (and_true (and_true h).1).1,
       facts_of_normal init (and_true (and_true h).1).2, facts_of_normal body (and_true h).2⟩
 
-
   | _, _, .record fields, h =>
     ⟨Ty.normalize_of_certNormal _ (and_true h).1,
       Option.isNone_iff_eq_none.mp (and_true (and_true h).2).1,
@@ -896,7 +892,6 @@ theorem typed_core (atoms : sig.atomOf = nativeAtomTy) : ∀ {Γ : List Ty} {src
       rw [hlt, hit, hbt]
       rfl
     · exact argTy_fold_intro const hle hie (Ty.subN_refl acc) hbe (Ty.subN_refl acc)
-
 
   | _, src, env, path, types, hin, _, .record (fs := fs) fields, h, req =>
     types_record_declared sig fs (ascending_of_normal h.1) h.1 h.2.1
@@ -1078,15 +1073,6 @@ theorem eval_ite (L : Leaves) (vs : Inputs L Γ) {t : Ty} (c : Step Γ .bool) (a
     intro test
     cases test <;> rfl
   exact chosen (c.eval L vs)
-
-/-- The fold denotation uses the body at the accumulator, item and captured inputs.
-A helper of step-language-sound for module value equations. -/
-theorem eval_fold (L : Leaves) (vs : Inputs L Γ) {acc item : Ty}
-    (xs : Step Γ (.list item)) (init : Step Γ acc) (body : Step (acc :: item :: Γ) acc) :
-    (Step.fold xs init body).eval L vs =
-      (xs.eval L vs).foldl
-        (fun a i => body.eval (Γ := acc :: item :: Γ) L
-          ((a, (i, vs)) : Inputs L (acc :: item :: Γ))) (init.eval L vs) := rfl
 
 /-! ## A caller's terms, input by input -/
 

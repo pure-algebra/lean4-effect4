@@ -10,7 +10,6 @@ namespace Effect4.Program.Typed
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Sched Effect4.Program.Denote
 open Effect4.Laws.Effects
 
-
 /-! ## The definition block (decisions row 328)
 
 A block stands at the root of the program. Its bodies are child `0`, a spine whose head is child
@@ -162,8 +161,6 @@ An arm reads the induction through its children only: a child's denotation is ty
 world `J` ranges over and every point at the child's path with the arm's remaining fuel
 (`ChildDenotes`). The continuations a guard runs are typed at later worlds, so a child is used at
 the world its point is built at, with the point's environment and view moved there. -/
-
-
 
 /-! ### The value-decided fork (`select`) -/
 
@@ -511,13 +508,6 @@ theorem fits_exitErr_causeOf {w : World} {e : Ty} {c : CauseV} (h : FitsCause w 
     | none => False)
   rw [Val.cause?_exitErr]
   exact h
-
-/-- The context read, typed at the context type. -/
-theorem getContext_typed (root : ProgramSource) (w : World) :
-    TypedProg root w (EffTy.pure Ty.context) (fiberValR .getContext rfl) :=
-  TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ _ _ h => nomatch h) (.handle Ty.contextTarget) rfl
-    (fun w' _ ans post => .pure (strongExit_success w' _ ans post))
 
 /-- The denotation at a node the fiber action table resolves: `denoteAction` at that action. -/
 theorem denoteAction_of (root : NativeEff) (p : Point) {a : NAction}
@@ -2539,12 +2529,6 @@ theorem kind_ne_program_of_sync {op : NativeOp} (h : NativeOp.kind op = .sync) :
   rw [h]
   decide
 
-/-- The checker's order places a type below its double normal form. -/
-theorem subN_normalize₂ {a b : Ty} (h : Ty.subN a b = true) :
-    Ty.subN a b.normalize.normalize = true := by
-  rw [Ty.subN_normalize_right, Ty.subN_normalize_right]
-  exact h
-
 /-- The checker's order places a type below its normal form: a step of `deferredAwait_arm`,
 which widens a promise's declared columns to the node's instance. -/
 theorem subN_normalize₁ {a b : Ty} (h : Ty.subN a b = true) : Ty.subN a b.normalize = true := by
@@ -3078,13 +3062,6 @@ theorem servicesFit_mono {w w' : World} (ord : w.leHost w') {ctx : Env.Ctx}
     (h : ServicesFit w ctx) : ServicesFit w' ctx :=
   servicesFit_map ord.1.2.1 ord.1.2.2.1 ord.1.2.2.2.1 ord.2 ord.1.1.2
     (serviceTy_of_le ord.1) h
-
-/-- The context set, at a context whose services fit, answers `unit`. -/
-theorem setContext_typed (root : ProgramSource) {w : World} {ctx : Ctx}
-    (h : ServicesFit w ctx.services) :
-    TypedProg root w (EffTy.pure .unit) (fiberValR (.setContext ctx) rfl) :=
-  TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ _ _ h => nomatch h) () h (fun _ _ _ post => unitAnswer_typed root post)
 
 section ServiceArms
 

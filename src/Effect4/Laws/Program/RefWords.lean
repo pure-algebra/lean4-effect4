@@ -53,19 +53,6 @@ def run (labels : List Annotation) (heap : RefHeap) : RefHeap :=
 def cells (labels : List Annotation) : List RefKey :=
   labels.filterMap fun label => label.2.bind fun row => row.1.refFootprint row.2
 
-theorem cells_append (left right : List Annotation) :
-    cells (left ++ right) = cells left ++ cells right := by
-  simp only [cells, List.filterMap_append]
-
-theorem path_fold {before after : RefHeap} {labels : List Annotation}
-    (path : Contracts.Path Edge before after labels) : run labels before = after := by
-  induction path with
-  | nil => rfl
-  | cons edge tail ih =>
-    change run _ (applyRow _ _) = _
-    rw [edge.applies]
-    exact ih
-
 theorem Edge.refPeek_other {before after : RefHeap} {label : Annotation}
     (edge : Edge before after label) (cell : RefKey)
     (outside : label.2.bind (fun row => row.1.refFootprint row.2) ≠ some cell) :
@@ -75,34 +62,12 @@ theorem Edge.refPeek_other {before after : RefHeap} {label : Annotation}
   | sync label op answer before after source actual =>
     exact syncOpStep_refPeek_other actual cell outside
 
-theorem path_refPeek_other {before after : RefHeap} {labels : List Annotation}
-    (path : Contracts.Path Edge before after labels) (cell : RefKey)
-    (outside : cell ∉ cells labels) : refPeek after cell = refPeek before cell := by
-  induction path with
-  | nil => rfl
-  | @cons before middle after label labels edge tail ih =>
-    have missing : label.2.bind (fun row => row.1.refFootprint row.2) ≠ some cell := by
-      intro present
-      apply outside
-      exact List.mem_filterMap.mpr ⟨label, List.mem_cons_self, present⟩
-    have rest : cell ∉ cells labels := by
-      intro member
-      apply outside
-      obtain ⟨other, held, found⟩ := List.mem_filterMap.mp member
-      exact List.mem_filterMap.mpr ⟨other, List.mem_cons_of_mem _ held, found⟩
-    exact (ih rest).trans (edge.refPeek_other cell missing)
-
 /-- The annotation strengthens the existing labelled word without changing its frame relation. -/
 def Certified (m : NativeMachine) (f : NFrame) (n : NativeMachine) (g : NFrame) : Prop :=
   ∃ labels : List Annotation,
     LabelledMoves (labels.map Prod.fst) f g ∧
     Contracts.Path Edge m.state.refs n.state.refs labels ∧
     n.trace = m.trace ++ events (labels.map Prod.fst)
-
-theorem Certified.traced {m n : NativeMachine} {f g : NFrame}
-    (certified : Certified m f n g) : TracedMoves m f n g := by
-  obtain ⟨labels, shape, _, trace⟩ := certified
-  exact ⟨labels.map Prod.fst, shape, trace⟩
 
 theorem quiet_path {labels : List MoveLabel} (heap : RefHeap) :
     Contracts.Path Edge heap heap (labels.map fun label => (label, none)) := by

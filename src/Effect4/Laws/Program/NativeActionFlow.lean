@@ -40,14 +40,6 @@ theorem masked_path (world : World) (input output : Kind) (frame : FrameFiber Ef
   · exact ⟨code, .cons mask stack⟩
   · exact ⟨code, stack⟩
 
-/-- The earlier existential result is a projection of the exact action input path. -/
-theorem masked_family (world : World) (input output : Kind) (frame : FrameFiber EffName EffThunk Val Err Defect FiberId Ann)
-    (body : NCode) (code : model.code world input body)
-    (mask : Edge world input input (.setInterruptible true))
-    (stack : Contracts.Path (Edge world) input output frame.stack) :
-    FamilyResult model Edge world output body frame.uninterruptible.stack  := by
-  exact ⟨input, masked_path model Edge world input output frame body code mask stack⟩
-
 /-- Enabling interruption either enters the body or delivers the actual pending cause. -/
 theorem interruptible_path (world : World) (input output : Kind)
     (frame : FrameFiber EffName EffThunk Val Err Defect FiberId Ann) (body : NCode)
@@ -68,17 +60,6 @@ theorem interruptible_path (world : World) (input output : Kind)
       simp only [FrameFiber.setFiberInterruptible, actual]
       exact ⟨model.failure world input cause (causes cause), .cons mask stack⟩
 
-/-- The earlier existential result is a projection of the exact action input path. -/
-theorem interruptible_family (world : World) (input output : Kind)
-    (frame : FrameFiber EffName EffThunk Val Err Defect FiberId Ann) (body : NCode)
-    (code : model.code world input body)
-    (mask : Edge world input input (.setInterruptible false))
-    (causes : ∀ cause, model.cause world input cause)
-    (stack : Contracts.Path (Edge world) input output frame.stack) :
-    FamilyResult model Edge world output (frame.interruptibleRegion.2.getD body)
-      frame.interruptibleRegion.1.stack  := by
-  exact ⟨input, interruptible_path model Edge world input output frame body code mask causes stack⟩
-
 /-- The countdown keeps the old current code when parked and its actual cancellation edge. -/
 theorem countdown_path (root : NativeEff) (view) (table : RowTable)
     (world : World) (input output : Kind) (m : NativeMachine) (fiber : SourceFiber)
@@ -97,27 +78,11 @@ theorem countdown_path (root : NativeEff) (view) (table : RowTable)
   · exact ⟨answer _, stack⟩
   · exact ⟨code, .cons cancel stack⟩
 
-/-- The earlier existential result is a projection of the exact action input path. -/
-theorem countdown_family (root : NativeEff) (view) (table : RowTable)
-    (world : World) (input output : Kind) (m : NativeMachine) (fiber : SourceFiber)
-    (targets : List FiberId) (resume : Resume EffName) (failFast : Bool)
-    (code : model.code world input fiber.frame.current)
-    (stack : Contracts.Path (Edge world) input output fiber.frame.stack)
-    (answer : ∀ exits, model.code world input (countdownPark.resumePrim (interpAt root view table) resume exits))
-    (cancel : Edge world input input
-      (.asyncFinalizer ((interpAt root view table).cancelName (interpAt root view table).parkCancelName fiber.id m.nextToken))) :
-    let next := (countdownParkEdits (interpAt root view table) m fiber targets resume failFast).2.1
-    FamilyResult model Edge world output next.frame.current next.frame.stack  := by
-  exact ⟨input, countdown_path model Edge root view table world input output m fiber targets resume failFast code stack answer cancel⟩
-
 /-- Only a mask body becomes the acting parent's current code; other programs belong to children. -/
 def ParentProgramsWith (races parallel : Prop) (P : NCode → Prop) : NAction → Prop :=
   ActionProgramsWith races parallel (fun role code => match role with
     | .maskBody => P code
     | .forkBody | .entrantBody => True)
-
-/-- The lexical source instance retains its existing action permissions. -/
-abbrev ParentProgramsAt (root : NativeEff) := ParentProgramsWith (RaceAllowed root) (ParallelAllowed root)
 
 /-- Every native action retains the parent's actual saved path at its supplied post-operation world.
 The caller proves the store transfer separately; no arbitrary current-code monotonicity is assumed. -/
@@ -212,42 +177,5 @@ theorem with_fiber_parent_path {races parallel : Prop} (root : NativeEff) (view)
     · exact ⟨code, stack⟩
   case getInterruptible =>
     exact masked_path model Edge world input output fiber.frame _ (success _) (facts.mask true) stack
-
-/-- Existing callers may continue supplying every action-program role at the parent's class. -/
-theorem with_fiber_path (root : NativeEff) (view) (table : RowTable)
-    (world : World) (input output : Kind) (m : NativeMachine) (fiber : SourceFiber)
-    (yielding : Bool) (action : NAction)
-    (facts : ActionFlowFacts model Edge root view table world input)
-    (code : model.code world input fiber.frame.current)
-    (stack : Contracts.Path (Edge world) input output fiber.frame.stack)
-    (source : ActionProgramsAt root (fun _ => model.code world input) action)
-    (closed : ∀ scope exit state program,
-      (interpAt root view table).closeScope scope exit fiber.frame.interruptible fiber.id m.state = some (state, some program) →
-      model.code world input program) :
-    let next := evaluatePrim.withFiber (interpAt root view table) m fiber yielding action
-    model.code world input next.fiber.frame.current ∧
-      Contracts.Path (Edge world) input output next.fiber.frame.stack := by
-  apply with_fiber_parent_path (races := RaceAllowed root) (parallel := ParallelAllowed root) model Edge root view table world input output m fiber yielding action
-    facts code stack _ closed
-  apply ActionProgramsAt.mono root _ source
-  intro role program owned
-  cases role
-  case maskBody => exact owned
-  all_goals trivial
-
-/-- The earlier existential result is a projection of the exact action input path. -/
-theorem with_fiber_family (root : NativeEff) (view) (table : RowTable)
-    (world : World) (input output : Kind) (m : NativeMachine) (fiber : SourceFiber)
-    (yielding : Bool) (action : NAction)
-    (facts : ActionFlowFacts model Edge root view table world input)
-    (code : model.code world input fiber.frame.current)
-    (stack : Contracts.Path (Edge world) input output fiber.frame.stack)
-    (source : ActionProgramsAt root (fun _ => model.code world input) action)
-    (closed : ∀ scope exit state program,
-      (interpAt root view table).closeScope scope exit fiber.frame.interruptible fiber.id m.state = some (state, some program) →
-      model.code world input program) :
-    let next := evaluatePrim.withFiber (interpAt root view table) m fiber yielding action
-    FamilyResult model Edge world output next.fiber.frame.current next.fiber.frame.stack  := by
-  exact ⟨input, with_fiber_path model Edge root view table world input output m fiber yielding action facts code stack source closed⟩
 
 end Effect4.Program.SourceScope

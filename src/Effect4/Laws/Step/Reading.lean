@@ -151,7 +151,6 @@ theorem reads_app {atom : String} {args : List TermSrc} {env : Env} {path : List
     rw [evalTerms_ok vals ts vs values]
     exact answer
 
-
 /-- A required field reads what the record holds under the name. -/
 theorem reads_field {target : TermSrc} {env : Env} {path : List Nat} {vals : List Val}
     {record v : Val} {name : String} (htarget : Reads target env path vals record)
@@ -439,11 +438,6 @@ theorem captured_answer {outer env : Env} {path : List Nat} {vals : List Val} {i
     Captured (minted (outer.mint "answer")) env path vals v :=
   captured_minted bound held (mint_acc_ne_answer env outer) (mint_item_ne_answer env outer)
 
-/-- A literal is a caller's term under a step's folds. -/
-theorem captured_lit (value : Lit) (env : Env) (path : List Nat) (vals : List Val) {v : Val}
-    (h : value.toVal = some v) : Captured (lit value) env path vals v :=
-  ⟨reads_lit value env path vals h, fun acc item => reads_lit value _ path (vals ++ [acc, item]) h⟩
-
 /-- **A fold with minted binders reads its fold.** The list and the initial value read at the
 scope. The body, under the two binders, has one tree, and the fold of its values over the
 list's elements answers. -/
@@ -469,7 +463,6 @@ theorem reads_foldWith {list init : TermSrc} {body : TermSrc → TermSrc → Ter
       xs.foldlM (fun acc item => evalTerm (vals ++ [acc, item]) bodyTree) s) = _
     rw [Option.bind_some, initValue, Option.bind_some]
     exact folded
-
 
 /-- A fold over the encoding of a model list, with a model of its accumulator: where the body
 reads the model's step on every accumulator and element, the fold reads the model's fold. The
@@ -532,12 +525,10 @@ theorem atom_get (xs : List Val) (i : Nat) :
         | some v => Store.Val.some v
         | none => Store.Val.none) := rfl
 theorem atom_pair (a b : Val) : nativeAtom "pair" [a, b] = some (Val.list [a, b]) := rfl
-theorem atom_tuple (vs : List Val) : nativeAtom "tuple" vs = some (Val.list vs) := rfl
 theorem atom_sameHandle (k k' : DeferredKey) :
     nativeAtom "sameHandle" [Val.promise k, Val.promise k'] =
       some (Val.bool (decide (k = k'))) :=
   Effect4.Program.Typed.sameHandle_promises k k'
-
 
 /-! ## The words of a step term -/
 
@@ -556,11 +547,6 @@ theorem reads_some {a : TermSrc} {v : Val} (ha : Reads a env path vals v) :
 theorem reads_len {xs : TermSrc} {items : List Val} (hxs : Reads xs env path vals (Val.list items)) :
     Reads (len xs) env path vals (Val.nat items.length) :=
   reads_app (.cons hxs .nil) (atom_length items)
-
-theorem reads_isEmpty {xs : TermSrc} {items : List Val}
-    (hxs : Reads xs env path vals (Val.list items)) :
-    Reads (isEmpty xs) env path vals (Val.bool (decide (items.length = 0))) :=
-  reads_app (.cons (reads_len hxs) .nil) (atom_isZero items.length)
 
 theorem reads_notT {b : TermSrc} {value : Bool} (hb : Reads b env path vals (Val.bool value)) :
     Reads (notT b) env path vals (Val.bool (!value)) :=
@@ -628,21 +614,6 @@ theorem reads_sub {a b : TermSrc} {x y : Nat} (ha : Reads a env path vals (Val.n
     Reads (app "sub" [a, b]) env path vals (Val.nat (x - y)) :=
   reads_app (.cons ha (.cons hb .nil)) (atom_sub x y)
 
-theorem reads_minT {a b : TermSrc} {x y : Nat} (ha : Reads a env path vals (Val.nat x))
-    (hb : Reads b env path vals (Val.nat y)) :
-    Reads (minT a b) env path vals (Val.nat (Nat.min x y)) := by
-  refine (reads_ifT (reads_lt ha hb) ha hb).to ?_
-  by_cases less : x < y
-  · rw [decide_eq_true less, if_pos rfl]
-    show Val.nat x = Val.nat (if x ≤ y then x else y)
-    rw [if_pos (Nat.le_of_lt less)]
-  · have ge : y ≤ x := Nat.le_of_not_lt less
-    rw [decide_eq_false less, if_neg Bool.false_ne_true]
-    show Val.nat y = Val.nat (if x ≤ y then x else y)
-    by_cases le : x ≤ y
-    · rw [if_pos le, Nat.le_antisymm le ge]
-    · rw [if_neg le]
-
 theorem reads_head {xs : TermSrc} {items : List Val}
     (hxs : Reads xs env path vals (Val.list items)) :
     Reads (app "get" [xs, nat 0]) env path vals
@@ -654,15 +625,6 @@ theorem reads_head {xs : TermSrc} {items : List Val}
 theorem reads_pair {a b : TermSrc} {x y : Val} (ha : Reads a env path vals x)
     (hb : Reads b env path vals y) : Reads (app "pair" [a, b]) env path vals (Val.tuple [x, y]) :=
   reads_app (.cons ha (.cons hb .nil)) (atom_pair x y)
-
-theorem reads_tuple2 {a b : TermSrc} {x y : Val} (ha : Reads a env path vals x)
-    (hb : Reads b env path vals y) : Reads (tuple [a, b]) env path vals (Val.tuple [x, y]) :=
-  reads_app (.cons ha (.cons hb .nil)) (atom_tuple [x, y])
-
-theorem reads_tuple3 {a b c : TermSrc} {x y z : Val} (ha : Reads a env path vals x)
-    (hb : Reads b env path vals y) (hc : Reads c env path vals z) :
-    Reads (tuple [a, b, c]) env path vals (Val.tuple [x, y, z]) :=
-  reads_app (.cons ha (.cons hb (.cons hc .nil))) (atom_tuple [x, y, z])
 
 theorem reads_add {a b : TermSrc} {x y : Nat} (ha : Reads a env path vals (Val.nat x))
     (hb : Reads b env path vals (Val.nat y)) :

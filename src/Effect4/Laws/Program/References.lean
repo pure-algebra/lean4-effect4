@@ -45,21 +45,6 @@ theorem child_setChild_ne {node result replacement : Node Op} {index other : Nat
         | zero => aesop
         | succ other => rfl
 
-/-- Reinstalling an immediate child leaves its parent unchanged. -/
-theorem setChild_self {node old : Node Op} {index : Nat}
-    (found : node.child index = some old) : node.setChild index old = some node := by
-  unfold child at found
-  split at found <;> cases found
-  all_goals rfl
-
-/-- A second replacement of the same child overwrites the first, including refusals. -/
-theorem setChild_overwrite {node result replacement : Node Op} {index : Nat}
-    (updated : node.setChild index replacement = some result) (last : Node Op) :
-    result.setChild index last = node.setChild index last := by
-  unfold setChild at updated
-  split at updated <;> cases updated
-  all_goals cases last <;> rfl
-
 /-- A child can be replaced by any node of the same sort. -/
 theorem setChild_exists {node old replacement : Node Op} {index : Nat}
     (found : node.child index = some old)
@@ -124,41 +109,6 @@ theorem replaceAt_exists {node old replacement : Node Op} {path : List Nat}
           obtain ⟨next', changed⟩ := ih oldNode
           obtain ⟨result, set⟩ := setChild_exists first (replaceAt_spec changed).2.1
           exact ⟨result, by simpa only [replaceAt, first, Option.bind_some, changed] using set⟩
-
-/-- Putting back exactly the addressed node makes no structural change. -/
-theorem replaceAt_self {node old : Node Op} {path : List Nat}
-    (found : node.at_ path = some old) : node.replaceAt path old = some node := by
-  induction path generalizing node with
-  | nil => cases found; simp only [replaceAt, ↓reduceIte]
-  | cons index path ih =>
-      cases first : node.child index with
-      | none => simp only [at_, first, Option.bind_none, reduceCtorEq] at found
-      | some next =>
-          have oldNode : next.at_ path = some old := by
-            simpa only [at_, first, Option.bind_some] using found
-          simpa only [replaceAt, first, Option.bind_some, ih oldNode] using setChild_self first
-
-/-- A second edit at the same path overwrites the first, including a wrong-sort refusal. -/
-theorem replaceAt_overwrite {node result replacement : Node Op} {path : List Nat}
-    (updated : node.replaceAt path replacement = some result) (last : Node Op) :
-    result.replaceAt path last = node.replaceAt path last := by
-  induction path generalizing node result with
-  | nil =>
-      have sorts := (replaceAt_spec updated).2.1
-      simp only [replaceAt, sorts]
-  | cons index path ih =>
-      cases first : node.child index with
-      | none => simp only [replaceAt, first, Option.bind_none, reduceCtorEq] at updated
-      | some next =>
-          cases changed : next.replaceAt path replacement with
-          | none => simp only [replaceAt, first, Option.bind_some, changed, Option.bind_none, reduceCtorEq] at updated
-          | some next' =>
-              have set : node.setChild index next' = some result := by
-                simpa only [replaceAt, first, Option.bind_some, changed] using updated
-              simp only [replaceAt, (setChild_spec set).1, first, Option.bind_some, ih changed]
-              cases next.replaceAt path last with
-              | none => rfl
-              | some final => exact setChild_overwrite set final
 
 /-- Paths that split at different children below a common ancestor are independent.
 An ancestor or descendant is deliberately excluded: replacing an ancestor can erase paths. -/

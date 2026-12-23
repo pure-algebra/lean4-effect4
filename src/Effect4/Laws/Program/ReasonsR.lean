@@ -73,16 +73,6 @@ theorem listRel_filterMap {α β γ : Type} {R : α → β → Prop} {xs : List 
   | nil => rfl
   | cons hab _ ih => simp only [List.filterMap_cons, hf _ _ hab, ih]
 
-theorem listRel_filter_map {α β γ : Type} {R : α → β → Prop} {xs : List α} {ys : List β}
-    (h : ListRel R xs ys) {p : α → Bool} {q : β → Bool} {f : α → γ} {g : β → γ}
-    (hp : ∀ x y, R x y → p x = q y) (hf : ∀ x y, R x y → f x = g y) :
-    (xs.filter p).map f = (ys.filter q).map g := by
-  induction h with
-  | nil => rfl
-  | cons hab _ ih =>
-    simp only [List.filter_cons, hp _ _ hab]
-    split <;> simp only [List.map_cons, hf _ _ hab, ih]
-
 theorem hasRunnable_eq_ref {e : NativeEff} {m : NativeMachine} {r : RState}
     (h : BookMeans (CodeMeans e) (Means e) m r) : hasRunnable m = hasRunnableR r := by
   apply listRel_any h.fibers
@@ -124,13 +114,6 @@ theorem hostReasons_eq_ref {e : NativeEff} {m : NativeMachine} {r : RState}
 theorem timerReasons_eq_ref {e : NativeEff} {m : NativeMachine} {r : RState}
     (h : BookMeans (CodeMeans e) (Means e) m r) : timerReasons m = timerReasonsR r := by
   simp only [timerReasons, timerReasonsR, h.state]
-
-theorem filter_compile_map {α : Type} (xs : List α) (id : α → FiberId) :
-    (xs.map fun x => FrontierReason.compileFuel (id x)).filter nonCompile = [] := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => simpa only [List.map_cons, List.filter_cons, nonCompile, Bool.false_eq_true,
-      ↓reduceIte] using ih
 
 theorem filter_compileReasons (m : NativeMachine) : (compileReasons m).filter nonCompile = [] := by
   unfold compileReasons
@@ -193,24 +176,6 @@ theorem replayReasons_eq_ref (e : NativeEff) (compileFuel fuel : Nat)
   letI := evaluatorFor e
   letI := termEvaluatorFor e
   exact replayRel_reasons_nonCompile (replay_rel e compileFuel fuel tape)
-
-/-- The remaining per-fiber compile observation obligation, kept separate from BookMeans. -/
-def CompileBook (m : NativeMachine) (r : RState) : Prop :=
-  ListRel (fun f g => f.id = g.id ∧
-    isCompileFrontier f.frame.current = isCompileFrontierR g.frame.current) m.fibers r.fibers
-
-theorem compileReasons_eq_ref {m : NativeMachine} {r : RState} (h : CompileBook m r) :
-    compileReasons m = compileReasonsR r := by
-  apply listRel_filterMap h
-  intro f g hf
-  rw [hf.1, hf.2]
-
-theorem book_reasons_eq_ref {e : NativeEff} {m : NativeMachine} {r : RState}
-    (h : BookMeans (CodeMeans e) (Means e) m r) (hc : CompileBook m r) (why : Exhaustion) :
-    frontierReasons why m = reasonsR why r := by
-  simp only [frontierReasons, reasonsR, compileReasons_eq_ref hc,
-    hostReasons_eq_ref h, timerReasons_eq_ref h, hasRunnable_eq_ref h, h.armed]
-  cases why <;> rfl
 
 /-- The public replay exposes the driver's reason projection. -/
 theorem replay_reasons (e : NativeEff) (fuel : Nat) (tape : List Api.Decision)

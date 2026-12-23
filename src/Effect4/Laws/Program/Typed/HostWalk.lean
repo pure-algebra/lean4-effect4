@@ -204,22 +204,6 @@ theorem deliverR_cases (interp : RInterp) (m : RState) (f : RFiber) (yielding : 
     · exact .inl rfl
   | failure c => exact .inl rfl
 
-/-- A delivery (`deliverR`) changes only the fiber's frame, nests nothing, keeps the machine and
-the yield latch, and ends `continue_` or `finished` with the walk's exit. -/
-theorem deliverR_shape (interp : RInterp) (m : RState) (f : RFiber) (yielding : Bool) (ex : ExitV) :
-    (deliverR interp m f yielding ex).machine = m ∧ (deliverR interp m f yielding ex).nested = [] ∧
-      (deliverR interp m f yielding ex).yielding = yielding ∧
-      (deliverR interp m f yielding ex).fiber =
-        { f with frame := (deliverR interp m f yielding ex).fiber.frame } ∧
-      (deliverR interp m f yielding ex).outcome =
-        outcomeOfWalk (walkExit (deliverR interp m f yielding ex).outcome) := by
-  rcases deliverR_cases interp m f yielding ex with h | h <;> rw [h]
-  · unfold walkIter
-    generalize popR interp ex f.frame.stack { f.frame with deferredInterrupt := false } = r
-    obtain ⟨frame, o⟩ := r
-    cases o <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-
 /-- **A delivery through a host stack is typed** (`deliverR`): a success with a deferred interrupt
 installs the recorded pending cause as typed code over the unchanged stack; otherwise the walk
 from the frame with the deferred flag cleared (`popR_hostTyped`). -/

@@ -64,45 +64,10 @@ def BehR (program : NativeEff) (commandFuel : Nat) (m : RState)
   letI := termEvaluatorFor program
   Beh (interpR program) m tape commandFuel h
 
-theorem loadR_current (e : NativeEff) (fuel : Nat) :
-    (loadR e fuel).fibers.map (fun f => f.frame.current) =
-      [denoteR e e (rootPoint fuel)] := rfl
-
-theorem obsR_load (e : NativeEff) (fuel : Nat) :
-    obsR (loadR e fuel) = ⟨[(Api.root, none)], Stores.empty⟩ := rfl
-
-theorem interpR_answerCode (e : NativeEff) (answer : Completion Val Err Defect FiberId Ann) :
-    (interpR e).answerCode answer = denoteCompletion answer := rfl
-
-theorem interpR_body (e : NativeEff) (body : Body) :
-    bodyR (interpR e) body = denoteBody e body := by
-  cases body <;> rfl
-
-theorem evaluateR_pure (interp : RInterp) (m : RState) (f : RFiber) (yielding : Bool) (ex : ExitV) :
-    evaluateR interp m (answerR f (.pure ex)) yielding =
-      prepareIterR (deliverR interp m (answerR f (.pure ex)) yielding ex) := rfl
-
 theorem evaluateR_frontier (interp : RInterp) (m : RState) (f : RFiber) (yielding : Bool)
     (reason : PendingReason) (at_ : Point) (k : ExitV → RProgram) :
     evaluateR interp m (answerR f (.vis (.inr (.frontier reason at_)) k)) yielding =
       ⟨m, answerR f (.vis (.inr (.frontier reason at_)) k), yielding, .continue_, [], []⟩ := rfl
-
-/-- The store answer waits for due resumes before the shared loop delivers it; the
-continuation is installed directly, with no saved slot. -/
-theorem evaluateR_store (interp : RInterp) (m : RState) (f : RFiber) (yielding : Bool)
-    (op : SyncOp) (k : Val → RProgram) (state : Stores) (value : Val)
-    (h : syncOpStep op m.state = some (state, value)) :
-    evaluateR interp m (answerR f (.vis (.inl op) k)) yielding =
-      ⟨{ m with state }, answerR (answerR f (.vis (.inl op) k)) (k value),
-        yielding, .answered, [.drainDue], []⟩ := by
-  simp only [evaluateR, evaluateRawR, prepareIterR, prepareR, answerR, h]
-
-/-- A malformed store request keeps the existing sync fallback. -/
-theorem evaluateR_store_missing (interp : RInterp) (m : RState) (f : RFiber) (yielding : Bool)
-    (op : SyncOp) (k : Val → RProgram) (h : syncOpStep op m.state = none) :
-    evaluateR interp m (answerR f (.vis (.inl op) k)) yielding =
-      ⟨m, answerR (answerR f (.vis (.inl op) k)) (k .unit), yielding, .answered, [], []⟩ := by
-  simp only [evaluateR, evaluateRawR, prepareIterR, prepareR, answerR, h]
 
 /-- The checkpoint returns its continuation, completing stateful callback and
 construction glue before the next counted step. The continuation is arbitrary. -/
@@ -231,14 +196,6 @@ theorem replay_externals (e : NativeEff) (fuel : Nat) (tape : List Api.Decision)
     (Api.replay e fuel tape).machine.state.externals.allocated = [] := by
   rw [replay_machine]
   exact (replay_ok (table := []) e fuel fuel tape).state.externals rfl
-
-/-- The term reference's replay allocates none either: its store is the frame replay's
-(`replay_rel`, `BookMeans.state`). -/
-theorem replayR_externals (e : NativeEff) (fuel : Nat) (tape : List Api.Decision) :
-    (replayR e fuel tape).machine.state.externals.allocated = [] := by
-  have ok := (replay_ok (table := []) e fuel fuel tape).state.externals rfl
-  rw [(ReplayRel.machine (replay_rel (table := []) e fuel fuel tape)).state] at ok
-  exact ok
 
 /-- Both sufficiency receipts agree, at any compile budget and any command budget. -/
 theorem suffices_eq_ref (e : NativeEff) (cfuel fuel : Nat) (tape : List Api.Decision)

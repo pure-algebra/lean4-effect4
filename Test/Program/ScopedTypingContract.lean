@@ -1,5 +1,6 @@
 import Effect4.Program.Native
-import Effect4.Laws.Program.ScopedTyping
+import Effect4.Program.Typing
+import Effect4.Laws.Program.Typing.Sound
 
 /-!
 # DI-63 contract: exact scoped typing

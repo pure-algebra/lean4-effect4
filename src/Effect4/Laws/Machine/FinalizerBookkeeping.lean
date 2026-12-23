@@ -195,21 +195,6 @@ theorem same_countdown (choose : ν → Bool) (interp : RunInterp ν σ β ε δ
     Same choose m (countdownPark interp m f targets resume fast).1 :=
   (ledger_same choose _ _).mp ((ledger choose).same_countdown interp m unique f targets resume fast)
 
-/-- Countdown's asynchronous callback frame contributes no finalizer registration credit. -/
-theorem countdown_credit (choose : ν → Bool) (interp : RunInterp ν σ β ε δ ι α χ St)
-    (m : RunMachine ν σ β ε δ ι α χ St) (f : RunFiber ν σ β ε δ ι α χ)
-    (targets : List FiberId) (resume : Resume ν) (fast : Bool) :
-    fiberCredits choose (countdownPark interp m f targets resume fast).2.1 = fiberCredits choose f := by
-  unfold countdownPark countdownParkEdits
-  dsimp only
-  split <;> rfl
-
-/-- Interrupt delivery changes the current code but retains every frame credit. -/
-theorem interruptRecord_credit (choose : ν → Bool) (interp : RunInterp ν σ β ε δ ι α χ St)
-    (who : Option FiberId) (extra : ReasonAnnotations α) (f : RunFiber ν σ β ε δ ι α χ) :
-    fiberCredits choose (interruptRecord interp who extra f).1 = fiberCredits choose f :=
-  (ledger choose).interruptRecord_held interp who extra f
-
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α]
 
 /-- Race allocation changes no stack or finalizer count, in either selection mode. -/
@@ -346,19 +331,5 @@ theorem atFiber_found (choose : ν → Bool) (m : RunMachine ν σ β ε δ ι �
     (id : FiberId) (f : RunFiber ν σ β ε δ ι α χ) (found : m.fiber? id = some f) :
     atFiber choose m id = fiberCredits choose f :=
   (ledger choose).atFiber_found m id f found
-
-/-- A replacement may use the credit view instead of the old row's complete metadata. -/
-theorem same_update_view (choose : ν → Bool) (m : RunMachine ν σ β ε δ ι α χ St)
-    (unique : (m.fibers.map RunFiber.id).Nodup) (next : RunFiber ν σ β ε δ ι α χ)
-    (credit : atFiber choose m next.id = fiberCredits choose next) : Same choose m (m.update next) :=
-  (ledger_same choose _ _).mp ((ledger choose).same_update_view m unique next credit)
-
-/-- A replacement that discards credits cannot overspend the registration bound. -/
-theorem update_funded_le (choose : ν → Bool) (m : RunMachine ν σ β ε δ ι α χ St)
-    (unique : (m.fibers.map RunFiber.id).Nodup) (next : RunFiber ν σ β ε δ ι α χ)
-    (credit : fiberCredits choose next ≤ atFiber choose m next.id) (funded : Funded choose m) :
-    Funded choose (m.update next) :=
-  (ledger_funded choose _).mp
-    ((ledger choose).update_funded_le m unique next credit ((ledger_funded choose _).mpr funded))
 
 end Effect4.Machine.FinalizerCredits

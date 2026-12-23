@@ -99,21 +99,4 @@ theorem evaluatePrim_effects (interp : NInterp) (machine : NativeMachine) (fiber
     cases List.mem_singleton.mp member
     exact joins target mode park _
 
-/-- Actual nonaction unparked evaluation applies no addressed edit word and nests only due draining. -/
-theorem evaluatePrim_quiet (interp : NInterp) (machine : NativeMachine) (fiber : NFiber) (yielding : Bool)
-    (unparked : interp.parkOf fiber.frame.current = none)
-    (ordinary : ∀ thunk, fiber.frame.current ≠ .withFiber thunk) :
-    QuietEffects (evaluatePrim interp machine fiber yielding) := by
-  have effects := evaluatePrim_effects interp machine fiber yielding (fun command => command = .drainDue)
-    (fun _ => False) rfl
-    (fun thunk action current _ _ => False.elim (ordinary thunk current))
-    (fun race parked => by rw [unparked] at parked; cases parked)
-    (fun target mode parked token => by rw [unparked] at parked; cases parked)
-    (fun targets parked target token => by rw [unparked] at parked; cases parked)
-  refine ⟨?_, effects.commands⟩
-  cases messages : (evaluatePrim interp machine fiber yielding).edits with
-  | nil => rfl
-  | cons message rest =>
-    exact False.elim (effects.messages message (by rw [messages]; exact List.mem_cons_self))
-
 end Effect4.Program.Moves

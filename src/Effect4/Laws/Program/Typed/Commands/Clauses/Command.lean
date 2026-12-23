@@ -282,12 +282,6 @@ theorem rmodify_found {M : RState} {id : FiberId} {x : RFiber} (k : RFiber → R
   unfold RunMachine.modify
   rw [h]
 
-/-- An interrupt record keeps the fiber's exit. -/
-theorem interruptRecord_exit (interp : RInterp) (who : Option FiberId) (extra : ReasonAnnotations Ann)
-    (t : RFiber) : (interruptRecord interp who extra t).1.exit = t.exit := by
-  unfold interruptRecord interruptWithCause
-  aesop
-
 section LinkScope
 variable (root : ProgramSource) {M : RState} {mode : Supervision.ScopeMode} {scope : Nat}
   {target : FiberId} {interruptor : Option FiberId} {extra : ReasonAnnotations Ann}
@@ -314,17 +308,6 @@ theorem linkScope_closed {ex : ExitV} {t' : RFiber} {applyNow : Bool}
   change (((M.emit _).update (interruptRecord (interpR root.program) interruptor extra t).1),
     if (interruptRecord (interpR root.program) interruptor extra t).2 then _ else _) = _
   rw [hr, emit_update_comm]
-
-/-- `linkScope` on an open scope and an exited target: nothing (`:1026-1027`). -/
-theorem linkScope_exited (hentry : M.state.scopes.entryAt scope = some entry)
-    (hopen : entry.scope.closingExit? = none) (ht : M.fiber? target = some t)
-    (hx : t.exit.isSome = true) :
-    linkScope (interpR root.program) M mode scope target interruptor extra = (M, []) := by
-  unfold linkScope linkScopeEdits
-  rw [scopeStatus_entry root hentry, hopen]
-  simp only [ht]
-  rw [if_pos hx]
-  rfl
 
 /-- `linkScope` on an open scope and a live target (`:1028-1037`): the store's registration and the
 target's drop observer. -/

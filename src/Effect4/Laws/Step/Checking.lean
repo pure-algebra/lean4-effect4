@@ -357,11 +357,6 @@ theorem types_len {xs : TermSrc} {T : Ty} (hxs : TypesEach sig xs env path types
     TypesEach sig (len xs) env path types .nat :=
   fun _ => types_app (.cons (hxs _) .nil) (atomOf_native atoms (nativeAtomTy_length T))
 
-theorem types_isEmpty {xs : TermSrc} {T : Ty}
-    (hxs : TypesEach sig xs env path types (.list T)) :
-    TypesEach sig (isEmpty xs) env path types .bool :=
-  fun _ => types_app (.cons (types_len atoms hxs _) .nil) (atomOf_native atoms nativeAtomTy_isZero)
-
 theorem types_notT {b : TermSrc} (hb : TypesEach sig b env path types .bool) :
     TypesEach sig (notT b) env path types .bool :=
   fun _ => types_app (.cons (hb _) .nil) (atomOf_native atoms nativeAtomTy_not)
@@ -391,15 +386,6 @@ theorem types_ifT {c t f : TermSrc} {X : Ty} (hc : TypesEach sig c env path type
     (canonical : X.normalize = X) :
     TypesEach sig (ifT c t f) env path types X :=
   types_ifT_above atoms hc ht hf (Ty.sub_refl X) canonical
-
-/-- A selection whose second arm's type is below the first's, the first in normal form, types
-at the first's: the answer is the join of the two arms' types. -/
-theorem types_ifT_below {c t f : TermSrc} {X Y : Ty}
-    (hc : TypesEach sig c env path types .bool) (ht : TypesEach sig t env path types X)
-    (hf : TypesEach sig f env path types Y) (hX : X.normalize = X)
-    (below : Ty.sub Y X = true) : TypesEach sig (ifT c t f) env path types X :=
-  fun _ => types_app (.cons (hc _) (.cons (ht _) (.cons (hf _) .nil)))
-    (atomOf_native atoms (nativeAtomTy_ite_below hX below))
 
 /-- The identity test on two `Deferred` handles, whatever each holds. -/
 theorem types_same {a b : TermSrc} {A E B F : Ty}
@@ -470,11 +456,6 @@ theorem types_isZero {n : TermSrc} (hn : TypesEach sig n env path types .nat) :
     TypesEach sig (app "isZero" [n]) env path types .bool :=
   fun _ => types_app (.cons (hn _) .nil) (atomOf_native atoms nativeAtomTy_isZero)
 
-theorem types_minT {a b : TermSrc} (ha : TypesEach sig a env path types .nat)
-    (hb : TypesEach sig b env path types .nat) :
-    TypesEach sig (minT a b) env path types .nat :=
-  types_ifT atoms (types_lt atoms ha hb) ha hb rfl
-
 /-- The first element of a list, as an option. -/
 theorem types_head {xs : TermSrc} {T : Ty} (hxs : TypesEach sig xs env path types (.list T)) :
     TypesEach sig (app "get" [xs, nat 0]) env path types (.option T) :=
@@ -486,25 +467,6 @@ theorem types_pair {a b : TermSrc} {X Y : Ty} (ha : TypesEach sig a env path typ
     TypesEach sig (app "pair" [a, b]) env path types (.prod X Y) :=
   fun _ => types_app (.cons (ha _) (.cons (hb _) .nil))
     (atomOf_native atoms (nativeAtomTy_pair X Y))
-
-/-- A tuple of two types at the product, where both types are their own normal forms and
-neither is a union. -/
-theorem types_tuple2 {a b : TermSrc} {X Y : Ty} (ha : TypesEach sig a env path types X)
-    (hb : TypesEach sig b env path types Y) (hX : X.normalize = X) (hY : Y.normalize = Y)
-    (fX : X.isFactor = true) (fY : Y.isFactor = true) :
-    TypesEach sig (tuple [a, b]) env path types (.prod X Y) :=
-  fun _ => (types_app (.cons (ha _) (.cons (hb _) .nil))
-    (atomOf_native atoms (nativeAtomTy_tuple [X, Y]))).to
-      (Ty.normalize_pair_canonical hX hY fX fY)
-
-/-- A tuple of three types at the tuple type, where each type is its own normal form. -/
-theorem types_tuple3 {a b c : TermSrc} {X Y Z : Ty} (ha : TypesEach sig a env path types X)
-    (hb : TypesEach sig b env path types Y) (hc : TypesEach sig c env path types Z)
-    (hX : X.normalize = X) (hY : Y.normalize = Y) (hZ : Z.normalize = Z) :
-    TypesEach sig (tuple [a, b, c]) env path types (.tuple [X, Y, Z]) :=
-  fun _ => (types_app (.cons (ha _) (.cons (hb _) (.cons (hc _) .nil)))
-    (atomOf_native atoms (nativeAtomTy_tuple [X, Y, Z]))).to
-      (Ty.normalize_triple_canonical hX hY hZ)
 
 /-! ## The removal by identity
 

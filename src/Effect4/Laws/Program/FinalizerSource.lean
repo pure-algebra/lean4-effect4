@@ -213,21 +213,6 @@ theorem load_funded (root : NativeEff) (q : List Nat) (fuel : Nat) :
     frame, List.map_nil, List.sum_nil, List.map_cons, List.sum_cons, Nat.zero_add, Nat.add_zero,
     Api.compile, compile] using compiled
 
-/-- An actual selected onExit push exchanges active syntax for its recorded source occurrence. -/
-theorem exit_push (root : NativeEff) (q : List Nat)
-    (interp : PrimInterp EffName EffThunk Val Err Defect FiberId Ann)
-    (fiber : SourceFrame) (body : NCode) (point : Point) (flag : Bool) :
-    frame root q {fiber with current := body, stack := .onExit body (.fin point) flag :: fiber.stack} +
-      consumedFrame q (.pushed (.onExit body (.fin point) flag)) =
-      frame root q {fiber with current := .onExit body (.fin point) flag} ∧
-    ({fiber with current := .onExit body (.fin point) flag}).step interp =
-      (.running {fiber with current := body, stack := .onExit body (.fin point) flag :: fiber.stack},
-        [.pushed (.onExit body (.fin point) flag)]) := by
-  refine ⟨?_, FrameFiber.step_onExit interp fiber body (.fin point) flag⟩
-  simp only [frame, current, cata_prim, saved, consumedFrame, exitPush,
-    List.map_cons, List.sum_cons]
-  omega
-
 /-- Stored finalizer programs carry custody, rather than active descendant source reservations. -/
 theorem fin_program_zero (root : NativeEff) (q : List Nat) (fin : FinName) (exit : ExitV) :
     current root q (embed (finProgram fin exit)) = 0 := by
@@ -241,78 +226,5 @@ theorem stored_program_zero (root : NativeEff) (q : List Nat) (program : ProgNam
   fun_induction progOf program
   all_goals aesop (add norm simp [current, cata_prim, thunk, name, successPush, exitPush,
     SourceScope.Opportunities.thunk, SourceScope.Opportunities.name, embed, fin_program_zero])
-
-/-- Opening a captured release retains zero active source weight before its recorded start push. -/
-theorem foreign_suspension_zero (root : NativeEff) (q : List Nat) (capture : Capture) (exit : ExitV) :
-    current root q (suspendBodyAt root (.store (.foreign capture exit))) = 0 := rfl
-
-/-- The saved release-start reservation supplies the release-context callback's actual next code. -/
-theorem release_context_le (root : NativeEff) (q : List Nat) (point : Point)
-    (context : Ctx) (exit : ExitV) (value : Val) :
-    current root q (contAOf root (.releaseUnder point context exit) value) ≤
-      releaseWeight q point.path := by
-  unfold contAOf
-  cases found : Val.context? value with
-  | none => exact Nat.zero_le _
-  | some previous =>
-    change 0 + name q (.releaseBody point exit previous) + 0 ≤ releaseWeight q point.path
-    simp only [Nat.zero_add, Nat.add_zero]
-    exact Nat.le_refl _
-
-/-- The release-body callback transfers its saved reservation to the actual masked child. -/
-theorem release_body_le (root : NativeEff) (q : List Nat) (point : Point)
-    (previous : Ctx) (exit : ExitV) (value : Val) :
-    current root q (contAOf root (.releaseBody point exit previous) value) ≤
-      releaseWeight q point.path := Nat.le_refl _
-
-/-- The acquisition callback constructs the exact source-to-custody transfer template. -/
-theorem acquired_le (root : NativeEff) (q : List Nat) (point : Point)
-    (context : Ctx) (scope : Nat) (value : Val) :
-    current root q (contAOf root (.acquired point context scope) value) =
-      SourceScope.Opportunities.here q point.path + releaseWeight q point.path := by
-  simp only [contAOf, current, cata_prim, thunk, name, successPush,
-    SourceScope.Opportunities.thunk, Point.capture, Nat.zero_add]
-
-/-- Registration answers keep the selected release descendant in custody, including closed-scope answers. -/
-theorem after_add_zero (root : NativeEff) (q : List Nat) (value : Val) (fin : FinName) (answer : Val) :
-    current root q (contAOf root (.afterScopeAdd value fin) answer) = 0 := by
-  unfold contAOf
-  split
-  · rfl
-  · cases found : exitOfVal answer with
-    | none => rfl
-    | some exit =>
-      change current root q (embed (finProgram fin exit)) + 0 + 0 = 0
-      rw [fin_program_zero]
-
-/-- Acquisition registration exchanges the source descendant for its recorded custody transfer. -/
-theorem registration_push (root : NativeEff) (q : List Nat)
-    (interp : PrimInterp EffName EffThunk Val Err Defect FiberId Ann)
-    (fiber : SourceFrame) (body : NCode) (acquired : Val) (capture : Capture) :
-    frame root q {fiber with current := body, stack := .onSuccess body (.afterScopeAdd acquired (.foreign capture)) :: fiber.stack} +
-      consumedFrame q (.pushed (.onSuccess body (.afterScopeAdd acquired (.foreign capture)))) =
-      frame root q {fiber with current := .onSuccess body (.afterScopeAdd acquired (.foreign capture))} ∧
-    ({fiber with current := .onSuccess body (.afterScopeAdd acquired (.foreign capture))}).step interp =
-      (.running {fiber with current := body, stack := .onSuccess body (.afterScopeAdd acquired (.foreign capture)) :: fiber.stack},
-        [.pushed (.onSuccess body (.afterScopeAdd acquired (.foreign capture)))]) := by
-  refine ⟨?_, FrameFiber.step_onSuccess interp fiber body _⟩
-  simp only [frame, current, cata_prim, saved, savedSuccess, name, consumedFrame, successPush,
-    List.map_cons, List.sum_cons, Nat.add_zero, Nat.zero_add]
-  omega
-
-/-- A recorded release start exchanges custody for the descendant's actual saved source reservation. -/
-theorem release_push (root : NativeEff) (q : List Nat)
-    (interp : PrimInterp EffName EffThunk Val Err Defect FiberId Ann)
-    (fiber : SourceFrame) (body : NCode) (point : Point) (context : Ctx) (exit : ExitV) :
-    frame root q {fiber with current := body, stack := .onSuccess body (.releaseUnder point context exit) :: fiber.stack} =
-      frame root q {fiber with current := .onSuccess body (.releaseUnder point context exit)} +
-        producedFrame q (.pushed (.onSuccess body (.releaseUnder point context exit))) ∧
-    ({fiber with current := .onSuccess body (.releaseUnder point context exit)}).step interp =
-      (.running {fiber with current := body, stack := .onSuccess body (.releaseUnder point context exit) :: fiber.stack},
-        [.pushed (.onSuccess body (.releaseUnder point context exit))]) := by
-  refine ⟨?_, FrameFiber.step_onSuccess interp fiber body _⟩
-  simp only [frame, current, cata_prim, saved, savedSuccess, name, successPush, producedFrame,
-    List.map_cons, List.sum_cons, Nat.add_zero]
-  omega
 
 end Effect4.Program.FinalizerSource

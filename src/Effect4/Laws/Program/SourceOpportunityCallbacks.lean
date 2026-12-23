@@ -55,21 +55,6 @@ theorem store_contE_zero (root : NativeEff) (q : List Nat) (callback : Name) (ca
   fun_cases Machine.contEOf callback cause
   all_goals aesop (add norm simp [current, cata_prim, thunk, embed]) (add safe apply [embed_exit_zero])
 
-/-- A context update retains only its actual delayed program address.
-Consumer: native value callback debit. -/
-theorem update_current (root : NativeEff) (q : List Nat) (update : Env.ContextUpdate)
-    (p : Point) : current root q (updateContextAt update (.program p)) = below q p.path := by
-  simp only [updateContextAt, current, cata_prim, thunk, name, push, Nat.zero_add, Nat.add_zero]
-
-/-- An actual source region consumes only its reserved program address.
-Consumer: native context callback debit. -/
-theorem region_le (root : NativeEff) (q : List Nat) (region : Region) (owned : RegionAt root region) :
-    current root q (regionCode root region) ≤
-      (match region with | .program p => below q p.path | _ => 0) := by
-  cases region
-  case program p => exact resolve_le root q p
-  all_goals exact owned.elim
-
 /-- A native exit consumes no opportunity.
 Consumer: native value and cause callback debit. -/
 theorem exit_zero (root : NativeEff) (q : List Nat) (exit : ExitV) :

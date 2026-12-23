@@ -127,26 +127,10 @@ theorem update_debit (m : RunMachine ν σ β ε δ ι α χ St) (old next : Run
   change total w (m.update next) + w old = total w m + w next at installed
   omega
 
-/-- Emitting events keeps the table. -/
-theorem total_emit (m : RunMachine ν σ β ε δ ι α χ St) (events : List (RunEvent ν σ β ε δ ι α χ)) :
-    total w (m.emit events) = total w m := rfl
-
-/-- Emitting events keeps every rest. -/
-theorem outside_emit (m : RunMachine ν σ β ε δ ι α χ St) (owner : FiberId)
-    (events : List (RunEvent ν σ β ε δ ι α χ)) : outside w owner (m.emit events) = outside w owner m := rfl
-
 /-- A pointwise edit that keeps ids and weights keeps the total. -/
 theorem total_map (m : RunMachine ν σ β ε δ ι α χ St)
     (edit : RunFiber ν σ β ε δ ι α χ → RunFiber ν σ β ε δ ι α χ) (weights : ∀ f, w (edit f) = w f) :
     total w { m with fibers := m.fibers.map edit } = total w m := by
   simp only [total, List.map_map, Function.comp_def, weights]
-
-/-- A pointwise edit that keeps ids and weights keeps every rest. -/
-theorem outside_map (m : RunMachine ν σ β ε δ ι α χ St) (owner : FiberId)
-    (edit : RunFiber ν σ β ε δ ι α χ → RunFiber ν σ β ε δ ι α χ)
-    (ids : ∀ f, (edit f).id = f.id) (weights : ∀ f, w (edit f) = w f) :
-    outside w owner { m with fibers := m.fibers.map edit } = outside w owner m := by
-  simp only [outside, List.map_map, Function.comp_def, ControlWeights.omitted, ids, weights]
-  rfl
 
 end Effect4.Machine.FiberSum

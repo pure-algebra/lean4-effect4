@@ -987,11 +987,6 @@ theorem state_emit (m : RunMachine ν σ β ε δ ι α χ St) (events : List (R
     (m.emit events).state = m.state :=
   by aesop
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem stuck_emit (m : RunMachine ν σ β ε δ ι α χ St) (events : List (RunEvent ν σ β ε δ ι α χ)) :
-    (m.emit events).stuck = m.stuck :=
-  by aesop
-
 end RunMachine
 
 /-! `interruptEach` (`Fibers.lean`) is the one interrupt fold every site runs: the exit path's
@@ -1174,15 +1169,6 @@ theorem exitInterruptChildren_reenters (interp : RunInterp ν σ β ε δ ι α 
     (m : RunMachine ν σ β ε δ ι α χ St) (f : RunFiber ν σ β ε δ ι α χ) (exit : Exit β ε δ ι α) :
     (exitFiber.exitInterruptChildren interp m f exit).2 = [Cmd.evaluate f.id] :=
   by aesop
-
-/-- A countdown keeps the fiber's finalizing flag, parked or not. -/
-theorem countdownPark_finalizing (interp : RunInterp ν σ β ε δ ι α χ St)
-    (m : RunMachine ν σ β ε δ ι α χ St) (f : RunFiber ν σ β ε δ ι α χ) (targets : List FiberId)
-    (resumeWith : Resume ν) (failFast : Bool) :
-    (countdownPark interp m f targets resumeWith failFast).2.1.finalizing = f.finalizing := by
-  simp only [countdownPark, countdownParkEdits]
-  rcases countdownWalk { m with nextToken := m.nextToken + 1 } targets [] with
-    ⟨exits, _ | ⟨target, remaining⟩⟩ <;> rfl
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
 /-- A finished countdown that continues with a name resumes with the collected exits fed to
@@ -1672,18 +1658,6 @@ theorem withFiber_closeScope (interp : RunInterp ν σ β ε δ ι α χ St)
         yielding, Outcome.continue_, [], []⟩ := by
   simp only [evaluatePrim.withFiber, h]
 
-/-- Closing a scope that runs nothing (empty, or already closed) answers `void` with no mask:
-latest's `scopeClose` returns `void_` before it masks (`vendor/effect-4.0.1/src/internal/effect.ts:3931-3932`).
-census: scope.close-sequential -/
-theorem withFiber_closeScope_void (interp : RunInterp ν σ β ε δ ι α χ St)
-    (m : RunMachine ν σ β ε δ ι α χ St) (f : RunFiber ν σ β ε δ ι α χ) (yielding : Bool)
-    (scope : Nat) (exit : Exit β ε δ ι α) (state : St)
-    (h : interp.closeScope scope exit f.frame.interruptible f.id m.state = some (state, none)) :
-    evaluatePrim.withFiber interp m f yielding (WithFiberAction.closeScope scope exit) =
-      ⟨{ m with state := state }, { f with frame := { f.frame with current := Prim.success interp.voidValue } },
-        yielding, Outcome.continue_, [], []⟩ := by
-  simp only [evaluatePrim.withFiber, h]
-
 /-- Closing an unknown scope halts the machine (S2-M7). census: scope.close-sequential -/
 theorem withFiber_closeScope_unknown (interp : RunInterp ν σ β ε δ ι α χ St)
     (m : RunMachine ν σ β ε δ ι α χ St) (f : RunFiber ν σ β ε δ ι α χ) (yielding : Bool)
@@ -1981,12 +1955,6 @@ theorem withFiber_ambientScope_none (interp : RunInterp ν σ β ε δ ι α χ 
   simp only [evaluatePrim.withFiber, h]
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem forkFinalizers_nil (interp : RunInterp ν σ β ε δ ι α χ St)
-    (m : RunMachine ν σ β ε δ ι α χ St) (host : RunFiber ν σ β ε δ ι α χ) :
-    forkFinalizers interp m host [] = (m, []) :=
-  by aesop
-
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
 /-- The parallel close's forks (`forkUnsafe(parent, finalizer(exit_), true, true, "inherit")`,
 `:3820`; §20), one per finalizer in close order: an immediate daemon inheriting the closer's
 mask, spawned on the closer and left untracked; the closer is unchanged.
@@ -2026,14 +1994,6 @@ theorem drive_closeParAwait (interp : RunInterp ν σ β ε δ ι α χ St) (fue
           stack := Prim.iterator interp.closeDoneName interp.voidValue :: f.frame.stack } })
         (Cmd.loop f.id yielding :: rest) := by
   simp only [drive, driveState, driveStep, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, List.nil_append, List.cons_append, settle, settleOutcome, hs, hf]
-
-/-- A close await for a fiber the machine does not hold is skipped. -/
-theorem drive_closeParAwait_unknown (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (host : FiberId) (yielding : Bool) (fibers : List FiberId)
-    (rest : List (Cmd ν σ β ε δ ι α)) (hs : m.stuck = none) (hf : m.fiber? host = none) :
-    drive interp (fuel + 1) m (Cmd.closeParAwait host yielding fibers :: rest) =
-      drive interp fuel m rest := by
-  simp [drive, driveState, driveStep, hs, hf]
 
 /-- `Async` whose register answers at once (`:1120-1126`): the store is updated, the answer is
 the fiber's next primitive, and the resumes the store now owes are drained. census: op.Async -/
@@ -2088,76 +2048,5 @@ theorem driveState_evaluate_enters (interp : RunInterp ν σ β ε δ ι α χ S
           [RunEvent.started id])
         (Cmd.loop id false :: rest) := by
   simp [driveState, driveStep, hs, hf, hexit, hrun, hpark]
-
-theorem driveState_loop_parked (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (id : FiberId) (yielding : Bool)
-    (f : RunFiber ν σ β ε δ ι α χ) (rest : List (Cmd ν σ β ε δ ι α))
-    (hs : m.stuck = none) (hf : m.fiber? id = some f)
-    (noEdits : (iteration interp m f yielding).edits = [])
-    (h : (iteration interp m f yielding).outcome = Outcome.parked)
-    (hd : (iteration interp m f yielding).fiber.frame.deferredInterrupt = false) :
-    driveState interp (fuel + 1) m (Cmd.loop id yielding :: rest) =
-      driveState interp fuel
-        ((iteration interp m f yielding).machine.update
-          { (iteration interp m f yielding).fiber with running := false })
-        ((iteration interp m f yielding).nested ++ rest) := by
-  simp only [driveState, driveStep, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, settle, noEdits, settleOutcome, hs, hf, h, FiberCore.deferredInterrupt, hd]
-
-theorem driveState_loop_continues (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (id : FiberId) (yielding : Bool)
-    (f : RunFiber ν σ β ε δ ι α χ) (rest : List (Cmd ν σ β ε δ ι α))
-    (hs : m.stuck = none) (hf : m.fiber? id = some f)
-    (noEdits : (iteration interp m f yielding).edits = [])
-    (h : (iteration interp m f yielding).outcome = Outcome.continue_) :
-    driveState interp (fuel + 1) m (Cmd.loop id yielding :: rest) =
-      driveState interp fuel
-        ((iteration interp m f yielding).machine.update (iteration interp m f yielding).fiber)
-        ((iteration interp m f yielding).nested ++
-          [Cmd.loop id (iteration interp m f yielding).yielding] ++ rest) := by
-  simp only [driveState, driveStep, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, settle, noEdits, settleOutcome, hs, hf, h]
-
-theorem driveState_loop_answered (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (id : FiberId) (yielding : Bool)
-    (f : RunFiber ν σ β ε δ ι α χ) (rest : List (Cmd ν σ β ε δ ι α))
-    (hs : m.stuck = none) (hf : m.fiber? id = some f)
-    (noEdits : (iteration interp m f yielding).edits = [])
-    (h : (iteration interp m f yielding).outcome = Outcome.answered) :
-    driveState interp (fuel + 1) m (Cmd.loop id yielding :: rest) =
-      driveState interp fuel
-        ((iteration interp m f yielding).machine.update (iteration interp m f yielding).fiber)
-        ((iteration interp m f yielding).nested ++
-          [Cmd.deliver id (iteration interp m f yielding).yielding] ++ rest) := by
-  simp only [driveState, driveStep, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, settle, noEdits, settleOutcome, hs, hf, h]
-
-theorem driveState_deliver (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (id : FiberId) (yielding : Bool)
-    (f : RunFiber ν σ β ε δ ι α χ) (rest : List (Cmd ν σ β ε δ ι α))
-    (hs : m.stuck = none) (hf : m.fiber? id = some f) :
-    driveState interp (fuel + 1) m (Cmd.deliver id yielding :: rest) =
-      driveState interp fuel (settle id rest (evaluatePrim interp m f yielding)).1
-        (settle id rest (evaluatePrim interp m f yielding)).2 := by
-  simp [driveState, driveStep, hs, hf]
-
-theorem driveState_finish (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (id : FiberId) (exit : Exit β ε δ ι α)
-    (f : RunFiber ν σ β ε δ ι α χ) (rest : List (Cmd ν σ β ε δ ι α))
-    (hs : m.stuck = none) (hf : m.fiber? id = some f) :
-    driveState interp (fuel + 1) m (Cmd.finish id exit :: rest) =
-      (let r := exitFiber interp m { f with running := false } exit
-       driveState interp fuel r.1 (r.2 ++ rest)) := by
-  simp [driveState, driveStep, hs, hf]
-
-theorem driveState_resume_guard (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (id : FiberId) (token : Nat)
-    (answer : Prim ν σ β ε δ ι α) (t : RunFiber ν σ β ε δ ι α χ) (rest : List (Cmd ν σ β ε δ ι α))
-    (hs : m.stuck = none) (ht : m.fiber? id = some t) (hp : t.parked = Parked.withGuard token) :
-    driveState interp (fuel + 1) m (Cmd.resume id token answer :: rest) =
-      driveState interp fuel
-        ((m.update { t with
-            parked := Parked.notParked
-            pending := t.pending.filter fun p => p.token ≠ token
-            frame := { t.frame with current := answer } }).emit [RunEvent.resumedWith id token answer])
-        (Cmd.evaluate id :: rest) := by
-  simp [driveState, driveStep, hs, ht, hp]
 
 end Effect4.Machine

@@ -99,18 +99,6 @@ theorem resolve_intro (root : NativeEff) (q : Point) :
     CodeMeans root (resolve root q) (denoteAt root q) :=
   resolve_intro_of root (q.weight + 1) (fun p _ e h => code_intro root e p h) q (Nat.lt_succ_self _)
 
-/-- Every layer point resolves to related builds (the fallbacks are the same refusal). -/
-theorem layerBuild_intro (root : NativeEff) (q : Point) (m : MemoMapId) (scope : Nat) :
-    CodeMeans root (resolveLayer root q m scope) (layerBuildR root q m scope) := by
-  unfold resolveLayer layerBuildR
-  rcases hn : Node.at_ (.eff root) q.path with _ | node
-  · exact codeMeans_badShape root
-  · cases node with
-    | layer l =>
-      exact layer_intro root (q.weight + 1) (fun q' _ => resolve_intro root q') l q m scope
-        (Nat.lt_succ_self _) hn
-    | _ => exact codeMeans_badShape root
-
 /-- The loaded roots are related. -/
 theorem compile_intro (root : NativeEff) (fuel : Nat) (tape : List Bool) :
     CodeMeans root (compile root fuel tape) (denoteR root root (rootPoint fuel tape)) :=

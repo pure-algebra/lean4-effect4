@@ -276,20 +276,6 @@ theorem Links.linkScope (p : NativeEff) (table : RowTable) (completed) (m : Nati
     Links m (linkScope (interpAt p completed table) m mode scope target who extra).1 :=
   (Links.linkScopeEdits p table completed m mode scope target who extra).trans (Links.fiberEdits _ _)
 
-theorem Links.filterObservers (m : NativeMachine) (keep : Observer → Bool) :
-    Links m (filteredMachine keep m) := by
-  constructor
-  · constructor
-    · intro id f hf hr hp
-      exact ⟨filteredFiber keep f, by rw [filtered_lookup, hf]; rfl, hr, hp, rfl, fun h => h⟩
-    · intro id f hf hx
-      exact ⟨filteredFiber keep f, by rw [filtered_lookup, hf]; rfl, hx⟩
-  · exact fun _ race hr => ⟨race, hr, rfl⟩
-  · intro id token request hr
-    exact Or.inl ((filtered_request keep m id token).trans hr)
-  · rintro id ⟨f, hf, hi⟩
-    exact ⟨filteredFiber keep f, by rw [filtered_lookup, hf]; rfl, hi⟩
-
 theorem stepFrame_links (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool) :
     Links m (evaluatePrim.stepFrame interp m f yielding).machine := by
   unfold evaluatePrim.stepFrame evaluatePrim.finishFrame
@@ -341,14 +327,6 @@ theorem withFiber_links (p : NativeEff) (table : RowTable) (completed)
   case dropObservers token => exact .sameTables rfl rfl
   case cancelRace id => split <;> exact .refl m
   all_goals aesop (rule_sets := [Effect4.Stores]) (add safe apply [Links.sameTables])
-
-theorem Links.joinPark (m : NativeMachine) (f : NFiber) (target : FiberId) (other : NFiber)
-    (hf : m.fiber? target = some other) (mode : Supervision.ObserverMode) :
-    Links m (({m with nextToken := m.nextToken + 1} : NativeMachine).update
-      {other with observers := other.observers ++ [.resumeAwait f.id m.nextToken mode]}) := by
-  have step := (Links.sameTables (m := m) (n := {m with nextToken := m.nextToken + 1}) rfl rfl).trans
-    (Links.observer _ target (.resumeAwait f.id m.nextToken mode))
-  simpa only [RunMachine.modify, show ({m with nextToken := m.nextToken + 1} : NativeMachine).fiber? target = some other from hf] using step
 
 theorem Links.countdownEdits_result (interp : NInterp) (m : NativeMachine) (f : NFiber)
     (targets : List FiberId) (resume : Resume EffName) (failFast : Bool)

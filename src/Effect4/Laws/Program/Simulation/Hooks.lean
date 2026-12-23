@@ -234,83 +234,6 @@ theorem denoteFin_means (root : NativeEff) (fin : FinName) (ex : ExitV) :
       rw [contAOf_closeIfLast_other ex v (Val.scope?_none hs), hs]
       exact CodeMeans.success _
 
-/-- The term's body hook is the denotation, at every view. -/
-theorem bodyR_eq (root : NativeEff) (completed : List (FiberId × ExitV)) (b : Body) :
-    bodyR (interpRAt root completed table) b = denoteBody root b :=
-  by aesop
-
-/-- A provider region's code means its body's denotation, by the region's four forms.
-Consumer: `body_means` at a region and at a context entry. -/
-theorem region_means (root : NativeEff) :
-    ∀ body : Region, CodeMeans root (regionCode root body) (denoteBody root (.region body))
-  | .program q => by
-    simp only [regionCode, denoteBody, regionBodyR, cata_region]
-    exact resolve_intro root q
-  | .build q m scope => by
-    simp only [regionCode, denoteBody, regionBodyR, cata_region]
-    exact layerBuild_intro root q m scope
-  | .buildAdding q m scope => by
-    simp only [regionCode, denoteBody, regionBodyR, cata_region]
-    rw [guardR_bind]
-    refine CodeMeans.onSuccess _ _ _ (layerBuildR root q m scope) _ (layerBuild_intro root q m scope)
-      ?_ rfl (fun _ => rfl)
-    intro completed v
-    show CodeMeans root (Program.contAOf root (.addCurrentMemoMap m) v) _
-    rw [contAOf_addCurrentMemoMap]
-    unfold addCurrentMemoMapK addCurrentMemoMapR
-    simp only [seqR]
-    cases Val.context? v with
-    | some ctx => simp only [prepareR_pure]; exact CodeMeans.success _
-    | none => exact codeMeans_badShape root
-  | .construct q key => by
-    simp only [regionCode, denoteBody, regionBodyR, cata_region]
-    rw [guardR_bind]
-    refine CodeMeans.onSuccess _ _ _ (denoteAt root q) _ (resolve_intro root q) ?_ rfl (fun _ => rfl)
-    intro completed v
-    show CodeMeans root (Program.contAOf root (.bindService key) v) _
-    rw [contAOf_bindService]
-    cases key <;> simp only [seqR, bindServiceK, bindServiceR, prepareR_pure] <;>
-      exact CodeMeans.success _
-
-theorem body_means (root : NativeEff) (b : Body) :
-    ∀ {c : NCode}, (match b with
-      | .at_ p => c = resolve root p
-      | .fin fin ex => c = embed (finProgram fin ex)
-      | .raceCleanup race => c = embed (Prim.withFiber (Thunk.act (ActionName.cancelRace race)))
-      | .acquireIn p ctx =>
-        c = Prim.onSuccess (Prim.withFiber (.store (.act .ambientScope))) (.acquireIn p ctx)
-      | .release q previous => c = Prim.onExit (resolve root q) (.restoreCtx previous) false
-      | .layerBuild q m scope => c = resolveLayer root q m scope
-      | .region body => c = regionCode root body
-      | .contextEntry u body flag => c = .onSuccess (.withFiber .getCtx) (.updateThen u body flag)) →
-      CodeMeans root c (denoteBody root b) := by
-  intro c hc
-  cases b with
-  | at_ p => rw [hc]; exact resolve_intro root p
-  | fin fin ex => rw [hc]; exact denoteFin_means root fin ex
-  | raceCleanup race => rw [hc]; exact CodeMeans.actCancelRace _ _ _ rfl delivers_seqR_pure
-  | acquireIn p ctx =>
-    rw [hc]
-    exact acquireIn_intro root p ctx (resolve_intro root _) fun a ex =>
-      foreignRelease_intro root _ ex fun completed => resolve_intro root _
-  | release q previous => rw [hc]; exact release_intro root q previous (resolve_intro root q)
-  | layerBuild q m scope => rw [hc]; exact layerBuild_intro root q m scope
-  | region body => rw [hc]; exact region_means root body
-  | contextEntry u body flag => rw [hc]; exact contextEntry_intro root u body flag (region_means root body)
-
-/-- The finalizer programs: both instances name the same finalizers, with related programs. -/
-theorem finalizerProgram_means (root : NativeEff) (completed : List (FiberId × ExitV))
-    (name : EffName) (ex : ExitV) :
-    OptRel (CodeMeans root) ((interpAt root completed table).finalizerProgram name ex)
-      ((interpRAt root completed table).finalizerProgram name ex) := by
-  cases name <;> try exact True.intro
-  case fin p => exact resolve_intro root _
-  case scopeClose scope => exact CodeMeans.actCloseScope _ _ _ _ rfl delivers_pure
-  case restoreCtx previous => exact CodeMeans.actSetContext _ _ _ rfl (successV root)
-  case store n =>
-    cases n <;> try exact True.intro
-    case finalizerName fin => exact denoteFin_means root fin ex
-
 /-- The parallel close's daemons, pairwise. -/
 theorem closePar_zip (root : NativeEff) (ex : ExitV) : ∀ (order : List FinName),
     ∀ x ∈ ((order.map fun fin => finProgram fin ex).map embed).zip
@@ -587,23 +510,12 @@ theorem loopResumeAt_means (root : NativeEff) (q : Point) (cursor answer : Val) 
     | none => exact .finish (codeMeans_badShape root)
     | some next => exact loopNextAt_means root q next
 
-theorem loopAt_congr (root : NativeEff) {p p' : Point} (h : p'.path = p.path) :
-    loopAt root p' = loopAt root p := by
-  simp [loopAt, h]
-
 /-- Two points that differ at most in the captured view are one point at a given view. -/
 theorem point_congr {p p' : Point}
     (hp : p'.path = p.path ∧ p'.env = p.env ∧ p'.fuel = p.fuel ∧ p'.tape = p.tape ∧ p'.root = p.root ∧
       p'.params = p.params ∧ p'.call = p.call)
     (completed : List (FiberId × ExitV)) :
     ({ p' with completed } : Point) = ({ p with completed } : Point) :=
-  by aesop
-
-theorem childWith_congr {p p' : Point}
-    (hp : p'.path = p.path ∧ p'.env = p.env ∧ p'.fuel = p.fuel ∧ p'.tape = p.tape ∧ p'.root = p.root ∧
-      p'.params = p.params ∧ p'.call = p.call)
-    (completed : List (FiberId × ExitV)) (i : Nat) (v : Val) :
-    ({ p' with completed } : Point).childWith i v = ({ p with completed } : Point).childWith i v :=
   by aesop
 
 /-- The loop hooks of loops named up to the captured view are related, entering and
@@ -673,11 +585,6 @@ theorem means_pendingFailure {root : NativeEff} {f₁ : FFiber} {f₂ : RSaved} 
   refine ⟨h.1, h.2.1, rfl, ?_, h.2.2.2.2.1, h.2.2.2.2.2⟩
   rw [pendingCause_eq h.2.1]
   exact CodeMeans.failure _
-
-theorem means_recordCause {root : NativeEff} {f₁ : FFiber} {f₂ : RSaved} (h : Means root f₁ f₂)
-    (cause : CauseV) :
-    Means root { f₁ with interruptedCause := some cause } { f₂ with interruptedCause := some cause } :=
-  ⟨h.1, rfl, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2⟩
 
 theorem means_setDeferred {root : NativeEff} {f₁ : FFiber} {f₂ : RSaved} (h : Means root f₁ f₂)
     (flag : Bool) :

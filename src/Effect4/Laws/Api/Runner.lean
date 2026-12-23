@@ -89,11 +89,6 @@ theorem replay_append (p : Runner) (a b : List Command) :
     rw [List.cons_append, replay_cons, replay_cons, ih]
     rfl
 
-/-- The runner a journal reaches is reached through any split of it. -/
-theorem replay_append_player (p : Runner) (a b : List Command) :
-    (replay p (a ++ b)).1 = (replay (replay p a).1 b).1 := by
-  rw [replay_append]
-
 /-! ## The algebra
 
 `step` is a Mealy machine on runners: a coalgebra `Runner → (Command → Runner × Phase)`.

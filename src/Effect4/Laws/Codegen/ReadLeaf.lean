@@ -296,17 +296,6 @@ theorem readKeys_requirementType {Op : Type} (sig : Signature Op) (v : Effect4.R
   rw [rowIdentifiers_requirementType, mapM_readKeyIdentifier]
   simp only [Option.map_some, norm, beq_self_eq_true, if_true]
 
-theorem printKey_readable (sig : Signature Op) (key : ServiceKey)
-    (hr : keyReadable sig key = true) : ∃ x, printKey sig key = .ok x := by
-  by_cases hs : key = sig.scopeKey
-  · exact ⟨.ident "Scope.Scope", by simp only [printKey, if_pos hs]⟩
-  · cases ht : sig.serviceTy key with
-    | none => exact ⟨_, by simp only [printKey, if_neg hs, ht, ok_bind]; rfl⟩
-    | some ty =>
-      simp only [keyReadable, ht, Option.isSome_iff_exists] at hr
-      obtain ⟨target, htarget⟩ := hr
-      exact ⟨_, by simp only [printKey, if_neg hs, ht, htarget, ok_bind]; rfl⟩
-
 theorem Var.name_inj {i j : Nat} (h : Var.name i = Var.name j) : i = j :=
   Data.NatDecimal.repr_inj (String.append_right_inj _ |>.mp h)
 
@@ -320,9 +309,6 @@ theorem Var.name_ne {s : String} (hs : s.toByteArray.data.toList.head? ≠ some 
     Var.name i ≠ s := fun h => hs (h ▸ Var.name_head i)
 
 theorem Var.name_ne_undefined (i : Nat) : Var.name i ≠ "undefined" := Var.name_ne (by decide) i
-
-theorem Var.name_ne_fiberId (i : Nat) : Var.name i ≠ "Effect.fiberId" :=
-  Var.name_ne (by decide) i
 
 theorem Var.read_exact : ∀ {n : Nat} {s : String} {i : Nat},
     Var.read n s = some i → s = Var.name i ∧ i < n
@@ -712,7 +698,6 @@ section Rows
 
 variable {classes : Classes}
 
-
 theorem headOf_lit (h : Head) (s : String) (hs : h.spelling = s) : headOf s = some h :=
   hs ▸ headOf_spelling h
 
@@ -813,26 +798,6 @@ theorem rowArgs?_exact {args : List Expr} {l : List RowArg} (h : rowArgs? args =
       simp only [List.map_cons, RowArg.print, ih hl']
     all_goals simp only [rowArgs?, reduceCtorEq] at h
 
-theorem rowArgs?_printTerms {n : Nat} : ∀ ts : Terms, rowArgs? (printTerms n ts) = ts.rowArgs?
-  | .nil => rfl
-  | .cons t rest => by
-    cases t with
-    | var i => simp only [printTerms, printTerm, rowArgs?, Terms.rowArgs?, rowArgs?_printTerms rest]
-    | lit v => cases v <;>
-        simp only [printTerms, printTerm, printLit, rowArgs?, Terms.rowArgs?,
-          rowArgs?_printTerms rest]
-    | app a args => rfl
-    | record fields names values =>
-      simp only [printTerms, printTerm, Terms.rowArgs?]
-      split
-      · rfl
-      · simp only [Effect4.Codegen.Record.writeRecord]
-        split <;> rfl
-    | field mode target name => rfl
-    | recordSet target name value => rfl
-    | tupleAt target index => rfl
-    | fold accTy list init body => rfl
-
 theorem printTerm_ident {n : Nat} {t : Term} {x : String} (h : printTerm n t = .ident x) :
     (∃ i, t = .var i ∧ x = Var.name i) ∨ (t = .lit .unit ∧ x = "undefined") := by
   cases t with
@@ -852,79 +817,6 @@ theorem printTerm_ident {n : Nat} {t : Term} {x : String} (h : printTerm n t = .
   | recordSet target name value => exact nomatch h
   | tupleAt target index => exact nomatch h
   | fold accTy list init body => exact nomatch h
-
-/-- A printed term is a string literal only as the literal itself. -/
-theorem printTerm_eq_str {n : Nat} (term : Term) (value : String) :
-    printTerm n term = .str value ↔ term = .lit (.str value) := by
-  cases term with
-  | var _ => simp only [printTerm, reduceCtorEq]
-  | app _ _ => simp only [printTerm, reduceCtorEq]
-  | lit literal => cases literal <;>
-      simp only [printTerm, printLit, Term.lit.injEq, Lit.str.injEq, Expr.str.injEq, reduceCtorEq]
-  | record fields names values =>
-    simp only [printTerm]
-    split
-    · simp only [Effect4.Codegen.Classes.writeClass, reduceCtorEq]
-    · simp only [Effect4.Codegen.Record.writeRecord]
-      split <;> simp only [reduceCtorEq]
-  | field mode target name =>
-    simp only [printTerm, Effect4.Codegen.Record.writeField, reduceCtorEq]
-  | recordSet target name replacement =>
-    simp only [printTerm, Effect4.Codegen.Record.writeSet, reduceCtorEq]
-  | tupleAt target index =>
-    simp only [printTerm, Effect4.Codegen.Tuple.writeAt, reduceCtorEq]
-  | fold accTy list init body =>
-    simp only [printTerm, Effect4.Codegen.ListFold.write, reduceCtorEq]
-
-theorem printTerm_eq_bool {n : Nat} (term : Term) (value : Bool) :
-    printTerm n term = .bool value ↔ term = .lit (.bool value) := by
-  cases term with
-  | var _ => simp only [printTerm, reduceCtorEq]
-  | app _ _ => simp only [printTerm, reduceCtorEq]
-  | lit literal => cases literal <;>
-      simp only [printTerm, printLit, Term.lit.injEq, Lit.bool.injEq, Expr.bool.injEq, reduceCtorEq]
-  | record fields names values =>
-    simp only [printTerm]
-    split
-    · simp only [Effect4.Codegen.Classes.writeClass, reduceCtorEq]
-    · simp only [Effect4.Codegen.Record.writeRecord]
-      split <;> simp only [reduceCtorEq]
-  | field mode target name =>
-    simp only [printTerm, Effect4.Codegen.Record.writeField, reduceCtorEq]
-  | recordSet target name replacement =>
-    simp only [printTerm, Effect4.Codegen.Record.writeSet, reduceCtorEq]
-  | tupleAt target index =>
-    simp only [printTerm, Effect4.Codegen.Tuple.writeAt, reduceCtorEq]
-  | fold accTy list init body =>
-    simp only [printTerm, Effect4.Codegen.ListFold.write, reduceCtorEq]
-
-/-- An atom application that is no row reads as no row call, so the caller may read it as a
-term. -/
-theorem readRowCall_none {sig : Signature Op} {spell : String → List RowArg → Option Op} {n : Nat}
-    {atom : String} {args : Terms} (h : noRow spell atom args = true) :
-    readRowCall classes sig spell n atom [] (printTerms n args) = none := by
-  cases args with
-  | nil =>
-    simp only [noRow, Bool.and_true, Option.isNone_iff_eq_none] at h
-    unfold readRowCall; rw [rowArgs?_printTerms, h]; simp [printTerms]
-  | cons t rest =>
-    cases rest with
-    | nil =>
-      simp only [noRow, Bool.and_eq_true, Bool.and_true, Option.isNone_iff_eq_none] at h
-      unfold readRowCall
-      rw [rowArgs?_printTerms (.cons t .nil), h.1]
-      simp only [printTerms]
-      rw [show rowArgs? ([] : List Expr) = Terms.nil.rowArgs? from rfl, h.2]
-    | cons u names =>
-      simp only [noRow, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-      unfold readRowCall
-      rw [rowArgs?_printTerms (.cons t (.cons u names)), h.1]
-      rw [printTerms.eq_2]
-      dsimp only
-      rw [rowArgs?_printTerms (.cons u names), h.2.1]
-      rw [printTerms.eq_2]
-      dsimp only
-      rw [rowArgs?_printTerms names, h.2.2]
 
 /-- A row whose type arguments parse has a readable head. -/
 theorem rowHeadReadable_of_typeArgs {row : Row} {typeArgs : List TypeScript.TypeRef}

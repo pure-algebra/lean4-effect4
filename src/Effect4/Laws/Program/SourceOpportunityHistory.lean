@@ -67,34 +67,6 @@ theorem history_budget (b : Api.Built) (q : List Nat) (fragment : Fragment b.pro
       (load_budget b.program q compileFuel)) m history
   exact (PlaceLedgerConnect.source_funded b.program q 1 m).mp funded
 
-/-- Every actual acquisition registration event consumes the selected source reservation.
-Consumer: the original Workers registration count. -/
-theorem registered_event_le (q : List Nat) (ev : ReleaseTrace.Event) :
-    (if ReleaseTrace.registeredAt q ev then 1 else 0) ≤ runEvent q ev := by
-  letI : LawfulBEq (List Nat) := @List.instLawfulBEq Nat _ Nat.instLawfulBEq
-  letI : ReflBEq (List Nat) := @List.instReflBEq Nat _ Nat.instLawfulBEq.toReflBEq
-  fun_cases ReleaseTrace.registeredAt q ev with
-  | case1 id body a capture =>
-    change (if capture.path == q then 1 else 0) ≤ here q capture.path
-    by_cases same : capture.path = q
-    · simp only [same, beq_self_eq_true, ↓reduceIte, here]
-      exact Nat.le_refl 1
-    · simp only [beq_eq_false_iff_ne.mpr same, Bool.false_eq_true, ↓reduceIte, here, same]
-      exact Nat.le_refl 0
-  | case2 ev negative => exact Nat.zero_le _
-
-/-- The actual trace registration count is bounded by consumed source reservations.
-This reads the existing trace and introduces no execution carrier. -/
-theorem registrations_le_recorded (q : List Nat) (m : NativeMachine) :
-    m.trace.countP (ReleaseTrace.registeredAt q) ≤ recorded q m := by
-  unfold recorded
-  induction m.trace with
-  | nil => exact Nat.le_refl 0
-  | cons ev tail ih =>
-    rw [List.countP_cons, List.map_cons, List.sum_cons]
-    have one := registered_event_le q ev
-    omega
-
 /-- An actual selected onExit push consumes its source reservation.
 Consumer: Atomic cleanup registration uniqueness at each request source. -/
 theorem exit_registered_event_le (q : List Nat) (ev : ReleaseTrace.Event) :

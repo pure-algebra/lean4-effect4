@@ -21,23 +21,7 @@ theorem exitKeys_eq_nativeKeys_ofExit (exit : ExitV) :
     exitKeys exit = nativeKeys (Prim.ofExit exit) := by
   cases exit <;> rfl
 
-theorem badShape_keys : nativeKeys badShape = [] := rfl
-
 section compileArms
-
-/-- The capture registered at a point names the point's handles, the acquired value's and
-the context's. -/
-theorem Point.capture_keys (p : Point) (a : Val) (ctx : Ctx) :
-    (FinName.foreign (p.capture a ctx)).keys ⊆ p.keys ++ a.keys ++ ctx.keys := by
-  simp only [FinName.keys, Capture.valKeys, Point.capture, Point.keys, Val.keysList_eq_flatMap,
-    List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-  intro x hx
-  simp only [List.mem_append] at hx ⊢
-  rcases hx with (hP | hE | hA) | hC
-  · exact Or.inl (Or.inl (Or.inl (Or.inr hP)))
-  · exact Or.inl (Or.inl (Or.inr hE))
-  · exact Or.inl (Or.inr hA)
-  · exact Or.inr hC
 
 /-- DI-61. The shared async dispatcher names only handles already captured at the point. -/
 theorem asyncRoute_keys (register : NativeOp) (r : Term) (p : Point) :

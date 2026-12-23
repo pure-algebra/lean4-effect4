@@ -193,17 +193,6 @@ theorem getCont_sites_carried (self : NFrame) (demand : Effect4.Arm)
   simpa only [popSites, FrameFiber.getCont_answer_cause, FrameFiber.getCont_fiber_cause]
     using getCont_sites self demand skip
 
-/-- A pop that answers with a frame: that frame's race sites and the popped fiber's are the
-fiber's. -/
-theorem getCont_answer_frame_sites (self : NFrame) (demand : Effect4.Arm)
-    (skip : Bool) (frame : NCode)
-    (h : (self.getCont demand skip).answer = ContAnswer.frame frame) :
-    raceSites frame ⊆ frameSites self ∧
-      frameSites (self.getCont demand skip).fiber ⊆ frameSites self := by
-  have := getCont_sites self demand skip
-  simp only [popSites, h, answerSites, List.append_subset] at this
-  exact this
-
 theorem armA_sites (interp : PrimInterp EffName EffThunk Val Err Defect FiberId Ann)
     (hb : HooksNoRace interp) (frame : NCode) (value : Val) (provided : Option ExitV)
     (next : NCode) (pushed : List NCode)
@@ -643,13 +632,6 @@ theorem linkScopeEdits_races (interp : NInterp) (m : NativeMachine) (mode : Supe
   all_goals
     aesop (add norm simp [List.mem_cons, List.not_mem_nil, Edit.apply, RunMachine.halt,
       RunMachine.emit])
-
-theorem linkScope_races (interp : NInterp) (m : NativeMachine) (mode : Supervision.ScopeMode)
-    (scope : Nat) (target : FiberId) (interruptor : Option FiberId) (extra : ReasonAnnotations Ann) :
-    (linkScope interp m mode scope target interruptor extra).1.races = m.races := by
-  unfold linkScope
-  rw [(RunMachine.applyFiberEdits_shape _ _).1]
-  exact linkScopeEdits_races interp m mode scope target interruptor extra
 
 theorem forkFinalizers_races (interp : NInterp) (m : NativeMachine) (f : NFiber) (codes : List NCode) :
     (forkFinalizers interp m f codes).1.races = m.races := by

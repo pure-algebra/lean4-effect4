@@ -15,36 +15,6 @@ open Effect4.Program.ReleaseCustody Effect4.Program.ReleaseCustody.Control
 open Effect4.Program.ReleaseCustody.Sequencing
 abbrev Interp := NativeStacks.Interp
 
-/-- The spawned child receives at most the program reservation outside the selected owner.
-Consumer: actual fork action debit. -/
-theorem spawn_outside (q : List Nat) (interp : Interp) (m : NativeMachine) (fiber : Control.Fiber)
-    (program : NCode) (options : Supervision.ForkOptions) (site : List Nat) :
-    outsideCredits q fiber.id (spawn interp m fiber program options site).1 ≤
-      outsideCredits q fiber.id m + currentCredits q program := by
-  unfold spawn outsideCredits
-  simp only [RunMachine.emit, List.map_append, List.sum_append, List.map_cons,
-    List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
-  unfold outsideFiber
-  simp only [fiberCredits, RunFiber.make, FrameFiber.start, stackCredits,
-    Dispatcher.empty, List.map_nil, List.sum_nil, Nat.add_zero]
-  by_cases same : (⟨m.nextId⟩ : FiberId) = fiber.id
-  all_goals simp only [same, if_true, if_false]
-  all_goals omega
-
-/-- Scheduling a child adds only a zero-credit start task to the caller.
-Consumer: actual immediate and deferred fork actions. -/
-theorem start_credit (q : List Nat) (m : NativeMachine) (fiber : Control.Fiber)
-    (child : FiberId) (immediately : Bool) :
-    outsideCredits q fiber.id (start m fiber child immediately).1 = outsideCredits q fiber.id m ∧
-    fiberCredits q (start m fiber child immediately).2.1 = fiberCredits q fiber ∧
-    ((start m fiber child immediately).2.2.map (commandCredits q)).sum = 0 := by
-  cases immediately with
-  | true => exact ⟨rfl, rfl, rfl⟩
-  | false =>
-    refine ⟨rfl, ?_, rfl⟩
-    simp only [start, Bool.false_eq_true, if_false, fiberCredits, Dispatcher.enqueue,
-      CommandDebit.insert_zero q 0 (.start child) rfl]
-
 /-- Replacing only active code spends at most that code's existing reservation.
 Consumer: administrative actions and missing-scope fork responses. -/
 theorem replace_current (q : List Nat) (m : NativeMachine) (fiber : Control.Fiber)
@@ -397,18 +367,6 @@ def demand (q : List Nat) : NAction → Nat
   | .setInterruptible program _ => currentCredits q program
   | .raceAll programs _ | .raceAllFirst programs _ => (programs.map (currentCredits q)).sum
   | _ => 0
-
-/-- Removing observer metadata leaves every off-owner reservation unchanged.
-Consumer: the actual dropObservers action census. -/
-theorem drop_outside (q : List Nat) (m : NativeMachine) (owner : FiberId) (token : Nat) :
-    outsideCredits q owner {m with fibers := m.fibers.map fun g =>
-      {g with observers := g.observers.filter fun
-        | .resumeAwait _ t _ => t ≠ token
-        | .countdown _ t => t ≠ token
-        | _ => true}} = outsideCredits q owner m := by
-  unfold outsideCredits
-  rw [List.map_map]
-  rfl
 
 /-- Every actual non-parallel fiber action spends at most its existing active reservation.
 Consumer: the native evaluator aggregate, then unchanged Workers release history. -/

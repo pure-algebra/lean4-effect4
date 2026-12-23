@@ -39,10 +39,6 @@ universe u v w w'
 
 /-! ## Pairwise relations -/
 
-theorem cons_eq_of {α : Type w} {a b : α} {l l' : List α} (h : a = b) (h' : l = l') :
-    a :: l = b :: l' :=
-  by aesop
-
 /-- The fold law every `List.foldl` in the loop needs (`fireStep`, `interruptEach`,
 `fireObserver`): one lemma, used everywhere. -/
 theorem foldl_rel {α₁ α₂ : Type w} {γ₁ γ₂ : Type w'}
@@ -248,11 +244,6 @@ theorem pendingOk_dispatcher {f : RunFiber ν σ β ε δ ι α χ κ φ} (hf : 
   by aesop
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core in
-theorem pendingOk_yield {f : RunFiber ν σ β ε δ ι α χ κ φ} (hf : PendingOk f) (v : Option Bool) :
-    PendingOk { f with yieldOverride := v } :=
-  by aesop
-
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core in
 theorem pendingOk_of_fiber? (h : MachineOk StOk m) {id : FiberId} {f : RunFiber ν σ β ε δ ι α χ κ φ}
     (hf : m.fiber? id = some f) : PendingOk f :=
   h.2 f (List.mem_of_find?_eq_some hf)
@@ -400,27 +391,10 @@ theorem fiberMeans_context {f₁ : RunFiber ν σ β ε δ ι α χ κ₁ φ₁}
   congrArg FiberControl.context h.1
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem fiberMeans_interruptedCause {f₁ : RunFiber ν σ β ε δ ι α χ κ₁ φ₁}
-    {f₂ : RunFiber ν σ β ε δ ι α χ κ₂ φ₂} (h : FiberMeans C S f₁ f₂) :
-    core₁.interruptedCause f₁.frame = core₂.interruptedCause f₂.frame :=
-  congrArg FiberControl.interruptedCause h.1
-
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
 theorem fiberMeans_deferred {f₁ : RunFiber ν σ β ε δ ι α χ κ₁ φ₁}
     {f₂ : RunFiber ν σ β ε δ ι α χ κ₂ φ₂} (h : FiberMeans C S f₁ f₂) :
     core₁.deferredInterrupt f₁.frame = core₂.deferredInterrupt f₂.frame :=
   congrArg FiberControl.deferredInterrupt h.1
-
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-/-- The mask of a live fiber agrees. -/
-theorem fiberMeans_interruptible {f₁ : RunFiber ν σ β ε δ ι α χ κ₁ φ₁}
-    {f₂ : RunFiber ν σ β ε δ ι α χ κ₂ φ₂} (h : FiberMeans C S f₁ f₂) (hlive : f₁.exit = none) :
-    core₁.interruptible f₁.frame = core₂.interruptible f₂.frame := by
-  have hc := congrArg FiberControl.interruptible h.1
-  have hlive' : f₂.exit = none := (fiberMeans_exit h).symm.trans hlive
-  simp only [controlOf, hlive, hlive', Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-    Option.some.injEq] at hc
-  exact hc
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
 /-- `update`: the map's `if g.id = f.id` never reduces on a variable, so the lemma is by
@@ -845,59 +819,6 @@ theorem flushRootState_zero (i : RunInterp ν σ β ε δ ι α χ St κ₁) (fu
        | some o => (m, o.dispatcher.buckets.isEmpty || m.stuck.isSome)) :=
   by aesop
 
-theorem flushRootState_succ (i : RunInterp ν σ β ε δ ι α χ St κ₁) (fuel : Nat) (root : FiberId)
-    (n : Nat) (m : RunMachine ν σ β ε δ ι α χ St κ₁ φ₁ η₁) :
-    flushRootState i fuel root (n + 1) m =
-      (match m.fiber? root with
-       | none => (m, true)
-       | some o =>
-         if o.dispatcher.buckets.isEmpty || m.stuck.isSome then (m, true)
-         else if (fireState i fuel m root).2 then
-           flushRootState i fuel root n (fireState i fuel m root).1
-         else fireState i fuel m root) := rfl
-
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem dispatcherMeans_isEmpty {d₁ : Dispatcher ν σ β ε δ ι α κ₁}
-    {d₂ : Dispatcher ν σ β ε δ ι α κ₂} (h : DispatcherMeans C d₁ d₂) :
-    d₁.buckets.isEmpty = d₂.buckets.isEmpty := ListRel.isEmpty h
-
-theorem book_flushRootState (hstep : StepAgrees i₁ i₂ StOk C S) (fuel : Nat) (root : FiberId) :
-    ∀ (rounds : Nat) (a : RunMachine ν σ β ε δ ι α χ St κ₁ φ₁ η₁)
-      (b : RunMachine ν σ β ε δ ι α χ St κ₂ φ₂ η₂), MachineOk StOk a → BookMeans C S a b →
-      MachineOk StOk (flushRootState i₁ fuel root rounds a).1 ∧
-        BookMeans C S (flushRootState i₁ fuel root rounds a).1
-          (flushRootState i₂ fuel root rounds b).1 ∧
-        (flushRootState i₁ fuel root rounds a).2 = (flushRootState i₂ fuel root rounds b).2 := by
-  intro rounds
-  induction rounds with
-  | zero =>
-    intro a b hok h
-    rw [flushRootState_zero, flushRootState_zero]
-    rcases book_fiber?_cases h root with ⟨h₁, h₂⟩ | ⟨o₁, o₂, h₁, h₂, hf⟩
-    · rw [h₁, h₂]; exact ⟨hok, h, rfl⟩
-    · rw [h₁, h₂]
-      refine ⟨hok, h, ?_⟩
-      show (o₁.dispatcher.buckets.isEmpty || a.stuck.isSome) =
-        (o₂.dispatcher.buckets.isEmpty || b.stuck.isSome)
-      rw [dispatcherMeans_isEmpty hf.2.2.2.2.2.2.2.2.2.2.2.1, h.stuck]
-  | succ n ih =>
-    intro a b hok h
-    rw [flushRootState_succ, flushRootState_succ]
-    rcases book_fiber?_cases h root with ⟨h₁, h₂⟩ | ⟨o₁, o₂, h₁, h₂, hf⟩
-    · rw [h₁, h₂]; exact ⟨hok, h, rfl⟩
-    · rw [h₁, h₂]
-      have he : o₁.dispatcher.buckets.isEmpty = o₂.dispatcher.buckets.isEmpty :=
-        dispatcherMeans_isEmpty hf.2.2.2.2.2.2.2.2.2.2.2.1
-      simp only [he, h.stuck]
-      by_cases hc : (o₂.dispatcher.buckets.isEmpty || b.stuck.isSome) = true
-      · rw [if_pos hc, if_pos hc]; exact ⟨hok, h, rfl⟩
-      · rw [if_neg hc, if_neg hc]
-        have hfire := book_fireState i₁ i₂ hstep fuel hok h root
-        rw [hfire.2.2]
-        by_cases hr : (fireState i₂ fuel b root).2 = true
-        · rw [if_pos hr, if_pos hr]; exact ih _ _ hfire.1 hfire.2.1
-        · rw [if_neg hr, if_neg hr]; exact ⟨hfire.1, hfire.2.1, hfire.2.2⟩
-
 /-! ### The decisions, and replay -/
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
@@ -1260,20 +1181,6 @@ theorem bookMeans_obs {m₁ : RunMachine ν σ Val Err Defect FiberId Ann χ Sto
     obs m₁ = obs m₂ := by
   unfold obs
   rw [bookMeans_exits h, h.state]
-
-/-- The control lists of the finite battery are equal whenever the book holds.
-Provenance is compared separately through the machine ledger. -/
-theorem bookMeans_controls {m₁ : RunMachine ν σ Val Err Defect FiberId Ann χ Stores κ₁ φ₁ η₁}
-    {m₂ : RunMachine ν σ Val Err Defect FiberId Ann χ Stores κ₂ φ₂ η₂} (h : BookMeans C S m₁ m₂) :
-    m₁.fibers.map controlOf = m₂.fibers.map controlOf :=
-  ListRel.map h.1 fun _ _ hab => hab.1
-
-/-- Control and the complete fork ledger agree; the exit/store observation above
-is unchanged, and diagnostic traces are still excluded by D3. -/
-theorem bookMeans_controls_forks {m₁ : RunMachine ν σ Val Err Defect FiberId Ann χ Stores κ₁ φ₁ η₁}
-    {m₂ : RunMachine ν σ Val Err Defect FiberId Ann χ Stores κ₂ φ₂ η₂} (h : BookMeans C S m₁ m₂) :
-    (m₁.fibers.map controlOf, m₁.forks) = (m₂.fibers.map controlOf, m₂.forks) := by
-  rw [bookMeans_controls h, h.forks]
 
 end Observation
 

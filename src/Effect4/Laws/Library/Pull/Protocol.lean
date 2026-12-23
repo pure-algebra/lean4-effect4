@@ -22,29 +22,11 @@ set_option autoImplicit false
 namespace Effect4.Pull
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Authoring Effect4.Modules
 
-/-- The shared batch builder reads the existing protocol value. -/
-theorem chunkValue_reads {items : TermSrc} {env : Env} {path : List Nat} {vals xs : List Val}
-    (h : Reads items env path vals (.list xs)) :
-    Reads (chunkValue items) env path vals (Program.Stream.chunkVal xs) :=
-  reads_app (.cons (reads_lit (.str "Chunk") env path vals rfl) (.cons h .nil)) rfl
-
 /-- The shared end builder reads the leftover without changing it. -/
 theorem endValue_reads {leftover : TermSrc} {env : Env} {path : List Nat}
     {vals : List Val} {value : Val} (h : Reads leftover env path vals value) :
     Reads (endValue leftover) env path vals (Program.Stream.endVal value) :=
   reads_app (.cons (reads_lit (.str "End") env path vals rfl) (.cons h .nil)) rfl
-
-/-- Chunk construction keeps the element type of its list. -/
-theorem chunkValue_types {sig : Signature NativeOp} (atoms : sig.atomOf = nativeAtomTy)
-    (constPair : sig.constAtom "pair" = true)
-    {items : TermSrc} {env : Env} {path : List Nat} {types : List Ty} {A : Ty}
-    (h : TypesEach sig items env path types (.list A)) :
-    TypesEach sig (chunkValue items) env path types (.prod (.lit "Chunk") (.list A)) := by
-  intro flag
-  apply types_app (Ts := [.lit "Chunk", .list A])
-  · rw [constPair]
-    exact .cons (types_lit (.str "Chunk") true) (.cons (h true) .nil)
-  · exact atomOf_native atoms (nativeAtomTy_pair _ _)
 
 /-- End construction keeps the leftover's type. -/
 theorem endValue_types {sig : Signature NativeOp} (atoms : sig.atomOf = nativeAtomTy)

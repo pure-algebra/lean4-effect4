@@ -490,21 +490,6 @@ def ReadableAt (classes : Classes) (sig : Signature Op) (fam : EffFam) (e : EffS
 def Readable (classes : Classes) (sig : Signature Op) (n : Nat) (e : Eff Op) : Bool :=
   (cata_eff (readableAlg classes sig) e n).isSome
 
-/-! ## The reader side of `PrintsTo` -/
-
-/-- A capture reads to a node at a depth: what the recursion establishes of each child, and the
-theorem of the whole tree. -/
-def ReadsTo (classes : Classes) (sig : Signature Op) (spell : String → List RowArg → Option Op)
-    (d : Nat) :
-    (fam : EffFam) → EffSelfCarrier Op fam → Arg → Prop
-  | .eff, v, .expr y => readT classes sig spell .eff d y = some (.ok v)
-  | .action, v, .expr y => readT classes sig spell .action d y = some (.ok v)
-  | .layer, v, .expr y => readT classes sig spell .layer d y = some (.ok v)
-  | .effs, v, .exprs ys => readSpine classes sig spell .effs d ys = .ok v
-  | .layers, v, .exprs ys => readSpine classes sig spell .layers d ys = .ok v
-  | .stmts, v, .stmts ss => readStmts classes sig spell d ss = .ok v
-  | _, _, _ => False
-
 /-! ## The leaves read back -/
 
 /-- At the empty type environment, a readable stated type reads back from its default printed form.
@@ -2479,11 +2464,6 @@ theorem read_renamed (hl : LawfulSpelling sig spell) {n : Nat} {e : Eff Op}
   | error f =>
     exact .inl (by
       simp only [readEff, readEffAt, hm, hx, ok_bind, readMinted_print hl hr hp, Except.mapError])
-
-/-- A readable program reads back from whatever the printer prints of it. -/
-theorem ReadsBack.of_Readable (hl : LawfulSpelling sig spell) {n : Nat} {e : Eff Op}
-    (hr : Readable classes sig n e = true) : ReadsBack classes sig spell n e :=
-  fun _ hp => read_print hl hr hp
 
 end Theorem
 

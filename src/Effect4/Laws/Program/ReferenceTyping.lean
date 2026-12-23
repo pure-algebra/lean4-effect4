@@ -118,36 +118,11 @@ theorem eff_expandRound_eq_self {Op : Type} (orig : Node Op)
     Eff.expandRound orig node = node :=
   onRef_eq_self_eff _ path node h
 
-theorem stmts_expandRound_eq_self {Op : Type} (orig : Node Op)
-    (node : Stmts Op) (path : List Nat) (h : node.refSites path = []) :
-    Stmts.expandRound orig node = node :=
-  onRef_eq_self_stmts _ path node h
-
-theorem stmt_expandRound_eq_self {Op : Type} (orig : Node Op)
-    (node : Stmt Op) (path : List Nat) (h : node.refSites path = []) :
-    Stmt.expandRound orig node = node :=
-  onRef_eq_self_stmt _ path node h
-
-theorem effs_expandRound_eq_self {Op : Type} (orig : Node Op)
-    (node : Effs Op) (path : List Nat) (h : node.refSites path = []) :
-    Effs.expandRound orig node = node :=
-  onRef_eq_self_effs _ path node h
-
-theorem action_expandRound_eq_self {Op : Type} (orig : Node Op)
-    (node : ActionTerm Op) (path : List Nat) (h : node.refSites path = []) :
-    ActionTerm.expandRound orig node = node :=
-  onRef_eq_self_action _ path node h
-
 /-- One expansion round fixes a layer with no reference site. -/
 theorem layer_expandRound_eq_self {Op : Type} (orig : Node Op)
     (node : LayerTerm Op) (path : List Nat) (h : node.refSites path = []) :
     LayerTerm.expandRound orig node = node :=
   onRef_eq_self_layer _ path node h
-
-theorem layers_expandRound_eq_self {Op : Type} (orig : Node Op)
-    (node : LayerTerms Op) (path : List Nat) (h : node.refSites path = []) :
-    LayerTerms.expandRound orig node = node :=
-  onRef_eq_self_layers _ path node h
 
 theorem expandRefs_eq_self_of_refSites_nil {Op : Type} (p : Eff Op)
     (h : p.refSites [] = []) : p.expandRefs = p := by

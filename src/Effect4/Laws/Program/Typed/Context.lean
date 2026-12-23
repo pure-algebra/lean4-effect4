@@ -136,7 +136,7 @@ theorem checked_context_arm (root : ProgramSource) (w : World) (p : Point)
   rfl
 
 /-- The source reader's full denotation retains actual requirements and a live fuel frontier.
-Consumer: the ambient M5 withFiber arm and checked_provideContext_reader. -/
+Consumer: the ambient M5 withFiber arm. -/
 theorem checked_context_denotation (root : ProgramSource) (w : World) (p : Point)
     (env : TyEnv) (keys available : Env.Requirement) (ty : EffTy)
     (node : Node.at_ (.eff root.program) p.path = some (.eff (.withFiber (.context keys))))
@@ -164,20 +164,6 @@ theorem checked_context_denotation (root : ProgramSource) (w : World) (p : Point
   · rw [denoteR_withFiber _ _ _ exhausted]
     exact checked_context_arm root w p env keys available ty node actionHere services required
 
-
-/-- The actual native getter satisfies the indexed answer protocol in the current context.
-Consumer: the typed getter evaluation clause. -/
-theorem native_context_answer (root : ProgramSource) (table : RowTable) (m : NativeMachine)
-    (f : RunFiber EffName EffThunk Val Err Defect FiberId Ann Ctx) (yielding : Bool)
-    (w : World) (available : Env.Requirement) (cert : FiberCert .getContext)
-    (services : ServicesFit w f.context.services)
-    (coverage : f.context.services.Satisfies available)
-    (pre : ambientFiberPre root w available .getContext cert) :
-    (FiberAction.getContext (interpOf root.program table) m f yielding).fiber.frame.current =
-      .success (Val.context f.context) ∧
-    ambientFiberPost w available .getContext cert (Val.context f.context) :=
-  ⟨rfl, ambient_getContext_answers services coverage pre⟩
-
 /-- The getter's saved completion owns the actual returned context and its guaranteed services.
 Consumer: the provider's merge, identity branch and captured-context restoration. -/
 theorem ambient_captured_context {w : World} {guaranteed : Env.Requirement} {ctx : Ctx}
@@ -196,27 +182,6 @@ theorem ambient_captured_context {w : World} {guaranteed : Env.Requirement} {ctx
     | none => guaranteed) at bound
   rw [Val.context?_context] at bound
   exact bound
-
-/-- The provider's actual entry merges services and supplies the body's checked requirements.
-Consumer: the context provider arm, before its body and restored tail are constructed. -/
-theorem provider_entry (root : ProgramSource) (w : World) (available required keys : Env.Requirement)
-    (previous supplied : Ctx)
-    (ambient : Fits w (Val.context previous) (.contextOf (Row.diff required keys)))
-    (given : Fits w (Val.context supplied) (.contextOf keys))
-    (entryCoverage : previous.services.Satisfies available) :
-    let next := Ctx.withServices (previous.services.merge supplied.services)
-    Fits w (Val.context next) (.contextOf required) ∧
-      AmbientProg root w available (EffTy.pure .unit, next.services.keysRow, available)
-        (fiberValR (.setContext next) rfl) := by
-  have members := fits_contextOf_provide ambient given
-  refine ⟨members, ambient_setContext_typed root w available _ ?_ ?_⟩
-  · obtain ⟨next, decoded, serviceMembers, _, _⟩ := fits_contextOf_inv members
-    have same : next = Ctx.withServices (previous.services.merge supplied.services) :=
-      Option.some.inj (decoded.symm.trans (Val.context?_context _))
-    subst next
-    exact serviceMembers
-  · exact (Provision.satisfies_iff_subset_keysRow _ available).mp
-      (Provision.satisfies_merge_left previous.services supplied.services available entryCoverage)
 
 /-! ## The hook protocols over the row-indexed judgment
 
@@ -356,40 +321,6 @@ def AmbientAsyncFinalizer (root : ProgramSource) (w : World) (success failure : 
       AmbientProg root w' failure (tout, success, failure)
         ((interpR root.program).cancelThenFail name cause)
 
-/-- The shared frame hooks over row-indexed positions. A hook frame keeps its two rows, and its
-protocol types resumed code at them. The scope callback restores its captured row through the
-existing scope-exit contract. -/
-def ambientFrameProtocols (root : ProgramSource) : Contracts.FrameProtocols AmbientPosition where
-  asyncFinalizer w before after name := match before, after with
-    | .result a success failure, .result b success' failure' =>
-      (success, failure) = (success', failure') ∧ AmbientAsyncFinalizer root w success failure a b name
-    | _, _ => False
-  iterator w before after name := match before, after with
-    | .result a success failure, .result b success' failure' =>
-      (success, failure) = (success', failure') ∧
-        AmbientIteratorProtocol root w success failure a b name
-    | _, _ => False
-  loop w before after name cursor := match before, after with
-    | .result a success failure, .result b success' failure' =>
-      (success, failure) = (success', failure') ∧
-        AmbientLoopProtocol root w success failure a b name cursor
-    | _, _ => False
-  scopeExit := (frameProtocols root).scopeExit
-
-/-- The existing scoped frame returns to services covered by its actual captured context.
-Consumer: scoped body delivery in the indexed typed-state preservation path. -/
-theorem ambient_scoped_frame (root : ProgramSource) (w : World) (ty : EffTy)
-    (bodyRow restoredRow : Env.Requirement) (previous : Ctx) (scope : Nat)
-    (next : ExitV → RProgram)
-    (shape : ∀ exit, Contracts.scopeExitCallback? (next exit) = some (previous, scope, exit))
-    (hook : ∀ later, w.leHost later → (frameProtocols root).scopeExit later previous scope)
-    (restored : Row.Subset restoredRow previous.services.keysRow) :
-    Contracts.FrameArrow (AmbientProg root) AmbientExit (ambientFrameProtocols root)
-      ambientInput (fun ctx => ctx.services.keysRow)
-    (fun _ position exit => ambientInput position exit) w (ty, bodyRow, bodyRow) (ty, restoredRow, restoredRow)
-      (.resume (.onExit false) next) :=
-  .scopedResume next previous scope shape hook (fun _ _ ex exit => ⟨exit.1, by cases ex <;> exact restored⟩)
-
 /-- The shared output law weakens type columns and guaranteed rows without changing execution.
 Consumer: provider bodies and captured-context finalizers in the source denotation path. -/
 theorem ambientProg_widen (root : ProgramSource) {w : World} {available : Env.Requirement}
@@ -425,7 +356,6 @@ theorem ambient_guardBind (root : ProgramSource) {w : World} {available : Env.Re
     AmbientProg root w available result ((guardR kind body).bind next) :=
   ProgramArrow.guardBind typed (fun later ordered exit post => run later ordered exit post.1 post.2)
     skip ⟨entry, wf⟩
-
 
 /-- Counted suspension retains the same entry row through the existing program arrow.
 Consumer: suspend, select and invocation source arms in the ambient M5 proof. -/
@@ -524,18 +454,6 @@ theorem ambient_restore_finalizer_guarantees (root : ProgramSource) {w : World} 
       (finalizerR bodyExit (fiberValR (.setContext previous) rfl)) :=
   ambient_finalizer_guarantees root bodyExit payload (Bounds.subN_never _) restored
     (ambient_setContext_guarantees root w available failure previous services entry restored)
-
-/-- The common-row restoring finalizer retains its original statement.
-Consumer: provideContext's source denotation adapter. -/
-theorem ambient_restore_finalizer (root : ProgramSource) {w : World} (available guaranteed : Env.Requirement)
-    (previous : Ctx) (services : ServicesFit w previous.services)
-    (entry : Row.Subset guaranteed available) (restored : Row.Subset guaranteed previous.services.keysRow)
-    (ty : EffTy) (bodyExit : ExitV) (payload : ExitOk w ty bodyExit) :
-    AmbientProg root w available (ty, guaranteed, guaranteed)
-      (finalizerR bodyExit (fiberValR (.setContext previous) rfl)) :=
-  ambientProg_widen root (before := (ty, previous.services.keysRow, guaranteed))
-    (Ty.subN_refl _) (Ty.subN_refl _) restored (Row.subset_refl _)
-    (ambient_restore_finalizer_guarantees root available guaranteed previous services entry restored ty bodyExit payload)
 
 /-- The existing onExit region preserves body and cleanup membership and their actual common row.
 Consumer: the source onExit arm in the ambient M5 induction. -/
@@ -755,80 +673,8 @@ theorem ambient_updateContext_provide (root : ProgramSource) {w : World}
     · exact fromGiven key suppliedKey
     · exact fromBefore key ((Row.mem_diff key required keys).mpr ⟨member, suppliedKey⟩)
 
-/-- The checked provider source arm uses its actual child and immediate-exit premises.
-Consumer: ambient M5 source denotation and checked_provideContext_reader. -/
-theorem checked_provideContext_arm (root : ProgramSource) (w : World) (p : Point)
-    (env : TyEnv) (context : Term) (body : NativeEff) (available : Env.Requirement)
-    (ty : EffTy) (supplied : Ctx)
-    (checked : Checker.check (root.scopeSig p.path) env p.path
-      (.provideContext context body) = .ok ty)
-    (values : EnvTyped w env p.env) (evaluated : evalTerm p.env context = some (Val.context supplied))
-    (tie : Tied root w) (coverage : Row.Subset ty.requires available) (budget : p.fuel ≠ 0)
-    (immediate : ∀ bodyTy, Checker.check (root.scopeSig p.path) env (p.path ++ [0]) body = .ok bodyTy →
-      ∀ exit, inlineYield body (p.child 0) = some exit → ExitOk w bodyTy exit)
-    (child : ∀ bodyTy, Checker.check (root.scopeSig p.path) env (p.path ++ [0]) body = .ok bodyTy →
-      PointTyped root w (p.child 0) bodyTy)
-    (saved : AmbientStackTyped root w available (scopeParams root.program (p.child 0).path)
-      (p.child 0).params) :
-    AmbientProg root w available (ty, available, available)
-      (denoteR root.program (.provideContext context body) p) := by
-  obtain ⟨contextTy, keys, bodyTy, termCheck, normalized, bodyCheck, rfl⟩ :=
-    Checker.inv_provideContext _ _ _ _ _ _ checked
-  have constants : (root.scopeSig p.path).constAtom = nativeConstAtom :=
-    (root.scopeSig_extends p.path).constAtom.trans rfl
-  have atoms : (root.scopeSig p.path).atomOf = nativeAtomTy :=
-    (root.scopeSig_extends p.path).atomOf.trans rfl
-  have members := evalTerm_fits (sig := root.scopeSig p.path) atoms constants
-    (TyDecls.within_of_eq ((root.scopeSig_extends p.path).types.trans tie.types.symm)) values
-    termCheck evaluated
-  have given : Fits w (Val.context supplied) (.contextOf keys) := by
-    rw [← normalized]
-    exact (fits_normalize _ _ _).mpr members
-  rw [denoteR_provideContext _ _ _ budget, evaluated]
-  simp only [Option.bind_some, Val.context?_context]
-  cases head : inlineYield body (p.child 0) with
-  | some exit =>
-    refine .pure ⟨?_, ?_⟩ ⟨Row.subset_refl available, Row.subset_refl _⟩
-    · exact exitOk_widen (Ty.subN_refl _) (Ty.subN_refl _) (immediate bodyTy bodyCheck exit head)
-    · cases exit <;> exact Row.subset_refl available
-  | none =>
-    exact ambient_updateContext_provide root available available bodyTy.requires keys supplied
-      given coverage (Row.subset_refl _)
-      ⟨bodyTy.answer, bodyTy.error, Row.diff bodyTy.requires keys⟩
-      (.program (p.child 0)) (child bodyTy bodyCheck) saved
-      (.provide supplied.services) (fun _ => rfl)
-
-
-/-- An actual checked provider and context-reader body use the installed merged row.
-Consumer: the new source constructor's denotation clause on the typed-state-reachable path. -/
-theorem checked_provideContext_reader (root : ProgramSource) (w : World) (p : Point)
-    (env : TyEnv) (context : Term) (required available : Env.Requirement) (ty : EffTy) (supplied : Ctx)
-    (_node : Node.at_ (.eff root.program) p.path =
-      some (.eff (.provideContext context (.withFiber (.context required)))))
-    (checked : Checker.check (root.scopeSig p.path) env p.path
-      (.provideContext context (.withFiber (.context required))) = .ok ty)
-    (values : EnvTyped w env p.env) (evaluated : evalTerm p.env context = some (Val.context supplied))
-    (services : Tied root w) (coverage : Row.Subset ty.requires available)
-    (budget : p.fuel ≠ 0)
-    (admitted : ∀ bodyTy, Checker.check (root.scopeSig p.path) env (p.path ++ [0])
-      (.withFiber (.context required)) = .ok bodyTy → PointTyped root w (p.child 0) bodyTy)
-    (saved : AmbientStackTyped root w available (scopeParams root.program (p.child 0).path)
-      (p.child 0).params) :
-    AmbientProg root w available (ty, available, available)
-      (denoteR root.program (.provideContext context (.withFiber (.context required))) p) := by
-  refine checked_provideContext_arm root w p env context (.withFiber (.context required))
-    available ty supplied checked values evaluated services coverage budget ?_ ?_ saved
-  · intro bodyTy bodyCheck exit head
-    have noInline : inlineYield (.withFiber (.context required)) (p.child 0) = none := by
-      unfold inlineYield
-      split <;> rfl
-    rw [noInline] at head
-    cases head
-  · exact admitted
-
-
 /-- The checked service provider consumes the common restoring provider protocol.
-Consumer: ambient M5 source denotation and checked_provideService_reader. -/
+Consumer: ambient M5 source denotation. -/
 theorem checked_provideService_arm (root : ProgramSource) (w : World) (p : Point)
     (env : TyEnv) (key : ServiceKey) (value : Term) (body : NativeEff)
     (available : Env.Requirement) (ty : EffTy) (provided : Val)
@@ -875,28 +721,5 @@ theorem checked_provideService_arm (root : ProgramSource) (w : World) (p : Point
     ⟨bodyTy.answer, bodyTy.error, Row.diff bodyTy.requires (Env.Requirement.single key)⟩
     (.program (p.child 0))
     (child bodyTy bodyCheck) saved (.provideService key provided) (fun _ => rfl)
-
-/-- The real service provider installs the checked carrier before its context reader.
-Consumer: the closed provider reader and ambient M5 source denotation. -/
-theorem checked_provideService_reader (root : ProgramSource) (w : World) (p : Point)
-    (env : TyEnv) (key : ServiceKey) (value : Term) (required available : Env.Requirement)
-    (ty : EffTy) (provided : Val)
-    (_node : Node.at_ (.eff root.program) p.path =
-      some (.eff (.provideService key value (.withFiber (.context required)))))
-    (checked : Checker.check (root.scopeSig p.path) env p.path
-      (.provideService key value (.withFiber (.context required))) = .ok ty)
-    (values : EnvTyped w env p.env) (evaluated : evalTerm p.env value = some provided)
-    (services : Tied root w)
-    (carriers : ∀ carrier, root.sig.serviceTy key = some carrier → flatCarrier carrier = true)
-    (coverage : Row.Subset ty.requires available) (budget : p.fuel ≠ 0)
-    (admitted : ∀ bodyTy, Checker.check (root.scopeSig p.path) env (p.path ++ [0])
-      (.withFiber (.context required)) = .ok bodyTy → PointTyped root w (p.child 0) bodyTy)
-    (saved : AmbientStackTyped root w available (scopeParams root.program (p.child 0).path)
-      (p.child 0).params) :
-    AmbientProg root w available (ty, available, available)
-      (denoteR root.program (.provideService key value (.withFiber (.context required))) p) := by
-  exact checked_provideService_arm root w p env key value (.withFiber (.context required))
-    available ty provided checked values evaluated services carriers coverage budget admitted saved
-
 
 end Effect4.Program.Typed

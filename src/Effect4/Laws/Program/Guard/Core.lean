@@ -192,11 +192,6 @@ theorem internalKeysBelow_load (p : NativeEff) (compileFuel : Nat) :
   rw [internalKeys_load] at hk
   cases hk
 
-theorem fresh_key_not_internal {m : NativeMachine} (h : InternalKeysBelow m) (fiber : FiberId) :
-    (fiber, m.nextToken) ∉ internalKeys m := by
-  intro hk
-  exact Nat.lt_irrefl _ (h _ hk)
-
 theorem requestOf_eq_of_fiber_eq {m m' : NativeMachine} (fiber : FiberId) (token : Nat)
     (h : m.fiber? fiber = m'.fiber? fiber) : requestOf m fiber token = requestOf m' fiber token := by
   simp only [requestOf, h]
@@ -253,19 +248,6 @@ theorem requestOf_installMiddleware (p : NativeEff) (fuel : Nat) (table : RowTab
     (m : NativeMachine) (fiber : FiberId) (token : Nat) :
     requestOf (steppedBy p fuel table m .installMiddleware) fiber token = requestOf m fiber token := by aesop
 
-theorem requestOf_answer_zero (p : NativeEff) (table : RowTable) (m : NativeMachine)
-    (fiber target : FiberId) (token offered : Nat) (answer : Completion Val Err Defect FiberId Ann) :
-    requestOf (steppedBy p 0 table m (.answerAsync target offered answer)) fiber token =
-      requestOf m fiber token := by aesop
-
-theorem requestOf_evaluate_zero (p : NativeEff) (table : RowTable) (m : NativeMachine)
-    (fiber target : FiberId) (token : Nat) :
-    requestOf (steppedBy p 0 table m (.evaluate target)) fiber token = requestOf m fiber token := by aesop
-
-theorem requestOf_advance_zero (p : NativeEff) (table : RowTable) (m : NativeMachine)
-    (fiber : FiberId) (token : Nat) (millis : ClockMillis) :
-    requestOf (steppedBy p 0 table m (.advance millis)) fiber token = requestOf m fiber token := by aesop
-
 theorem prepareExternalAnswer_internal_state (table : RowTable) (current : Option NCode)
     (answer : Completion Val Err Defect FiberId Ann) (state : Stores) :
     (prepareExternalAnswer table current answer state).1.timers = state.timers ∧
@@ -286,26 +268,6 @@ theorem internalKeys_prepareExternalAnswer (m : NativeMachine) (table : RowTable
       internalKeys m := by
   simp only [internalKeys, (prepareExternalAnswer_internal_state table current answer m.state).1,
     (prepareExternalAnswer_internal_state table current answer m.state).2]
-
-theorem requestOf_prepareExternalAnswer (m : NativeMachine) (table : RowTable)
-    (current : Option NCode) (answer : Completion Val Err Defect FiberId Ann)
-    (fiber : FiberId) (token : Nat) :
-    requestOf { m with state := (prepareExternalAnswer table current answer m.state).1 } fiber token =
-      requestOf m fiber token := by aesop
-
-theorem requestsOwned_prepareExternalAnswer {m : NativeMachine} (h : RequestsOwned m)
-    (table : RowTable) (current : Option NCode) (answer : Completion Val Err Defect FiberId Ann) :
-    RequestsOwned { m with state := (prepareExternalAnswer table current answer m.state).1 } := by
-  intro fiber token request hr
-  rw [internalKeys_prepareExternalAnswer]
-  exact h fiber token request hr
-
-theorem internalKeysBelow_prepareExternalAnswer {m : NativeMachine} (h : InternalKeysBelow m)
-    (table : RowTable) (current : Option NCode) (answer : Completion Val Err Defect FiberId Ann) :
-    InternalKeysBelow { m with state := (prepareExternalAnswer table current answer m.state).1 } := by
-  intro key hk
-  rw [internalKeys_prepareExternalAnswer] at hk
-  exact h key hk
 
 /-- A host call's registration keeps the timers and the Deferreds: it answers nothing and leaves
 the stores as they are (DI-23). -/
@@ -439,24 +401,6 @@ theorem timer_clockStep_keys {κ : Type} (timers : TimerStore) (millis : ClockMi
     | none => exact sub
     | some o => exact sub
 
-theorem clock_resume_not_external_key (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (fiber : FiberId) (token : Nat) (millis : ClockMillis) (request : NativeOp × Val)
-    (owned : RequestsOwned m) (hr : requestOf m fiber token = some request)
-    (owed : Owed NCode) (ho : ((interpOf p table).clockStep millis m.state).1 = some owed) :
-    owed.waiter ≠ fiber ∨ owed.token ≠ token := by
-  have hk : (owed.waiter, owed.token) ∈ wakeKeys m.state.timers.wake := by
-    change ((m.state.timers.clockStep millis (Completion.ofExit (Exit.success Val.unit) : Completion Val Err Defect FiberId Ann)).1.map
-      (Owed.mapCode (fun c => embed (completionPrim c)))) = some owed at ho
-    obtain ⟨o, he, rfl⟩ := Option.map_eq_some_iff.mp ho
-    exact timer_clockStep_key _ millis (Completion.ofExit (Exit.success Val.unit) : Completion Val Err Defect FiberId Ann) o he
-  by_cases hf : owed.waiter = fiber
-  · right
-    intro ht
-    apply owned fiber token request hr
-    simp only [internalKeys, List.mem_append]
-    exact Or.inl (Or.inl (Or.inl (Or.inl (by simpa only [hf, ht] using hk))))
-  · exact Or.inl hf
-
 theorem internalKeys_update_subset {m : NativeMachine} {f : NFiber}
     (hf : f ∈ m.fibers) (g : NFiber)
     (hobservers : g.observers = f.observers) (hdispatcher : g.dispatcher = f.dispatcher) :
@@ -481,129 +425,6 @@ theorem fiber_lookup_update_self {m : NativeMachine} {fiber : FiberId} {f : NFib
     (m.update g).fiber? fiber = some g := by
   rw [fiber_lookup_update, hf]
   simp only [Option.map_some, fiber_id_of_lookup hf, hid, ↓reduceIte]
-
-/-- A local update rule, not an extra premise on the requested reachable-machine law. -/
-theorem requestsOwned_update_disjoint_guard {m : NativeMachine} {f : NFiber}
-    (hf : m.fiber? f.id = some f) (g : NFiber) (token : Nat)
-    (hid : g.id = f.id) (hp : g.parked = .withGuard token)
-    (hobservers : g.observers = f.observers) (hdispatcher : g.dispatcher = f.dispatcher)
-    (hkey : (g.id, token) ∉ internalKeys m) (owned : RequestsOwned m) :
-    RequestsOwned (m.update g) := by
-  have hmem : f ∈ m.fibers := List.mem_of_find?_eq_some hf
-  have hsub := internalKeys_update_subset hmem g hobservers hdispatcher
-  intro fiber offered request hr hk
-  have oldKey := hsub hk
-  by_cases he : g.id = fiber
-  · obtain ⟨found, hfound, hpark, _⟩ := requestOf_shape hr
-    have hg : (m.update g).fiber? fiber = some g :=
-      fiber_lookup_update_self (by simpa only [← hid, he] using hf) g he
-    rw [hg] at hfound
-    cases Option.some.inj hfound
-    have ht : token = offered := Parked.withGuard.inj (hp.symm.trans hpark)
-    exact hkey (by simpa only [he, ht] using oldKey)
-  · rw [requestOf_update_other _ _ _ _ he] at hr
-    exact owned fiber offered request hr oldKey
-
-theorem requestsOwned_update_fresh_guard {m : NativeMachine} {f : NFiber}
-    (hf : m.fiber? f.id = some f) (g : NFiber)
-    (hid : g.id = f.id) (hp : g.parked = .withGuard m.nextToken)
-    (hobservers : g.observers = f.observers) (hdispatcher : g.dispatcher = f.dispatcher)
-    (bounds : InternalKeysBelow m) (owned : RequestsOwned m) :
-    RequestsOwned (m.update g) :=
-  requestsOwned_update_disjoint_guard hf g m.nextToken hid hp hobservers hdispatcher
-    (fresh_key_not_internal bounds g.id) owned
-
-theorem requestsOwned_update_unparked {m : NativeMachine} {f : NFiber}
-    (hf : m.fiber? f.id = some f) (g : NFiber)
-    (hid : g.id = f.id) (hp : g.parked = .notParked)
-    (hobservers : g.observers = f.observers) (hdispatcher : g.dispatcher = f.dispatcher)
-    (owned : RequestsOwned m) : RequestsOwned (m.update g) := by
-  have hmem : f ∈ m.fibers := List.mem_of_find?_eq_some hf
-  have hsub := internalKeys_update_subset hmem g hobservers hdispatcher
-  intro fiber offered request hr hk
-  by_cases he : g.id = fiber
-  · obtain ⟨found, hfound, hpark, _⟩ := requestOf_shape hr
-    have hg : (m.update g).fiber? fiber = some g :=
-      fiber_lookup_update_self (by simpa only [← hid, he] using hf) g he
-    rw [hg] at hfound
-    cases Option.some.inj hfound
-    rw [hp] at hpark
-    cases hpark
-  · rw [requestOf_update_other _ _ _ _ he] at hr
-    exact owned fiber offered request hr (hsub hk)
-
-theorem requestsOwned_of_same_keys_and_fibers {m m' : NativeMachine}
-    (hk : internalKeys m' = internalKeys m) (hf : m'.fibers = m.fibers)
-    (owned : RequestsOwned m) : RequestsOwned m' := by
-  intro fiber token request hr
-  rw [hk]
-  apply owned fiber token request
-  simpa only [requestOf, RunMachine.fiber?, hf] using hr
-
-theorem requestsOwned_settle_parked {m : NativeMachine} {f : NFiber}
-    (hf : m.fiber? f.id = some f) (g : NFiber) (token : Nat)
-    (hid : g.id = f.id) (hp : g.parked = .withGuard token)
-    (hobservers : g.observers = f.observers) (hdispatcher : g.dispatcher = f.dispatcher)
-    (hkey : (g.id, token) ∉ internalKeys m) (owned : RequestsOwned m)
-    (yielding : Bool) (rest : List NCmd) :
-    RequestsOwned (settle f.id rest ⟨m, g, yielding, .parked, [], []⟩).1 := by
-  simp only [settle, settleOutcome]
-  split
-  · exact requestsOwned_update_unparked hf _ hid rfl hobservers hdispatcher owned
-  · exact requestsOwned_update_disjoint_guard hf _ token hid hp hobservers hdispatcher hkey owned
-
-/-- The actual external-registration branch, through `settle`, keeps ownership.
-This checks fresh allocation; it does not assert that the other branches do. -/
-theorem requestsOwned_external_park (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) (rest : List NCmd)
-    (op : NativeOp) (request : Val) (origin : List Nat) (signal : Bool) (cancel : Option EffName)
-    (hf : m.fiber? f.id = some f)
-    (hc : f.frame.current = .async (.external op request origin) signal cancel)
-    (hreg : ((interpOf p table).registerAsync (.external op request origin) f.id m.nextToken
-      m.state).2 = none)
-    (bounds : InternalKeysBelow m) (owned : RequestsOwned m) :
-    RequestsOwned (settle f.id rest (evaluateNative p m f yielding table)).1 := by
-  let state := ((interpOf p table).registerAsync (.external op request origin) f.id m.nextToken
-    m.state).1
-  let before : NativeMachine :=
-    ({ m with state, nextToken := m.nextToken + 1 }).emit [RunEvent.parkedOn f.id m.nextToken]
-  have hkeys : internalKeys before = internalKeys m := by
-    simp only [before, state, internalKeys, RunMachine.emit,
-      (registerExternal_internal_state p table op request origin f.id m.nextToken m.state).1,
-      (registerExternal_internal_state p table op request origin f.id m.nextToken m.state).2]
-  have howned : RequestsOwned before := requestsOwned_of_same_keys_and_fibers hkeys rfl owned
-  have hlookup : before.fiber? f.id = some f := hf
-  have hkey : (f.id, m.nextToken) ∉ internalKeys before := by
-    rw [hkeys]
-    exact fresh_key_not_internal bounds f.id
-  have hpair : (interpOf p table).registerAsync (.external op request origin) f.id m.nextToken
-      m.state =
-      (state, none) := Prod.ext rfl hreg
-  let name := (interpOf p table).cancelName
-    (cancel.getD (interpOf p table).abortName) f.id m.nextToken
-  let framed : NFiber := if signal || cancel.isSome then
-    { f with frame := { f.frame with stack := Prim.asyncFinalizer name :: f.frame.stack } }
-    else f
-  let parked := framed.park ⟨m.nextToken, none, [], [], .void, false⟩
-  have heval : evaluateNative p m f yielding table =
-      ⟨before, parked, yielding, .parked, [], []⟩ := by
-    cases signal <;> cases cancel <;>
-      simp only [evaluateNative, hc, evaluatePrim, interpAt, hpair, before, parked, framed,
-        name, RunFiber.park, Option.isSome_none, Option.isSome_some, Bool.false_or,
-        Bool.true_or, Bool.false_eq_true, ↓reduceIte, Option.getD_none, Option.getD_some]
-  have hid : parked.id = f.id := by
-    dsimp only [parked, RunFiber.park, framed]
-    split <;> rfl
-  have hp : parked.parked = .withGuard m.nextToken := rfl
-  have ho : parked.observers = f.observers := by
-    dsimp only [parked, RunFiber.park, framed]
-    split <;> rfl
-  have hd : parked.dispatcher = f.dispatcher := by
-    dsimp only [parked, RunFiber.park, framed]
-    split <;> rfl
-  rw [heval]
-  exact requestsOwned_settle_parked hlookup parked m.nextToken hid hp ho hd
-    (by simpa only [hid] using hkey) howned yielding rest
 
 /-! Store operations move existing resume keys or register the caller's fresh key. -/
 
@@ -998,31 +819,6 @@ theorem drainOwed_commandKeys (m : NativeMachine) (due : List (Owed NCode)) :
       simp only [drainOwed, hm]
       exact fun key hk => List.mem_cons_of_mem _ (ih _ hk)
 
-theorem drainOwed_internalKeys (m : NativeMachine) (due : List (Owed NCode)) :
-    internalKeys (drainOwed m due).1 ⊆ internalKeys m ++ due.map (fun o => (o.waiter, o.token)) := by
-  induction due generalizing m with
-  | nil => simpa only [drainOwed, List.map_nil, List.append_nil] using List.Subset.refl (internalKeys m)
-  | cons owed rest ih =>
-    cases hm : owed.mode with
-    | now =>
-      intro key hk
-      simp only [drainOwed, hm] at hk
-      have hr := ih m hk
-      rcases List.mem_append.mp hr with h | h
-      · exact List.mem_append_left _ h
-      · exact List.mem_append_right _ (List.mem_cons_of_mem _ h)
-    | scheduled owner priority =>
-      intro key hk
-      simp only [drainOwed, hm] at hk
-      have hr := ih (m.postTask owner priority (.resume owed.waiter owed.token owed.code)) hk
-      rcases List.mem_append.mp hr with hposted | hrest
-      · have hp := internalKeys_postTask_subset m owner priority
-          (.resume owed.waiter owed.token owed.code) hposted
-        rcases List.mem_append.mp hp with hold | hnew
-        · exact List.mem_append_left _ hold
-        · exact List.mem_append_right _ ((List.mem_singleton.mp hnew) ▸ List.mem_cons_self ..)
-      · exact List.mem_append_right _ (List.mem_cons_of_mem _ hrest)
-
 theorem dueResumes_keys_iff (p : NativeEff) (table : RowTable) (m : NativeMachine)
     (key : GuardKey) :
     key ∈ internalKeys { m with state := ((interpOf p table).dueResumes m.state).2 } ++
@@ -1058,42 +854,6 @@ theorem requestOf_driveStep_drainDue (p : NativeEff) (table : RowTable) (m : Nat
   change requestOf (drainOwed { m with state := ((interpOf p table).dueResumes m.state).2 }
     ((interpOf p table).dueResumes m.state).1).1 fiber token = _
   exact requestOf_drainOwed _ _ fiber token
-
-theorem internalKeys_driveStep_drainDue (p : NativeEff) (table : RowTable) (m : NativeMachine)
-    (rest : List NCmd) :
-    letI := evaluatorFor p table
-    internalKeys (driveStep (interpOf p table) m .drainDue rest).1 ⊆ internalKeys m := by
-  letI := evaluatorFor p table
-  intro key hk
-  change key ∈ internalKeys (drainOwed
-    { m with state := ((interpOf p table).dueResumes m.state).2 }
-    ((interpOf p table).dueResumes m.state).1).1 at hk
-  exact (dueResumes_keys_iff p table m key).mp (drainOwed_internalKeys _ _ hk)
-
-theorem commandKeys_driveStep_drainDue (p : NativeEff) (table : RowTable) (m : NativeMachine)
-    (rest : List NCmd) :
-    letI := evaluatorFor p table
-    (driveStep (interpOf p table) m .drainDue rest).2.flatMap commandKeys ⊆
-      internalKeys m ++ rest.flatMap commandKeys := by
-  letI := evaluatorFor p table
-  intro key hk
-  change key ∈ ((drainOwed { m with state := ((interpOf p table).dueResumes m.state).2 }
-    ((interpOf p table).dueResumes m.state).1).2 ++ rest).flatMap commandKeys at hk
-  rw [List.flatMap_append] at hk
-  rcases List.mem_append.mp hk with hdue | hrest
-  · apply List.mem_append_left
-    apply (dueResumes_keys_iff p table m key).mp
-    exact List.mem_append_right _ (drainOwed_commandKeys _ _ hdue)
-  · exact List.mem_append_right _ hrest
-
-theorem requestsOwned_driveStep_drainDue (p : NativeEff) (table : RowTable) (m : NativeMachine)
-    (rest : List NCmd) (owned : RequestsOwned m) :
-    letI := evaluatorFor p table
-    RequestsOwned (driveStep (interpOf p table) m .drainDue rest).1 := by
-  letI := evaluatorFor p table
-  intro fiber token request hr hk
-  rw [requestOf_driveStep_drainDue] at hr
-  exact owned fiber token request hr (internalKeys_driveStep_drainDue p table m rest hk)
 
 /-! A race registration's return writes the race host, so token separation alone
 does not cover that command. The code below records the provenance obligation:
@@ -2430,12 +2190,6 @@ theorem requestOf_interruptWithCause_subset {m : NativeMachine} {f : NFiber}
           Option.isSome_some, Bool.false_eq_true, ↓reduceIte, and_self, not_true_eq_false] at unparked ⊢
     exact (requestOf_update_view lookup _ view fiber token).symm.trans offered
 
-theorem fiberGuardState_interruptRecord (p : NativeEff) (table : RowTable)
-    {m : NativeMachine} {f : NFiber} (old : FiberGuardState m f)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) :
-    FiberGuardState m (interruptRecord (interpOf p table) who extra f).1 :=
-  fiberGuardState_interruptWithCause_at old (Machine.interruptCause (interpOf p table) who extra f.id)
-
 theorem guardState_interruptRecord (p : NativeEff) (table : RowTable)
     {m : NativeMachine} {f : NFiber} (state : GuardState m)
     (hf : m.fiber? f.id = some f) (who : Option FiberId) (extra : ReasonAnnotations Ann) :
@@ -2847,7 +2601,6 @@ theorem frameCodeOwned_transport {m n : NativeMachine} (races : RaceHostsPreserv
 theorem raceIds_update (m : NativeMachine) (race : NRace) :
     (m.updateRace race).races.map Race.id = m.races.map Race.id :=
   RunMachine.race_ids_update m race
-
 
 theorem internalKeys_updateRace_subset {m : NativeMachine} {race : NRace}
     (hr : race ∈ m.races) (next : NRace) (host : next.host = race.host)
@@ -3761,12 +3514,6 @@ theorem guardState_spawn (p : NativeEff) (table : RowTable) {m : NativeMachine}
   · rfl
   · rfl
 
-theorem reservedKeys_spawn (p : NativeEff) (table : RowTable) {m : NativeMachine}
-    {keys : List GuardKey} (reserved : ReservedKeys m keys)
-    (parent : NFiber) (code : NCode) (options : Supervision.ForkOptions) (site : List Nat := []) :
-    ReservedKeys (spawn (interpOf p table) m parent code options site).1 keys :=
-  reservedKeys_of_same_requests reserved (Nat.le_refl _) (requestOf_spawn p table m parent code options (site := site))
-
 theorem guardQueue_spawn (p : NativeEff) (table : RowTable) {m : NativeMachine}
     {rest : List NCmd} (queue : GuardQueue p table m rest)
     (parent : NFiber) (code : NCode) (options : Supervision.ForkOptions) (site : List Nat := []) :
@@ -3778,47 +3525,6 @@ theorem guardQueue_spawn (p : NativeEff) (table : RowTable) {m : NativeMachine}
   · intro fiber token request hr
     rw [requestOf_spawn (site := site)] at hr
     exact hr
-
-theorem fiber_lookup_nextId_none {m : NativeMachine} (state : GuardState m) :
-    m.fiber? ⟨m.nextId⟩ = none := by
-  apply List.find?_eq_none.mpr
-  intro f hf
-  intro he
-  have he := of_decide_eq_true he
-  have hb := state.fibersBelow f hf
-  have hv := congrArg FiberId.value he
-  simp only at hv
-  omega
-
-theorem spawn_parent_unchanged (p : NativeEff) (table : RowTable) (m : NativeMachine)
-    (parent : NFiber) (code : NCode) (options : Supervision.ForkOptions) (site : List Nat := []) :
-    (spawn (interpOf p table) m parent code options site).2.1 = parent := by aesop
-
-theorem spawn_child_fresh (p : NativeEff) (table : RowTable) {m : NativeMachine}
-    (state : GuardState m) (parent : NFiber) (code : NCode) (options : Supervision.ForkOptions) (site : List Nat := []) :
-    m.fiber? (spawn (interpOf p table) m parent code options site).2.2 = none :=
-  fiber_lookup_nextId_none state
-
-theorem spawn_child_below (p : NativeEff) (table : RowTable) (m : NativeMachine)
-    (parent : NFiber) (code : NCode) (options : Supervision.ForkOptions) (site : List Nat := []) :
-    (spawn (interpOf p table) m parent code options site).2.2.value <
-      (spawn (interpOf p table) m parent code options site).1.nextId := Nat.lt_succ_self _
-
-theorem spawn_child_lookup (p : NativeEff) (table : RowTable) {m : NativeMachine}
-    (state : GuardState m) (parent : NFiber) (code : NCode) (options : Supervision.ForkOptions) (site : List Nat := []) :
-    (spawn (interpOf p table) m parent code options site).1.fiber?
-      (spawn (interpOf p table) m parent code options site).2.2 =
-        some (spawnedChild p table m parent code options site) := by
-  have hf := fiber_lookup_nextId_none state
-  change m.fibers.find? _ = none at hf
-  simp only [spawn, RunMachine.emit, RunMachine.fiber?, List.find?_append,
-    hf, Option.none_or, List.find?_cons, RunFiber.make, decide_true]
-  rfl
-
-theorem spawn_child_raceSites (p : NativeEff) (table : RowTable) (m : NativeMachine)
-    (parent : NFiber) (code : NCode) (sites : raceSites code = [])
-    (options : Supervision.ForkOptions) (site : List Nat := []) :
-    raceSites (spawnedChild p table m parent code options site).frame.current = [] := by aesop
 
 theorem requestOf_launchEntrant (p : NativeEff) (table : RowTable) (m : NativeMachine)
     (raceId : Nat) (host : NFiber) (code : NCode) (fiber : FiberId) (token : Nat) (site : List Nat := []) :
@@ -3843,57 +3549,6 @@ theorem guardQueue_launchEntrant (p : NativeEff) (table : RowTable) {m : NativeM
     (raceId : Nat) (host : NFiber) (code : NCode) (site : List Nat := []) :
     GuardQueue p table (launchEntrant (interpOf p table) raceId m host code site).1 rest :=
   guardQueue_spawn p table queue host code ⟨true, true, .interruptible⟩ site
-
-theorem reservedKeys_launchEntrant (p : NativeEff) (table : RowTable) {m : NativeMachine}
-    {keys : List GuardKey} (reserved : ReservedKeys m keys)
-    (raceId : Nat) (host : NFiber) (code : NCode) (site : List Nat := []) :
-    ReservedKeys (launchEntrant (interpOf p table) raceId m host code site).1 keys :=
-  reservedKeys_spawn p table reserved host code ⟨true, true, .interruptible⟩ site
-
-theorem requestOf_forkFinalizers (p : NativeEff) (table : RowTable) (m : NativeMachine)
-    (host : NFiber) (programs : List NCode) (fiber : FiberId) (token : Nat) :
-    requestOf (forkFinalizers (interpOf p table) m host programs).1 fiber token =
-      requestOf m fiber token := by
-  induction programs generalizing m with
-  | nil => rfl
-  | cons code programs ih =>
-    simp only [forkFinalizers]
-    exact (ih _).trans (requestOf_spawn p table m host code ⟨true, true, .inherit⟩ fiber token)
-
-theorem interruptedAt_forkFinalizers (p : NativeEff) (table : RowTable) {m : NativeMachine}
-    (host : NFiber) (programs : List NCode) {fiber : FiberId}
-    (hi : InterruptedAt m fiber) :
-    InterruptedAt (forkFinalizers (interpOf p table) m host programs).1 fiber := by
-  induction programs generalizing m with
-  | nil => exact hi
-  | cons code programs ih =>
-    exact ih (interruptedAt_spawn p table host code ⟨true, true, .inherit⟩ hi)
-
-theorem guardState_forkFinalizers (p : NativeEff) (table : RowTable) {m : NativeMachine}
-    (state : GuardState m) (host : NFiber) (programs : List NCode)
-    (sites : ∀ code ∈ programs, raceSites code = []) :
-    GuardState (forkFinalizers (interpOf p table) m host programs).1 := by
-  induction programs generalizing m with
-  | nil => exact state
-  | cons code programs ih =>
-    exact ih (guardState_spawn p table state host code (sites code (List.mem_cons_self ..)) ⟨true, true, .inherit⟩)
-      (fun code hc => sites code (List.mem_cons_of_mem _ hc))
-
-theorem guardQueue_forkFinalizers (p : NativeEff) (table : RowTable) {m : NativeMachine}
-    {rest : List NCmd} (queue : GuardQueue p table m rest)
-    (host : NFiber) (programs : List NCode) :
-    GuardQueue p table (forkFinalizers (interpOf p table) m host programs).1 rest := by
-  induction programs generalizing m with
-  | nil => exact queue
-  | cons code programs ih => exact ih (guardQueue_spawn p table queue host code ⟨true, true, .inherit⟩)
-
-theorem reservedKeys_forkFinalizers (p : NativeEff) (table : RowTable) {m : NativeMachine}
-    {keys : List GuardKey} (reserved : ReservedKeys m keys)
-    (host : NFiber) (programs : List NCode) :
-    ReservedKeys (forkFinalizers (interpOf p table) m host programs).1 keys := by
-  induction programs generalizing m with
-  | nil => exact reserved
-  | cons code programs ih => exact ih (reservedKeys_spawn p table reserved host code ⟨true, true, .inherit⟩)
 
 /-- Installing a scheduler-owned observer reserves exactly its callback keys. -/
 theorem guardState_addObserver_at {active : Option FiberId} {m : NativeMachine} (state : GuardState m active)
