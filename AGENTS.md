@@ -228,7 +228,8 @@ its arrows. Anything else is a leak.
 - A new worktree clones the dependency packages copy-on-write
   (`cp -c -R .lake/packages <worktree>/.lake/packages`) and then runs `lake build`. Lake's artifact
   cache (`lakefile.toml`) restores each output that some worktree has already built, in seconds.
-  `lake cache clean` prunes the cache and rebuilds nothing.
+  `lake cache clean` empties the cache. The next build can then recompile part of a built tree:
+  518 modules on 2026-12-23, cause not known.
 - `make status` gives what is true at HEAD, measured:
   - the build and check markers against their inputs;
   - the size of Lake's artifact cache, and the part of it that no worktree uses;

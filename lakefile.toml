@@ -11,7 +11,8 @@ defaultTargets = ["Effect4", "Effect4Laws"]
 # return to any state some worktree has built restores the same way. `restoreAllArtifacts` keeps
 # every output in `.lake/build`, where `lake env lean` and the drivers that load an environment
 # read them. `lake cache clean` empties the cache; a worktree re-seeds it from its own outputs on
-# its next build, so pruning rebuilds nothing.
+# its next build. That build can recompile part of a built tree (518 modules in 8 minutes on
+# 2026-12-23; the cause is not known).
 enableArtifactCache = true
 restoreAllArtifacts = true
 

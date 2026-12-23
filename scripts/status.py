@@ -380,7 +380,7 @@ def main() -> int:
     if cache is not None and cache.is_dir():
         total, unused = cache_sizes(cache)
         print(f"cache     {total / 2**30:.1f} GB in Lake's artifact cache, {unused / 2**30:.1f} GB of it used by no "
-              f"build directory (lake cache clean frees it and rebuilds nothing)")
+              f"build directory (lake cache clean frees it; the next build can recompile part of the tree)")
 
     inventories = {".lake/check/inventory": sources,
                    ".lake/check/paths": run("git", "ls-files").split("\n")[:-1]}
