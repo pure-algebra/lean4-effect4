@@ -70,21 +70,6 @@ theorem spawn {ids children : List FiberId} {n : Nat} (h : ViewOk ids children n
     · exact List.mem_append_left _ (h.corresponds old)
     · exact List.mem_append_right _ new
 
-/-- Root allocation appends only a fiber identity; roots have no ledger record. -/
-theorem root {ids children : List FiberId} {n : Nat} (h : ViewOk ids children n) :
-    ViewOk (ids ++ [⟨n⟩]) children (n + 1) := by
-  refine ⟨nodup_snoc h.idsUnique h.fresh_ids, h.childrenUnique, ?_, ?_, ?_⟩
-  · intro id hm
-    rcases List.mem_append.mp hm with old | new
-    · exact Nat.lt_succ_of_lt (h.idsBelow id old)
-    · have hid : id = ⟨n⟩ := List.mem_singleton.mp new
-      subst id
-      exact Nat.lt_succ_self n
-  · intro id hm
-    exact Nat.lt_succ_of_lt (h.childrenBelow id hm)
-  · intro id hm
-    exact List.mem_append_left _ (h.corresponds hm)
-
 end ViewOk
 
 section Generic
@@ -105,11 +90,6 @@ theorem record_corresponds {m : RunMachine ν σ β ε δ ι α χ St κ φ η} 
     (record : ForkRecord) (hr : record ∈ m.forks) :
     ∃ f ∈ m.fibers, f.id = record.child :=
   List.mem_map.mp (h.corresponds (List.mem_map.mpr ⟨record, hr, rfl⟩))
-
-theorem fresh {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m) :
-    (⟨m.nextId⟩ : FiberId) ∉ m.fibers.map (·.id) ∧
-      (⟨m.nextId⟩ : FiberId) ∉ m.forks.map (·.child) :=
-  ⟨h.fresh_ids, h.fresh_children⟩
 
 /-- Arbitrary update cannot create, remove or rename an identity: it replaces only matches. -/
 theorem update_ok {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m)
@@ -162,13 +142,6 @@ theorem postTask_ok {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok
   · exact halt_ok h _
   · exact emit_ok (arm_ok (update_ok h _) _) _
 
-theorem start_ok {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m)
-    (parent : RunFiber ν σ β ε δ ι α χ κ φ) (child : FiberId) (immediate : Bool) :
-    Ok (Effect4.Machine.start m parent child immediate).1 := by
-  cases immediate
-  · exact emit_ok (arm_ok h _) _
-  · exact h
-
 theorem drainOwed_ok (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
     (owed : List (Owed κ)) (h : Ok m) : Ok (drainOwed m owed).1 := by
   induction owed generalizing m with
@@ -202,16 +175,6 @@ theorem launchEntrant_ok (interp : RunInterp ν σ β ε δ ι α χ St κ)
     (host : RunFiber ν σ β ε δ ι α χ κ φ) (program : κ) (site : List Nat) :
     Ok (launchEntrant interp raceId m host program site).1 :=
   spawn_ok interp h host program ⟨true, true, .interruptible⟩ site
-
-theorem forkFinalizers_ok (interp : RunInterp ν σ β ε δ ι α χ St κ)
-    (host : RunFiber ν σ β ε δ ι α χ κ φ) (programs : List κ)
-    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (h : Ok m) :
-    Ok (forkFinalizers interp m host programs).1 := by
-  induction programs generalizing m with
-  | nil => exact h
-  | cons program rest ih =>
-    exact ih (Effect4.Machine.spawn interp m host program ⟨true, true, .inherit⟩ []).1
-      (spawn_ok interp h host program ⟨true, true, .inherit⟩ [])
 
 theorem settleOutcome_ok (id : FiberId) (rest : List (Cmd ν σ β ε δ ι α κ))
     (it : Iter ν σ β ε δ ι α χ St κ φ η) (h : Ok it.machine) :

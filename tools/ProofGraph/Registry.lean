@@ -431,6 +431,9 @@ def registry : Registry where
     { id := "handles-minted", concept := "store-typing", role := .preservation
       title := "Every handle that a replayed machine holds names an object the machine allocated, for every raw program, fuel and tape, when the loaded machine's handles are allocated and each host answer names handles of the machine that it meets; a cause's interruptor is outside (E4-HANDLE-CE-002), and nothing of typing"
       pointer := .witness `Effect4.Program.handles_minted },
+    { id := "memo-ids-distinct", concept := "store-typing", role := .preservation
+      title := "Every reachable native machine has distinct memo map ids, each below the next fresh name, for every raw decision and fuel; nothing of an entry's owner or its sharing"
+      pointer := .witness `Effect4.Program.Guard.reachable_memoIdsOk },
     -- 2. residual-program-typing
     { id := "instantiated-formation", concept := "residual-program-typing", role := .compatibility
       title := "Successful row template use checks instantiated map keys and deferred error columns"
@@ -682,6 +685,12 @@ def registry : Registry where
     { id := "replay-fuel-refines", concept := "reactive-scheduling", role := .monotonicity
       title := "More command fuel refines a replay on every tape from one machine: a frontier's trace is a prefix, and a finished or stuck result is unchanged; no progress"
       pointer := .witness `Effect4.Machine.replay_obs_mono },
+    { id := "outstanding-request-persists", concept := "reactive-scheduling", role := .preservation
+      title := "An outstanding host request of a reachable machine stands after every raw decision but its own answer, unless its fiber is then interrupted or has exited (DI-68); no progress and no law of a host"
+      pointer := .witness `Effect4.Api.guard_persists },
+    { id := "single-fiber-request-persists", concept := "reactive-scheduling", role := .preservation
+      title := "With one fiber and no interrupt decision, an outstanding host request is unchanged by every tape that does not answer it, at every fuel of each step"
+      pointer := .witness `Effect4.Api.guard_persists_single_tape },
     -- 5. exact-codecs
     { id := "type-metadata-exact", concept := "exact-codecs", role := .compatibility
       title := "Structural TypeScript metadata retains the exact stored Ty declaration"

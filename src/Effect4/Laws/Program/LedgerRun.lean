@@ -1,6 +1,8 @@
 import Effect4.Laws.Machine.Ledger
 import Effect4.Laws.Machine.EditObserverWords
-import Effect4.Laws.Program.FinalizerTransfer
+import Effect4.Laws.Program.Interference
+import Effect4.Laws.Program.Footprint
+import Effect4.Laws.Program.Guard.ForkLedger
 import Effect4.Laws.Program.PlaceFunding.History
 import Effect4.Laws.Program.PlaceLedgerConnect
 
@@ -8,9 +10,12 @@ import Effect4.Laws.Program.PlaceLedgerConnect
 # Laws.Program.LedgerRun — a stack ledger along every native run
 
 The command loop and the run lift of `Laws/Machine/Ledger.lean`, proved once for every stack ledger.
-A ledger supplies one fact, **its evaluation's local debit** (`Kept`): one native evaluation of a
-looked-up fiber keeps the other fibers' bookkeeping and spends no more than its fiber held and its
-own events produced. Everything else is bookkeeping. The command proof consumes the shared place-funding fold:
+A ledger supplies one inequality per labelled frame move (`kept_of_moves`): the move spends no more
+than the frame held and the move's own events produced. The evaluation's word of moves
+(`Moves.evaluateNative_tracedFootprint`) sums it, and the evaluation's births
+(`Moves.evaluateNative_births`) hold an empty stack, so the other fibers' bookkeeping is unchanged.
+That is **the evaluation's local debit** (`Kept`). Everything else is bookkeeping. The command proof
+consumes the shared place-funding fold:
 
 * every command of the native loop (`command_funded`): the evaluation commands through the
   write-back, the observers, the interrupts, the exits, the races, the scope links, the drains;
@@ -19,8 +24,8 @@ own events produced. Everything else is bookkeeping. The command proof consumes 
 * every decision under every command budget (`stepped`), and so every reachable machine
   (`funded_reachable`).
 
-This is `FinalizerTransfer`'s command proof with its one weight made a parameter. Its instance is
-`Laws/Program/LedgerFinalizer.lean`.
+Its instance is the finalizer ledger (`FinalizerCredits.ledger_kept`,
+`Laws/Program/FinalizerMoves.lean`).
 
 Placement (AGENTS.md, Trust): concept `scope-lifetime-finalization`, R11; the proposed claim of
 the machine-models note, `ledger-run`, role structure. Reach: every native program, row table,
@@ -51,6 +56,64 @@ structure Kept (L : NLedger) (p : NativeEff) (table : RowTable) : Prop where
     L.stack (.iterator name cursor :: frames) ≤ L.stack frames
 
 variable (L : NLedger)
+
+/-- Newborn fibers hold nothing: each starts at an empty stack. -/
+theorem births_same {m n : NativeMachine} (births : Moves.Births m n) :
+    L.total n = L.total m ∧ ∀ id, L.atFiber n id = L.atFiber m id := by
+  obtain ⟨born, rows, _⟩ := births
+  have empty : ∀ g ∈ Moves.birthRows m.nextId born, L.held g = 0 := by
+    intro g member
+    rw [(Moves.mem_birthRows member).2.2]
+    exact L.empty
+  constructor
+  · unfold total
+    rw [rows, List.map_append, List.sum_append, List.map_eq_replicate_iff.mpr empty,
+      List.sum_replicate_nat, Nat.mul_zero, Nat.add_zero]
+  · intro id
+    unfold atFiber RunMachine.fiber?
+    rw [rows, List.find?_append]
+    cases m.fibers.find? (fun f => decide (f.id = id)) with
+    | some f => rfl
+    | none =>
+      rw [Option.none_or]
+      cases found : (Moves.birthRows m.nextId born).find? (fun f => decide (f.id = id)) with
+      | none => rfl
+      | some g => exact empty g (List.mem_of_find?_eq_some found)
+
+/-- A word's events consume and produce what its labels do. -/
+theorem events_sum (labels : List Moves.MoveLabel) :
+    L.consumedIn (Moves.events labels) = (labels.map fun label => L.consumedIn label.events).sum ∧
+      L.producedIn (Moves.events labels) = (labels.map fun label => L.producedIn label.events).sum := by
+  induction labels with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons label rest ih =>
+    change L.consumedIn (label.events ++ Moves.events rest) = _ ∧
+      L.producedIn (label.events ++ Moves.events rest) = _
+    rw [L.consumedIn_append, L.producedIn_append, ih.1, ih.2]
+    exact ⟨rfl, rfl⟩
+
+/-- **A ledger that pays for each labelled frame move is kept by every native evaluation.** A
+move's cost is what its events consume, and its gain is what they produce. The iterator frame of the
+parallel close is pushed by a command, so its weight stays a premise. -/
+theorem kept_of_moves (p : NativeEff) (table : RowTable)
+    (each : ∀ label f g, Moves.LabelledMove label f g →
+      L.stack g.stack + L.consumedIn label.events ≤ L.stack f.stack + L.producedIn label.events)
+    (iterator : ∀ (name : EffName) (cursor : Val) (frames : List NCode),
+      L.stack (.iterator name cursor :: frames) ≤ L.stack frames) : Kept L p table where
+  evaluate m f y _ := by
+    have shape := Moves.evaluateNative_tracedFootprint p table m f y
+    have same := L.births_same (Moves.evaluateNative_births p table m f y)
+    refine ⟨same.1, same.2, shape.id, ?_⟩
+    obtain ⟨labels, word, trace⟩ := shape.frame
+    have paid := Moves.Moves.balance (fun frame => L.stack frame.stack)
+      (fun label => L.producedIn label.events) (fun label => L.consumedIn label.events) each word
+    have events := L.events_sum labels
+    unfold IterDebit held
+    rw [trace, L.consumedIn_append, L.producedIn_append, events.1, events.2]
+    omega
+  cancel name frames := by
+    exact each _ _ _ (.push ⟨.success .unit, frames, true, none, false⟩ name [] rfl)
+  iterator := iterator
 
 /-- The loop's top and op count keep the stack. -/
 theorem iteration_kept (p : NativeEff) (table : RowTable) (kept : Kept L p table)

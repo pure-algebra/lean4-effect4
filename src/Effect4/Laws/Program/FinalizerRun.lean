@@ -6,7 +6,7 @@ import Effect4.Laws.Program.FinalizerEvaluation
 import Effect4.Laws.Program.FinalizerLayerBody
 import Effect4.Laws.Program.FinalizerControl
 import Effect4.Laws.Program.FinalizerPlacement
-import Effect4.Laws.Program.FinalizerCommands
+import Effect4.Laws.Program.FinalizerMoves
 import Effect4.Laws.Program.Guard.Core
 import Effect4.Laws.Program.Placement
 import Effect4.Laws.Program.SourceOpportunityHistory
@@ -53,9 +53,8 @@ theorem funded_reachable (p : NativeEff) (table : RowTable) (cf : Nat)
     (m : NativeMachine) (q : List Nat) :
     Guard.Reachable p table cf m → Funded (atPath q) m := by
   intro reached
-  exact (Guard.reachable_lift_pure p table cf (FinalizerTransfer.Holds (atPath q))
-    ⟨ForkLedger.Invariant.load_ok p cf, load_funded p cf q⟩
-    (fun m fuel d h => FinalizerTransfer.stepped (atPath q) p table fuel m d h) m reached).2
+  exact (ledger_funded (atPath q) m).mp ((ledger (atPath q)).funded_reachable 0 p table cf
+    (ledger_kept (atPath q) p table) ((ledger_funded (atPath q) _).mpr (load_funded p cf q)) m reached)
 
 /-- Finalizer starts spend recorded pushes, retaining any unspent stack credits.
 Every native decision prefix satisfies the bound. -/

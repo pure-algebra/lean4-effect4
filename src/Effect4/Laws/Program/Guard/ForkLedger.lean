@@ -1,6 +1,6 @@
 import Effect4.Laws.Machine.ForkLedgerInvariant
 import Effect4.Laws.Program.Guard.Core
-import Effect4.Laws.Machine.EditWords
+import Effect4.Laws.Program.Interference
 
 /-! The four ledger lookup facts on raw native decision prefixes. No reference evaluator
 or M6 instance is claimed. All command cases and all eight outside-loop edits are covered. -/
@@ -24,35 +24,28 @@ abbrev NInterp := RunInterp EffName EffThunk Val Err Defect FiberId Ann Ctx Stor
 abbrev NCmd := Cmd EffName EffThunk Val Err Defect FiberId Ann
 abbrev NIter := Iter EffName EffThunk Val Err Defect FiberId Ann Ctx Stores
 
-/-- Canonical countdown allocation retains the existing fork ledger view.
-Consumer: native primitive ledger preservation below. -/
-theorem countdownEdits_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resume : Resume EffName) (failFast : Bool) (h : Ok m) :
-    Ok (countdownParkEdits interp m f targets resume failFast).1 := by
-  rw [Edits.countdown_word]
-  unfold Edits.countdownWord
-  cases walk : countdownWalk {m with nextToken := m.nextToken + 1} targets [] with
-  | mk exits target => cases target <;> exact h
-
-theorem countdownEdits_result_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resume : Resume EffName) (failFast : Bool)
-    (after : NativeMachine) (next : NFiber) (parked : Bool) (edits : List (FiberEdit Err Defect FiberId Ann))
-    (h : Ok m)
-    (step : countdownParkEdits interp m f targets resume failFast = (after, next, parked, edits)) :
-    Ok after := by
-  simpa only [step] using countdownEdits_ok interp m f targets resume failFast h
-
-theorem linkScopeEdits_ok (interp : NInterp) (m : NativeMachine) (mode : Supervision.ScopeMode)
-    (scope : Nat) (target : FiberId) (who : Option FiberId) (extra : ReasonAnnotations Ann)
-    (h : Ok m) : Ok (linkScopeEdits interp m mode scope target who extra).1 := by
-  unfold linkScopeEdits
-  repeat' split
-  all_goals aesop (rule_sets := [Effect4.StepInv])
+/-- **Births keep the allocation view**: each takes the counter's next id, with its own record.
+Consumers: the native evaluation and the scope link. -/
+theorem births_ok {m n : NativeMachine} (births : Moves.Births m n) (h : Ok m) : Ok n := by
+  obtain ⟨born, rows, next, forks⟩ := births
+  unfold Ok at h ⊢
+  rw [rows, next, forks, List.map_append]
+  generalize m.fibers.map (·.id) = ids at h ⊢
+  generalize m.forks.map (·.child) = children at h ⊢
+  generalize m.nextId = counter at h ⊢
+  clear rows next forks
+  induction born generalizing ids children counter with
+  | nil => simpa only [Moves.birthRows, List.map_nil, List.append_nil, List.length_nil, Nat.add_zero] using h
+  | cons birth rest ih =>
+    have grown := ih _ _ _ h.spawn
+    have named : (birth.fiber ⟨counter⟩).id = ⟨counter⟩ := rfl
+    simpa only [Moves.birthRows, List.map_cons, named, List.append_assoc, List.singleton_append,
+      List.length_cons, Nat.add_assoc, Nat.add_comm 1] using grown
 
 theorem linkScope_ok (interp : NInterp) (m : NativeMachine) (mode : Supervision.ScopeMode)
     (scope : Nat) (target : FiberId) (who : Option FiberId) (extra : ReasonAnnotations Ann)
     (h : Ok m) : Ok (linkScope interp m mode scope target who extra).1 :=
-  fiberEdits_ok _ (linkScopeEdits_ok interp m mode scope target who extra h)
+  fiberEdits_ok _ (births_ok (.linkScopeEdits interp m mode scope target who extra) h)
 
 theorem interruptEach_ok (interp : NInterp) (who : FiberId) (extra : ReasonAnnotations Ann)
     (targets : List FiberId) (acc : NativeMachine × List NCmd) (h : Ok acc.1) :
@@ -75,101 +68,16 @@ theorem interruptEach_result_ok (interp : NInterp) (who : FiberId)
   rw [step] at kept
   exact kept
 
-theorem beginRace_ok (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
-    (programs : List NCode) (site : Option (List Nat)) (h : Ok m)
-    (mode : Supervision.RaceMode := .firstSuccess) :
-    Ok (beginRace interp m f yielding programs site mode).machine := h
-
-theorem registerRace_ok (m : NativeMachine) (f : NFiber) (yielding : Bool)
-    (race : Nat) (h : Ok m) : Ok (registerRace m f yielding race).machine := by
-  unfold registerRace
-  split
-  · exact h
-  · exact updateRace_ok h _
-
-theorem stepFrame_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (h : Ok m) : Ok (evaluatePrim.stepFrame interp m f yielding).machine := by
-  unfold evaluatePrim.stepFrame evaluatePrim.finishFrame
-  dsimp only
-  split <;> exact emit_ok h _
-
-theorem finalizerOr_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (exit : ExitV) (h : Ok m) :
-    Ok (evaluatePrim.finalizerOr interp m f yielding exit).machine := by
-  unfold evaluatePrim.finalizerOr
-  dsimp only
-  split
-  · split
-    · exact emit_ok h _
-    · exact stepFrame_ok interp m f yielding h
-  · exact stepFrame_ok interp m f yielding h
-
-theorem withFiber_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (action : NAction) (h : Ok m) :
-    Ok (evaluatePrim.withFiber interp m f yielding action).machine := by
-  cases action <;> simp only [evaluatePrim.withFiber, evaluatePrim.interruptAs]
-  case dropObservers token => exact h
-  all_goals repeat' split
-  all_goals
-    aesop (rule_sets := [Effect4.StepInv])
-      (add safe apply [spawn_ok, start_ok, countdownEdits_ok, beginRace_ok,
-        forkFinalizers_ok, linkScopeEdits_ok])
-      (add safe forward [countdownEdits_result_ok])
-
-theorem evaluatePrim_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (h : Ok m) : Ok (Effect4.Machine.evaluatePrim interp m f yielding).machine := by
-  unfold Effect4.Machine.evaluatePrim
-  repeat' split
-  all_goals
-    aesop (rule_sets := [Effect4.StepInv])
-      (add safe apply [withFiber_ok, registerRace_ok, countdownEdits_ok, stepFrame_ok, finalizerOr_ok])
-      (add safe forward [countdownEdits_result_ok])
-
-theorem enterScoped_ok (p : NativeEff) (point : Point) (m : NativeMachine)
-    (f : NFiber) (yielding : Bool) (h : Ok m) :
-    Ok (Effect4.Program.enterScoped p point m f yielding).machine := h
-
-theorem exitScoped_ok (p : NativeEff) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (exit : ExitV) (h : Ok m) :
-    Ok (Effect4.Program.exitScoped p m f yielding exit).machine := by
-  unfold Effect4.Program.exitScoped
-  dsimp only
-  split
-  · split
-    · exact emit_ok h _
-    · rename_i after program _step
-      cases program with
-      | none => exact state_ok (emit_ok h _) after
-      | some code => exact emit_ok (state_ok (emit_ok h _) after) _
-  · exact evaluatePrim_ok _ m f yielding h
-
 theorem evaluateNative_ok (p : NativeEff) (table : RowTable) (m : NativeMachine)
     (f : NFiber) (yielding : Bool) (h : Ok m) :
-    Ok (Effect4.Program.evaluateNative p m f yielding table).machine := by
-  unfold Effect4.Program.evaluateNative
-  split
-  · split
-    · exact enterScoped_ok p _ m f yielding h
-    · exact evaluatePrim_ok _ m f yielding h
-  · exact exitScoped_ok p m f yielding _ h
-  · exact exitScoped_ok p m f yielding _ h
-  · exact evaluatePrim_ok _ m f yielding h
+    Ok (Effect4.Program.evaluateNative p m f yielding table).machine :=
+  births_ok (Moves.evaluateNative_births p table m f yielding) h
 
 theorem iteration_ok (p : NativeEff) (table : RowTable) (m : NativeMachine)
     (f : NFiber) (yielding : Bool) (h : Ok m) :
     letI := evaluatorFor p table
-    Ok (Effect4.Machine.iteration (interpOf p table) m f yielding).machine := by
-  letI := evaluatorFor p table
-  unfold Effect4.Machine.iteration
-  dsimp only
-  cases hy : injectYield m (countOp (runloopTop f)) yielding with
-  | none => exact evaluateNative_ok p table m _ yielding h
-  | some it =>
-    unfold injectYield at hy
-    split at hy
-    · cases hy
-      exact evaluateNative_ok p table (m.emit _) _ _ (emit_ok h _)
-    · cases hy
+    Ok (Effect4.Machine.iteration (interpOf p table) m f yielding).machine :=
+  births_ok (Moves.iteration_births p table (interpOf p table) m f yielding) h
 
 theorem exitFiber_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
     (exit : ExitV) (h : Ok m) : Ok (exitFiber interp m f exit).1 := by

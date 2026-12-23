@@ -111,16 +111,6 @@ theorem OtherEdit.exit {g h : NFiber} (e : OtherEdit g h) : h.exit = g.exit :=
 theorem OtherEdits.exit {g h : NFiber} (w : OtherEdits g h) : h.exit = g.exit :=
   congrArg (fun observed => observed.2.1) w.constants
 
-/-- One message leaves the operation counter unchanged. -/
-theorem OtherEdit.currentOpCount {g h : NFiber} (edit : OtherEdit g h) :
-    h.currentOpCount = g.currentOpCount :=
-  congrArg (fun observed => observed.2.2) edit.constants
-
-/-- An actual word of other-fiber messages charges no operation to that fiber. -/
-theorem OtherEdits.currentOpCount {g h : NFiber} (word : OtherEdits g h) :
-    h.currentOpCount = g.currentOpCount :=
-  congrArg (fun observed => observed.2.2) word.constants
-
 /-- Messages retain the command fields of running or exited fibers.
 Consumer: Guard queue transport through the shared message interpretation. -/
 theorem OtherEdit.controls {g h : NFiber} (edit : OtherEdit g h)
@@ -235,11 +225,6 @@ theorem Interferes.trans {m m' m'' : NativeMachine} (a : Interferes m m') (b : I
     rw [if_neg (Nat.not_lt.mpr lower)]
     exact born
 
-/-- A machine edit that keeps the fiber list and does not lower the counter. -/
-theorem Interferes.ofFibers {m m' : NativeMachine} (fibers : m'.fibers = m.fibers)
-    (nextId : m.nextId ≤ m'.nextId) : Interferes m m' :=
-  ⟨nextId, fun _ => Birth.empty, fun g' mem => .inl ⟨g', fibers ▸ mem, .refl _⟩⟩
-
 /-- Replacing a fiber of the machine by an edit of it allocates no birth. -/
 theorem Interferes.update {m : NativeMachine} {t t' : NFiber} (mem : t ∈ m.fibers)
     (edit : OtherEdits t t') : Interferes m (m.update t') := by
@@ -249,26 +234,6 @@ theorem Interferes.update {m : NativeMachine} {t t' : NFiber} (mem : t ∈ m.fib
   split at eq
   · exact .inl ⟨t, mem, eq ▸ edit⟩
   · exact .inl ⟨g, memOld, eq ▸ .refl _⟩
-
-/-- Appending to the trace keeps the fibers. -/
-theorem Interferes.emit (m : NativeMachine) (events : List NRunEvent) : Interferes m (m.emit events) :=
-  .ofFibers rfl (Nat.le_refl _)
-
-/-- A spawn records the actual program, start flag, budget and parent's context at the new id. -/
-theorem Interferes.spawn (interp : NInterp) (m : NativeMachine) (parent : NFiber) (program : NCode)
-    (options : Supervision.ForkOptions) (site : List Nat) :
-    Interferes m (spawn interp m parent program options site).1 := by
-  let flag := match options.maskMode with
-    | .interruptible => true
-    | .uninterruptible => false
-    | .inherit => parent.frame.interruptible
-  refine ⟨Nat.le_succ _, fun _ => ⟨program, flag, interp.budgetOf parent.context, parent.context⟩,
-    fun g' mem => ?_⟩
-  unfold Machine.spawn at mem
-  rcases List.mem_append.mp mem with old | child
-  · exact .inl ⟨g', old, .refl _⟩
-  · rw [List.mem_singleton.mp child]
-    exact .inr ⟨Nat.le_refl _, Nat.lt_succ_self _, .refl _⟩
 
 /-- A park's cleanup filters every fiber's observers. -/
 theorem Interferes.filterObservers (m : NativeMachine) (keep : Observer → Bool) :
@@ -348,39 +313,133 @@ structure InterferesWithLookup (before after : NativeMachine) : Prop where
 theorem InterferesWithLookup.refl (m : NativeMachine) : InterferesWithLookup m m :=
   ⟨.refl _, .refl _⟩
 
-theorem InterferesWithLookup.ofFibers {m n : NativeMachine} (same : n.fibers = m.fibers)
-    (nextId : m.nextId ≤ n.nextId) : InterferesWithLookup m n :=
-  ⟨.ofFibers same nextId, .ofFibers same⟩
-
 theorem InterferesWithLookup.trans {m n o : NativeMachine}
     (first : InterferesWithLookup m n) (second : InterferesWithLookup n o) :
     InterferesWithLookup m o := ⟨first.backward.trans second.backward, first.lookup.trans second.lookup⟩
 
-/-- Without allocation, forward first lookups also recover every final first lookup.
-Concept: reactive-scheduling, R11, serving command-moves.
-Consumer: Timeout command assertions across settlement messages.
-The existing birth interval excludes new rows; this needs neither unique ids nor inverse edits. -/
-theorem InterferesWithLookup.backward_lookup {m n : NativeMachine}
-    (transport : InterferesWithLookup m n) (same : n.nextId = m.nextId)
-    (id : FiberId) (next : NFiber) (found : n.fiber? id = some next) :
-    ∃ old, m.fiber? id = some old ∧ OtherEdits old next := by
-  have key : next.id = id := of_decide_eq_true
-    (List.find?_some (p := fun fiber : NFiber => decide (fiber.id = id)) found)
-  obtain ⟨born, rows⟩ := transport.backward.births
-  have oldMember : ∃ old ∈ m.fibers, old.id = id := by
-    rcases rows next (List.mem_of_find?_eq_some found) with ⟨old, member, word⟩ | ⟨lower, upper, _⟩
-    · exact ⟨old, member, word.id.symm.trans key⟩
-    · rw [same] at upper
-      omega
-  cases before : m.fiber? id with
-  | none =>
-    obtain ⟨old, member, oldKey⟩ := oldMember
-    have absent := List.find?_eq_none.mp before old member
-    simp only [oldKey, decide_true, not_true_eq_false] at absent
-  | some old =>
-    obtain ⟨actual, seen, word⟩ := transport.lookup id old before
-    have equal : actual = next := Option.some.inj (seen.symm.trans found)
-    exact ⟨old, rfl, equal ▸ word⟩
+/-! ## Births: what an evaluation writes to the fiber table
+
+An evaluation writes no stored fiber. What it does to another fiber is a message (`Iter.edits`), which
+the driver interprets after it stores the evaluated fiber (`settle`). So its machine holds the old
+rows, then the fibers that it spawned, each at its initialization. -/
+
+/-- The rows of fibers born at consecutive ids from `n`. -/
+def birthRows : Nat → List Birth → List NFiber
+  | _, [] => []
+  | n, birth :: rest => birth.fiber ⟨n⟩ :: birthRows (n + 1) rest
+
+theorem birthRows_append (left right : List Birth) (n : Nat) :
+    birthRows n (left ++ right) = birthRows n left ++ birthRows (n + left.length) right := by
+  induction left generalizing n with
+  | nil => rfl
+  | cons birth rest ih =>
+    simp only [List.cons_append, birthRows, ih, List.length_cons, Nat.add_assoc, Nat.add_comm 1]
+
+/-- A born row is its table entry at its id. -/
+theorem mem_birthRows {born : List Birth} {n : Nat} {g : NFiber} (member : g ∈ birthRows n born) :
+    n ≤ g.id.value ∧ g.id.value < n + born.length ∧
+      g = ((born[g.id.value - n]?).getD Birth.empty).fiber g.id := by
+  induction born generalizing n with
+  | nil => cases member
+  | cons birth rest ih =>
+    rcases List.mem_cons.mp member with rfl | later
+    · refine ⟨Nat.le_refl _, Nat.lt_add_of_pos_right (Nat.succ_pos _), ?_⟩
+      change _ = (((birth :: rest)[n - n]?).getD Birth.empty).fiber _
+      rw [Nat.sub_self]
+      rfl
+    · obtain ⟨lower, upper, entry⟩ := ih later
+      refine ⟨Nat.le_of_succ_le lower, by simp only [List.length_cons]; omega, ?_⟩
+      have shift : g.id.value - n = (g.id.value - (n + 1)) + 1 := by omega
+      rw [shift, List.getElem?_cons_succ]
+      exact entry
+
+/-- **The machine gained newborn fibers alone**: the old rows in order, then each birth at the
+counter's next ids, with one fork record per birth. -/
+def Births (m m' : NativeMachine) : Prop :=
+  ∃ born : List Birth, m'.fibers = m.fibers ++ birthRows m.nextId born ∧
+    m'.nextId = m.nextId + born.length ∧
+    m'.forks.map (·.child) = m.forks.map (·.child) ++ (birthRows m.nextId born).map (·.id)
+
+/-- An edit outside the fiber table, its counter and the fork records bears no fiber. -/
+theorem Births.same {m m' : NativeMachine} (fibers : m'.fibers = m.fibers)
+    (nextId : m'.nextId = m.nextId)
+    (forks : m'.forks.map (·.child) = m.forks.map (·.child) := by rfl) : Births m m' :=
+  ⟨[], fibers.trans (List.append_nil _).symm, nextId, forks.trans (List.append_nil _).symm⟩
+
+theorem Births.refl (m : NativeMachine) : Births m m := .same rfl rfl
+
+/-- Births compose in allocation order. -/
+theorem Births.trans {m m' m'' : NativeMachine} (first : Births m m') (second : Births m' m'') :
+    Births m m'' := by
+  obtain ⟨left, rows, next, forks⟩ := first
+  obtain ⟨right, rows', next', forks'⟩ := second
+  refine ⟨left ++ right, ?_, ?_, ?_⟩
+  · rw [rows', rows, next, birthRows_append, List.append_assoc]
+  · rw [next', next, List.length_append, Nat.add_assoc]
+  · rw [forks', forks, next, birthRows_append, List.map_append, List.append_assoc]
+
+/-- A spawn bears one fiber: the program, the start flag, and the parent's budget and context. -/
+theorem Births.spawn (interp : NInterp) (m : NativeMachine) (parent : NFiber) (program : NCode)
+    (options : Supervision.ForkOptions) (site : List Nat) :
+    Births m (spawn interp m parent program options site).1 :=
+  ⟨[⟨program, match options.maskMode with
+      | .interruptible => true
+      | .uninterruptible => false
+      | .inherit => parent.frame.interruptible, interp.budgetOf parent.context, parent.context⟩],
+    rfl, rfl, List.map_append⟩
+
+theorem Births.start (m : NativeMachine) (parent : NFiber) (child : FiberId) (immediate : Bool) :
+    Births m (start m parent child immediate).1 := by
+  unfold Machine.start
+  split <;> exact .same rfl rfl
+
+/-- The parallel close bears its finalizers, in close order. -/
+theorem Births.forkFinalizers (interp : NInterp) (host : NFiber) :
+    ∀ (m : NativeMachine) (programs : List NCode), Births m (forkFinalizers interp m host programs).1
+  | m, [] => .refl m
+  | m, program :: rest => by
+    unfold Machine.forkFinalizers
+    exact (Births.spawn interp m host program _ []).trans (Births.forkFinalizers interp host _ rest)
+
+theorem Births.countdownParkEdits (interp : NInterp) (m : NativeMachine)
+    (fiber : NFiber) (targets : List FiberId) (resume : Resume EffName) (failFast : Bool) :
+    Births m (Machine.countdownParkEdits interp m fiber targets resume failFast).1 := by
+  unfold Machine.countdownParkEdits
+  dsimp only
+  split <;> exact .same rfl rfl
+
+theorem Births.linkScopeEdits (interp : NInterp) (m : NativeMachine)
+    (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId)
+    (who : Option FiberId) (extra : ReasonAnnotations Ann) :
+    Births m (Machine.linkScopeEdits interp m mode scope target who extra).1 := by
+  unfold Machine.linkScopeEdits
+  split
+  · exact .same rfl rfl
+  · split <;> exact .same rfl rfl
+  · split
+    · exact .same rfl rfl
+    · split
+      · exact .refl _
+      · split <;> exact .same rfl rfl
+
+/-- **Births interfere with no stored fiber**: each old row keeps its lookup, and each new row is
+its birth. -/
+theorem Births.interference {m m' : NativeMachine} (births : Births m m') :
+    InterferesWithLookup m m' := by
+  obtain ⟨born, rows, next, _⟩ := births
+  refine ⟨⟨next ▸ Nat.le_add_right _ _, fun n => (born[n - m.nextId]?).getD Birth.empty,
+    fun g member => ?_⟩, (LookupEdits.append m (birthRows m.nextId born)).trans (.ofFibers rows)⟩
+  rw [rows] at member
+  rcases List.mem_append.mp member with old | new
+  · exact .inl ⟨g, old, .refl _⟩
+  · obtain ⟨lower, upper, entry⟩ := mem_birthRows new
+    exact .inr ⟨lower, next ▸ upper, entry ▸ .refl _⟩
+
+/-- A spawn records the actual program, start flag, budget and parent's context at the new id. -/
+theorem Interferes.spawn (interp : NInterp) (m : NativeMachine) (parent : NFiber) (program : NCode)
+    (options : Supervision.ForkOptions) (site : List Nat) :
+    Interferes m (spawn interp m parent program options site).1 :=
+  (Births.spawn interp m parent program options site).interference.backward
 
 theorem InterferesWithLookup.update {m : NativeMachine} {target : FiberId} {fiber next : NFiber}
     (found : m.fiber? target = some fiber) (edits : OtherEdits fiber next) :
@@ -396,35 +455,10 @@ theorem InterferesWithLookup.modify (m : NativeMachine) (target : FiberId) (edit
   · rename_i fiber found
     exact .update found (word fiber)
 
-theorem InterferesWithLookup.emit (m : NativeMachine) (events : List NRunEvent) :
-    InterferesWithLookup m (m.emit events) := ⟨.emit _ _, .ofFibers rfl⟩
-
 theorem InterferesWithLookup.thenObserve {m n : NativeMachine} (held : InterferesWithLookup m n)
     (target : FiberId) (observer : Observer) :
     InterferesWithLookup m (n.modify target fun fiber => {fiber with observers := fiber.observers ++ [observer]}) :=
   held.trans (.modify n target _ (fun fiber => .tail (.refl _) (.observe fiber observer)))
-
-theorem InterferesWithLookup.spawn (interp : NInterp) (m : NativeMachine) (parent : NFiber)
-    (program : NCode) (options : Supervision.ForkOptions) (site : List Nat) :
-    InterferesWithLookup m (spawn interp m parent program options site).1 := by
-  refine ⟨.spawn _ _ _ _ _ _, ?_⟩
-  exact LookupEdits.append m _
-
-theorem InterferesWithLookup.start (m : NativeMachine) (parent : NFiber)
-    (child : FiberId) (immediate : Bool) : InterferesWithLookup m (start m parent child immediate).1 := by
-  unfold Machine.start
-  split
-  · exact .refl _
-  · exact .ofFibers rfl (Nat.le_refl _)
-
-theorem InterferesWithLookup.forkFinalizers (interp : NInterp) (host : NFiber) :
-    ∀ (m : NativeMachine) (programs : List NCode),
-      InterferesWithLookup m (forkFinalizers interp m host programs).1
-  | m, [] => .refl m
-  | m, program :: rest => by
-    unfold Machine.forkFinalizers
-    exact (InterferesWithLookup.spawn interp m host program _ []).trans
-      (InterferesWithLookup.forkFinalizers interp host _ rest)
 
 theorem InterferesWithLookup.filterObservers (m : NativeMachine) (keep : Observer → Bool) :
     InterferesWithLookup m {m with fibers := m.fibers.map fun fiber =>
@@ -462,75 +496,11 @@ theorem InterferesWithLookup.fiberEdits (edits : List (FiberEdit Err Defect Fibe
     exact (fiberEdit edit acc.1).trans
       (ih ((applyFiberEdit edit acc.1).1, acc.2 ++ (applyFiberEdit edit acc.1).2))
 
-/-- Queued countdown registration changes no stored fiber before settlement. -/
-theorem InterferesWithLookup.countdownParkEdits (interp : NInterp) (m : NativeMachine)
-    (fiber : NFiber) (targets : List FiberId) (resume : Resume EffName) (failFast : Bool) :
-    InterferesWithLookup m (Machine.countdownParkEdits interp m fiber targets resume failFast).1 := by
-  unfold Machine.countdownParkEdits
-  dsimp only
-  split <;> exact .ofFibers rfl (Nat.le_refl _)
-
-/-- The eager countdown adapter interprets the same structural message word. -/
-theorem InterferesWithLookup.countdownPark (interp : NInterp) (m : NativeMachine) (fiber : NFiber)
-    (targets : List FiberId) (resume : Resume EffName) (failFast : Bool) :
-    InterferesWithLookup m (countdownPark interp m fiber targets resume failFast).1 :=
-  (countdownParkEdits interp m fiber targets resume failFast).trans (fiberEdits _ _)
-
-/-- Queued scope linkage changes stores and trace before interpreting its message. -/
-theorem InterferesWithLookup.linkScopeEdits (interp : NInterp) (m : NativeMachine)
-    (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) :
-    InterferesWithLookup m (Machine.linkScopeEdits interp m mode scope target who extra).1 := by
-  unfold Machine.linkScopeEdits
-  split
-  · exact .ofFibers rfl (Nat.le_refl _)
-  · split <;> exact .ofFibers rfl (Nat.le_refl _)
-  · split
-    · exact .ofFibers rfl (Nat.le_refl _)
-    · split
-      · exact .refl _
-      · split <;> exact .ofFibers rfl (Nat.le_refl _)
-
 /-- The eager scope adapter interprets the same structural message word. -/
 theorem InterferesWithLookup.linkScope (interp : NInterp) (m : NativeMachine) (mode : Supervision.ScopeMode)
     (scope : Nat) (target : FiberId) (who : Option FiberId) (extra : ReasonAnnotations Ann) :
     InterferesWithLookup m (linkScope interp m mode scope target who extra).1 :=
-  (linkScopeEdits interp m mode scope target who extra).trans (fiberEdits _ _)
-
-theorem InterferesWithLookup.thenSpawn {m n : NativeMachine} (held : InterferesWithLookup m n)
-    (interp : NInterp) (parent : NFiber) (program : NCode) (options : Supervision.ForkOptions) (site : List Nat) :
-    InterferesWithLookup m (Machine.spawn interp n parent program options site).1 := held.trans (.spawn _ _ _ _ _ _)
-
-theorem InterferesWithLookup.thenStart {m n : NativeMachine} (held : InterferesWithLookup m n)
-    (parent : NFiber) (child : FiberId) (immediate : Bool) :
-    InterferesWithLookup m (Machine.start n parent child immediate).1 := held.trans (.start _ _ _ _)
-
-/-- Editing a first lookup projects the single stronger modification law. -/
-theorem Interferes.modify {m : NativeMachine} (id : FiberId) (k : NFiber → NFiber)
-    (edit : ∀ g, OtherEdits g (k g)) : Interferes m (m.modify id k) :=
-  (InterferesWithLookup.modify m id k edit).backward
-
-/-- Appending one observer to the fiber an id names. -/
-theorem Interferes.observe (m : NativeMachine) (id : FiberId) (o : Observer) :
-    Interferes m (m.modify id fun g => { g with observers := g.observers ++ [o] }) :=
-  .modify id _ fun g => .tail (.refl g) (.observe g o)
-
-/-- Starting a spawned child keeps the fibers, by the shared stronger classification. -/
-theorem Interferes.start (m : NativeMachine) (parent : NFiber) (child : FiberId) (immediately : Bool) :
-    Interferes m (start m parent child immediately).1 :=
-  (InterferesWithLookup.start m parent child immediately).backward
-
-/-- The parallel close inherits the shared allocation and forward lookup classification. -/
-theorem Interferes.forkFinalizers (interp : NInterp) (host : NFiber) :
-    ∀ (m : NativeMachine) (programs : List NCode),
-      Interferes m (forkFinalizers interp m host programs).1 :=
-  fun m programs => (InterferesWithLookup.forkFinalizers interp host m programs).backward
-
-/-- The countdown park projects the shared observer classification. -/
-theorem Interferes.countdownPark (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resumeWith : Resume EffName) (failFast : Bool) :
-    Interferes m (countdownPark interp m f targets resumeWith failFast).1 :=
-  (InterferesWithLookup.countdownPark interp m f targets resumeWith failFast).backward
+  (Births.linkScopeEdits interp m mode scope target who extra).interference.trans (fiberEdits _ _)
 
 /-- A scope link projects the actual first-lookup edit classification. -/
 theorem Interferes.linkScope (interp : NInterp) (m : NativeMachine) (mode : Supervision.ScopeMode)
@@ -538,83 +508,85 @@ theorem Interferes.linkScope (interp : NInterp) (m : NativeMachine) (mode : Supe
     Interferes m (linkScope interp m mode scope target interruptor extra).1 :=
   (InterferesWithLookup.linkScope interp m mode scope target interruptor extra).backward
 
+/-! ## One evaluation, and what it interferes with -/
+
 /-- The frame machine's step, delegated, appends to the trace alone. -/
-theorem stepFrame_interference (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    InterferesWithLookup m (evaluatePrim.stepFrame interp m f yielding).machine := by
+theorem stepFrame_births (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool) :
+    Births m (evaluatePrim.stepFrame interp m f yielding).machine := by
   unfold evaluatePrim.stepFrame evaluatePrim.finishFrame
   dsimp only
-  split <;> exact .emit _ _
+  split <;> exact .same rfl rfl
 
 /-- An exit meeting the stack appends to the trace alone. -/
-theorem finalizerOr_interference (interp : NInterp) (m : NativeMachine) (f : NFiber)
+theorem finalizerOr_births (interp : NInterp) (m : NativeMachine) (f : NFiber)
     (yielding : Bool) (exit : ExitV) :
-    InterferesWithLookup m (evaluatePrim.finalizerOr interp m f yielding exit).machine := by
+    Births m (evaluatePrim.finalizerOr interp m f yielding exit).machine := by
   cases exit <;> unfold evaluatePrim.finalizerOr <;> dsimp only
   all_goals
     split
     · split
-      · exact .emit _ _
-      · exact stepFrame_interference _ _ _ _
-    · exact stepFrame_interference _ _ _ _
+      · exact .same rfl rfl
+      · exact stepFrame_births _ _ _ _
+    · exact stepFrame_births _ _ _ _
 
 /-- Every `withFiber` action, on the machine. -/
-theorem withFiber_interference (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
+theorem withFiber_births (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
     (action : NAction) :
-    InterferesWithLookup m (evaluatePrim.withFiber interp m f yielding action).machine := by
+    Births m (evaluatePrim.withFiber interp m f yielding action).machine := by
   cases action with
   | fork program options site =>
     simp only [evaluatePrim.withFiber]
-    apply InterferesWithLookup.thenStart
-    apply InterferesWithLookup.thenSpawn
+    refine Births.trans ?_ (.start _ _ _ _)
+    refine Births.trans ?_ (.spawn _ _ _ _ _ _)
     split
     · exact .refl _
-    · exact .ofFibers rfl (Nat.le_refl _)
+    · exact .same rfl rfl
   | forkIn program options scope site =>
     simp only [evaluatePrim.withFiber]
-    apply InterferesWithLookup.thenStart
-    exact InterferesWithLookup.spawn _ _ _ _ _ _
+    refine Births.trans ?_ (.start _ _ _ _)
+    exact Births.spawn _ _ _ _ _ _
   | forkScoped program options site =>
     simp only [evaluatePrim.withFiber]
     split
-    · apply InterferesWithLookup.thenStart
-      exact InterferesWithLookup.spawn _ _ _ _ _ _
+    · refine Births.trans ?_ (.start _ _ _ _)
+      exact Births.spawn _ _ _ _ _ _
     · exact .refl _
   | ambientScope =>
     simp only [evaluatePrim.withFiber]
     split <;> exact .refl _
-  | runIn target scope => exact InterferesWithLookup.linkScopeEdits _ _ _ _ _ _ _
+  | runIn target scope => exact Births.linkScopeEdits _ _ _ _ _ _ _
   | interrupt target => exact .refl _
   | interruptAs target who =>
     simp only [evaluatePrim.withFiber, evaluatePrim.interruptAs]
     split
     · exact .refl _
-    · exact .emit _ _
+    · exact .same rfl rfl
   | interruptScoped target =>
     simp only [evaluatePrim.withFiber]
     split <;> exact .refl _
   | interruptAll targets interruptor => exact .refl _
-  | awaitAll targets => exact InterferesWithLookup.countdownParkEdits _ _ _ _ _ _
-  | awaitAllFailFast targets => exact InterferesWithLookup.countdownParkEdits _ _ _ _ _ _
+  | awaitAll targets => exact Births.countdownParkEdits _ _ _ _ _ _
+  | awaitAllFailFast targets => exact Births.countdownParkEdits _ _ _ _ _ _
   | snapshotChildren => exact .refl _
-  | awaitNewChildren snapshot => exact InterferesWithLookup.countdownParkEdits _ _ _ _ _ _
+  | awaitNewChildren snapshot => exact Births.countdownParkEdits _ _ _ _ _ _
   | raceAll entrants site =>
     simp only [evaluatePrim.withFiber, beginRace]
-    exact .ofFibers rfl (Nat.le_refl _)
+    exact .same rfl rfl
   | raceAllFirst entrants site =>
     simp only [evaluatePrim.withFiber, beginRace]
-    exact .ofFibers rfl (Nat.le_refl _)
+    exact .same rfl rfl
   | setInterruptible body flag =>
     cases flag <;> exact .refl _
-  | setContext context => exact .emit _ _
+  | setContext context => exact .same rfl rfl
   | getContext => exact .refl _
   | getId => exact .refl _
   | closeScope scope exit =>
     simp only [evaluatePrim.withFiber]
     split
     · exact .refl _
-    · exact .ofFibers rfl (Nat.le_refl _)
-    · exact .ofFibers rfl (Nat.le_refl _)
-  | closePar finalizers => exact InterferesWithLookup.forkFinalizers _ _ _ _
+    · exact .same rfl rfl
+    · exact .same rfl rfl
+  | closePar finalizers => exact Births.forkFinalizers _ _ _ _
   | refuse cause => exact .refl _
   | dropObservers token => exact .refl _
   | cancelRace race =>
@@ -624,95 +596,104 @@ theorem withFiber_interference (interp : NInterp) (m : NativeMachine) (f : NFibe
 
 /-- **One primitive evaluation**'s interference on the machine's fibers. -/
 @[semantics "reactive-scheduling"]
-theorem evaluatePrim_interference (interp : NInterp) (m : NativeMachine) (f : NFiber)
+theorem evaluatePrim_births (interp : NInterp) (m : NativeMachine) (f : NFiber)
     (yielding : Bool) :
-    InterferesWithLookup m (evaluatePrim interp m f yielding).machine := by
+    Births m (evaluatePrim interp m f yielding).machine := by
   unfold evaluatePrim
   split
-  · exact .ofFibers rfl (Nat.le_refl _)
+  · exact .same rfl rfl
   · dsimp only
     split
-    · exact .ofFibers rfl (Nat.le_refl _)
-    · exact .ofFibers rfl (Nat.le_refl _)
+    · exact .same rfl rfl
+    · exact .same rfl rfl
   · split
     · exact .refl _
     · unfold registerRace
       split
       · exact .refl _
-      · exact .ofFibers rfl (Nat.le_refl _)
-    · exact InterferesWithLookup.countdownParkEdits _ _ _ _ _ _
+      · exact .same rfl rfl
+    · exact Births.countdownParkEdits _ _ _ _ _ _
     · split
       · exact .refl _
       · split
         · exact .refl _
-        · exact .ofFibers rfl (Nat.le_refl _)
+        · exact .same rfl rfl
     · split
       · split
-        · exact withFiber_interference _ _ _ _ _
-        · exact stepFrame_interference _ _ _ _
+        · exact withFiber_births _ _ _ _ _
+        · exact stepFrame_births _ _ _ _
       · split
-        · exact .ofFibers rfl (Nat.le_refl _)
+        · exact .same rfl rfl
         · exact .refl _
-      · exact finalizerOr_interference _ _ _ _ _
-      · exact finalizerOr_interference _ _ _ _ _
-      · exact stepFrame_interference _ _ _ _
+      · exact finalizerOr_births _ _ _ _ _
+      · exact finalizerOr_births _ _ _ _ _
+      · exact stepFrame_births _ _ _ _
 
 /-- The scoped exit writes the stores and the trace alone. -/
-theorem exitScoped_interference (root : NativeEff) (m : NativeMachine) (f : NFiber)
+theorem exitScoped_births (root : NativeEff) (m : NativeMachine) (f : NFiber)
     (yielding : Bool) (exit : ExitV) :
-    InterferesWithLookup m (exitScoped root m f yielding exit).machine := by
+    Births m (exitScoped root m f yielding exit).machine := by
   unfold exitScoped
   dsimp only
   split
   · split
-    · exact .ofFibers rfl (Nat.le_refl _)
-    · split <;> exact .ofFibers rfl (Nat.le_refl _)
-  · exact evaluatePrim_interference _ _ _ _
+    · exact .same rfl rfl
+    · split <;> exact .same rfl rfl
+  · exact evaluatePrim_births _ _ _ _
 
 /-- **One native evaluation**'s interference on the machine's fibers. -/
 @[semantics "reactive-scheduling"]
-theorem evaluateNative_interference (root : NativeEff) (table : RowTable) (m : NativeMachine)
+theorem evaluateNative_births (root : NativeEff) (table : RowTable) (m : NativeMachine)
     (f : NFiber) (yielding : Bool) :
-    InterferesWithLookup m (evaluateNative root m f yielding table).machine := by
+    Births m (evaluateNative root m f yielding table).machine := by
   unfold evaluateNative
   split
   · split
     · unfold enterScoped
-      exact .ofFibers rfl (Nat.le_refl _)
-    · exact evaluatePrim_interference _ _ _ _
-  · exact exitScoped_interference _ _ _ _ _
-  · exact exitScoped_interference _ _ _ _ _
-  · exact evaluatePrim_interference _ _ _ _
+      exact .same rfl rfl
+    · exact evaluatePrim_births _ _ _ _
+  · exact exitScoped_births _ _ _ _ _
+  · exact exitScoped_births _ _ _ _ _
+  · exact evaluatePrim_births _ _ _ _
 
 /-- **One iteration of the native loop**'s interference on the machine's fibers. The pointer of
 the evaluation's half of the proposed claim `command-moves`. -/
 @[semantics "reactive-scheduling"]
-theorem iteration_interference (root : NativeEff) (table : RowTable) (interp : NInterp)
+theorem iteration_births (root : NativeEff) (table : RowTable) (interp : NInterp)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    InterferesWithLookup m (iteration (evaluator := evaluatorFor root table) interp m f yielding).machine := by
+    Births m (iteration (evaluator := evaluatorFor root table) interp m f yielding).machine := by
   unfold iteration
   dsimp only
   split
   · rename_i it h
-    have injected : InterferesWithLookup m it.machine := by
+    have injected : Births m it.machine := by
       unfold injectYield at h
       split at h
       · cases h
-        exact .emit _ _
+        exact .same rfl rfl
       · cases h
-    exact injected.trans (evaluateNative_interference _ _ _ _ _)
-  · exact evaluateNative_interference _ _ _ _ _
+    exact injected.trans (evaluateNative_births _ _ _ _ _)
+  · exact evaluateNative_births _ _ _ _ _
 
-/-! Existing interfaces project the single strengthened evaluator census. -/
+/-! The interference with stored fibers is the births' reading (`Births.interference`). -/
+
+theorem withFiber_interference (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
+    (action : NAction) :
+    InterferesWithLookup m (evaluatePrim.withFiber interp m f yielding action).machine :=
+  (withFiber_births interp m f yielding action).interference
 
 @[semantics "reactive-scheduling"]
-theorem evaluatePrim_interferes (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) : Interferes m (evaluatePrim interp m f yielding).machine :=
-  (evaluatePrim_interference interp m f yielding).backward
+theorem evaluateNative_interference (root : NativeEff) (table : RowTable) (m : NativeMachine)
+    (f : NFiber) (yielding : Bool) :
+    InterferesWithLookup m (evaluateNative root m f yielding table).machine :=
+  (evaluateNative_births root table m f yielding).interference
 
-theorem exitScoped_interferes (root : NativeEff) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (exit : ExitV) : Interferes m (exitScoped root m f yielding exit).machine :=
-  (exitScoped_interference root m f yielding exit).backward
+/-- The pointer of the evaluation's half of the proposed claim `command-moves`. -/
+@[semantics "reactive-scheduling"]
+theorem iteration_interference (root : NativeEff) (table : RowTable) (interp : NInterp)
+    (m : NativeMachine) (f : NFiber) (yielding : Bool) :
+    InterferesWithLookup m (iteration (evaluator := evaluatorFor root table) interp m f yielding).machine :=
+  (iteration_births root table interp m f yielding).interference
 
 @[semantics "reactive-scheduling"]
 theorem evaluateNative_interferes (root : NativeEff) (table : RowTable) (m : NativeMachine)

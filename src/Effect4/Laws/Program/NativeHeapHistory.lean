@@ -41,7 +41,7 @@ theorem heap_decision_lift (root : NativeEff) (fragment : Fragment root) (table 
   · intro w m id verdict held
     refine ⟨source.yield w m id verdict held.1, ?_⟩
     change HeapOk P (m.modify id (fun f => {f with yieldOverride := some verdict})).state.refs
-    rw [modify_state]
+    rw [StatePreservation.modify_state]
     exact held.2
   · intro w m who extra target fiber held found
     refine ⟨source.interrupt w m who extra target fiber held.1 found, ?_⟩
@@ -59,7 +59,7 @@ theorem heap_decision_lift (root : NativeEff) (fragment : Fragment root) (table 
     obtain ⟨later, order, moved, commands⟩ := source.clockSome w m millis owed state held.1 notStuck found
     have refs : ((interpOf root table).clockStep millis m.state).2.refs = m.state.refs := rfl
     rw [found] at refs
-    have drained := drain_refs {m with state} [owed]
+    have drained := congrArg Stores.refs (StatePreservation.drain_state {m with state} [owed])
     exact ⟨later, order, ⟨moved, drained ▸ (refs ▸ held.2)⟩, commands⟩
   · intro w m id token answer held notStuck refused
     exact False.elim refused

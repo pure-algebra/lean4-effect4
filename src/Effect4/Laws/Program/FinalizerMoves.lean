@@ -1,10 +1,11 @@
-import Effect4.Laws.Program.Footprint
-import Effect4.Laws.Machine.FinalizerRun
+import Effect4.Laws.Program.LedgerRun
+import Effect4.Laws.Machine.MaskRuns
 
 /-!
 Concept: scope-lifetime-finalization, R11.
-Claim: at most one finalizer start per registration, consumed by FinalizerTransfer.
-This instance accounts for the exact events of the shared labelled word.
+Claim: at most one finalizer start per registration, consumed by `Program.FinalizerRun`.
+This instance accounts for the exact events of each labelled move (`LabelledMove.finalizer`), and
+the stack ledger's run law carries it to every reachable machine (`FinalizerCredits.ledger_kept`).
 Its reach includes every native frame, interpreter, carried cause, and finalizer name selection.
 It establishes no source-use uniqueness, log provenance, progress, or host agreement.
 -/
@@ -100,18 +101,19 @@ theorem LabelledMove.finalizer (choose : EffName → Bool) {label : MoveLabel} {
     rw [(quiet.finalizer choose).1, (quiet.finalizer choose).2]
     exact Nat.le_refl _
 
-/-- The finalizer instance sums along the shared word, then reads its actual trace extension. -/
-theorem TracedMoves.finalizer (choose : EffName → Bool) {m n : NativeMachine} {f g : NFrame}
-    (word : TracedMoves m f n g) :
-    n.trace.countP (runStarted choose) + stack choose g.stack + m.trace.countP (runRegistered choose) ≤
-      m.trace.countP (runStarted choose) + stack choose f.stack + n.trace.countP (runRegistered choose) := by
-  obtain ⟨labels, moves, trace⟩ := word
-  have debit := Moves.balance (fun frame => stack choose frame.stack)
-    (fun label => label.events.countP (runRegistered choose))
-    (fun label => label.events.countP (runStarted choose))
-    (fun _ _ _ move => move.finalizer choose) moves
-  rw [trace]
-  simp only [List.countP_append, events, List.countP_flatMap, Function.comp_def]
-  omega
-
 end Effect4.Program.Moves
+
+namespace Effect4.Machine.FinalizerCredits
+open Effect4 Effect4.Machine Effect4.Program
+
+/-- **The finalizer ledger supplies the run law's premises** (`StackLedger.Kept`): each labelled move
+pays for the finalizers that it starts. Consumer: `Program.FinalizerRun.funded_reachable`. -/
+theorem ledger_kept (choose : EffName → Bool) (p : NativeEff) (table : RowTable) :
+    StackLedger.Kept (ledger choose) p table :=
+  (ledger choose).kept_of_moves p table
+    (fun _ _ _ move => by
+      rw [ledger_consumed, ledger_produced]
+      exact move.finalizer choose)
+    (fun _ _ _ => Nat.le_refl _)
+
+end Effect4.Machine.FinalizerCredits

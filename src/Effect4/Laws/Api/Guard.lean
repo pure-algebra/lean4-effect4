@@ -29,4 +29,33 @@ theorem guard_persists
   Guard.requestOrInterrupted_steppedBy p table fuel m d key.fiber key.token r
     (Guard.guardState_reachable p table cf m reachable) request other
 
+/-- With one starting fiber, no cancellation, and no answer to the protected
+key, the request is unchanged. A pre-existing interrupt cause is permitted. -/
+theorem guard_persists_single {f : Guard.NFiber}
+    (reachable : Guard.Reachable p table cf m)
+    (single : m.fibers = [f])
+    (request : Api.requestOf m key.fiber key.token = some r)
+    (other : ∀ answer, d ≠ .answerAsync key.fiber key.token answer)
+    (noCancel : ∀ who annotations target, d ≠ .interruptFrom who annotations target) :
+    Api.requestOf (Program.steppedBy p fuel table m d) key.fiber key.token = some r :=
+  Guard.SingleGuard.requestOf_singleton_steppedBy p table fuel
+    (Guard.guardState_reachable p table cf m reachable) single request d
+    ((Guard.SingleGuard.noCancel_iff d).mpr noCancel) other
+
+/-- The single-fiber equality extends across a finite tape prefix. Each entry
+retains its own command budget; only the initial machine must be a singleton. -/
+theorem guard_persists_single_tape {f : Guard.NFiber}
+    (reachable : Guard.Reachable p table cf m)
+    (single : m.fibers = [f])
+    (request : Api.requestOf m key.fiber key.token = some r)
+    (history : List (Nat × Api.Decision))
+    (other : ∀ entry ∈ history, ∀ answer, entry.2 ≠ .answerAsync key.fiber key.token answer)
+    (noCancel : ∀ entry ∈ history, ∀ who annotations target,
+      entry.2 ≠ .interruptFrom who annotations target) :
+    Api.requestOf (Guard.executePrefix p table m history) key.fiber key.token = some r :=
+  Guard.SingleGuard.requestOf_singleton_executePrefix p table
+    (Guard.guardState_reachable p table cf m reachable) single request history
+    (fun entry member => ⟨(Guard.SingleGuard.noCancel_iff entry.2).mpr (noCancel entry member),
+      other entry member⟩)
+
 end Effect4.Api

@@ -80,11 +80,17 @@ theorem primitive_refEffects (root : NativeEff) (completed) (table : RowTable)
     exact ⟨.same _ refs, .of_refs traced refs⟩
   cases produced with
   | step unparked ordinary noSync noSuccess noFailure noYield noAsync =>
-    exact quiet _ _ shape (SourceScope.step_frame_refs root completed table m fiber yielding)
+    exact quiet _ _ shape (StatePreservation.stepFrame _ (fun state : Stores => state.refs = m.state.refs)
+      m fiber yielding rfl)
   | finalizer exit current =>
-    exact quiet _ _ shape (SourceScope.finalizer_refs root completed table m fiber yielding exit)
+    exact quiet _ _ shape (StatePreservation.finalizerOr _ (fun state : Stores => state.refs = m.state.refs)
+      m fiber yielding exit rfl)
   | action thunk action current unparked found =>
-    exact quiet _ _ shape (SourceScope.action_refs root completed table m fiber yielding action)
+    exact quiet _ _ shape (StatePreservation.withFiber_on _ (fun state : Stores => state.refs = m.state.refs)
+      (reference_hooks root completed table _)
+      (fun scope exit mask id state next code held closed =>
+        (close_refs root completed table scope exit mask id state next code closed).trans held)
+      m fiber yielding action rfl)
   | sync thunk state value current unparked found =>
     refine ⟨.sync thunk state value current unparked found, ?_⟩
     obtain ⟨op, represented, actual⟩ := native_sync_row root completed table thunk _ _ value found
@@ -295,70 +301,38 @@ theorem CommandRefTransfer.preserves {root : NativeEff} {table : RowTable} {m : 
   | sync id yielding fiber thunk next value found runs current unparked answer =>
     exact sync id yielding fiber thunk _ value found runs current unparked answer
 
-/-- The existing generated command eliminator exposes its actual reference effect once. -/
+/-- **A command writes the reference heap only at its fiber's synchronous row.** Every command but
+the two that evaluate is administrative (`reference_hooks`). -/
 theorem command_refTransfer (root : NativeEff) (table : RowTable) (m : NativeMachine)
     (command : SourceCommand) (rest : List SourceCommand) :
     CommandRefTransfer root table m command
       (driveStep (evaluator := evaluatorFor root table) (interpOf root table) m command rest).1.state := by
-  fun_cases driveStep (evaluator := evaluatorFor root table) (interpOf root table) m command rest
-  case case5 id yielding fiber found =>
-    rw [StatePreservation.settle_state]
-    exact CommandRefTransfer.of_transfer root table m _ id yielding fiber found (.inl rfl)
-      (iteration_refTransfer root table m fiber yielding)
-  case case7 id yielding fiber found =>
-    rw [StatePreservation.settle_state]
-    exact CommandRefTransfer.of_transfer root table m _ id yielding fiber found (.inr rfl)
-      (native_refTransfer root table m fiber yielding)
-  case case16 id race raceFound program more programs blocked host hostFound spawned child spawnedEq updated =>
-    apply CommandRefTransfer.same
-    have kept := spawn_refs root table m host program ⟨true, true, .interruptible⟩ (race.nextSite.getD [])
-    change (launchEntrant (interpOf root table) id m host program (race.nextSite.getD [])).1.state.refs = m.state.refs at kept
-    rw [spawnedEq] at kept
-    exact kept
-  case case17 id child race fiber fiberFound raceFound updated exit exited changed nested observed =>
-    apply CommandRefTransfer.same
-    have kept := observer_refs root table child exit (updated, []) (.raceCallback id)
-    rw [observed] at kept
-    exact kept
-  case case22 id yielding race raceFound updated fiber found exit accepted code changed =>
-    exact .same _ (settle_refs _ _ _)
-  case case23 id yielding race raceFound updated fiber found missing name before parked =>
-    exact .same _ (settle_refs _ _ _)
-  case case27 host yielding kind fiber found changed =>
-    exact .same _ (settle_refs _ _ _)
-  case case35 id exit observer changed nested observed =>
-    apply CommandRefTransfer.same
-    have kept := observer_refs root table id exit (m, []) observer
-    rw [observed] at kept
-    exact kept
-  case case39 host yielding children fiber found frame changed =>
-    exact .same _ (settle_refs _ _ _)
-  case case40 mode scope target who extra changed nested linked =>
-    apply CommandRefTransfer.same
-    have kept := link_refs root table m mode scope target who extra
-    rw [linked] at kept
-    exact kept
-  case case42 id exit fiber found changed nested finished =>
-    apply CommandRefTransfer.same
-    have kept := exit_fiber_refs root table m {fiber with running := false} exit
-    rw [finished] at kept
-    exact kept
-  case case43 completions state found drainedPair =>
-    apply CommandRefTransfer.same
-    have kept := drain_refs {m with state} completions
-    have stateRefs : state.refs = m.state.refs := by
-      have h : ((interpOf root table).dueResumes m.state).2.refs = m.state.refs := rfl
-      rw [found] at h
-      exact h
-    rw [kept, stateRefs]
-  case case44 list phase =>
-    apply CommandRefTransfer.same
-    change (Stores.wakeList list phase m.state).refs = m.state.refs
-    unfold Stores.wakeList
-    split <;> rfl
-  all_goals apply CommandRefTransfer.same
-  all_goals simp only [RunMachine.emit, RunMachine.update, modify_state]
-  all_goals rfl
+  have hooks := reference_hooks root [] table m.state.refs
+  have administrative (noLoop : ∀ id yielding, command ≠ .loop id yielding)
+      (noDeliver : ∀ id yielding, command ≠ .deliver id yielding) :=
+    CommandRefTransfer.same (root := root) (table := table) (m := m) (command := command) _
+      (StatePreservation.command_on (evaluator := evaluatorFor root table) (interpOf root table)
+        (fun state : Stores => state.refs = m.state.refs) ⟨hooks.link, hooks.drop, hooks.due, hooks.wake⟩
+        m command rest rfl (fun id yielding _ same _ => absurd same (noLoop id yielding))
+        (fun id yielding _ same _ => absurd same (noDeliver id yielding)))
+  cases command with
+  | loop id yielding =>
+    simp only [driveStep]
+    split
+    · exact .same _ rfl
+    · rename_i fiber found
+      rw [StatePreservation.settle_state]
+      exact .of_transfer root table m _ id yielding fiber found (.inl rfl)
+        (iteration_refTransfer root table m fiber yielding)
+  | deliver id yielding =>
+    simp only [driveStep]
+    split
+    · exact .same _ rfl
+    · rename_i fiber found
+      rw [StatePreservation.settle_state]
+      exact .of_transfer root table m _ id yielding fiber found (.inr rfl)
+        (native_refTransfer root table m fiber yielding)
+  | _ => exact administrative (fun _ _ same => nomatch same) (fun _ _ same => nomatch same)
 
 end Effect4.Program.StoreExecution
 
