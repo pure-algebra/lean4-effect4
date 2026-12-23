@@ -640,6 +640,28 @@ theorem forkFinalizers_races (interp : NInterp) (m : NativeMachine) (f : NFiber)
   | cons code rest ih =>
     simpa only [forkFinalizers, spawn, RunMachine.emit] using ih (spawn interp m f code ⟨true, true, .inherit⟩).1
 
+/-- Only a race-launch action appends an unlaunched program row.
+Consumers: action accounting retains existing nonzero race places; race hosts persist (`Links`). -/
+theorem withFiber_races (interp : NInterp) (machine : NativeMachine) (fiber : NFiber)
+    (yielding : Bool) (action : NAction)
+    (first : ∀ programs site, action ≠ .raceAll programs site)
+    (last : ∀ programs site, action ≠ .raceAllFirst programs site) :
+    (evaluatePrim.withFiber interp machine fiber yielding action).machine.races = machine.races := by
+  fun_cases evaluatePrim.withFiber interp machine fiber yielding action
+  case case17 programs site => exact (first programs site rfl).elim
+  case case18 programs site => exact (last programs site rfl).elim
+  case case7 target scope next edits found =>
+    have same := linkScopeEdits_races interp machine .fiberRunIn scope target
+      (some target) ReasonAnnotations.empty
+    rw [found] at same
+    exact same
+  case case27 programs next children found =>
+    have same := forkFinalizers_races interp machine fiber programs
+    rw [found] at same
+    exact same
+  all_goals aesop (add norm simp [evaluatePrim.interruptAs, start, countdownParkEdits, spawn,
+    RunMachine.emit, linkScopeEdits_races, forkFinalizers_races])
+
 theorem closeScope_hook_sites (p : NativeEff) (completed : List (FiberId × ExitV)) (table : RowTable)
     (scope : Nat) (exit : ExitV) (mask : Bool) (fid : FiberId) (state after : Stores) (code : NCode)
     (h : (interpAt p completed table).closeScope scope exit mask fid state = some (after, some code)) :

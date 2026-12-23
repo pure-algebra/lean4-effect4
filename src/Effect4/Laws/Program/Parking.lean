@@ -25,7 +25,8 @@ def FinishOrigin (it : ParkIter) : Prop :=
     it.fiber.frame = frameExitState frame
 
 /-- The waiting fields and outcome share one classification.
-A newly installed park holds the exact pending entry and the minted token. -/
+A newly installed park holds the exact pending entry and the minted token. It resumes with the void
+answer or the collected exits: only a command installs a continuation. -/
 inductive Parking (m : NativeMachine) (f : NFiber) (it : ParkIter) : Prop
   | kept (park : it.fiber.parked = f.parked) (pending : it.fiber.pending = f.pending)
       (outcome : it.outcome ≠ .parked) (finished : FinishOrigin it) : Parking m f it
@@ -33,6 +34,7 @@ inductive Parking (m : NativeMachine) (f : NFiber) (it : ParkIter) : Prop
       (token : wait.token = m.nextToken) (fresh : m.nextToken < it.machine.nextToken)
       (park : it.fiber.parked = .withGuard wait.token)
       (pending : it.fiber.pending = f.pending ++ [wait])
+      (resume : wait.resumeWith = .void ∨ wait.resumeWith = .exitsValue)
       (outcome : it.outcome = .parked ∨ ∃ why, it.outcome = .stuck why) : Parking m f it
 
 /-- Every completed outcome retains its finishing step; an installed park cannot finish. -/
@@ -40,7 +42,7 @@ theorem Parking.finished {m : NativeMachine} {f : NFiber} {it : ParkIter}
     (held : Parking m f it) : FinishOrigin it := by
   cases held with
   | kept _ _ _ origin => exact origin
-  | installed _ _ _ _ _ outcome =>
+  | installed _ _ _ _ _ _ outcome =>
     intro exit finished
     rcases outcome with parked | ⟨why, stuck⟩
     · rw [parked] at finished
@@ -54,9 +56,9 @@ theorem Parking.before {m n : NativeMachine} {f g : NFiber} {it : ParkIter}
     (park : g.parked = f.parked) (pending : g.pending = f.pending) : Parking m f it := by
   cases held with
   | kept hp hn ho hf => exact .kept (hp.trans park) (hn.trans pending) ho hf
-  | installed wait ht hf hp hn ho =>
+  | installed wait ht hf hp hn hr ho =>
     exact .installed wait (ht.trans token) (token ▸ hf) hp
-      (hn.trans (congrArg (fun xs => xs ++ [wait]) pending)) ho
+      (hn.trans (congrArg (fun xs => xs ++ [wait]) pending)) hr ho
 
 /-- The frame step keeps the waiting fields, whether it continues or finishes. -/
 theorem stepFrame_parking (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool) :
@@ -86,7 +88,8 @@ theorem finalizerOr_parking (interp : NInterp) (m : NativeMachine) (f : NFiber)
 
 /-- A completed countdown answers; a live countdown installs its one pending entry. -/
 theorem countdown_parking (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (targets : List FiberId) (resume : Resume EffName) (failFast : Bool) :
+    (yielding : Bool) (targets : List FiberId) (resume : Resume EffName) (failFast : Bool)
+    (plain : resume = .void ∨ resume = .exitsValue) :
     let result := countdownParkEdits interp m f targets resume failFast
     Parking m f ⟨result.1, result.2.1, yielding,
       if result.2.2.1 then .parked else .continue_, [], result.2.2.2⟩ := by
@@ -94,16 +97,17 @@ theorem countdown_parking (interp : NInterp) (m : NativeMachine) (f : NFiber)
   dsimp only
   split
   · exact .kept rfl rfl (by intro h; cases h) (by intro _ h; cases h)
-  · refine .installed _ rfl ?_ rfl rfl (.inl rfl)
+  · refine .installed _ rfl ?_ rfl rfl plain (.inl rfl)
     exact Nat.lt_succ_self _
 
 /-- A stuck machine reports its refusal while retaining the same installed park. -/
 theorem countdown_parkingOf (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (targets : List FiberId) (resume : Resume EffName) (failFast : Bool) :
+    (yielding : Bool) (targets : List FiberId) (resume : Resume EffName) (failFast : Bool)
+    (plain : resume = .void ∨ resume = .exitsValue) :
     let result := countdownParkEdits interp m f targets resume failFast
     Parking m f ⟨result.1, result.2.1, yielding,
       FiberAction.outcomeOf result.1 result.2.2.1, [], result.2.2.2⟩ := by
-  have held := countdown_parking interp m f yielding targets resume failFast
+  have held := countdown_parking interp m f yielding targets resume failFast plain
   cases stuck : (countdownParkEdits interp m f targets resume failFast).1.stuck with
   | none => simpa only [FiberAction.outcomeOf, stuck] using held
   | some why =>
@@ -112,8 +116,8 @@ theorem countdown_parkingOf (interp : NInterp) (m : NativeMachine) (f : NFiber)
       exact .kept hp hn
         (by simp only [FiberAction.outcomeOf, stuck]; intro h; cases h)
         (by intro _ h; simp only [FiberAction.outcomeOf, stuck] at h; cases h)
-    | installed wait ht hf hp hn _ =>
-      exact .installed wait ht hf hp hn (.inr ⟨why, by simp only [FiberAction.outcomeOf, stuck]⟩)
+    | installed wait ht hf hp hn hr _ =>
+      exact .installed wait ht hf hp hn hr (.inr ⟨why, by simp only [FiberAction.outcomeOf, stuck]⟩)
 
 /-- Each fiber action shares the same waiting-field classification. -/
 theorem withFiber_parking (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
@@ -148,10 +152,10 @@ theorem withFiber_parking (interp : NInterp) (m : NativeMachine) (f : NFiber) (y
     simp only [evaluatePrim.withFiber]
     split <;> exact .kept rfl rfl (by intro h; cases h) (by intro _ h; cases h)
   | interruptAll targets who => exact .kept rfl rfl (by intro h; cases h) (by intro _ h; cases h)
-  | awaitAll targets => exact countdown_parkingOf _ _ _ _ _ _ _
-  | awaitAllFailFast targets => exact countdown_parkingOf _ _ _ _ _ _ _
+  | awaitAll targets => exact countdown_parkingOf _ _ _ _ _ _ _ (.inr rfl)
+  | awaitAllFailFast targets => exact countdown_parkingOf _ _ _ _ _ _ _ (.inr rfl)
   | snapshotChildren => exact .kept rfl rfl (by intro h; cases h) (by intro _ h; cases h)
-  | awaitNewChildren snapshot => exact countdown_parkingOf _ _ _ _ _ _ _
+  | awaitNewChildren snapshot => exact countdown_parkingOf _ _ _ _ _ _ _ (.inl rfl)
   | raceAll entrants site => exact .kept rfl rfl (by intro h; cases h) (by intro _ h; cases h)
   | raceAllFirst entrants site => exact .kept rfl rfl (by intro h; cases h) (by intro _ h; cases h)
   | setInterruptible body flag =>
@@ -176,21 +180,21 @@ theorem evaluatePrim_parking (interp : NInterp) (m : NativeMachine) (f : NFiber)
     (yielding : Bool) : Parking m f (evaluatePrim interp m f yielding) := by
   unfold evaluatePrim
   split
-  · exact .installed _ rfl (Nat.lt_succ_self _) rfl rfl (.inl rfl)
+  · exact .installed _ rfl (Nat.lt_succ_self _) rfl rfl (.inl rfl) (.inl rfl)
   · dsimp only
     split
     · exact .kept rfl rfl (by intro h; cases h) (by intro _ h; cases h)
-    · split <;> exact .installed _ rfl (Nat.lt_succ_self _) rfl rfl (.inl rfl)
+    · split <;> exact .installed _ rfl (Nat.lt_succ_self _) rfl rfl (.inl rfl) (.inl rfl)
   · split
     · exact .kept rfl rfl (by intro h; cases h) (by intro _ h; cases h)
     · unfold registerRace
       split <;> exact .kept rfl rfl (by intro h; cases h) (by intro _ h; cases h)
-    · exact countdown_parking _ _ _ _ _ _ _
+    · exact countdown_parking _ _ _ _ _ _ _ (.inr rfl)
     · split
       · exact .kept rfl rfl (by intro h; cases h) (by intro _ h; cases h)
       · split
         · exact .kept rfl rfl (by intro h; cases h) (by intro _ h; cases h)
-        · exact .installed _ rfl (Nat.lt_succ_self _) rfl rfl (.inl rfl)
+        · exact .installed _ rfl (Nat.lt_succ_self _) rfl rfl (.inl rfl) (.inl rfl)
     · split
       · split
         · exact withFiber_parking _ _ _ _ _

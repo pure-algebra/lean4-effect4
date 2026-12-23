@@ -1,14 +1,13 @@
 import Effect4.Laws.Program.Simulation.Actions
-import Effect4.Laws.Auto.Inversion
+import Effect4.Laws.Program.Parking
 
 /-!
 # The parks the frame evaluator creates (P3, step 4f)
 
 The book's invariant on the frame machine, `PendingOk`, says no parked entry resumes with
 `Resume.continueWith`: that constructor is dead in the machine, and the term instance has no
-reading for it. This module proves the frame evaluator keeps the invariant: every park it
-creates resumes with the void answer or the collected exits, and every other arm leaves the
-parks alone.
+reading for it. The evaluator keeps it: an evaluation keeps the parks, or installs one that resumes
+with the void answer or the collected exits (`Moves.Parking`).
 -/
 
 set_option autoImplicit false
@@ -24,243 +23,29 @@ theorem pendingOk_parkVoid {f : FRun} (hf : PendingOk f) (token : Nat) (waitingO
     PendingOk (f.park ⟨token, waitingOn, remaining, collected, Resume.void, failFast⟩) :=
   pendingOk_park hf _ (fun _ h => nomatch h)
 
-@[aesop norm simp (rule_sets := [Effect4.Stores])]
-theorem start_pending (m : FMachine) (p : FRun) (child : FiberId) (imm : Bool) :
-    (start m p child imm).2.1.pending = p.pending := by
-  unfold start
-  split <;> rfl
-
-theorem countdownParkEdits_pendingOk (i : FInterp) (m : FMachine) (f : FRun) (targets : List FiberId)
-    (resume : Resume EffName) (failFast : Bool) (hf : PendingOk f)
-    (hres : ∀ name, resume ≠ Resume.continueWith name) :
-    PendingOk (countdownParkEdits i m f targets resume failFast).2.1 := by
-  unfold countdownParkEdits
-  dsimp only
-  split
-  · exact pendingOk_of_fields hf rfl
-  · exact pendingOk_park (pendingOk_of_fields hf rfl) _ hres
-
-theorem countdownPark_pendingOk (i : FInterp) (m : FMachine) (f : FRun) (targets : List FiberId)
-    (resume : Resume EffName) (failFast : Bool) (hf : PendingOk f)
-    (hres : ∀ name, resume ≠ Resume.continueWith name) :
-    PendingOk (countdownPark i m f targets resume failFast).2.1 :=
-  countdownParkEdits_pendingOk i m f targets resume failFast hf hres
-
-theorem registerRace_pendingOk (m : FMachine) (f : FRun) (y : Bool) (raceId : Nat) (hf : PendingOk f) :
-    PendingOk (registerRace m f y raceId).fiber := by
-  unfold registerRace
-  split <;> exact hf
-
-@[aesop safe apply (rule_sets := [Effect4.Stores])]
-theorem beginRace_pendingOk (i : FInterp) (m : FMachine) (f : FRun) (y : Bool) (entrants : List NCode)
-    (hf : PendingOk f) (site : Option (List Nat) := none) (mode : Supervision.RaceMode := .firstSuccess) :
-    PendingOk (beginRace i m f y entrants site mode).fiber := by aesop
-
-theorem finishFrame_pendingOk (m : FMachine) (f : FRun) (y : Bool)
-    (next : FrameStep EffName EffThunk Val Err Defect FiberId Ann)
-    (events : List (FrameEvent EffName EffThunk Val Err Defect FiberId Ann)) (nested : List FCmd)
-    (hf : PendingOk f) : PendingOk (evaluatePrim.finishFrame m f y next events nested).fiber := by
-  unfold evaluatePrim.finishFrame
-  dsimp only
-  split <;> exact pendingOk_of_fields hf rfl
-
-theorem stepFrame_pendingOk (i : FInterp) (m : FMachine) (f : FRun) (y : Bool) (hf : PendingOk f) :
-    PendingOk (evaluatePrim.stepFrame i m f y).fiber :=
-  finishFrame_pendingOk m f y _ _ _ hf
-
-theorem finalizerOr_pendingOk (i : FInterp) (m : FMachine) (f : FRun) (y : Bool) (ex : ExitV)
-    (hf : PendingOk f) : PendingOk (evaluatePrim.finalizerOr i m f y ex).fiber := by
-  unfold evaluatePrim.finalizerOr
-  dsimp only
-  repeat' split
-  all_goals first
-    | exact pendingOk_of_fields hf rfl
-    | exact stepFrame_pendingOk i m f y hf
-
-theorem interruptAs_pendingOk (i : FInterp) (m : FMachine) (f : FRun) (y : Bool) (target who : FiberId)
-    (hf : PendingOk f) : PendingOk (evaluatePrim.interruptAs i m f y target who).fiber := by
-  unfold evaluatePrim.interruptAs
-  dsimp only
-  repeat' split
-  all_goals exact hf
-
-section Actions
-
-variable (i : FInterp) (m : FMachine) (f : FRun) (y : Bool) (hf : PendingOk f)
-
-include hf
-
-@[aesop safe apply (rule_sets := [Effect4.Stores]), aesop unsafe 90% apply (rule_sets := [Effect4.Fibers])]
-theorem fork_pendingOk (program : NCode) (options : Supervision.ForkOptions) {a : FAnswer}
-    (ha : ∀ g v, PendingOk g → PendingOk (a g v)) (site : List Nat := []) :
-    PendingOk (FiberAction.fork i m f y program options a site).fiber := by
-  unfold FiberAction.fork
-  dsimp only
-  apply ha
-  aesop (rule_sets := [Effect4.Stores])
-
-@[aesop safe apply (rule_sets := [Effect4.Stores]), aesop unsafe 90% apply (rule_sets := [Effect4.Fibers])]
-theorem forkIn_pendingOk (program : NCode) (options : Supervision.ForkOptions) (scope : Nat)
-    {a : FAnswer} (ha : ∀ g v, PendingOk g → PendingOk (a g v)) (site : List Nat := []) :
-    PendingOk (FiberAction.forkIn i m f y program options scope a site).fiber := by
-  unfold FiberAction.forkIn
-  dsimp only
-  apply ha
-  aesop (rule_sets := [Effect4.Stores])
-
-@[aesop safe apply (rule_sets := [Effect4.Stores]), aesop unsafe 90% apply (rule_sets := [Effect4.Fibers])]
-theorem forkScoped_pendingOk (program : NCode) (options : Supervision.ForkOptions)
-    {a : FAnswer} (ha : ∀ g v, PendingOk g → PendingOk (a g v)) (site : List Nat := []) :
-    PendingOk (FiberAction.forkScoped i m f y program options a site).fiber := by
-  unfold FiberAction.forkScoped
-  split
-  · dsimp only
-    apply ha
-    aesop (rule_sets := [Effect4.Stores])
-  · exact pendingOk_of_fields hf rfl
-
-theorem runIn_pendingOk (target : FiberId) (scope : Nat) {a : FAnswer}
-    (ha : ∀ g v, PendingOk g → PendingOk (a g v)) :
-    PendingOk (FiberAction.runIn i m f y target scope a).fiber := by
-  aesop
-
-theorem awaitAll_pendingOk (targets : List FiberId) (failFast : Bool) :
-    PendingOk (FiberAction.awaitAll i m f y targets failFast).fiber :=
-  countdownParkEdits_pendingOk i m f targets Resume.exitsValue failFast hf (fun _ h => nomatch h)
-
-theorem awaitNewChildren_pendingOk (snapshot : List FiberId) :
-    PendingOk (FiberAction.awaitNewChildren i m f y snapshot).fiber :=
-  countdownParkEdits_pendingOk i m f (f.children.filter fun c => !(snapshot.contains c))
-    Resume.void false hf (fun _ h => nomatch h)
-
-theorem closePar_pendingOk (finalizers : List NCode) :
-    PendingOk (FiberAction.closePar i m f y finalizers).fiber := by
-  aesop
-
-end Actions
-
-theorem withFiber_pendingOk (i : FInterp) (m : FMachine) (f : FRun) (y : Bool) (action : NAction)
-    (hf : PendingOk f) : PendingOk (evaluatePrim.withFiber i m f y action).fiber := by
-  have hcore : ∀ (g : FRun) (v : Val), PendingOk g →
-      PendingOk (FiberAction.coreAnswer (κ := NCode) (φ := FFiber) g v) :=
-    fun _ _ hg => pendingOk_of_fields hg rfl
-  cases action with
-  | fork program options site => exact fork_pendingOk i m f y hf program options hcore site
-  | forkIn program options scope site => exact forkIn_pendingOk i m f y hf program options scope hcore site
-  | forkScoped program options site => exact forkScoped_pendingOk i m f y hf program options hcore site
-  | ambientScope =>
-    unfold evaluatePrim.withFiber
-    dsimp only
-    split <;> exact pendingOk_of_fields hf rfl
-  | runIn target scope => exact runIn_pendingOk i m f y hf target scope hcore
-  | interrupt target => exact pendingOk_of_fields hf rfl
-  | interruptAs target who => exact interruptAs_pendingOk i m f y target who hf
-  | interruptScoped target =>
-    unfold evaluatePrim.withFiber
-    dsimp only
-    split <;> exact pendingOk_of_fields hf rfl
-  | interruptAll targets who => exact hf
-  | awaitAll targets => exact awaitAll_pendingOk i m f y hf targets false
-  | awaitAllFailFast targets => exact awaitAll_pendingOk i m f y hf targets true
-  | snapshotChildren => exact pendingOk_of_fields hf rfl
-  | awaitNewChildren snapshot => exact awaitNewChildren_pendingOk i m f y hf snapshot
-  | raceAll entrants site => exact beginRace_pendingOk i m f y entrants hf site
-  | raceAllFirst entrants site => exact beginRace_pendingOk i m f y entrants hf site .firstExit
-  | setInterruptible body flag =>
-    cases flag with
-    | false => exact pendingOk_of_fields hf rfl
-    | true =>
-      exact pendingOk_of_fields hf rfl
-  | setContext context =>
-    exact pendingOk_of_fields hf rfl
-  | getContext => exact pendingOk_of_fields hf rfl
-  | getId => exact pendingOk_of_fields hf rfl
-  | getInterruptible => exact pendingOk_of_fields hf rfl
-  | closeScope scope exit =>
-    unfold evaluatePrim.withFiber
-    dsimp only
-    split
-    · exact hf
-    · exact pendingOk_of_fields hf rfl
-    · exact pendingOk_of_fields hf rfl
-  | closePar finalizers => exact closePar_pendingOk i m f y hf finalizers
-  | refuse cause => exact pendingOk_of_fields hf rfl
-  | dropObservers token => exact pendingOk_of_fields hf rfl
-  | cancelRace raceId =>
-    unfold evaluatePrim.withFiber
-    dsimp only
-    split
-    · exact pendingOk_of_fields hf rfl
-    · exact hf
+/-- **The waiting-field classification keeps the book's invariant.** -/
+theorem _root_.Effect4.Program.Moves.Parking.pendingOk {m : FMachine} {f : FRun}
+    {it : Moves.ParkIter} (held : Moves.Parking m f it) (hf : PendingOk f) : PendingOk it.fiber := by
+  cases held with
+  | kept _ pending _ _ => exact pendingOk_of_fields hf pending
+  | installed wait _ _ _ pending resume _ =>
+    refine pendingOk_of_fields (pendingOk_park hf wait ?_) pending
+    intro name same
+    rcases resume with void | exits
+    · exact nomatch void.symm.trans same
+    · exact nomatch exits.symm.trans same
 
 theorem evaluatePrim_pendingOk (i : FInterp) (m : FMachine) (f : FRun) (y : Bool) (hf : PendingOk f) :
-    PendingOk (evaluatePrim i m f y).fiber := by
-  unfold evaluatePrim
-  dsimp only
-  split
-  · exact pendingOk_parkVoid (pendingOk_of_fields hf rfl) _ _ _ _ _
-  · split
-    · exact pendingOk_of_fields hf rfl
-    · split <;> exact pendingOk_parkVoid (pendingOk_of_fields hf rfl) _ _ _ _ _
-  · split
-    · exact pendingOk_of_fields hf rfl
-    · exact registerRace_pendingOk m f y _ hf
-    · rename_i targets heq₁
-      exact countdownPark_pendingOk i m f targets Resume.exitsValue false hf (fun _ h => nomatch h)
-    · split
-      · exact hf
-      · split
-        · exact pendingOk_of_fields hf rfl
-        · exact pendingOk_parkVoid (pendingOk_of_fields hf rfl) _ _ _ _ _
-    · split
-      · split
-        · exact withFiber_pendingOk i m f y _ hf
-        · exact stepFrame_pendingOk i m f y hf
-      · split
-        · exact pendingOk_of_fields hf rfl
-        · exact pendingOk_of_fields hf rfl
-      · exact finalizerOr_pendingOk i m f y _ hf
-      · exact finalizerOr_pendingOk i m f y _ hf
-      · exact stepFrame_pendingOk i m f y hf
-
-theorem exitScoped_pendingOk (root : NativeEff) (m : FMachine) (f : FRun) (y : Bool) (ex : ExitV)
-    (hf : PendingOk f) : PendingOk (exitScoped root m f y ex).fiber := by
-  unfold exitScoped
-  dsimp only
-  split
-  · split
-    · exact pendingOk_of_fields hf rfl
-    · exact pendingOk_of_fields hf rfl
-  · exact evaluatePrim_pendingOk _ m f y hf
+    PendingOk (evaluatePrim i m f y).fiber :=
+  (Moves.evaluatePrim_parking i m f y).pendingOk hf
 
 theorem evaluateNative_pendingOk (root : NativeEff) (m : FMachine) (f : FRun) (y : Bool)
-    (hf : PendingOk f) : PendingOk (evaluateNative root m f y table).fiber := by
-  unfold evaluateNative
-  split
-  · split
-    · exact pendingOk_of_fields hf rfl
-    · exact evaluatePrim_pendingOk _ m f y hf
-  · exact exitScoped_pendingOk root m f y _ hf
-  · exact exitScoped_pendingOk root m f y _ hf
-  · exact evaluatePrim_pendingOk _ m f y hf
+    (hf : PendingOk f) : PendingOk (evaluateNative root m f y table).fiber :=
+  (Moves.evaluateNative_parking root table m f y).pendingOk hf
 
 theorem iteration_pendingOk (root : NativeEff) (m : FMachine) (f : FRun) (y : Bool) (hf : PendingOk f) :
     letI := evaluatorFor root table
-    PendingOk (iteration (interpOf root table) m f y).fiber := by
-  unfold iteration
-  dsimp only
-  have hf' : PendingOk (countOp (runloopTop f)) := by
-    unfold runloopTop countOp
-    split <;> exact pendingOk_of_fields hf rfl
-  split
-  · rename_i it heq
-    unfold injectYield at heq
-    split at heq
-    · cases heq
-      exact evaluateNative_pendingOk root _ _ _ (pendingOk_of_fields hf' rfl)
-    · cases heq
-  · exact evaluateNative_pendingOk root m _ y hf'
-
--- The namespace ceiling is pinned with the final-path skeleton in Phase B.
+    PendingOk (iteration (interpOf root table) m f y).fiber :=
+  (Moves.iteration_parking root table (interpOf root table) m f y).pendingOk hf
 
 end Effect4.Program.Sched

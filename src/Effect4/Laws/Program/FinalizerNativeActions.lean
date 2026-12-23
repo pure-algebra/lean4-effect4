@@ -104,7 +104,7 @@ theorem action_debit (root : NativeEff) (q : List Nat) (view) (table : RowTable)
       machine fiber _ bounded
       (PlaceFunding.withFiber_administrative (interpAt root view table) machine fiber yielding next)
       (Nat.le_refl _)
-    · rw [PlaceFunding.with_fiber_races (interpAt root view table) machine fiber yielding next first last]
+    · rw [Guard.FrameOwned.withFiber_races (interpAt root view table) machine fiber yielding next first last]
       exact Nat.le_refl _
     · exact action_commands_zero root q view table machine fiber yielding next
   cases action

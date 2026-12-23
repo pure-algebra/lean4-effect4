@@ -67,319 +67,98 @@ theorem Links.fiberEdits (edits : List (FiberEdit Err Defect FiberId Ann)) (m : 
   .of_lookup (Moves.InterferesWithLookup.fiberEdits edits m)
     (races_same (by rw [(RunMachine.applyFiberEdits_shape edits m).1]))
 
-theorem Links.same {m n : NativeMachine} (fibers : n.fibers = m.fibers)
-    (races : RaceHostsPreserved m n) : Links m n := by
-  have lookup (id : FiberId) : n.fiber? id = m.fiber? id := by
-    simp only [RunMachine.fiber?, fibers]
-  constructor
-  · constructor
-    · intro id f hf hr hp
-      exact ⟨f, (lookup id).trans hf, hr, hp, rfl, fun h => h⟩
-    · intro id f hf hx
-      exact ⟨f, (lookup id).trans hf, hx⟩
-  · exact races
-  · intro id token request hr
-    exact Or.inl ((requestOf_eq_of_fiber_eq id token (lookup id)).trans hr)
-  · rintro id ⟨f, hf, hi⟩
-    exact ⟨f, (lookup id).trans hf, hi⟩
+/-! ## One evaluation
 
-theorem Links.refl (m : NativeMachine) : Links m m :=
-  .same rfl (fun _ race hr => ⟨race, hr, rfl⟩)
+The births give the fiber half (`Births.interference`). The race table gains a fresh race, or one
+race starts its registration, or it is unchanged. -/
 
-theorem Links.sameTables {m n : NativeMachine} (fibers : n.fibers = m.fibers)
-    (races : n.races = m.races) : Links m n :=
-  .same fibers (fun id race hr => ⟨race, by simpa only [RunMachine.race?, races] using hr, rfl⟩)
-
-theorem Links.trans {m n o : NativeMachine} (a : Links m n) (b : Links n o) : Links m o := by
-  constructor
-  · constructor
-    · intro id f hf hr hp
-      obtain ⟨g, hg, hgr, hgp, hgc, hgs⟩ := a.controls.active id f hf hr hp
-      obtain ⟨h, hh, hhr, hhp, hhc, hhs⟩ := b.controls.active id g hg hgr hgp
-      exact ⟨h, hh, hhr, hhp, hhc.trans hgc, fun empty => hhs (hgs empty)⟩
-    · intro id f hf hx
-      obtain ⟨g, hg, hgx⟩ := a.controls.exited id f hf hx
-      exact b.controls.exited id g hg hgx
-  · intro id race hr
-    obtain ⟨r, hnr, he⟩ := a.races id race hr
-    obtain ⟨s, hos, hs⟩ := b.races id r hnr
-    exact ⟨s, hos, hs.trans he⟩
-  · intro id token request hr
-    rcases a.requests id token request hr with hr | hi
-    · exact b.requests id token request hr
-    · exact Or.inr (b.interrupted id hi)
-  · intro id hi
-    exact b.interrupted id (a.interrupted id hi)
-
-theorem Links.emit {m n : NativeMachine} (h : Links m n) (events) : Links m (n.emit events) :=
-  h.trans (.sameTables rfl rfl)
-
-theorem Links.arm {m n : NativeMachine} (h : Links m n) (owner : FiberId) : Links m (n.arm owner) :=
-  h.trans (.sameTables rfl rfl)
-
-theorem Links.store {m n : NativeMachine} (h : Links m n) (stores : Stores) : Links m {n with state := stores} :=
-  h.trans (.sameTables rfl rfl)
-
-theorem controls_of_full {m n : NativeMachine} (h : ControlsPreserved m n)
-    (stacks : ∀ id f, m.fiber? id = some f → ∀ g, n.fiber? id = some g → f.frame.stack = [] → g.frame.stack = []) :
-    CommandControlsPreserved m n := by
-  constructor
-  · intro id f hf hr hp
-    obtain ⟨g, hg, hc, hpark, _, hrun⟩ := h id f hf (Or.inl hp)
-    exact ⟨g, hg, hrun hr, hpark.trans hp, hc, stacks id f hf g hg⟩
-  · intro id f hf hx
-    obtain ⟨g, hg, _, _, he, _⟩ := h id f hf (Or.inr hx)
-    exact ⟨g, hg, by rw [he]; exact hx⟩
-
-/-- A metadata replacement carries the exact empty-stack observation at every actual first lookup. -/
-theorem emptyStacks_update {m : NativeMachine} {f : NFiber} (found : m.fiber? f.id = some f)
-    (next : NFiber) (key : next.id = f.id) (stack : f.frame.stack = [] → next.frame.stack = []) :
-    ∀ id old, m.fiber? id = some old → ∀ row, (m.update next).fiber? id = some row →
-      old.frame.stack = [] → row.frame.stack = [] := by
-  intro id old before row after empty
-  by_cases same : old.id = next.id
-  · have previous : m.fiber? f.id = some old := by
-      simpa only [← key, ← same, fiber_id_of_lookup before] using before
-    have equal := Option.some.inj (previous.symm.trans found)
-    subst old
-    rw [fiber_lookup_update, before] at after
-    simp only [Option.map_some, key, ↓reduceIte] at after
-    have equal := Option.some.inj after
-    subst row
-    exact stack empty
-  · rw [fiber_lookup_update, before] at after
-    simp only [Option.map_some, same, ↓reduceIte] at after
-    have equal := Option.some.inj after
-    subst row
-    exact empty
-
-theorem Links.modifyFields (m : NativeMachine) (target : FiberId) (k : NFiber → NFiber)
-    (view : ∀ f, RequestView f (k f)) (run : ∀ f, (k f).running = f.running)
-    (exit : ∀ f, (k f).exit = f.exit) (mark : ∀ f, Interrupted f → Interrupted (k f))
-    (stack : ∀ f, f.frame.stack = [] → (k f).frame.stack = []) :
-    Links m (m.modify target k) := by
-  constructor
-  · unfold RunMachine.modify
-    cases hf : m.fiber? target with
-    | none => exact (Links.refl m).controls
-    | some f =>
-      apply controls_of_full
-      · exact controlsPreserved_update_fields
-          (by simpa only [fiber_id_of_lookup hf] using hf) (k f) (view f) (exit f)
-          (fun hr => (run f).trans hr)
-      · exact emptyStacks_update (by simpa only [fiber_id_of_lookup hf] using hf) (k f) (view f).1.symm (stack f)
-  · intro id race hr
-    exact ⟨race, by simpa only [RunMachine.race?, Effect4.Program.Guard.FrameOwned.modify_races] using hr, rfl⟩
-  · intro id token request hr
-    exact Or.inl ((requestOf_modify_view m target id token k view).trans hr)
-  · exact interruptedAt_modify_view target k (fun f => (view f).1.symm) mark
-
-theorem Links.observer (m : NativeMachine) (target : FiberId) (observer : Observer) :
-    Links m (m.modify target fun f => {f with observers := f.observers ++ [observer]}) :=
-  .modifyFields m target _ (fun _ => ⟨rfl,rfl,rfl⟩) (fun _ => rfl) (fun _ => rfl) (fun _ h => h) (fun _ h => h)
-
-theorem Links.interruptRecord (p : NativeEff) (table : RowTable) (completed)
-    {m : NativeMachine} {f : NFiber} (hf : m.fiber? f.id = some f)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) :
-    Links m (m.update (interruptRecord (interpAt p completed table) who extra f).1) := by
-  change Links m (m.update (Effect4.Machine.interruptRecord (interpOf p table) who extra f).1)
-  refine ⟨commandControls_interruptRecord p table hf who extra,
-    (fun _ race hr => ⟨race, hr, rfl⟩), ?_, interruptedAt_update_interruptRecord p table hf who extra⟩
-  intro id token request hr
-  let g := (Effect4.Machine.interruptRecord (interpOf p table) who extra f).1
-  by_cases he : f.id = id
-  · right
-    exact ⟨g, he ▸ fiber_lookup_update_self hf g (interruptRecord_id p table who extra f),
-      interruptRecord_interrupted p table who extra f⟩
-  · left
-    exact (requestOf_update_other m g id token
-      (fun heq => he ((interruptRecord_id p table who extra f).symm.trans heq))) ▸ hr
-
-theorem Links.spawn (p : NativeEff) (table : RowTable) (completed) (m : NativeMachine)
-    (f : NFiber) (code : NCode) (options : Supervision.ForkOptions) (site : List Nat := []) :
-    Links m (spawn (interpAt p completed table) m f code options site).1 := by
-  change Links m (Effect4.Machine.spawn (interpOf p table) m f code options site).1
-  refine ⟨controls_of_full (controlsPreserved_spawnAppend m (spawnedChild p table m f code options site)) (by
-      intro id old found next seen empty
-      have previous := fiber_lookup_spawnAppend_old m (spawnedChild p table m f code options site) found
-      have same := Option.some.inj (previous.symm.trans seen)
-      subst next
-      exact empty),
-    (fun _ race hr => ⟨race, hr, rfl⟩), ?_, ?_⟩
-  · intro id token request hr
-    exact Or.inl ((requestOf_spawn p table m f code options id token site).trans hr)
-  · exact fun _ hi => interruptedAt_spawn p table f code options hi site
-
-theorem Links.start (m : NativeMachine) (f : NFiber) (child : FiberId) (immediate : Bool) :
-    Links m (start m f child immediate).1 := by
-  unfold Effect4.Machine.start
-  split <;> exact .sameTables rfl rfl
-
-theorem Links.startAfter {m n : NativeMachine} (h : Links m n)
-    (f : NFiber) (child : FiberId) (immediate : Bool) :
-    Links m (Effect4.Machine.start n f child immediate).1 := h.trans (.start n f child immediate)
-
-theorem Links.forkFinalizers (p : NativeEff) (table : RowTable) (completed)
-    (m : NativeMachine) (f : NFiber) (codes : List NCode) :
-    Links m (forkFinalizers (interpAt p completed table) m f codes).1 := by
-  induction codes generalizing m with
-  | nil => exact .refl m
-  | cons code rest ih =>
-    exact (Links.spawn p table completed m f code ⟨true,true,.inherit⟩).trans (ih _)
-
-theorem Links.beginRace (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (codes : List NCode) (site : Option (List Nat) := none)
-    (mode : Supervision.RaceMode := .firstSuccess) :
-    Links m (beginRace interp m f yielding codes site mode).machine :=
-  .same rfl (raceHostsPreserved_append m [_])
-
-theorem Links.registerRace (m : NativeMachine) (f : NFiber) (yielding : Bool) (id : Nat) :
-    Links m (registerRace m f yielding id).machine := by
-  unfold Effect4.Machine.registerRace
-  split
-  · exact .refl m
-  · rename_i race hr
-    apply Links.same
-    · rfl
-    · apply raceHostsPreserved_updateRace (race := race)
-        (by simpa only [race_id_of_lookup hr] using hr) {race with registering := true} rfl rfl
-
-theorem Links.countdownEdits (interp : NInterp) (m : NativeMachine) (f : NFiber)
+theorem countdownEdits_races (interp : NInterp) (m : NativeMachine) (f : NFiber)
     (targets : List FiberId) (resume : Resume EffName) (failFast : Bool) :
-    Links m (countdownParkEdits interp m f targets resume failFast).1 := by
-  rw [Edits.countdown_word]
-  unfold Edits.countdownWord
-  cases walk : countdownWalk {m with nextToken := m.nextToken + 1} targets [] with
-  | mk exits target => cases target <;> exact .sameTables rfl rfl
-
-theorem Links.countdown (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resume : Resume EffName) (failFast : Bool) :
-    Links m (countdownPark interp m f targets resume failFast).1 :=
-  (Links.countdownEdits interp m f targets resume failFast).trans (Links.fiberEdits _ _)
-
-theorem Links.linkScopeEdits (p : NativeEff) (table : RowTable) (completed) (m : NativeMachine)
-    (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) :
-    Links m (linkScopeEdits (interpAt p completed table) m mode scope target who extra).1 := by
-  apply Links.sameTables
-  · rw [Edits.link_plan_word]
-    apply Edits.run_keeps (fun held : NativeMachine => held.fibers) _ ?_ m
-    intro edit member held
-    unfold Edits.linkWord at member
-    repeat' split at member
-    all_goals aesop (add norm simp [List.mem_cons, List.not_mem_nil, Edit.apply, RunMachine.halt, RunMachine.emit])
-  · exact Effect4.Program.Guard.FrameOwned.linkScopeEdits_races _ _ _ _ _ _ _
-
-theorem Links.linkScope (p : NativeEff) (table : RowTable) (completed) (m : NativeMachine)
-    (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) :
-    Links m (linkScope (interpAt p completed table) m mode scope target who extra).1 :=
-  (Links.linkScopeEdits p table completed m mode scope target who extra).trans (Links.fiberEdits _ _)
-
-theorem stepFrame_links (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    Links m (evaluatePrim.stepFrame interp m f yielding).machine := by
-  unfold evaluatePrim.stepFrame evaluatePrim.finishFrame
+    (countdownParkEdits interp m f targets resume failFast).1.races = m.races := by
+  unfold countdownParkEdits
   dsimp only
-  split <;> exact .sameTables rfl rfl
+  split <;> rfl
 
-theorem finalizerOr_links (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (exit : ExitV) :
-    Links m (evaluatePrim.finalizerOr interp m f yielding exit).machine := by
-  unfold evaluatePrim.finalizerOr
-  repeat' first
-    | exact .sameTables rfl rfl
-    | exact stepFrame_links _ _ _ _
-    | dsimp only
-    | split
+theorem registerRace_hosts (m : NativeMachine) (f : NFiber) (yielding : Bool) (id : Nat) :
+    RaceHostsPreserved m (registerRace m f yielding id).machine := by
+  unfold registerRace
+  split
+  · exact races_same rfl
+  · rename_i race found
+    exact raceHostsPreserved_updateRace (race := race)
+      (by simpa only [race_id_of_lookup found] using found) { race with registering := true } rfl rfl
 
-theorem interruptAs_links (p : NativeEff) (table : RowTable) (completed)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) (target who : FiberId) :
-    Links m (evaluatePrim.interruptAs (interpAt p completed table) m f yielding target who).machine := by
-  unfold evaluatePrim.interruptAs
-  split <;> exact .sameTables rfl rfl
+theorem withFiber_hosts (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
+    (action : NAction) :
+    RaceHostsPreserved m (evaluatePrim.withFiber interp m f yielding action).machine := by
+  cases action with
+  | raceAll entrants site => exact raceHostsPreserved_append m [_]
+  | raceAllFirst entrants site => exact raceHostsPreserved_append m [_]
+  | _ => exact races_same (FrameOwned.withFiber_races interp m f yielding _
+      (fun _ _ same => nomatch same) (fun _ _ same => nomatch same))
 
-theorem withFiber_links (p : NativeEff) (table : RowTable) (completed)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) (action : NAction) :
-    Links m (evaluatePrim.withFiber (interpAt p completed table) m f yielding action).machine := by
-  cases action <;> unfold evaluatePrim.withFiber <;> dsimp only
-  case fork code options site =>
-    split
-    · exact (Links.spawn p table completed m f code options site).startAfter _ _ _
-    · exact (Links.sameTables (m := m) (n := {m with middlewareInstalled := true}) rfl rfl).trans
-        ((Links.spawn p table completed _ f code options site).startAfter _ _ _)
-  case forkIn code options scope site => exact (Links.spawn p table completed m f code _ site).startAfter _ _ _
-  case forkScoped code options site =>
-    split
-    · exact (Links.spawn p table completed m f code _ site).startAfter _ _ _
-    · exact .refl m
-  case ambientScope => split <;> exact .refl m
-  case runIn target scope => exact Links.linkScopeEdits p table completed m _ _ _ _ _
-  case interruptAs target who => exact interruptAs_links p table completed m f yielding target who
-  case interruptScoped target => split <;> exact .refl m
-  case awaitAll targets => exact Links.countdownEdits _ m f targets _ _
-  case awaitAllFailFast targets => exact Links.countdownEdits _ m f targets _ _
-  case awaitNewChildren snapshot => exact Links.countdownEdits _ m f _ _ _
-  case raceAll entrants site => exact Links.beginRace _ m f yielding entrants site
-  case raceAllFirst entrants site => exact Links.beginRace _ m f yielding entrants site .firstExit
-  case setInterruptible code mask => cases mask <;> exact .refl m
-  case closeScope scope exit => split <;> exact .sameTables rfl rfl
-  case closePar codes => exact Links.forkFinalizers p table completed m f codes
-  case dropObservers token => exact .sameTables rfl rfl
-  case cancelRace id => split <;> exact .refl m
-  all_goals aesop (rule_sets := [Effect4.Stores]) (add safe apply [Links.sameTables])
+/-- **An evaluation keeps each race's host.** -/
+theorem evaluatePrim_hosts (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool) :
+    RaceHostsPreserved m (evaluatePrim interp m f yielding).machine := by
+  have produced := Moves.evaluatePrim_producer interp m f yielding
+  generalize evaluatePrim interp m f yielding = result at produced ⊢
+  cases produced with
+  | step =>
+    unfold evaluatePrim.stepFrame evaluatePrim.finishFrame
+    dsimp only
+    split <;> exact races_same rfl
+  | finalizer exit =>
+    unfold evaluatePrim.finalizerOr evaluatePrim.stepFrame evaluatePrim.finishFrame
+    dsimp only
+    repeat' split
+    all_goals exact races_same rfl
+  | action thunk action => exact withFiber_hosts interp m f yielding action
+  | racePark race park => exact registerRace_hosts m f yielding race
+  | countdownPark targets next returned waiting edits park counted =>
+    have same := countdownEdits_races interp m f targets .exitsValue false
+    rw [counted] at same
+    exact races_same same
+  | _ => exact races_same rfl
 
-theorem Links.countdownEdits_result (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (targets : List FiberId) (resume : Resume EffName) (failFast : Bool)
-    (after : NativeMachine) (next : NFiber) (parked : Bool) (edits : List (FiberEdit Err Defect FiberId Ann))
-    (h : countdownParkEdits interp m f targets resume failFast = (after, next, parked, edits)) :
-    Links m after := by
-  simpa only [h] using Links.countdownEdits interp m f targets resume failFast
-
-theorem evaluatePrim_links (p : NativeEff) (table : RowTable) (completed)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    Links m (evaluatePrim (interpAt p completed table) m f yielding).machine := by
-  unfold evaluatePrim
-  repeat' split
-  all_goals aesop (add safe apply [Links.registerRace,
-    withFiber_links, stepFrame_links, finalizerOr_links], safe forward [Links.countdownEdits_result],
-    unsafe 90% apply [Links.sameTables])
-
-theorem exitScoped_links (p : NativeEff) (m : NativeMachine) (f : NFiber)
-    (yielding : Bool) (exit : ExitV) :
-    Links m (exitScoped p m f yielding exit).machine := by
+theorem exitScoped_hosts (p : NativeEff) (m : NativeMachine) (f : NFiber) (yielding : Bool)
+    (exit : ExitV) : RaceHostsPreserved m (exitScoped p m f yielding exit).machine := by
   unfold exitScoped
-  repeat' first
-    | exact .sameTables rfl rfl
-    | exact evaluatePrim_links _ _ _ _ _ _
-    | dsimp only
-    | split
+  dsimp only
+  split
+  · split
+    · exact races_same rfl
+    · rename_i _ program _
+      cases program <;> exact races_same rfl
+  · exact evaluatePrim_hosts _ _ _ _
 
 theorem evaluateNative_links (p : NativeEff) (table : RowTable) (m : NativeMachine)
     (f : NFiber) (yielding : Bool) :
     Links m (evaluateNative p m f yielding table).machine := by
+  refine .of_lookup (Moves.evaluateNative_interference p table m f yielding) ?_
   unfold evaluateNative
-  repeat' first
-    | exact .sameTables rfl rfl
-    | exact evaluatePrim_links _ _ _ _ _ _
-    | exact exitScoped_links _ _ _ _ _
-    | dsimp only
-    | split
+  split
+  · split
+    · exact races_same rfl
+    · exact evaluatePrim_hosts _ _ _ _
+  · exact exitScoped_hosts _ _ _ _ _
+  · exact exitScoped_hosts _ _ _ _ _
+  · exact evaluatePrim_hosts _ _ _ _
 
 theorem iteration_links (p : NativeEff) (table : RowTable) (m : NativeMachine)
     (f : NFiber) (yielding : Bool) :
     letI := evaluatorFor p table
     Links m (iteration (interpOf p table) m f yielding).machine := by
   letI := evaluatorFor p table
+  refine .of_lookup (Moves.iteration_interference p table (interpOf p table) m f yielding) ?_
   unfold iteration
   dsimp only
-  cases hy : injectYield m (countOp (runloopTop f)) yielding with
-  | none => exact evaluateNative_links _ _ _ _ _
-  | some it =>
-    unfold injectYield at hy
-    split at hy
-    · cases hy
-      apply ((Links.refl m).emit _).trans
-      exact evaluateNative_links _ _ _ _ _
-    · cases hy
+  split
+  · rename_i it injected
+    unfold injectYield at injected
+    split at injected
+    · cases injected
+      exact (evaluateNative_links p table (m.emit _) _ _).races
+    · cases injected
+  · exact (evaluateNative_links p table m _ yielding).races
 
 end Effect4.Program.Guard.NativeStateLinks

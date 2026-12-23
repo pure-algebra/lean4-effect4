@@ -67,7 +67,7 @@ theorem action_races (model : Model) (interp : Moves.NInterp)
     · rw [List.mem_singleton.mp born]
       exact source
   all_goals
-    rw [PlaceFunding.with_fiber_races interp machine fiber yielding _
+    rw [Guard.FrameOwned.withFiber_races interp machine fiber yielding _
       (by intro programs site same; cases same) (by intro programs site same; cases same)]
     exact rows
 

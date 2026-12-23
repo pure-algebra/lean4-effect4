@@ -47,28 +47,6 @@ theorem nested_zero (weight : Guard.NCmd → Nat)
   have mapped : next.nested.map weight = next.nested.map (fun _ => 0) := List.map_congr_left every
   rw [mapped, PlaceLedger.zero_sum]
 
-/-- Only a race-launch action appends an unlaunched program row.
-Consumer: action accounting retains existing nonzero race places. -/
-theorem with_fiber_races (interp : Moves.NInterp) (machine : NativeMachine) (fiber : Moves.NFiber)
-    (yielding : Bool) (action : NAction)
-    (first : ∀ programs site, action ≠ .raceAll programs site)
-    (last : ∀ programs site, action ≠ .raceAllFirst programs site) :
-    (evaluatePrim.withFiber interp machine fiber yielding action).machine.races = machine.races := by
-  fun_cases evaluatePrim.withFiber interp machine fiber yielding action
-  case case17 programs site => exact (first programs site rfl).elim
-  case case18 programs site => exact (last programs site rfl).elim
-  case case7 target scope next edits found =>
-    have same := Guard.FrameOwned.linkScopeEdits_races interp machine .fiberRunIn scope target
-      (some target) ReasonAnnotations.empty
-    rw [found] at same
-    exact same
-  case case27 programs next children found =>
-    have same := Guard.FrameOwned.forkFinalizers_races interp machine fiber programs
-    rw [found] at same
-    exact same
-  all_goals aesop (add norm simp [evaluatePrim.interruptAs, start, countdownParkEdits, spawn,
-    RunMachine.emit, Guard.FrameOwned.linkScopeEdits_races, Guard.FrameOwned.forkFinalizers_races])
-
 /-- A countdown registration extends the trace by its park event at most.
 Consumer: `withFiber_administrative`. -/
 theorem countdown_administrative (interp : Moves.NInterp) (m : NativeMachine) (f : Moves.NFiber)
