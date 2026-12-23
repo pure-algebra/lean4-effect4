@@ -25865,10 +25865,10 @@ let rec program_checker_check (sig_ : _ signature) (env : Ty.t list) (p : Z.t li
     | Eff.Iterate (cursor_ty_384, initial_385, test_386, step_387, result_388, body_389) -> (let _x_390 = program_checker_term_opt sig_ env p initial_385 in
       match _x_390 with
         | Error a_391 -> Error a_391
-        | Ok a_393 -> (let[@local always] _jp_394 = fun _y_395 _y_396 _y_397 _y_398 -> if _y_396 then (let _x_402 = program_ty_normalize a_393 in
+        | Ok a_393 -> (let[@local always] _jp_394 = fun _y_395 _y_396 _y_397 _y_398 -> if _y_398 then (let _x_402 = program_ty_normalize a_393 in
             let _x_403 = program_ty_normalize _y_397 in
             let _x_404 = program_ty_sub _x_402 _x_403 in
-            if _x_404 then (let _x_408 = TypeReason_stepNotCursor (_y_398, _y_397) in
+            if _x_404 then (let _x_408 = TypeReason_stepNotCursor (_y_396, _y_397) in
               let _x_409 = ({ Located.site = p; Located.reason = _x_408 } : (_, _) Located.t) in
               Error _x_409) else (let _x_405 = TypeReason_initialNotCursor (a_393, _y_397) in
               let _x_406 = ({ Located.site = p; Located.reason = _x_405 } : (_, _) Located.t) in
@@ -25906,7 +25906,7 @@ let rec program_checker_check (sig_ : _ signature) (env : Ty.t list) (p : Z.t li
                                 if _x_442 then (let _x_443 = program_ty_normalize a_432 in
                                   let _x_444 = program_ty_sub _x_443 _x_441 in
                                   if _x_444 then (let _x_445 = ({ EffTy.answer = a_436; EffTy.error = error_22; EffTy.requires = requires_20 } : EffTy.t) in
-                                    Ok _x_445) else _jp_394 a_419 _x_439 _y_412 a_432) else _jp_394 a_419 _x_439 _y_412 a_432) else _jp_394 a_419 _x_439 _y_412 a_432))))) in
+                                    Ok _x_445) else _jp_394 a_419 a_432 _y_412 _x_439) else _jp_394 a_419 a_432 _y_412 _x_439) else _jp_394 a_419 a_432 _y_412 _x_439))))) in
           match cursor_ty_384 with
             | None -> _jp_411 a_393
             | Some val__447 -> _jp_411 val__447))
