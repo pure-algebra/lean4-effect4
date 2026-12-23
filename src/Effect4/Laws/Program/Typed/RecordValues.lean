@@ -17,7 +17,7 @@ pair does not identify a first-match lookup without the declaration's unique-nam
 These helpers establish no program termination, scheduling service, or host execution fact.
 
 Consumer: typed record reads and overwrite on the M5 path. Requirement: R3 (data).
-The full operation contract is `docs/research/2026-10-03-data-language/record-contract.md`.
+The full operation contract is `git:9455bff50:docs/research/2026-10-03-data-language/record-contract.md`.
 -/
 
 set_option autoImplicit false

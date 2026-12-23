@@ -4,7 +4,7 @@ import Effect4.Laws.Program.DenoteR
 /-!
 # Program.DenoteRowsR — the reference machine's term, erased, is the call tree (DI-69)
 
-Slice H3 of `docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310). On the
+Slice H3 of `git:9455bff50:docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310). On the
 fragment `StraightRows` (which admits `catchIf`), the reference machine's term `denoteR`, with
 its control nodes erased, is the call tree `denoteRows` read into the reference machine's
 signature (`denoteR_straightRows`). It is a step of the proof of the goal of DI-69 on the

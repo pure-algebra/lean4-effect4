@@ -13,7 +13,7 @@ Proved here: `trackChild` (no halting arm), `drainDue` (`postTask` on an unknown
 `MachineLive.dueOwners`), `link` (an unknown scope or target, excluded by `QueueOk.links`).
 `observe` is proved in `Commands/Observe.lean` over this module's transports (its race-callback arm,
 `observe_raceCallback`, is here). Not provable as stated (seat D3's receipt, with checked
-refutations, `docs/research/2026-10-01-landing/seat-D3/probes/`): `exitDone` (an exited fiber whose
+refutations, `git:9455bff50:docs/research/2026-10-01-landing/seat-D3/probes/`): `exitDone` (an exited fiber whose
 current code is a race registration marker keeps `RegistrationState` only through its stack, which
 `exitDone` clears) and `wake` (a batch wake owes a resume to a waiter whose token no clause relates
 to the completion it is owed).
@@ -1769,7 +1769,7 @@ theorem wf_restate {t s : Stores} (wf : t.WF) (le : t.le s) (refs : s.refs = t.r
     (cells : s.deferreds.cells = t.deferreds.cells) : s.WF :=
   wf_cells wf le refs scopes memo timers (by rw [cells])
 
-/-- **How a store edit moves the views `J` reads** (`docs/research/2026-10-02-proof-structure/
+/-- **How a store edit moves the views `J` reads** (`git:9455bff50:docs/research/2026-10-02-proof-structure/
 note.md` §4): it grows, keeps the heap and the external spellings, keeps the cell count and every
 cell's completion, and only shrinks each cell's and the timers' wake keys (the waiter and timer
 columns, decisions row 134 (a), (b)). The new store's generated typing, its well-formedness, the
@@ -1891,7 +1891,7 @@ A scheduled wake runs one Deferred cell's batch (`Stores.wakeList`, `DeferredSto
 `Machine/Stores.lean:1163-1175`): a completed cell owes each batched waiter its completion now, an
 uncompleted one returns the batch to its pending list. The edit is a store frame (completions kept,
 keys shrink: `Guard.wakeBatch_cellAt`), and each new due entry is a transfer from the cell's waiter
-column (`docs/research/2026-10-02-proof-structure/note.md` §3, `completionStrong_await`). -/
+column (`git:9455bff50:docs/research/2026-10-02-proof-structure/note.md` §3, `completionStrong_await`). -/
 
 /-- **`wake` keeps `I`** at the world over the woken store. -/
 theorem wake_preserves (root : ProgramSource) (rootTy : EffTy) (list : WakeKey) (phase : WakePhase) :

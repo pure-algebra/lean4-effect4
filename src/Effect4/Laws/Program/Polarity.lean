@@ -6,7 +6,7 @@ import Effect4.Laws.Auto.Semantics
 /-!
 # Laws.Program.Polarity — the variance semiring, and the tree's copies of it
 
-Slice VAR-1 (`docs/research/2026-10-10-openai-math-type-systems/brief.md`). `Var4` with join and
+Slice VAR-1 (`git:9455bff50:docs/research/2026-10-10-openai-math-type-systems/brief.md`). `Var4` with join and
 composition is a commutative idempotent semiring with `bi` as zero and `co` as one; its order is
 inclusion. The two copies the tree held agree with it on their images: the composition along the
 match's walk (`Bounds.comp`) is the product, and the Boolean reading `Ty.sub` uses at a reference

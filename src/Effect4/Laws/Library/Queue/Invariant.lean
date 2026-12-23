@@ -20,7 +20,7 @@ establish nothing about a program or the machine, no delivery of a signal, no li
 fairness. `signalled` records that a step named a request, not that the request ran again.
 
 The invariant is Codex's, from its review of the brief:
-`docs/research/2026-10-05-codex-foundation-packet/implementation-audit/heartbeat-1336-qinv-pool-maskpop/next/review.md`.
+`git:9455bff50:docs/research/2026-10-05-codex-foundation-packet/implementation-audit/heartbeat-1336-qinv-pool-maskpop/next/review.md`.
 A flag is a run's history, and `FirstProfile` leaves the buffer free. So no part of the invariant
 gives another, and the five witnesses of that review are the battery's red controls.
 
@@ -28,7 +28,7 @@ The proof has three layers. `step_state` carries `first_profile_closed` and
 `positive_suspend_step_capacity` to a run with any history. `Flags` is what the two flags ask of
 one step beside the bound, and each operation of the model has one lemma that states it.
 `bump_inv` joins such a step to a run. The design is
-`docs/research/2026-10-06-seat-QINV-design.md`. The pinned axiom and plan outputs and the finite
+`git:9455bff50:docs/research/2026-10-06-seat-QINV-design.md`. The pinned axiom and plan outputs and the finite
 controls are in `Test/Program/QueueInvariant.lean`.
 -/
 

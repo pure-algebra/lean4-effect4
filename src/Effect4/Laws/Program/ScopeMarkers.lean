@@ -3,12 +3,12 @@ import Effect4.Laws.Program.Intro.Prepare
 /-!
 # Program.ScopeMarkers: the scope law, erasure, and the continuations `denoteR` builds
 
-Formal pass, algebra note §2.2 (`docs/research/2026-10-01-formal-pass/algebra/note.md`; probe
+Formal pass, algebra note §2.2 (`git:9455bff50:docs/research/2026-10-01-formal-pass/algebra/note.md`; probe
 `algebra/probes/P5ScopeMarkers.lean`, confirmed by its verifier as ALG-12). `denoteR` elaborates
 the scoped constructs into first-order `RSig` programs with a pair of control markers: `guardR`
 opens a scope with `guard_` and closes it with `unguard` (`DenoteR.lean`). This is the bracket
 encoding of scoped effects (Wu, Schrijvers and Hinze 2014, §9, read in
-`docs/research/2026-09-07-lit-papers.md` Q2), with the pairing guaranteed by construction:
+`git:9455bff50:docs/research/2026-09-07-lit-papers.md` Q2), with the pairing guaranteed by construction:
 `guardR` is the only producer of `guard_`.
 
 * The scope law is already in the tree as `guardR_bind` (`Laws/Program/Intro/Prepare.lean`, the

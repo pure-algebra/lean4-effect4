@@ -10,7 +10,7 @@ the planned record cases of `readTerm_printTerm` and `readTerm_exact`. Requireme
 Reach: all raw declared fields, names and child expressions, with no formation or length premise.
 The normal/raw split retains unsupported declarations and unequal argument lists.
 Limits: no target assignment, rendered-source parsing, or execution claim.
-See `docs/research/2026-10-03-data-language/record-wrapper-brief.md` and decisions rows 164/195/196.
+See `git:9455bff50:docs/research/2026-10-03-data-language/record-wrapper-brief.md` and decisions rows 164/195/196.
 -/
 
 set_option autoImplicit false

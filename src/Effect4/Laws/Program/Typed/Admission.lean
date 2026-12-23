@@ -213,7 +213,7 @@ theorem ProgramSource.scopeSig_child (src : ProgramSource) {path : List Nat} {e 
   rw [scopeParams_child hat i]
 
 /-- **The stack of the passed programs, typed at a scope** (decisions row 340, slice CX1;
-`docs/research/2026-10-10-cx-lexical-scope.md` §4.3). For each parameter `j` in scope, the top
+`git:9455bff50:docs/research/2026-10-10-cx-lexical-scope.md` §4.3). For each parameter `j` in scope, the top
 frame holds a site whose path addresses a program the checker types at the site's own scope,
 over the caller's environment extended by the parameter's request, at a type the parameter
 admits; the site's values fit the caller's environment; and the rest of the stack is typed at

@@ -9,7 +9,7 @@ import Effect4.Laws.Program.Typed.Sources
 hand table `Effect4.Program.Typed.sources`: a position with no row, or a row naming no
 position, is an error, listed by key. A position reached from several roots is one key. With
 this command in a built module, adding a value-holding field anywhere under the roots fails
-the build until the field is sourced (`docs/research/2026-09-18-position-census-design.md`
+the build until the field is sourced (`git:9455bff50:docs/research/2026-09-18-position-census-design.md`
 §2B). It prints nothing when it passes. The census commands of `Effect4.Laws.Auto.Positions`
 print the positions, the write and read sites and the edges on demand, in a scratch file.
 -/

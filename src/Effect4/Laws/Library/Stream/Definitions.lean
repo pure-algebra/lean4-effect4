@@ -6,7 +6,7 @@ import Effect4.Laws.Auto.Semantics
 
 Placement: `stream-source-declarations`, compatibility, `store-typing`, R4.
 The consumer is the definition-backed source used by Channel transformations.
-The plan is `docs/research/2026-10-09-channel-transforms-plan.md`.
+The plan is `git:9455bff50:docs/research/2026-10-09-channel-transforms-plan.md`.
 Acceptance relates the protocol, state requests and unit close answer to their supplied declarations.
 The invocations come from those same declarations.
 Applying this law to an installed module requires matching declarations at the invocation names.

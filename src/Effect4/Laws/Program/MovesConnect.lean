@@ -22,7 +22,7 @@ Placement (AGENTS.md, Trust): concept `reactive-scheduling`; each theorem is a c
 proposed claim `evaluation-moves` to a law already proved, and serves that law's claims. Reach:
 every native evaluation and iteration. It establishes nothing beyond the laws it restates.
 The replacement of the old chains is the cleanup of the research note
-`docs/research/2026-10-11-machine-from-the-base/README.md`, §5.3.
+`git:9455bff50:docs/research/2026-10-11-machine-from-the-base/README.md`, §5.3.
 -/
 
 set_option autoImplicit false

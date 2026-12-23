@@ -55,7 +55,7 @@ Placement (AGENTS.md, Trust):
 stack. Its empty stack accepts either flag, and its restoring case forgets the incoming flag.
 This module imports no module of `Laws/Program`: the law is lower than the typed program.
 
-The design is `docs/research/2026-10-06-seat-MASKPOP-design.md`.
+The design is `git:9455bff50:docs/research/2026-10-06-seat-MASKPOP-design.md`.
 -/
 
 set_option autoImplicit false

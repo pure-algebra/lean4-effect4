@@ -6,7 +6,7 @@ import Effect4.Laws.Auto.Obligations
 # Observations and behavior on a settled decision tape
 
 Packet: `Test/contracts/machine-behaviour.contract.md`. Nodes BEH/obs and BEH/tape
-of `docs/research/2026-09-05-runtime-proof-graph.md`.
+of `git:9455bff50:docs/research/2026-09-05-runtime-proof-graph.md`.
 
 An observation contains every fiber's exit and the stores. It omits the trace
 (`E4-DEN-CE-003`). `Beh_fuel_irrelevant` proves equality for any two sufficient

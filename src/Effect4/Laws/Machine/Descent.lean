@@ -20,7 +20,7 @@ the decision is not enabled. A tape is a list of decisions (`run`). A state is t
 decision is enabled. If every two one-step successors are `R`-equal or close in one step each,
 then one complete tape from a state fixes every complete tape's length and its end up to `R`, and
 bounds every tape. This is random descent at its simplest local criterion (van Oostrom, RTA 2007;
-cited from the probe's note, not filed). The probe: `docs/research/2026-10-10-schedule-independence/
+cited from the probe's note, not filed). The probe: `git:9455bff50:docs/research/2026-10-10-schedule-independence/
 probes/RandomDescent.lean`.
 -/
 set_option autoImplicit false

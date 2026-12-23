@@ -7,7 +7,7 @@ import Effect4.Laws.Program.Typing.TermIntro
 
 Placement: helpers of `step-language-sound` (`translation-simulation`, R10) and
 `step-language-typed` (`store-typing`, R4), as placed in
-`docs/research/2026-10-08-seat-module-gaps-plan.md`.
+`git:9455bff50:docs/research/2026-10-08-seat-module-gaps-plan.md`.
 Their consumers are the record and empty-value cases of `Step`'s reading and typing laws,
 then the module step agreements and their store-attempt laws.
 The record rules supply every declared field at its declared type. The step constructor

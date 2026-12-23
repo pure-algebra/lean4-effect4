@@ -9,7 +9,7 @@ import Effect4.Laws.Machine.ForkLedgerInvariant
 # Laws.Machine.Ledger — a place invariant whose places are the saved stacks
 
 A **stack ledger** is the one shape of the goals lane's "at most once" accounting
-(`docs/research/2026-10-11-machine-models/README.md`, §2): what the trace consumed, plus what the
+(`git:9455bff50:docs/research/2026-10-11-machine-models/README.md`, §2): what the trace consumed, plus what the
 machine still holds, is at most what the trace produced, plus a cap. It is a Petri net's place
 invariant, read on the fiber machine:
 

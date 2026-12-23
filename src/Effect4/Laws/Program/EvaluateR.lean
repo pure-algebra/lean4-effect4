@@ -4,7 +4,7 @@ import Effect4.Laws.Program.InterpR
 # The local term evaluator (R4, restated by P2)
 
 Packet: `Test/contracts/program-runtime-r.contract.md`; the phase model:
-`docs/research/2026-09-06-p0-fable-record.md` §4. This is the second
+`git:9455bff50:docs/research/2026-09-06-p0-fable-record.md` §4. This is the second
 `FiberEvaluator` instance of the existing command loop, not another loop.
 The fiber arms are the shared `FiberAction` helpers of `Machine/Fibers.lean`
 (the frame arms under the core's answer, P1b) and the term's own mask and async

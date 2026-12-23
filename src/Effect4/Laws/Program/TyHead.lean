@@ -6,7 +6,7 @@ import Effect4.Laws.Program.UnionRule
 # Laws of the head members under a table, and of the checker's readers on them
 
 The readers are `Program/TyHead.lean`'s; the plan is
-`docs/research/2026-10-16-usability-scope/wiring-plan.md`.
+`git:9455bff50:docs/research/2026-10-16-usability-scope/wiring-plan.md`.
 
 - **Conservativity** (`wiring_readers_conservative`): at the empty table each reader is its
   table-free original, by definition.

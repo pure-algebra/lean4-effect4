@@ -21,7 +21,7 @@ the moves. `Footprint.lean` classifies evaluations, and `Moves.lean` exposes the
 So a law about one frame field is a fact per move, most of them `rfl`. The per-field chains of the
 guard bundle (`Guard/Interruption.lean`, `Guard/DeferredCause.lean`) are instances: each walks the
 evaluator's levels for one field. Their replacement by instances is a later cleanup, landed beside
-them first (the research note `docs/research/2026-10-11-machine-from-the-base/README.md`, §5).
+them first (the research note `git:9455bff50:docs/research/2026-10-11-machine-from-the-base/README.md`, §5).
 
 Placement (AGENTS.md, Trust):
 

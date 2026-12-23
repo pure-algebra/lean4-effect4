@@ -6,7 +6,7 @@ import Effects.Algebra.Sum
 /-!
 # Program.DenoteRows — the call tree of a program over the stores and its host rows (DI-69)
 
-Slice H1 of `docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310; DI-69).
+Slice H1 of `git:9455bff50:docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310; DI-69).
 The fragment admits `catchIf` (the owner, row 310): appendix K of the packet.
 
 The row table means the algebra package's `Family` through `Alphabet.toFamily`, and its

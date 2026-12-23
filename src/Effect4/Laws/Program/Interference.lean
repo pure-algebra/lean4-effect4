@@ -32,7 +32,7 @@ Placement (AGENTS.md, Trust):
   evaluation (`driveStep`, `settle`);
 - consumers: the goals packet's fiber positions (G2) and its per-program assertions at every
   command boundary, then the command-level classification (the research note
-  `docs/research/2026-10-11-machine-from-the-base/README.md`, §5.2).
+  `git:9455bff50:docs/research/2026-10-11-machine-from-the-base/README.md`, §5.2).
 -/
 
 set_option autoImplicit false

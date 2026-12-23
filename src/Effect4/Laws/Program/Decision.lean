@@ -6,7 +6,7 @@ import Effect4.Laws.Program.Eliminators
 /-!
 # Laws.Program.Decision — a typed scrutinee always decides
 
-The `select` packet (`docs/research/2026-09-16-select-and-iterate-ready-packet.md` §1.1):
+The `select` packet (`git:9455bff50:docs/research/2026-09-16-select-and-iterate-ready-packet.md` §1.1):
 `Decision.decide_typed`, the one safety theorem of the value-decided fork. A scrutinee of
 type `t` on which `Decision.arms` answers always decides, and the value the chosen arm binds
 has that arm's type. `.bool` by the shape of a Boolean, `.option` by

@@ -5,7 +5,7 @@ import Effect4.Laws.Store.Names
 /-!
 # Machine.StoresLaws — growth, validity and well-formedness of the stores (slice 1, lane 2)
 
-Plan: `docs/research/2026-09-05-slice-1-compile-ground.md` §3. Packet:
+Plan: `git:9455bff50:docs/research/2026-09-05-slice-1-compile-ground.md` §3. Packet:
 `Test/contracts/program-denotation.contract.md`, ENSURES 10–17. Batteries:
 `Test/Machine/Runtime/StoresLawsContract.lean` (the guards and the rows `E4-STORES-CE-001`,
 `E4-STORES-CE-002`, `E4-STORES-CE-003`).
@@ -742,7 +742,7 @@ theorem contAOf_closeIfLast_scope (exit : ExitV) (scope : Nat) :
 /-! ## The laws of `syncOpStep` -/
 
 /-! The untouched external-store projection, slice C of
-`docs/research/2026-10-03-store-frame-laws/brief.md`. Semantics concept 10: this supports
+`git:9455bff50:docs/research/2026-10-03-store-frame-laws/brief.md`. Semantics concept 10: this supports
 `run-eq-ref` through `Sched.M1Hooks.storesOk_syncOpStep` and its no-external-allocation clause.
 It says nothing about host-answer preparation, which can allocate an external handle. -/
 

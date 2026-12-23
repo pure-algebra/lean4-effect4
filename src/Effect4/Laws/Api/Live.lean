@@ -6,7 +6,7 @@ import Effect4.Laws.Run.Payload
 /-!
 # Api.Live — the laws of a run at the face, with no premise of reachability
 
-Slice DM2 of the session note (`docs/research/2026-10-07-session-api-design.md` §4): with `Live`,
+Slice DM2 of the session note (`git:9455bff50:docs/research/2026-10-07-session-api-design.md` §4): with `Live`,
 the theorems that take `Run.Reached` lose that premise. A `Live` carries the proof that an open and
 run commands reach its run (`src/Effect4/Run/Live.lean`), so each law of a reached run holds of
 it.

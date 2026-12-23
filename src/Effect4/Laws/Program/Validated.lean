@@ -5,7 +5,7 @@ import Effect4.Program.RowProtocol
 # Program.Validated — a run validated against declared protocols and a reference model
 
 The grade "validated for one run" of the claims packet
-(`docs/research/2026-10-07-packet-application-claims.md`, §3.4 to §3.6; decisions rows 307 (9)
+(`git:9455bff50:docs/research/2026-10-07-packet-application-claims.md`, §3.4 to §3.6; decisions rows 307 (9)
 and 336 (9)). A claim under a promise of the rows is a conditional theorem of the call tree. A
 decision on one run's own tape discharges its premise for that run.
 

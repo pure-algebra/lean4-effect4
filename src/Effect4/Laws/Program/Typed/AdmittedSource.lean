@@ -9,7 +9,7 @@ The typed state's milestones range over lawful sources (`ProgramSource`, decisio
 API admits a program against an application's signature (`AdmittedProgram program app`,
 `src/Effect4/Program/Admission.lean`), and admission runs the signature's own located refusal
 (`admitSig`, decisions row 21's slice, step 2: the plan is
-`docs/research/2026-10-04-claude-lead/sigapp-slice-plan.md`). So every admitted program denotes a
+`git:9455bff50:docs/research/2026-10-04-claude-lead/sigapp-slice-plan.md`). So every admitted program denotes a
 lawful source, with no premise.
 
 * `lawfulSig_of_admitted` (proved): an admitted program's signature is lawful. It is the

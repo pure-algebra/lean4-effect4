@@ -4,7 +4,7 @@ import Effects.Algebra.Handler.Composition
 /-!
 # Program.DenoteRowsAppend — the call tree along an appended row table (C2 for host rows)
 
-Slice H2 of `docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310; DI-69). A
+Slice H2 of `git:9455bff50:docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310; DI-69). A
 program's tree against an appended table is its tree against its own table, read along the
 embedding of the rows (`denoteRows_append`). Its meaning under a host of the longer table is its
 meaning under that host restricted to the old rows (`meaningUnder_append`): C2 of DB-01, for

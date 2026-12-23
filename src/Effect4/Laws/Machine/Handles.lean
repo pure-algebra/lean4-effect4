@@ -8,7 +8,7 @@ import Effect4.Laws.Machine.Approximation
 # Collected handles name allocated objects
 
 Packet: `Test/contracts/machine-handles.contract.md`. Node C13 (`handles_minted`, G5) of
-`docs/research/2026-09-05-runtime-proof-graph.md`; the worksheet is
+`git:9455bff50:docs/research/2026-09-05-runtime-proof-graph.md`; the worksheet is
 `docs/research/2026-09-05-first-slice-worksheets.md` §W3.
 
 A handle is a fiber id, a Ref key, a Deferred key or a scope key. This module collects the

@@ -4,7 +4,7 @@ import Effect4.Laws.Run.Tree
 /-!
 # Laws.Api.Preview — the preview profile's reply-admission and non-allocation laws
 
-Slice P of `docs/research/2026-10-17-proof-scout/README.md` (§7.6).
+Slice P of `git:9455bff50:docs/research/2026-10-17-proof-scout/README.md` (§7.6).
 
 ## Placement
 

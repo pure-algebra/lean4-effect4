@@ -48,7 +48,7 @@ rule checks strict formation of each instantiated column (`checkRow`), so its an
 by section 1. No premise is asked of a layer reference. It does not establish a closed type of a
 sketch with a gap, and nothing of a run. Its consumers are the premise of `ofSchema_schema`
 (`Schema/Bridge.lean`), the type printer `ofTy` and the codec, and stage 6 of the study of a gap
-with holes (`docs/research/2026-10-06-seat-GAP-study.md`): after it a gap is the only open leaf
+with holes (`git:9455bff50:docs/research/2026-10-06-seat-GAP-study.md`): after it a gap is the only open leaf
 of a sketch's type.
 -/
 

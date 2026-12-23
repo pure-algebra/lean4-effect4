@@ -6,7 +6,7 @@ import Effect4.Laws.Program.Agreement.Hosted
 /-!
 # Api.SessionMeaning — the meaning under a run's reply tape is the run's observation (DI-69)
 
-Slice H7 of `docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310). The session's
+Slice H7 of `git:9455bff50:docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310). The session's
 side of DI-69: a run's reply tape (`appliedExits`), the premise that a host drives it
 (`hostDriven`), and the theorem `denoteRows_eq_session` on the fragment `StraightRows`, which
 admits `catchIf` (the owner, row 310). Its proof is the packet's slice H8, in three layers:

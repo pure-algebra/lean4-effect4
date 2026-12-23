@@ -3,7 +3,7 @@ import Effects.Algebra.Sum
 /-!
 # Laws.Effects.Protocol — a protocol-typed predicate on the free monad
 
-Layer 0 of the typed-state invariant (`docs/research/2026-09-18-typed-state-composed-graph.md`
+Layer 0 of the typed-state invariant (`git:9455bff50:docs/research/2026-09-18-typed-state-composed-graph.md`
 §4; probe Q1). Generic over the signature: an effect **protocol** says what an operation demands
 of the **world** it is performed in (`pre`) and what its handler promises of the answer in the
 world it answers in (`post`); a program is **typed** at a world for a result predicate when every
@@ -22,9 +22,9 @@ algebra takes it.
 Both injections lift typing (`Typed.inl`, `Typed.inr`) and reflect it (`Typed.inl_iff`,
 `Typed.inr_iff`), so an injected program is typed for the sum exactly when it is typed for its
 own side: the generic half of conservativity C4 (model probe, pedigree seat,
-`docs/research/2026-09-30-model-probe/pedigree/Conservativity.lean`, `inl_iff`/`inr_iff`). Typing
+`git:9455bff50:docs/research/2026-09-30-model-probe/pedigree/Conservativity.lean`, `inl_iff`/`inr_iff`). Typing
 is monotone in the protocol order (`Protocol.Le`, `Typed.refine`; formal pass, algebra note A5,
-`docs/research/2026-10-01-formal-pass/algebra/note.md`). These are laws of the generic
+`git:9455bff50:docs/research/2026-10-01-formal-pass/algebra/note.md`). These are laws of the generic
 judgment only; `TypedProg` is its own inductive, so each is owed for it separately (C4 for
 `TypedProg` is owed, and it is not closed under bind: `Laws/Program/Typed/Seq.lean`).
 -/
@@ -178,7 +178,7 @@ theorem Typed.inr_iff {o : WorldOrder W} {T : Signature.{u, v}} {Ψ₁ : Protoco
     exact .vis cert hpre (fun w' hle ans hpost => ih ans w' (hk w' hle ans hpost))
 
 /-- The protocol order, Hazel's (de Vilhena 2022, Definition 2.8, named in
-`docs/research/2026-09-05-effects-papers-review.md` §1.3) in first-order form: `Ψ ≤ Ψ'` is a map
+`git:9455bff50:docs/research/2026-09-05-effects-papers-review.md` §1.3) in first-order form: `Ψ ≤ Ψ'` is a map
 sending each certificate of `Ψ` to one of `Ψ'`, under which the demand of `Ψ` implies the demand
 of `Ψ'` and the promise of `Ψ'` implies the promise of `Ψ`. `Ψ'` asks no more of the program and
 promises no less to its continuation. Not `Refines`: that name is the machine's forward

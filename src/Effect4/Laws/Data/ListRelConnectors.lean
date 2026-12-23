@@ -8,7 +8,7 @@ import Effect4.Laws.Program.Typed
 
 Owner: the connectors to the shared pointwise list relation,
 `Effect4.ListRel` (`Laws/Data/ListRel.lean`). Item 11, step 1, of
-`docs/research/2026-10-11-machine-models/CODEX-PROMPT.md`.
+`git:9455bff50:docs/research/2026-10-11-machine-models/CODEX-PROMPT.md`.
 
 - `Book.lean` uses the shared relation directly.
 - `Reading.lean` uses the shared relation directly.

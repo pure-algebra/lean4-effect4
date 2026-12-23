@@ -11,7 +11,7 @@ import Effect4.Laws.Program.Signature
 Concepts: Store Typing (membership) and Exact Codecs (the round trip).
 Claims: `modeled-membership` and `modeled-codec`; requirement R3, which asks each type
 constructor for its embeddings. The placement is the revision 3 note's, section 6
-(`docs/research/2026-10-08-seat-MODULES-r3.md`; decisions row 330).
+(`git:9455bff50:docs/research/2026-10-08-seat-MODULES-r3.md`; decisions row 330).
 
 - `Model.member`: on the checked domain, every carrier value's encoding inhabits its type, at
   every allocation table. One structural recursion on `Ty`, with a companion for a record's

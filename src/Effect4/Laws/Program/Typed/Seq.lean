@@ -6,7 +6,7 @@ import Effect4.Laws.Auto.Semantics
 
 Formal pass, algebra note A4 and its verification (ALG-04: `algebra/verify-BindGuard.lean`,
 ported to the merged tree's typed exits in
-`docs/research/2026-10-01-landing/ports-at-dceae006/HeadBindGuard.lean`). The generic protocol
+`git:9455bff50:docs/research/2026-10-01-landing/ports-at-dceae006/HeadBindGuard.lean`). The generic protocol
 judgment is closed under sequencing (`Typed.bind`, `Laws/Effects/Protocol.lean`); the concrete
 `TypedProg` is not. A closing marker carries an exit at the current type, so a continuation
 cannot retype it (`typedProg_not_bind_closed`), and a guard's skipped exit bypasses the
@@ -14,7 +14,7 @@ continuation, so even a first program whose only closing marker sits inside a gu
 not bind (`bind_not_typed`); both are red controls in `Test/Program/TypedProgBindRed.lean`. The
 context `bind k` is neutral; the failure comes from the program's non-local exits, the principle
 that non-local control flow breaks the bind rule (Timany and Birkedal, as de Vilhena 2022 §2.4
-cites them; read in `docs/research/2026-09-05-effects-papers-review.md` G8). Hazel's restriction
+cites them; read in `git:9455bff50:docs/research/2026-09-05-effects-papers-review.md` G8). Hazel's restriction
 of `Bind` to neutral contexts is only a loose analogy (verifier ALG-04).
 
 M5's sequencing tool is therefore one compatibility lemma per guard shape. Every guard

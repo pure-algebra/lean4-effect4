@@ -6,7 +6,7 @@ import Effect4.Laws.Auto.Semantics
 /-!
 # Program.Typing.Call — the law of the call instance
 
-Slice H9 of `docs/research/2026-10-07-packet-host-meaning.md`. `callAt_rowTy`: where `callAt`
+Slice H9 of `git:9455bff50:docs/research/2026-10-07-packet-host-meaning.md`. `callAt_rowTy`: where `callAt`
 (`Program/Typing/Call.lean`) answers, the node at the address is a call, and the row check at
 the request's type answers the instance's columns. The instance's bindings are the row's at that
 type. The claim `call-instance-address` points at it.

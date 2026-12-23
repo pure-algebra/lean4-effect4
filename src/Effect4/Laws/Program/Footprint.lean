@@ -27,7 +27,7 @@ Placement (AGENTS.md, Trust):
 - the labelled refinement records the word and exact trace extension; it establishes no invariant or progress;
 - consumers: the guard bundle's run-fiber chains (`Guard.Interruption`'s `id` and `exit` chains,
   `Guard.ReturnFields`'s `running` chain), replaced by these instances in a later cleanup (the
-  research note `docs/research/2026-10-11-machine-from-the-base/README.md`, §5).
+  research note `git:9455bff50:docs/research/2026-10-11-machine-from-the-base/README.md`, §5).
 -/
 
 set_option autoImplicit false

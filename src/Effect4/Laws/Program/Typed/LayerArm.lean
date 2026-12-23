@@ -1429,7 +1429,7 @@ theorem merge_builds {left right : LayerTerm NativeOp} {K : Nat} :
       (layerStack_below hat [1] rfl rfl (ambientStackTyped_mono o1 hstack)))
 
 /-- **A reference and its target have the same parameters in scope** (decisions row 340, ruling
-of 2026-10-10, `docs/research/2026-10-10-cx-lexical-scope.md` §11), when the target stands outside
+of 2026-10-10, `git:9455bff50:docs/research/2026-10-10-cx-lexical-scope.md` §11), when the target stands outside
 the module's layers: the formation check keeps such a reference in its target's scope
 (`layerRefsWF_scopeOf`), and a path's parameters are its scope's (`scopeParams_eq`). So the stack
 a reference's hop keeps reads the target's parameters. A step of `denote-typed`; its consumer is

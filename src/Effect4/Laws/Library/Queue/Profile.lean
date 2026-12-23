@@ -19,7 +19,7 @@ no typed store preservation, no signal delivery, no order of service and no live
 
 The model's `within` and `tidy` are no part of the predicate: `within` is the capacity
 statement's (`src/Effect4/Laws/Library/Queue/Capacity.lean`). The design is
-`docs/research/2026-10-05-claude-lead/queue-readiness/queue-steps-design.md`, F3. Codex's review
+`git:9455bff50:docs/research/2026-10-05-claude-lead/queue-readiness/queue-steps-design.md`, F3. Codex's review
 asked for the closed predicate before the step goals are stated. The pinned axiom and plan
 outputs and the finite controls are in `Test/Program/QueueProfile.lean`.
 -/

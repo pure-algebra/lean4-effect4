@@ -6,7 +6,7 @@ import Effect4.Laws.Program.Typing.Sound
 # Laws.Codegen.Mask — the mask's two rows and its printed form
 
 Decisions rows 245 and 246; the mask's second note
-(`docs/research/2026-10-05-claude-lead/mask-second-note.md`, F5 and F6). Two registry claims
+(`git:9455bff50:docs/research/2026-10-05-claude-lead/mask-second-note.md`, F5 and F6). Two registry claims
 (`tools/Tools/SemanticsRegistry.lean`) have their statements here.
 
 * **`mask-rows-table-premises`** (concept `exact-codecs`, requirement R8) is

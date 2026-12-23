@@ -4,7 +4,7 @@ import Effect4.Laws.Program.Agreement.ContextSegment
 /-!
 # Program.Agreement.Hosted — the command loop over one fiber with host calls
 
-Slice H8 of `docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310), the machine
+Slice H8 of `git:9455bff50:docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310), the machine
 half. `Agreement/Calls.lean` runs a program of the fragment with calls locally, under a reply
 tape (`localRunC`). Here the machine runs it under a host's decisions: `evaluate`, `flush`, and
 answers that hold an exit. Each decision moves the machine from one of four forms to another,

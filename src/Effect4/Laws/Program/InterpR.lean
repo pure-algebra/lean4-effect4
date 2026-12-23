@@ -5,8 +5,8 @@ import Effect4.Laws.Machine.Behaviour
 # The term scheduler's state and interpreter (R3, restated by P2)
 
 Packet: `Test/contracts/program-runtime-r.contract.md`; plan and corrections:
-`docs/research/2026-09-06-r3-r4-implementation.md` and the P2 phase model of
-`docs/research/2026-09-06-p0-fable-record.md` §4. The machine, stores and
+`git:9455bff50:docs/research/2026-09-06-r3-r4-implementation.md` and the P2 phase model of
+`git:9455bff50:docs/research/2026-09-06-p0-fable-record.md` §4. The machine, stores and
 decisions are the existing ones; `RProgram` is their semantic code parameter.
 Functions in a saved continuation belong to this proof carrier, never `Eff`.
 

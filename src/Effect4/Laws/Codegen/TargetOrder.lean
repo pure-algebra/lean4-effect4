@@ -4,13 +4,13 @@ import Effect4.Codegen.Types
 # Effect4.Laws.Codegen.TargetOrder
 
 Owner: a model of tsgo's assignability on the target types the printer writes
-(`docs/research/2026-10-11-type-interface/README.md`, R-T3). `TypeRef` in lean4-typescript is
+(`git:9455bff50:docs/research/2026-10-11-type-interface/README.md`, R-T3). `TypeRef` in lean4-typescript is
 syntax only, so the type interface's first law, that the printer is monotone into the target's
 order, had no statement. `assignable` is that order, transcribed rule by rule from tsgo's
 source at the pinned build's date (microsoft/typescript-go `e7efb4b210`, 2026-06-29, the commit
 on or before `@typescript/native-preview` 7.0.0-dev.20260629.1). Each rule names the function it
 transcribes. The excerpts that decide the discriminated decomposition are filed in
-`docs/research/2026-10-11-type-interface/sources/`.
+`git:9455bff50:docs/research/2026-10-11-type-interface/sources/`.
 
 The fragment is the printer's image: the keyword types, the prelude's aliases `Int` and `Num` of
 `number`, string literals, readonly tuples,

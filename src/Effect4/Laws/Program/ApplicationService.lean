@@ -4,7 +4,7 @@ import Effect4.Laws.Program.Authoring
 /-!
 # Laws.Program.ApplicationService — the block of an application's service
 
-Slice E1 of the emitted-services note (`docs/research/2026-10-13-emitted-services/README.md`,
+Slice E1 of the emitted-services note (`git:9455bff50:docs/research/2026-10-13-emitted-services/README.md`,
 "The laws it owes"; decisions row 378 (20)). The block that `Application.serviceDefs` builds
 (`src/Effect4/Program/Authoring/ApplicationService.lean`) has three facts, each read off the
 construction:

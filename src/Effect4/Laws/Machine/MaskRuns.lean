@@ -90,7 +90,7 @@ Placement (AGENTS.md, Trust):
 - consumers: the bracket's law, then the waiting wrapper under a masked caller and Semaphore's
   protected permit.
 
-The design is `docs/research/2026-10-06-seat-LIFT-design.md`.
+The design is `git:9455bff50:docs/research/2026-10-06-seat-LIFT-design.md`.
 -/
 
 set_option autoImplicit false
@@ -1116,7 +1116,7 @@ def ClearReady (bases : List Bool) (m : RunMachine ν σ β ε δ ι α χ St) :
 /-- **Clearing a stack keeps the chain exactly where the flag is the base.** `RunFiber.cleared`
 empties the stack and keeps the flag, and the chain over an empty stack is the flag's equation
 with the base. It is Codex's connector, as written: `lift/candidate.lean.txt` under
-`docs/research/2026-10-05-codex-foundation-packet/implementation-audit/dogfood-review-1406/`.
+`git:9455bff50:docs/research/2026-10-05-codex-foundation-packet/implementation-audit/dogfood-review-1406/`.
 A step of `driveStep_maskRuns`: the case of `Cmd.exitDone` on a fiber that has not exited. -/
 @[semantics "scope-lifetime-finalization"]
 theorem cleared_maskChain_iff (base : Bool) (interp : RunInterp ν σ β ε δ ι α χ St)

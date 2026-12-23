@@ -5,7 +5,7 @@ import Effect4.Laws.Library.Pull.Protocol
 # Channel selection under the existing denotation
 
 Placement: channel-batch-transform and channel-completion-transform, compatibility, translation-simulation, R10.
-The plan is docs/research/2026-10-09-channel-transforms-plan.md.
+The plan is git:9455bff50:docs/research/2026-10-09-channel-transforms-plan.md.
 The observation is the selected handler's complete exit and resulting stores.
 The premises give an exact input observation and elaboration at every actual handler scope.
 Consumers are the Channel operations and declaration-backed Stream transformations.

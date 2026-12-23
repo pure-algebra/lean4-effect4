@@ -13,7 +13,7 @@ Every helper supplies the unchanged command obligation at this module's foot.
 The actual accepted, deferred-interrupt and ordinary park branches retain configuration
 typing at the same world. This proves neither unique ownership of every internal token,
 progress, fairness, live-host behavior nor target execution. The theory and prior checked
-candidate are recorded in `docs/research/2026-10-02-codex-lead/registration-receipt.md`.
+candidate are recorded in `git:9455bff50:docs/research/2026-10-02-codex-lead/registration-receipt.md`.
 -/
 
 set_option autoImplicit false

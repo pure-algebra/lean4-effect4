@@ -8,7 +8,7 @@ import Effect4.Laws.Auto.Semantics
 
 The table (`Program/TyDecls.lean`, decisions rows 124, 158 and 400) is a system of type
 equations, read iso-recursively. This module holds its membership judgment and its laws. The
-formal note is `docs/research/2026-10-15-recursive-types/formal.md`.
+formal note is `git:9455bff50:docs/research/2026-10-15-recursive-types/formal.md`.
 
 - `MemberIn`: membership under a table, an inductive predicate. A union holds its sides'
   members, a declared reference holds its body's members, and a value whose shape fits a head

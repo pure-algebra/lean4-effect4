@@ -17,7 +17,7 @@ Placement (AGENTS.md, Trust):
 
 - concept `scope-lifetime-finalization` (`docs/core/semantics.md` §2.3), the region bracket; the
   proposed registry claim `stack-local`, role invariant (the research note
-  `docs/research/2026-10-11-machine-from-the-base/README.md`, B3);
+  `git:9455bff50:docs/research/2026-10-11-machine-from-the-base/README.md`, B3);
 - reach: every native evaluation that does not finish, at every machine, fiber, interpreter and
   stack of frames under it;
 - it states one evaluation. Along a run, through `Machine.Lift`, it gives the shape that

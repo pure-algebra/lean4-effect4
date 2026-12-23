@@ -4,7 +4,7 @@ import Effect4.Program.Typed
 /-!
 # Machine.Integers — the integer model and the laws of the integer rows
 
-The integers packet's slice 5 (`docs/research/2026-10-07-packet-integers.md`, appendix A.4;
+The integers packet's slice 5 (`git:9455bff50:docs/research/2026-10-07-packet-integers.md`, appendix A.4;
 decisions rows 121, 309 and 319). `toInt?` and `ofInt` are an exact embedding of `Int` into
 `Val`: `toInt?_ofInt` is the retraction, and `ofInt_of_toInt?` is exactness with the identity
 as normaliser. Each row has one statement against the model (`intAdd_spec`, `intSub_spec`,

@@ -11,7 +11,7 @@ import Effect4.Laws.Program.Typing.SigData
 /-!
 # Laws.Program.FillSet — fixed-base parallel fills and deterministic materialization
 
-Slice D of `docs/research/2026-10-17-proof-scout/README.md` (§7.4).
+Slice D of `git:9455bff50:docs/research/2026-10-17-proof-scout/README.md` (§7.4).
 
 * D1 (`Table.typedAt_splice_outside`): a splice keeps the typed entry of an address outside its subtree.
 * D2 (`at_replaceAt_incomparable`): a replacement keeps the node at an incomparable address.

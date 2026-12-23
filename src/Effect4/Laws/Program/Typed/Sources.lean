@@ -4,7 +4,7 @@ import Effect4.Laws.Program.Typed.Vocabulary
 # Typed/Sources — the typing source of every value-holding position
 
 The one hand-written input of the typed-state invariant
-(`docs/research/2026-09-18-position-census-design.md` §2B). `#position_census` derives the
+(`git:9455bff50:docs/research/2026-09-18-position-census-design.md` §2B). `#position_census` derives the
 positions from the types reachable from `RState`, `RCmd`, `RInterp` and `RIter`; this table
 says, for each, where its type comes from and what the invariant states there
 (`Typed/Vocabulary.lean`). The totality gate (`#position_gate`, run in `Typed/State.lean`) refuses a

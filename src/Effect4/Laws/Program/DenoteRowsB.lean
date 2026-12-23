@@ -6,7 +6,7 @@ import Effect4.Laws.Auto.Semantics
 /-!
 # Program.DenoteRowsB: host rows inside loops, at a budget
 
-Slice L1 of `docs/research/2026-10-10-host-meaning-widening/README.md` (§1.2, §5.1 Q1 and Q3).
+Slice L1 of `git:9455bff50:docs/research/2026-10-10-host-meaning-widening/README.md` (§1.2, §5.1 Q1 and Q3).
 `denoteRowsB table k e env` is the call tree of a program over the stores and its host rows,
 with loops cut at the budget `k`: `denoteRows`'s arms, `denoteB`'s loop arm, and `none` for a
 program the budget leaves unfinished. The program stays `Eff`; no compiler, local run or machine
@@ -527,7 +527,7 @@ theorem denoteRowsB_looped (table : RowTable) (k : Nat) :
 
 /-- **The detailed observation projects to the host meaning** (Q3): a finished tree to its exit,
 a budget cut to `none` inside with its stores and host state, a wait to the outer `none`. A step
-of the frontier claim (`docs/research/2026-10-10-host-meaning-widening/README.md` Q4). -/
+of the frontier claim (`git:9455bff50:docs/research/2026-10-10-host-meaning-widening/README.md` Q4). -/
 @[semantics "host-session-protocol" (requirement := R6)]
 theorem observeRows_project {σ : Type} {table : RowTable}
     (host : Effects.Comodel (RowSig table) σ) :
@@ -571,7 +571,7 @@ with the stores and the host's state there. `runRowsH` and `observeRows` are its
 /-- **Where a program's run under a host stops**, in full: finished with its answer, the stores
 and the host's state, or waiting on a host call the host does not answer, named by its row and
 its request, with the stores and the host's state there. `runRowsH` forgets a wait's data
-(`RowsEnd.project`). Slice L4, `docs/research/2026-10-10-l4-frontiers.md`. -/
+(`RowsEnd.project`). Slice L4, `git:9455bff50:docs/research/2026-10-10-l4-frontiers.md`. -/
 inductive RowsEnd (A σ : Type) where
   | done (a : A) (s : Stores) (st : σ)
   | waiting (row : Nat) (request : Val) (s : Stores) (st : σ)

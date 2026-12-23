@@ -1567,7 +1567,7 @@ theorem rreachable_load (root : ProgramSource) (fuel : Nat) :
 admission `AnswerOk`: `step` is the eighteen command obligations
 (`guarded_stepKeeps_of_stepPreserves`); the other twelve are the edits a decision makes outside the
 command loop and the snapshot's bookkeeping, the lift seat's `M6Edits`
-(`docs/research/2026-09-30-pass/lift/Lift.lean:849-871`) restated over the split. Six are proved
+(`git:9455bff50:docs/research/2026-09-30-pass/lift/Lift.lean:849-871`) restated over the split. Six are proved
 here (`edit_nil`, `edit_evaluate`, `edit_ran`, `edit_task`, `edit_skip`, `edit_middleware`); six
 are declared (`drain`, `yield`, `interrupt`, the two clock steps, `answer`).
 `decisionLift_of_ledger` assembles the lift and `decisionKeeps_of_ledger` gives

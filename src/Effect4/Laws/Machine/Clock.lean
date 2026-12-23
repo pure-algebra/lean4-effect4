@@ -4,7 +4,7 @@ import Effect4.Laws.Auto.Obligations
 
 /-!
 The exact-clock obligations: source statements and pending markers were checked before
-proof attempts in docs/research/2026-09-20-m1-evidence/clock/{ClockWanted,TimerWanted}.lean.
+proof attempts in git:f62c972d6:docs/research/2026-09-20-m1-evidence/clock/{ClockWanted,TimerWanted}.lean.
 The core keeps its small structural proofs; this law-side instrument checks their complete
 statement list without importing proof search into the runtime root.
 -/

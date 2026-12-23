@@ -1,7 +1,7 @@
 /-!
 # Typed/Vocabulary — what a position's typing source can be
 
-The vocabulary of the typed-state source table (`docs/research/2026-09-18-position-census-design.md`
+The vocabulary of the typed-state source table (`git:9455bff50:docs/research/2026-09-18-position-census-design.md`
 §2B). Rows are ordinary `List Row` declarations, decoded from their kernel expressions by
 `Laws/Program/Typed/TypedSources.lean` for the totality gate and direct declaration generator. This module holds only the
 data types, with no meta import, so that anything may name them.

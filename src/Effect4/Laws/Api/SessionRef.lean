@@ -4,7 +4,7 @@ import Effect4.Laws.Run.Tape
 /-!
 # Api.SessionRef — a session's reading is the reference machine's replay of its tape (DI-57)
 
-Slice H5 of `docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310). The session
+Slice H5 of `git:9455bff50:docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310). The session
 statement follows from the raw statement: `session_eq_ref_of_raw` proves it from any
 table-aware agreement of the frame machine with a reference, by the laws of the tape. The raw
 agreement is a theorem (`run_eq_ref_table`, slice H6a), so `session_eq_ref` is a theorem. Its

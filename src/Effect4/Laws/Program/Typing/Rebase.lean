@@ -30,7 +30,7 @@ locates refusals, so the checker is natural in its base. Requirement R14 (progra
   (`tableAt_rebase`). Not established: the
   verdict's correctness, which `check_sound` owns; the module check of a definition block,
   which checks at the root; any cost. Consumers: a table computed once and placed at any
-  address (`tableAt_rebase`, seat ORG's L8, `docs/research/2026-10-08-seat-ORG-theory-map.md`
+  address (`tableAt_rebase`, seat ORG's L8, `git:9455bff50:docs/research/2026-10-08-seat-ORG-theory-map.md`
   §3.4), and a paste between programs.
 -/
 

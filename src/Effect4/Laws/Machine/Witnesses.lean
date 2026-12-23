@@ -5,9 +5,9 @@ import Effect4.Machine.Stores
 # Deep spike S2: the executable witnesses
 
 Status: design spike, 2026-09-03. Module `Deep.Witnesses` of the non-default `Deep` library;
-built with `lake build Deep.Witnesses`. Plan: `docs/research/2026-09-03-deep-plan.md` row S2.
-Contract: `docs/research/2026-09-03-fiber-machine-pass-a.md` §1 "Examples". Report:
-`docs/research/2026-09-03-spike-s2-stores-witnesses.md`.
+built with `lake build Deep.Witnesses`. Plan: `git:250f57f12:docs/research/2026-09-03-deep-plan.md` row S2.
+Contract: `git:250f57f12:docs/research/2026-09-03-fiber-machine-pass-a.md` §1 "Examples". Report:
+`git:250f57f12:docs/research/2026-09-03-spike-s2-stores-witnesses.md`.
 
 Every witness is a program of `Deep.Stores`' declared alphabets, run through
 `Effect4.Machine.replayEval` on an explicit decision tape, with the expected exits, traces and

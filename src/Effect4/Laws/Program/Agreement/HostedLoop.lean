@@ -4,7 +4,7 @@ import Effect4.Laws.Program.Agreement.LoopCalls
 /-!
 # Program.Agreement.HostedLoop — the local run with calls against the budgeted meaning
 
-Slice L1 of `docs/research/2026-10-10-host-meaning-widening/README.md` (§1.5, §5.1 Q5 and Q6a):
+Slice L1 of `git:9455bff50:docs/research/2026-10-10-host-meaning-widening/README.md` (§1.5, §5.1 Q5 and Q6a):
 the machine half of H8 and H9 on loops. `Agreement/Hosted.lean` closes the straight H8 with
 `meaning_settled`, whose one straight step is the forward agreement `localRunC_compile`.
 Everything else it reads (`Leads`, `Settled`, `tape_holds_host`) already holds on `LoopedRows`.

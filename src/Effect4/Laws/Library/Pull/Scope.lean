@@ -5,7 +5,7 @@ import Effect4.Laws.Program.Authoring.Sugar
 # Pull builders keep source scope
 
 Placement: helpers of proposed `pull-protocol-selection`, concept `translation-simulation`, R10.
-The plan is `docs/research/2026-10-09-pull-protocol-plan.md`.
+The plan is `git:9455bff50:docs/research/2026-10-09-pull-protocol-plan.md`.
 These helpers also serve the existing `elaborate_scoped` consequence.
 The reach requires scoped caller terms, programs and handlers.
 The consumers are the public Pull operations and `Stream.drain_scoped`.

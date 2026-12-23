@@ -6,7 +6,7 @@ import Effect4.Laws.Auto.Semantics
 /-!
 # Laws.Program.Typed.Scope — the parameters in scope at a path
 
-Slice CX1 of `docs/research/2026-10-10-cx-lexical-scope.md` (§3.3, §9). A definition block
+Slice CX1 of `git:9455bff50:docs/research/2026-10-10-cx-lexical-scope.md` (§3.3, §9). A definition block
 stands only at the root of a program, so the parameters in scope at a path are the parameters of
 the definition whose body holds the path, and none outside every body (`scopeParams`). The
 signature a node at that path is checked at is the source's signature extended by them

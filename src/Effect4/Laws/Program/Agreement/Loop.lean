@@ -10,7 +10,7 @@ import Effect4.Laws.Program.Intro.Weight
 `Laws/Program/Agreement.lean` proves that the local machine (one fiber, the frame machine's
 step over the stores) reaches a straight program's meaning. This module proves the same for
 loops, against the budgeted meaning `denoteB` (the packet
-`docs/research/2026-09-17-loop-agreement-ready-packet.md`, steps 1 and 2).
+`git:9455bff50:docs/research/2026-09-17-loop-agreement-ready-packet.md`, steps 1 and 2).
 
 * **The loop's steps as local steps.** Entering a loop (`step_whileLoop_enter`), a value
   meeting the loop's frame (`step_success_enter`, through `armA_whileLoop`), a cause passing

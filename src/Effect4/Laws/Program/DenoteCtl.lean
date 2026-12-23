@@ -23,7 +23,7 @@ equations of call trees at every program and environment. They add no machine, t
 claim.
 
 Placement: concept `initial-algebras-folds` (two folds agree when their algebras do); question:
-cleanup C4 of `docs/research/2026-10-09-host-calls-and-cleanup.md`, one control algebra over the
+cleanup C4 of `git:9455bff50:docs/research/2026-10-09-host-calls-and-cleanup.md`, one control algebra over the
 signature with the operation's handler varying; consumers: the meanings' callers, which move to
 `denoteCtl` in a later slice, after which the copies go. Requirement R6 (the host session's
 meaning) through `denoteRowsB`.

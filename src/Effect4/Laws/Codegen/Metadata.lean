@@ -8,7 +8,7 @@ Concept: Exact Codecs & Data Plane Embeddings. Proposed registry claim: `type-me
 Role: exact embedding. Consumer: the record term printer and reader, serving R2 and R3.
 Reach: every raw `Ty` and structural target expression, without formation or `Val.WF` premises.
 Limits: these laws do not establish rendered-source parsing or target execution agreement.
-The brief is `docs/research/2026-10-03-data-language/metadata-brief.md`.
+The brief is `git:9455bff50:docs/research/2026-10-03-data-language/metadata-brief.md`.
 -/
 
 set_option autoImplicit false

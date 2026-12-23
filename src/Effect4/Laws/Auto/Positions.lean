@@ -4,7 +4,7 @@ import Lean
 # Laws.Auto.Positions — the value-holding positions of a state, and who writes them
 
 Three censuses over the environment, beside `#traversal_census` and `#auto_census`
-(`docs/research/2026-09-18-position-census-design.md`):
+(`git:9455bff50:docs/research/2026-09-18-position-census-design.md`):
 
 - `#position_census R₁ R₂ …` walks the types reachable from each root (a type constant or an
   abbreviation of one) and lists every **position**: a field or constructor argument whose type,

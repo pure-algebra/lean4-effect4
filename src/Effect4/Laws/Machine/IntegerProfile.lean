@@ -4,7 +4,7 @@ import Effect4.Program.Profile
 /-!
 # Machine.IntegerProfile — the profile's judgment of the one growing addition
 
-The integers packet's slice 7 (`docs/research/2026-10-07-packet-integers.md`, appendix A.7;
+The integers packet's slice 7 (`git:9455bff50:docs/research/2026-10-07-packet-integers.md`, appendix A.7;
 decisions rows 108 and 321). The reference adds without a bound (`Profile.grow`). A target
 refuses a sum outside the profile (DI-56). `intAddIn` is that refusal written as a judgment of a
 profile, whose bound has one owner (`ProfileData.natBound`, read through `admitsNat`): with both

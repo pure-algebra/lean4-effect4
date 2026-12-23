@@ -8,7 +8,7 @@ import Effect4.Laws.Program.SyncOps
 # Program.Agreement — the compile agrees with the denotation, one fiber at a time
 
 Packet: `Test/contracts/program-denotation.contract.md`; plan
-`docs/research/2026-09-05-slice-1-compile-ground.md` §9. This module is the frame half of
+`git:9455bff50:docs/research/2026-09-05-slice-1-compile-ground.md` §9. This module is the frame half of
 the packet's theorem: a compiled program of the plain fragment, run by the frame machine
 over the stores from *any* outer stack `K`, reaches the exit and the stores its meaning
 predicts, and continues from there exactly as the run from that exit would. The machine's

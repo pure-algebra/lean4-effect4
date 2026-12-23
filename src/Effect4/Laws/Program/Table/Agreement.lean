@@ -4,7 +4,7 @@ import Effect4.Laws.Auto.Semantics
 /-!
 # Program.Table.Agreement — the raw statement at a row table (DI-57)
 
-Slice H5 of `docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310). The frame
+Slice H5 of `git:9455bff50:docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310). The frame
 machine and the reference machine agree at every row table: `run_eq_ref_table`. `run_eq_ref`
 (`Laws/Program/RuntimeR.lean`) is its instance at the empty row table. Its proof is the packet's
 slice H6a (decisions row 314). A host answer is a decision on both machines, and no load holds an

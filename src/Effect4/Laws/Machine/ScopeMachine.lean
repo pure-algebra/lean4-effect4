@@ -5,7 +5,7 @@ import Effect4.Machine.Scope
 
 Owner: the residual execution of existing `Scope.closeExitsM`.
 Frozen packet: `Test/contracts/scope-machine.contract.md` at `e5a2bdb`.
-Assurance: `docs/research/SCOPE-DAG.md`, Scope close stepping, contributing to the
+Assurance: `git:9455bff50:docs/research/SCOPE-DAG.md`, Scope close stepping, contributing to the
 Scope side of `docs/research/TRACE-DAG.md`'s still-open frame-simulation edge.
 
 A machine stores operation names, the original closing exit, pending work and

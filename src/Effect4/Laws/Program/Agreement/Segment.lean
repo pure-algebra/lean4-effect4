@@ -49,7 +49,7 @@ def hostAnswer {σ : Type} (host : Effects.Comodel (RowSig table) σ) : NCode �
 
 /-- **The row and the request of a host call's code**, as `hostAnswer` asks them of the host:
 what a waiting meaning names (`RowsStop.waiting`, `Laws/Program/DenoteRowsB.lean`). A step of the
-detailed frontier (slice L4, `docs/research/2026-10-10-l4-frontiers.md`). -/
+detailed frontier (slice L4, `git:9455bff50:docs/research/2026-10-10-l4-frontiers.md`). -/
 def callOf : NCode → Option (Nat × Val)
   | Prim.async (EffName.external (.external j) v _) false none => some (j, v)
   | _ => none

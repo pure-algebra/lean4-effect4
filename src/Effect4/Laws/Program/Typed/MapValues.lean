@@ -6,7 +6,7 @@ import Effect4.Laws.Auto.RuleSets
 The Boolean and world-indexed native-atom proofs consume the same carrier reconstruction and
 canonical-order facts. They concern the existing string-map image, with every payload premise
 retained. They do not establish scheduler progress, JSON admission or target execution.
-The contract is `docs/research/2026-10-03-data-language/maps-tuples-brief.md`, decisions row 197. -/
+The contract is `git:9455bff50:docs/research/2026-10-03-data-language/maps-tuples-brief.md`, decisions row 197. -/
 
 set_option autoImplicit false
 

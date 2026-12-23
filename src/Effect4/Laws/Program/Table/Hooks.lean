@@ -3,7 +3,7 @@ import Effect4.Laws.Program.Simulation.Fibers
 /-!
 # Program.Table.Hooks — the reference machine's prepared answer agrees at a row table
 
-Slice H5 of `docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310; DI-57). The
+Slice H5 of `git:9455bff50:docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310; DI-57). The
 three hook lemmas of the probe of 2026-10-03 (`docs/research/2026-10-03-di57-slice/probe/`),
 proved again at this tree: related machines prepare the same store and related code for an
 answer, at any row table. They are steps of `run_eq_ref_table`

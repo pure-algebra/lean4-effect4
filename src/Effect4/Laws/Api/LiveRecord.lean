@@ -6,7 +6,7 @@ import Effect4.Laws.Api.Built
 /-!
 # Laws.Api.LiveRecord — restoration and byte round-trip of a saved live session
 
-Slice E of the authoring plan (`docs/research/2026-10-17-proof-scout/README.md` §7.5).
+Slice E of the authoring plan (`git:9455bff50:docs/research/2026-10-17-proof-scout/README.md` §7.5).
 
 * **A saved live session restores to the same run** (`restore_save`): `LiveRecord.restore` accepts
   `LiveRecord.save l` and replays its journal to `l.run`.

@@ -9,7 +9,7 @@ import Effect4.Laws.Auto.Semantics
 # Pull protocol selection under the existing denotation
 
 Placement: `pull-protocol-selection`, compatibility, `translation-simulation`, R10.
-The plan is `docs/research/2026-10-09-pull-protocol-plan.md`.
+The plan is `git:9455bff50:docs/research/2026-10-09-pull-protocol-plan.md`.
 The observation is the selected handler's exit and resulting stores.
 The premises name source elaboration and an exact Chunk or End answer.
 The shared denotation supplies bind, selection and cause matching.

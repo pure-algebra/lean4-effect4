@@ -5,7 +5,7 @@ import Effect4.Laws.Library.Pull.Scope
 # Channel builders keep source scope
 
 Placement: helpers of channel-batch-transform and channel-completion-transform, translation-simulation, R10.
-The plan is docs/research/2026-10-09-channel-transforms-plan.md.
+The plan is git:9455bff50:docs/research/2026-10-09-channel-transforms-plan.md.
 The consumers are the Channel protocol laws and public Channel operations.
 The state and every callback result must be scoped under the supplied payload reader.
 Scope alone establishes no typing, reading, capture lifetime or stored-call execution.

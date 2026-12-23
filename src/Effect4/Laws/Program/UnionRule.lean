@@ -71,7 +71,7 @@ record rules (`src/Effect4/Laws/Program/Typed.lean`,
 types of a checked program, and the lifted eliminators of the type gap. The laws do not
 establish that any other rule reads a union this way, `checker-monotone`, or that tsgo agrees.
 They say nothing at an invariant position. The design is
-`docs/research/2026-10-06-seat-UNION-design.md`. The controls are in
+`git:9455bff50:docs/research/2026-10-06-seat-UNION-design.md`. The controls are in
 `Test/Program/UnionRule.lean`.
 
 The historical guard, extended rule and contract have their own question: the claim
@@ -83,7 +83,7 @@ guarded laws do not establish monotonicity at a proper union. The full fallback 
 classifier restriction, but does not establish `checker-monotone` for every rule of the checker.
 They do not say that a type and its normal form have one answer: the extended rule keeps the
 raw answer of its member rule. They say nothing of what tsgo accepts. The design is
-`docs/research/2026-10-06-seat-PILOT-design.md`.
+`git:9455bff50:docs/research/2026-10-06-seat-PILOT-design.md`.
 -/
 
 set_option autoImplicit false

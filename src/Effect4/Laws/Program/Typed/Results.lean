@@ -4,7 +4,7 @@ import Effect4.Laws.Program.Typed.ExitConnector
 /-!
 # Typed.Results — a checked program's results have its checked type, in the meaning layer's judgment
 
-T1 of the foundations note (`docs/research/2026-10-03-claude-lead/foundations.md` §7). The typed
+T1 of the foundations note (`git:9455bff50:docs/research/2026-10-03-claude-lead/foundations.md` §7). The typed
 state's exit judgment (`ExitOk`: `FitsExit` at a world) and the meaning layer's
 (`Denote.ExitHasTy`: membership under the source's declaration table, decided by `Val.memberIn`,
 and store validity; at the empty table the executable shape check `Val.hasTy`, what

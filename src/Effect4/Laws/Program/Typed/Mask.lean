@@ -8,7 +8,7 @@ import Effect4.Laws.Program.Typing.Sound
 # Laws.Program.Typed.Mask — the mask that restores: its image, its body, its boundaries
 
 Decisions rows 227, 239 and 244 to 246; the mask's second note
-(`docs/research/2026-10-05-claude-lead/mask-second-note.md`, F3, F7 and F10). Three registry
+(`git:9455bff50:docs/research/2026-10-05-claude-lead/mask-second-note.md`, F3, F7 and F10). Three registry
 claims (`tools/Tools/SemanticsRegistry.lean`) have their statements here, in the order of the
 note's F10. No statement names a module that uses the mask.
 

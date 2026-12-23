@@ -7,9 +7,9 @@ import Effect4.Laws.Auto.Inversion
 # Structural denotation over stores and fibers (R2, restated by P2)
 
 Contract: `Test/contracts/program-denote-r.contract.md`. Design and authorized
-corrections: `docs/research/2026-09-06-w3-r2-continuation.md`,
-`docs/research/2026-09-06-r3-r4-implementation.md` and the P2 phase model of
-`docs/research/2026-09-06-p0-fable-record.md` §4.
+corrections: `git:9455bff50:docs/research/2026-09-06-w3-r2-continuation.md`,
+`git:9455bff50:docs/research/2026-09-06-r3-r4-implementation.md` and the P2 phase model of
+`git:9455bff50:docs/research/2026-09-06-p0-fable-record.md` §4.
 
 `denoteR root e p` is structural on the existing `Eff` at a `Point`; `p.fuel` is
 the only budget and is spent as `compileEff` spends it. A frontier carries the

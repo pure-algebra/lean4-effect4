@@ -14,7 +14,7 @@ contracts, and the two settling program cases:
 2. Addressed fork and mask with body admission.
 
 `TypedProg` is the slice 5 contract ruling of 2026-09-23
-(`docs/research/2026-09-23-foundations-slice5-contract-ruling.md`, `E4-SCHED-CE-010/011/012`):
+(`git:9455bff50:docs/research/2026-09-23-foundations-slice5-contract-ruling.md`, `E4-SCHED-CE-010/011/012`):
 one certificate per operation, shared by its precondition, its postcondition and its
 continuation, with the control markers typed by their own arms.
 -/

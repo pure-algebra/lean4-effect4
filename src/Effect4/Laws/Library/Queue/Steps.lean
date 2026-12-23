@@ -12,7 +12,7 @@ import Effect4.Laws.Auto.Semantics
 Each step term of `src/Effect4/Library/Queue/Steps.lean` has one statement here: from a cell
 that holds a state of the first profile, the step's answer and stored value are the encoding of
 the model's step, and its lists are the model's signals in order (the design's F3,
-`docs/research/2026-10-05-claude-lead/queue-readiness/queue-steps-design.md`). The relation is
+`git:9455bff50:docs/research/2026-10-05-claude-lead/queue-readiness/queue-steps-design.md`). The relation is
 in `src/Effect4/Laws/Library/Queue/Relation.lean`.
 
 Placement. Concept `translation-simulation`. Requirement R10, as parts of the proposed claim

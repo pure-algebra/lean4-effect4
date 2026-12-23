@@ -15,7 +15,7 @@ import Effect4.Laws.Machine.Integers
 /-!
 # Program.Typed — the value typing of the native cut (slice 1, lane 1)
 
-Plan: `docs/research/2026-09-05-slice-1-compile-ground.md` §2. Packet:
+Plan: `git:9455bff50:docs/research/2026-09-05-slice-1-compile-ground.md` §2. Packet:
 `Test/contracts/program-denotation.contract.md`, ENSURES 1–9. Batteries:
 `Test/Program/TypedContract.lean` (the guards and the row `E4-TYPED-CE-002`; `E4-TYPED-CE-001`
 is retired, below).
@@ -503,7 +503,7 @@ its instance at a table.
 This is a proof abstraction with the same two constructors as `Fits`, not a second program
 representation and not a change to `Fits`: `Fits` keeps its statement, every theorem stated
 over it keeps its statement, and `Fits_iff_FitsIn_nil` is the bridge. Source: scout B's
-`FitsWith`/`FitsIn` (`docs/research/2026-09-09-scout-proof-statements.md` §5), reproved here. -/
+`FitsWith`/`FitsIn` (`git:9455bff50:docs/research/2026-09-09-scout-proof-statements.md` §5), reproved here. -/
 
 /-- A positional environment fits a typing environment at an arbitrary notion of membership.
 Core v4.33.1 carries no `List.Forall₂` and this tree carries no Mathlib, so this is its own

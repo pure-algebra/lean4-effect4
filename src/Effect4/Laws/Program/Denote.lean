@@ -5,7 +5,7 @@ import Effects.Algebra.Laws
 /-!
 # Program.Denote — the straight-line fragment of `Eff` in the algebra
 
-Plan: `docs/research/2026-09-05-slice-1-compile-ground.md` §4; packet
+Plan: `git:9455bff50:docs/research/2026-09-05-slice-1-compile-ground.md` §4; packet
 `Test/contracts/program-denotation.contract.md`; battery `Test/Program/DenoteContract.lean`.
 
 `denote` sends the straight-line fragment of `Eff` (`Straight`: exits, `sync`, `suspend`,

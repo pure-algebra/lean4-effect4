@@ -5,8 +5,8 @@ import Effect4.Laws.Program.DenoteRowsB
 /-!
 # Program.Agreement.LoopCalls — the forward agreement with calls, on loops
 
-Slices L1 and L4 of `docs/research/2026-10-10-host-meaning-widening/README.md` (§5.1 Q5, and the
-detailed frontier of Q4 and Q6b; L4's plan is `docs/research/2026-10-10-l4-frontiers.md`): the
+Slices L1 and L4 of `git:9455bff50:docs/research/2026-10-10-host-meaning-widening/README.md` (§5.1 Q5, and the
+detailed frontier of Q4 and Q6b; L4's plan is `git:9455bff50:docs/research/2026-10-10-l4-frontiers.md`): the
 local run with calls goes where the budgeted row meaning (`denoteRowsB`) goes, at every budget.
 It joins the atoms with host calls (`Agreement/Calls.lean`) and the loop rounds of
 `localRun_compileB` (`Agreement/Loop.lean`, loops without host calls). The straight agreement

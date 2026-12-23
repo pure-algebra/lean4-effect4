@@ -3,7 +3,7 @@ import Effect4.Laws.Program.DenoteB
 /-!
 # Program.IterLimit: the limit of the budgeted meaning
 
-Formal pass, algebra note A8 (`docs/research/2026-10-01-formal-pass/algebra/note.md` §2.3; probe
+Formal pass, algebra note A8 (`git:9455bff50:docs/research/2026-10-01-formal-pass/algebra/note.md` §2.3; probe
 `algebra/probes/P4ComodelIteration.lean`, confirmed by its verifier as ALG-08). `iter f k x`
 (`Iter.lean`) is the `k`-th approximant of a loop's unfolding equation. `Program` is well
 founded, so it has no iteration operator of its own: the budgeted meaning is the Kleene chain of

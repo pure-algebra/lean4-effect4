@@ -5,7 +5,7 @@ import Effect4.Laws.Program.HostRuns
 /-!
 # Program.Agreement.Calls — one fiber with host calls, run under a reply tape
 
-Slice H8 of `docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310), by the frame
+Slice H8 of `git:9455bff50:docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310), by the frame
 machine's route: the local run of `Program/Agreement.lean`, with the host calls of the fragment
 `StraightRows` answered from a reply tape. A host call, as the compile writes it, is an external
 registration (`asyncRoute`); the local run with calls (`localRunC`, `Agreement/Segment.lean`)

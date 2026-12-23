@@ -59,10 +59,10 @@ Placement. Concept `subtyping-algebra`. Requirement R14, under the claim
 from the slices of one program to a preorder of types, with a decided order on the types and
 decided equality of sites where a statement names them. Consumer: each slice view, first the
 error and requirement provenance of the plan
-(`docs/research/2026-10-06-type-slicing-plan.md`, section 8, order 4). The statements do not
+(`git:9455bff50:docs/research/2026-10-06-type-slicing-plan.md`, section 8, order 4). The statements do not
 establish that any real type map is monotone or has the no-op, a least slice, a minimum-size
 slice, or a bound for the contribution slice below a search. The design is
-`docs/research/2026-10-06-seat-LATTICE-design.md`. The controls and the paper's examples are in
+`git:9455bff50:docs/research/2026-10-06-seat-LATTICE-design.md`. The controls and the paper's examples are in
 `Test/Program/SliceLattice.lean`.
 -/
 

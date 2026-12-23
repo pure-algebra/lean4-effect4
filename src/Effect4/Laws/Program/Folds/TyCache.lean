@@ -21,7 +21,7 @@ This module proves what a caller reads from an accepted cache:
 
 Placement (AGENTS.md, Trust): concept `initial-algebras-folds` (`docs/core/semantics.md` §2.7).
 The claim is `fold-cache-local-agreement`, with pointer `check_agreement`. The consumer is slice
-D6 of `docs/research/2026-10-09-program-graph-design.md`, memoized folds, serving R14.
+D6 of `git:9455bff50:docs/research/2026-10-09-program-graph-design.md`, memoized folds, serving R14.
 
 What the module does not establish:
 

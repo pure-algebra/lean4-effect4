@@ -41,7 +41,7 @@ The inequality is in `Ty.subN`, and never in raw `Ty.sub`.
 Placement. Concept `subtyping-algebra`, requirement R14, under the claim
 `union-rule-extend`. Reach: the fiber rule, in the order `Ty.subN`. The laws do not establish
 `checker-monotone`, and they say nothing of what tsgo accepts. The controls are in
-`Test/Program/Eliminators.lean`. The design is `docs/research/2026-10-06-seat-PILOT-design.md`.
+`Test/Program/Eliminators.lean`. The design is `git:9455bff50:docs/research/2026-10-06-seat-PILOT-design.md`.
 -/
 
 set_option autoImplicit false

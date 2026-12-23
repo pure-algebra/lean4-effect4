@@ -4,7 +4,7 @@ import Effect4.Laws.Machine.RefKernel
 /-!
 # Program.StoreComodel: the store handler is a comodel of state on its allocated cells
 
-Formal pass, algebra note A9 (`docs/research/2026-10-01-formal-pass/algebra/note.md` §2.4; probe
+Formal pass, algebra note A9 (`git:9455bff50:docs/research/2026-10-01-formal-pass/algebra/note.md` §2.4; probe
 `algebra/probes/P4ComodelIteration.lean`, confirmed by its verifier as ALG-09). `storeHandler`
 (`Denote.lean`) gives each store operation a co-operation `Stores → Val × Stores`: a comodel of
 the store signature (Plotkin and Power 2008, by name), against which `runP` (`DenoteB.lean`) runs

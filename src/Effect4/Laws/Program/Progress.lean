@@ -8,7 +8,7 @@ import Effect4.Laws.Program.Typing.Inversion
 # Program.Progress — a typed `sync` node steps to a typed answer over a typed store
 
 The straight theorems' store half and their one store step (decisions row 209; the state plan's
-T1, `docs/research/2026-10-04-claude-lead/state-any-type-plan.md` §3). Packet:
+T1, `git:9455bff50:docs/research/2026-10-04-claude-lead/state-any-type-plan.md` §3). Packet:
 `Test/contracts/program-denotation.contract.md`. Battery: `Test/Program/ProgressContract.lean`
 (the register rows `E4-PROGRESS-CE-001`, `E4-PROGRESS-CE-002` and the coarse-column red control).
 

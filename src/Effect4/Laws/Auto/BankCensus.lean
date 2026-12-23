@@ -12,7 +12,7 @@ clause of the first directory names is unused by the library; the second count s
 
 A measuring instrument, never a gate (decisions row 34): it changes nothing and fails on nothing.
 Clauses are read from the source text, so a clause inside a comment is counted too. It answers the
-reference scout's bank lint (`docs/research/2026-10-04-reference-scout/automation.md`,
+reference scout's bank lint (`git:9455bff50:docs/research/2026-10-04-reference-scout/automation.md`,
 recommendation 4, its sound half); `make bank-census` runs it.
 -/
 

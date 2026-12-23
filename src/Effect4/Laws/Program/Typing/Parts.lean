@@ -30,7 +30,7 @@ Concept `host-session-protocol`; property: reply admission at the call's checked
   inside such a program; R10, through a module law read on sessions (seat HOST's P3).
 
 The red control is part B of seat HOST's probe
-(`docs/research/2026-10-08-host-authoring-boundary/BoundaryProbe.lean`): before this module the
+(`git:9455bff50:docs/research/2026-10-08-host-authoring-boundary/BoundaryProbe.lean`): before this module the
 call table of a program with a block was empty. `Test/Program/PartsControls.lean` reads the law
 at a program with a block.
 -/

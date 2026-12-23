@@ -5,10 +5,10 @@ import Effects.Algebra.Sum
 /-!
 # Program.Sched — the term scheduler's signature (R1, amended for R2–R4 and P2)
 
-Plan: `docs/research/2026-09-05-runtime-proof-graph.md` §3 (Layer R, the term scheduler);
-worksheet: `docs/research/2026-09-05-slices-2-3-worksheets.md` (R1); strategy:
+Plan: `git:9455bff50:docs/research/2026-09-05-runtime-proof-graph.md` §3 (Layer R, the term scheduler);
+worksheet: `git:9455bff50:docs/research/2026-09-05-slices-2-3-worksheets.md` (R1); strategy:
 `docs/research/2026-09-05-tactics-cheatsheet-dag-strategy.md` REF/sig; the P2 phase model:
-`docs/research/2026-09-06-p0-fable-record.md` §4. Battery:
+`git:9455bff50:docs/research/2026-09-06-p0-fable-record.md` §4. Battery:
 `Test/Program/SchedContract.lean`.
 
 This module declares the signature the term scheduler's fibers speak: the store signature

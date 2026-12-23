@@ -2771,7 +2771,7 @@ theorem call_arm {available : Env.Requirement} {k : Nat} {r : Term} {f : Nat} (h
     rw [hscope]
     exact ambientStackTyped_nil root w'' available _
 
-/-- **A hop to a checked node** (slice CX2, `docs/research/2026-10-10-cx-lexical-scope.md` §5):
+/-- **A hop to a checked node** (slice CX2, `git:9455bff50:docs/research/2026-10-10-cx-lexical-scope.md` §5):
 a point whose node the checker types at its scope's signature, with typed values, view and stack,
 denotes a typed program at that type, widened to any bound above it. The shared tail of the arms
 that move the run to another node of the root: `invoke_arm` to a body, `param_arm` to a site. -/
@@ -2826,7 +2826,7 @@ scope holds parameter `i` (`ProgramSource.scopeSig_param`), formed with its decl
 parameter's columns (`rowTy_closed_some`). The stack's top frame holds a site typed at the
 parameter (`StackTyped`), so the site's program is typed at its own point, with the caller's
 values and the stack below, and widens to the parameter's columns (`hop_typed`). Placed in
-slice CX1 (`docs/research/2026-10-10-cx-lexical-scope.md` §9), proved in CX2. Its consumer is
+slice CX1 (`git:9455bff50:docs/research/2026-10-10-cx-lexical-scope.md` §9), proved in CX2. Its consumer is
 `perform_arm`. -/
 @[semantics "residual-program-typing" (requirement := R4)]
 theorem param_arm {root : ProgramSource} {w : World} {p : Point} {ty : EffTy} {i : Nat}
@@ -2905,7 +2905,7 @@ theorem perform_arm {available : Env.Requirement} {op : NativeOp} {r : Term} {f 
   | _ => exact syncPerform_arm rfl hpos hat hpt htie
 
 /-- **The frame an invocation pushes is typed at its definition's parameters** (K4, slice CX2;
-`docs/research/2026-10-10-cx-lexical-scope.md` §9): each program the invocation passes stands at
+`git:9455bff50:docs/research/2026-10-10-cx-lexical-scope.md` §9): each program the invocation passes stands at
 its site below the invocation, so at the invocation's scope; the checker types it there over the
 caller's environment extended by its parameter's request, at a type the parameter admits
 (`Checker.inv_effs_slot`); the caller's values fit the caller's environment; and the stack below
@@ -2946,7 +2946,7 @@ declared columns (`rowTy_closed_some`). The body has the definition's parameters
 (`scopeParams_body`), so the block's typing types it at its point (`BodiesTyped`); the frame
 pushed is typed at those parameters (`argSites_typed`); and the body widens to the declared
 columns (`hop_typed`, `DefDecl.admits`). Placed as goal G3's successor in slice HO-1, proved in
-CX2 (`docs/research/2026-10-10-cx-lexical-scope.md` §9). Its consumer is `denote-typed`'s
+CX2 (`git:9455bff50:docs/research/2026-10-10-cx-lexical-scope.md` §9). Its consumer is `denote-typed`'s
 dispatch (`childDenotes_upto`). -/
 @[semantics "residual-program-typing" (requirement := R4)]
 theorem invoke_arm {root : ProgramSource} {w : World} {p : Point} {ty : EffTy} {k : Nat}

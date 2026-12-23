@@ -3,7 +3,7 @@ import Effects.Algebra.Universal
 /-!
 # Laws.Effects.Sum — the signature sum is the coproduct of the free monads
 
-Formal pass, algebra note A6 (`docs/research/2026-10-01-formal-pass/algebra/note.md` §2.1; probe
+Formal pass, algebra note A6 (`git:9455bff50:docs/research/2026-10-01-formal-pass/algebra/note.md` §2.1; probe
 `algebra/probes/P1Coproduct.lean`, confirmed by its verifier as ALG-06). The pinned package
 proves the free monad's universal property (`program_is_free`, `program_is_initial_in_models_eq`),
 the sum handler's uniqueness (`Handler.sum_unique`) and the injection laws (`interpret_inl`,

@@ -53,7 +53,7 @@ Placement (AGENTS.md, Trust):
 - consumers: the waiting wrapper under a masked caller, then Semaphore's protected permit and
   Pool's `use`.
 
-The design is `docs/research/2026-10-06-seat-BRACKET-design.md`.
+The design is `git:9455bff50:docs/research/2026-10-06-seat-BRACKET-design.md`.
 -/
 
 set_option autoImplicit false

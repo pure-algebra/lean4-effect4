@@ -12,7 +12,7 @@ import Effect4.Codegen.Target
 /-!
 # `#explain` and `#obligations`: one question asked of any part
 
-The agent's first two tools (`docs/research/2026-10-08-agent-authoring.md` §3). Each answers
+The agent's first two tools (`git:9455bff50:docs/research/2026-10-08-agent-authoring.md` §3). Each answers
 data, an `Explanation` or an `Obligations` value with a JSON form, so a later MCP tool is a thin
 wrapper over the same function. Nothing here is hand-maintained: every answer is read from the
 environment, the `@[semantics]` placements and the semantics registry.

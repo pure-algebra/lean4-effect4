@@ -16,7 +16,7 @@ The context-free lane retains the earlier default-budget progress results.
 The host reply boundary remains in reply admission and the host interpretation.
 
 Packet: `Test/contracts/program-denotation.contract.md`; plan
-`docs/research/2026-09-05-slice-1-compile-ground.md` §9. This module is the machine half of
+`git:9455bff50:docs/research/2026-09-05-slice-1-compile-ground.md` §9. This module is the machine half of
 the packet's theorem, one command at a time. `Agreement.lean` showed that the frame machine,
 run locally over the stores, takes a compiled straight-line program to its meaning. Here each
 command of the fiber machine's loop (`Fibers.lean`, `driveState`) is shown to do what one local

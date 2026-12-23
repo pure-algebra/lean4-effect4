@@ -4,7 +4,7 @@ import Effect4.Laws.Program.Agreement.HostedLoop
 /-!
 # Api.SessionMeaningLoop — H8 and H9 on loops, and their detailed frontier
 
-Slice L1 of `docs/research/2026-10-10-host-meaning-widening/README.md` (§1.3, §1.4, §5.1 Q7 and
+Slice L1 of `git:9455bff50:docs/research/2026-10-10-host-meaning-widening/README.md` (§1.3, §1.4, §5.1 Q7 and
 Q8). `denoteRows_eq_session` and `denoteRows_eq_session_host` (`Laws/Api/SessionMeaning.lean`)
 hold on `StraightRows`. Here the same session prefix (`session_settled`) closes with the loop
 closing step (`meaning_settledB_tape`, `hostRunB_exits`, `Laws/Program/Agreement/HostedLoop.lean`),
@@ -87,7 +87,7 @@ theorem denoteRowsB_eq_session_host : H9LoopedRows := by
 names the wait. When the root waits on a host call, past a budget bound the meaning waits at that
 call's row and request, with the machine's stores, and the reply tape read to its end; under any
 host whose answers are the run's and which leaves the call unanswered, with the host's state.
-The plan is `docs/research/2026-10-10-l4-frontiers.md`. -/
+The plan is `git:9455bff50:docs/research/2026-10-10-l4-frontiers.md`. -/
 
 /-- The machine with its root parked on a host call holds that call's row and request. A step of
 `awaits_Mcall_call`. -/

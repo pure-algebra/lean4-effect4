@@ -6,9 +6,9 @@ import Effect4.Laws.Data.ListRel
 # Effect4.Laws.Store.Names
 
 Owner: handles as names, and the one agreement relation of `Store.Val` up to a correspondence of
-names. The model, the census and the order are `docs/research/2026-10-11-handles/README.md`; this
+names. The model, the census and the order are `git:9455bff50:docs/research/2026-10-11-handles/README.md`; this
 module lands its probe `probes/Names.lean` (item 11, steps 1 and 2 of
-`docs/research/2026-10-11-machine-models/CODEX-PROMPT.md`).
+`git:9455bff50:docs/research/2026-10-11-machine-models/CODEX-PROMPT.md`).
 
 - A handle's name is its kind byte and its allocation index, as `Val.handle` stores them.
 - A correspondence relates the names of a left run to the names of a right run. One run against

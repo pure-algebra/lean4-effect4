@@ -23,7 +23,7 @@ node at `p`.
 | `foldMapAt_eff_hom` and six siblings | a map that keeps the monoid's operation commutes with a path fold |
 
 Seat ORG measured the address algebra at base `cb1478a4`
-(`docs/research/2026-10-08-seat-ORG-theory-map.md` §3): 242 statements name `Node.at_`, and the
+(`git:9455bff50:docs/research/2026-10-08-seat-ORG-theory-map.md` §3): 242 statements name `Node.at_`, and the
 laws that compose addresses stood in consumer modules. The first four statements moved here from
 the typed print's laws (`Laws/Codegen/PrintTyped.lean`). Seat ORG proved the rest in scratch
 (the note's Appendix A). The two path-fold laws give the address list's shift at once

@@ -18,7 +18,7 @@ become pending interruption immediately; a failing exit follows the real
 failure-arm skip through the remaining continuation. The recorded substituted
 event observes the hook even when its replacement is skipped.
 
-Scope/Frame/D4 graph connections are recorded in `docs/research/SCOPE-DAG.md` and
+Scope/Frame/D4 graph connections are recorded in `git:9455bff50:docs/research/SCOPE-DAG.md` and
 `docs/research/TRACE-DAG.md`. This local composition does not establish general region
 compilation, arbitrary finalizer-program execution, scheduling, interrupt-tape
 lowering, or host equivalence. The separate 40-case host probe is finite

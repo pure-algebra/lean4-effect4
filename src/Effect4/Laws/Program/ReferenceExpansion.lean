@@ -49,7 +49,7 @@ Placement (AGENTS.md, Trust):
   make no second test because of it (decisions row 273). So each equation is its definition's
   own: `typeOfProgram_eq_if_refsWF`, and `Api.explain_eq_if_refsWF` (`Laws/Api/Codegen.lean`).
 
-The design is `docs/research/2026-10-06-seat-REFS-design.md`.
+The design is `git:9455bff50:docs/research/2026-10-06-seat-REFS-design.md`.
 -/
 
 set_option autoImplicit false

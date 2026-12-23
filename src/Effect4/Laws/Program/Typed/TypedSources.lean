@@ -14,7 +14,7 @@ refuses as a declaration. A *binder-free* `initialize` is a plain `def` and is a
 is why `declare_aesop_rule_sets` compiles (`Test/Audit/AxiomGate.lean:101-105`). So the table
 is **read, not run**: the constant is
 reduced to its constructor form and decoded, a string literal at a time
-(`docs/research/2026-09-18-metaprogramming-review.md` §1, the `whnf` and expression-matching
+(`git:9455bff50:docs/research/2026-09-18-metaprogramming-review.md` §1, the `whnf` and expression-matching
 API). A row the decoder does not recognise is a loud error, never a skipped row.
 -/
 

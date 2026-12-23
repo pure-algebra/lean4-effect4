@@ -214,7 +214,7 @@ The bridge is the load-bearing one. At the S2 cutover `errAdmits`'s body is repl
 `reasonAdmits (fun v t => Val.hasTy v t) ty r`; `errAdmits_eq_reasonAdmits` is the receipt
 that the replacement changes no verdict on any reason, so `admitAnswer`, `externalAdmits`,
 every tape and every golden read the same. Source of the proofs: scout B
-(`docs/research/2026-09-09-scout-proof-statements.md` §3), reproved here against the
+(`git:9455bff50:docs/research/2026-09-09-scout-proof-statements.md` §3), reproved here against the
 production definitions unchanged. -/
 
 /-! ### The error payload (decisions row 120)

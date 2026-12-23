@@ -9,7 +9,7 @@ The model (`src/Effect4/Library/Queue/Model.lean`) names a request by a number, 
 signal by that number. The cell (`src/Effect4/Library/Queue/Cell.lean`) names a request by a
 `Deferred` handle, and a signal by a hint. So the connector is a relation, and no function of
 the state alone. This file writes it (the design's F3,
-`docs/research/2026-10-05-claude-lead/queue-readiness/queue-steps-design.md`).
+`git:9455bff50:docs/research/2026-10-05-claude-lead/queue-readiness/queue-steps-design.md`).
 
 - **The encoding table** is shared (`Table`, `src/Effect4/Laws/Step/Table.lean`). It gives
   each model identity its identity handle and its current hint. `Table.Injective` says that no

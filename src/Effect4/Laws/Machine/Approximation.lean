@@ -6,7 +6,7 @@ import Effect4.Laws.Auto.Obligations
 /-!
 # Machine.Approximation — the fuel laws over the live fiber machine (G2)
 
-Review: `docs/research/2026-09-05-effects-papers-review.md` §3 G2. Packet:
+Review: `git:9455bff50:docs/research/2026-09-05-effects-papers-review.md` §3 G2. Packet:
 `Test/contracts/machine-approximation.contract.md`. Batteries:
 `Test/Machine/Runtime/ApproximationContract.lean` (the guards and the rows `E4-APPROX-CE-001`
 to `E4-APPROX-CE-004`). The name
@@ -895,7 +895,7 @@ theorem replayEval_single_machine (interp : RunInterp ν σ β ε δ ι α χ St
 
 /-! ## The tape acts on machines
 
-Formal pass, algebra note A7 (`docs/research/2026-10-01-formal-pass/algebra/note.md` §2.5;
+Formal pass, algebra note A7 (`git:9455bff50:docs/research/2026-10-01-formal-pass/algebra/note.md` §2.5;
 probe `P3TapeAction.lean`, confirmed as ALG-07): the decision tape is a monoid acting on
 machines, with a fuel frontier absorbing. -/
 
