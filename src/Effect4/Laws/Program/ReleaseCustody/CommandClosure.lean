@@ -57,7 +57,7 @@ theorem administrative (q : List Nat) (root : NativeEff) (table : RowTable) (m :
     letI := evaluatorFor root table
     let out := driveStep (interpOf root table) m head rest
     Funded q out.1 out.2 ∧ ConfigurationKept out.1 ∧ QueueStable out.1 out.2 := by
-  have empty := ReplySequencing.no_races root raceFree m source
+  have empty := SourceScope.no_races root raceFree m source
   exact ⟨CommandDebit.non_evaluator root table q m head rest guard scopes (pending root m source)
     frames queue notLoop notDeliver funded,
     AdministrativeKept.non_evaluator root table m head rest frames queue

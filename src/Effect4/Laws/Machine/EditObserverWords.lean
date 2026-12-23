@@ -111,8 +111,9 @@ theorem interrupt_commands_producer (interp : RunInterp ν σ β ε δ ι α χ 
         And.intro (rest.1.trans cost) (fun command member =>
           (rest.2 command member).elim (members command) Or.inr)
 
-/-- One actual observer path retains administrative payloads and generated command cost.
-Consumers: release custody, Timeout metadata, and operation-counter command accounting.
+/-- One actual observer path retains administrative payloads and generated command cost, with every
+equation that the observer's own update keeps. `observer_producer_path` forgets the equations that
+its consumers do not read. Consumer: place funding, which reads the race's program list.
 The actual update retains the counter, independently of saved-frame equality. -/
 theorem observer_producer_path_races
     {Edge : RunMachine ν σ β ε δ ι α χ St κ φ η → RunMachine ν σ β ε δ ι α χ St κ φ η →
@@ -303,157 +304,6 @@ theorem observer_producer_path_races
       · exact (raceProducer _ _ _ _ _ rfl).2
       · cases impossible
 
-/-- The original observer contract forgets only the selected race and its retained program list. -/
-theorem observer_producer_path_controls
-    {Edge : RunMachine ν σ β ε δ ι α χ St κ φ η → RunMachine ν σ β ε δ ι α χ St κ φ η →
-      Edit ν σ β ε δ ι α χ St κ φ η → Prop}
-    (interp : RunInterp ν σ β ε δ ι α χ St κ)
-    (weight : Cmd ν σ β ε δ ι α κ → Nat) (Allowed : Cmd ν σ β ε δ ι α κ → Prop)
-    (id : FiberId) (exit : Exit β ε δ ι α)
-    (acc : RunMachine ν σ β ε δ ι α χ St κ φ η × List (Cmd ν σ β ε δ ι α κ))
-    (observer : Observer)
-    (update : ∀ m target old next, m.fiber? target = some old → next.id = old.id →
-      next.frame = old.frame → next.dispatcher = old.dispatcher → next.parked = old.parked →
-      next.currentOpCount = old.currentOpCount → next.running = old.running →
-      (∀ pending ∈ next.pending, ∃ prior ∈ old.pending,
-        pending.token = prior.token ∧ pending.resumeWith = prior.resumeWith) →
-      next.observers = old.observers → next.exit = old.exit → next.children ⊆ old.children →
-      Edge m ((Edit.update next).apply m) (.update next))
-    (observe : ∀ m target observed, observed = observer →
-      Edge m ((Edit.observe target observed).apply m) (.observe target observed))
-    (fired : ∀ m id observer, Edge m (m.emit [.observerFired id observer]) (.emit [.observerFired id observer]))
-    (settled : ∀ m id exit, Edge m (m.emit [.raceSettled id exit]) (.emit [.raceSettled id exit]))
-    (callback : ∀ m key exit, Edge m (m.emit [.callback key exit]) (.emit [.callback key exit]))
-    (state : ∀ m scope key s, observer = .dropScopeFinalizer scope key →
-      interp.dropFinalizer scope key m.state = some s →
-      Edge m ((Edit.setState s).apply m) (.setState s))
-    (halt : ∀ m scope key, observer = .dropScopeFinalizer scope key →
-      interp.dropFinalizer scope key m.state = none →
-      Edge m (m.halt (.unknownScope scope)) (.halt (.unknownScope scope)))
-    (race : ∀ m raceId r, observer = .raceCallback raceId → Edge m (m.updateRace r) (.updateRace r))
-    (interrupted : ∀ who extra targets held, Effect4.Contracts.Path Edge held.1
-      (interruptEach interp who extra targets held).1 (interruptWords interp who extra targets held))
-    (evaluateProducer : ∀ target, weight (.evaluate target) = 0 ∧ Allowed (.evaluate target))
-    (awaitProducer : ∀ waiter token mode, observer = .resumeAwait waiter token mode →
-      weight (.resume waiter token (interp.exitValue exit mode)) = 0 ∧
-      Allowed (.resume waiter token (interp.exitValue exit mode)))
-    (raceProducer : ∀ raceId host token cleanup accepted, observer = .raceCallback raceId →
-      weight (.resume host token (interp.raceSettle raceId cleanup accepted)) = 0 ∧
-      Allowed (.resume host token (interp.raceSettle raceId cleanup accepted)))
-    (countdownProducer : ∀ waiter token fiber pending exits, observer = .countdown waiter token →
-      (acc.1.emit [.observerFired id observer]).fiber? waiter = some fiber → pending ∈ fiber.pending → pending.token = token →
-      weight (.resume waiter token (countdownPark.resumePrim (core := core) interp pending.resumeWith exits)) = 0 ∧
-      Allowed (.resume waiter token (countdownPark.resumePrim (core := core) interp pending.resumeWith exits))) :
-    Effect4.Contracts.Path Edge acc.1 (fireObserver interp id exit acc observer).1
-      (observerWord interp id exit acc.1 observer) ∧
-    (((fireObserver interp id exit acc observer).2).map weight).sum = (acc.2.map weight).sum ∧
-      ∀ command ∈ (fireObserver interp id exit acc observer).2, command ∈ acc.2 ∨ Allowed command := by
-  exact observer_producer_path_races interp weight Allowed id exit acc observer
-    update observe fired settled callback state halt
-    (fun m raceId _ r matching _ _ _ => race m raceId r matching)
-    interrupted evaluateProducer awaitProducer raceProducer countdownProducer
-
-/-- The accounting projection forgets only the observer update's running equation. -/
-theorem observer_producer_path_accounting
-    {Edge : RunMachine ν σ β ε δ ι α χ St κ φ η → RunMachine ν σ β ε δ ι α χ St κ φ η →
-      Edit ν σ β ε δ ι α χ St κ φ η → Prop}
-    (interp : RunInterp ν σ β ε δ ι α χ St κ)
-    (weight : Cmd ν σ β ε δ ι α κ → Nat) (Allowed : Cmd ν σ β ε δ ι α κ → Prop)
-    (id : FiberId) (exit : Exit β ε δ ι α)
-    (acc : RunMachine ν σ β ε δ ι α χ St κ φ η × List (Cmd ν σ β ε δ ι α κ))
-    (observer : Observer)
-    (update : ∀ m target old next, m.fiber? target = some old → next.id = old.id →
-      next.frame = old.frame → next.dispatcher = old.dispatcher → next.parked = old.parked →
-      next.currentOpCount = old.currentOpCount →
-      (∀ pending ∈ next.pending, ∃ prior ∈ old.pending,
-        pending.token = prior.token ∧ pending.resumeWith = prior.resumeWith) →
-      next.observers = old.observers → next.exit = old.exit → next.children ⊆ old.children →
-      Edge m ((Edit.update next).apply m) (.update next))
-    (observe : ∀ m target observed, observed = observer →
-      Edge m ((Edit.observe target observed).apply m) (.observe target observed))
-    (fired : ∀ m id observer, Edge m (m.emit [.observerFired id observer]) (.emit [.observerFired id observer]))
-    (settled : ∀ m id exit, Edge m (m.emit [.raceSettled id exit]) (.emit [.raceSettled id exit]))
-    (callback : ∀ m key exit, Edge m (m.emit [.callback key exit]) (.emit [.callback key exit]))
-    (state : ∀ m scope key s, observer = .dropScopeFinalizer scope key →
-      interp.dropFinalizer scope key m.state = some s →
-      Edge m ((Edit.setState s).apply m) (.setState s))
-    (halt : ∀ m scope key, observer = .dropScopeFinalizer scope key →
-      interp.dropFinalizer scope key m.state = none →
-      Edge m (m.halt (.unknownScope scope)) (.halt (.unknownScope scope)))
-    (race : ∀ m raceId r, observer = .raceCallback raceId → Edge m (m.updateRace r) (.updateRace r))
-    (interrupted : ∀ who extra targets held, Effect4.Contracts.Path Edge held.1
-      (interruptEach interp who extra targets held).1 (interruptWords interp who extra targets held))
-    (evaluateProducer : ∀ target, weight (.evaluate target) = 0 ∧ Allowed (.evaluate target))
-    (awaitProducer : ∀ waiter token mode, observer = .resumeAwait waiter token mode →
-      weight (.resume waiter token (interp.exitValue exit mode)) = 0 ∧
-      Allowed (.resume waiter token (interp.exitValue exit mode)))
-    (raceProducer : ∀ raceId host token cleanup accepted, observer = .raceCallback raceId →
-      weight (.resume host token (interp.raceSettle raceId cleanup accepted)) = 0 ∧
-      Allowed (.resume host token (interp.raceSettle raceId cleanup accepted)))
-    (countdownProducer : ∀ waiter token fiber pending exits, observer = .countdown waiter token →
-      (acc.1.emit [.observerFired id observer]).fiber? waiter = some fiber → pending ∈ fiber.pending → pending.token = token →
-      weight (.resume waiter token (countdownPark.resumePrim (core := core) interp pending.resumeWith exits)) = 0 ∧
-      Allowed (.resume waiter token (countdownPark.resumePrim (core := core) interp pending.resumeWith exits))) :
-    Effect4.Contracts.Path Edge acc.1 (fireObserver interp id exit acc observer).1
-      (observerWord interp id exit acc.1 observer) ∧
-    (((fireObserver interp id exit acc observer).2).map weight).sum = (acc.2.map weight).sum ∧
-      ∀ command ∈ (fireObserver interp id exit acc observer).2, command ∈ acc.2 ∨ Allowed command := by
-  exact observer_producer_path_controls interp weight Allowed id exit acc observer
-    (fun m target old next found key frame dispatcher parked count _ pending observers exited children =>
-      update m target old next found key frame dispatcher parked count pending observers exited children)
-    observe fired settled callback state halt race interrupted evaluateProducer awaitProducer
-    raceProducer countdownProducer
-
-/-- The original metadata observer path erases only the retained counter equation. -/
-theorem observer_producer_path_metadata
-    {Edge : RunMachine ν σ β ε δ ι α χ St κ φ η → RunMachine ν σ β ε δ ι α χ St κ φ η →
-      Edit ν σ β ε δ ι α χ St κ φ η → Prop}
-    (interp : RunInterp ν σ β ε δ ι α χ St κ)
-    (weight : Cmd ν σ β ε δ ι α κ → Nat) (Allowed : Cmd ν σ β ε δ ι α κ → Prop)
-    (id : FiberId) (exit : Exit β ε δ ι α)
-    (acc : RunMachine ν σ β ε δ ι α χ St κ φ η × List (Cmd ν σ β ε δ ι α κ))
-    (observer : Observer)
-    (update : ∀ m target old next, m.fiber? target = some old → next.id = old.id →
-      next.frame = old.frame → next.dispatcher = old.dispatcher → next.parked = old.parked →
-      (∀ pending ∈ next.pending, ∃ prior ∈ old.pending,
-        pending.token = prior.token ∧ pending.resumeWith = prior.resumeWith) →
-      next.observers = old.observers → next.exit = old.exit → next.children ⊆ old.children →
-      Edge m ((Edit.update next).apply m) (.update next))
-    (observe : ∀ m target observed, observed = observer →
-      Edge m ((Edit.observe target observed).apply m) (.observe target observed))
-    (fired : ∀ m id observer, Edge m (m.emit [.observerFired id observer]) (.emit [.observerFired id observer]))
-    (settled : ∀ m id exit, Edge m (m.emit [.raceSettled id exit]) (.emit [.raceSettled id exit]))
-    (callback : ∀ m key exit, Edge m (m.emit [.callback key exit]) (.emit [.callback key exit]))
-    (state : ∀ m scope key s, observer = .dropScopeFinalizer scope key →
-      interp.dropFinalizer scope key m.state = some s →
-      Edge m ((Edit.setState s).apply m) (.setState s))
-    (halt : ∀ m scope key, observer = .dropScopeFinalizer scope key →
-      interp.dropFinalizer scope key m.state = none →
-      Edge m (m.halt (.unknownScope scope)) (.halt (.unknownScope scope)))
-    (race : ∀ m raceId r, observer = .raceCallback raceId → Edge m (m.updateRace r) (.updateRace r))
-    (interrupted : ∀ who extra targets held, Effect4.Contracts.Path Edge held.1
-      (interruptEach interp who extra targets held).1 (interruptWords interp who extra targets held))
-    (evaluateProducer : ∀ target, weight (.evaluate target) = 0 ∧ Allowed (.evaluate target))
-    (awaitProducer : ∀ waiter token mode, observer = .resumeAwait waiter token mode →
-      weight (.resume waiter token (interp.exitValue exit mode)) = 0 ∧
-      Allowed (.resume waiter token (interp.exitValue exit mode)))
-    (raceProducer : ∀ raceId host token cleanup accepted, observer = .raceCallback raceId →
-      weight (.resume host token (interp.raceSettle raceId cleanup accepted)) = 0 ∧
-      Allowed (.resume host token (interp.raceSettle raceId cleanup accepted)))
-    (countdownProducer : ∀ waiter token fiber pending exits, observer = .countdown waiter token →
-      (acc.1.emit [.observerFired id observer]).fiber? waiter = some fiber → pending ∈ fiber.pending → pending.token = token →
-      weight (.resume waiter token (countdownPark.resumePrim (core := core) interp pending.resumeWith exits)) = 0 ∧
-      Allowed (.resume waiter token (countdownPark.resumePrim (core := core) interp pending.resumeWith exits))) :
-    Effect4.Contracts.Path Edge acc.1 (fireObserver interp id exit acc observer).1
-      (observerWord interp id exit acc.1 observer) ∧
-    (((fireObserver interp id exit acc observer).2).map weight).sum = (acc.2.map weight).sum ∧
-      ∀ command ∈ (fireObserver interp id exit acc observer).2, command ∈ acc.2 ∨ Allowed command := by
-  exact observer_producer_path_accounting interp weight Allowed id exit acc observer
-    (fun m target old next found key frame dispatcher parked _ pending observers exited children =>
-      update m target old next found key frame dispatcher parked pending observers exited children)
-    observe fired settled callback state halt race interrupted evaluateProducer awaitProducer
-    raceProducer countdownProducer
-
 /-- One actual observer path retains administrative payloads and generated command cost.
 Consumers: release custody and the existing machine-only observer path. -/
 theorem observer_producer_path
@@ -495,12 +345,14 @@ theorem observer_producer_path
       (observerWord interp id exit acc.1 observer) ∧
     (((fireObserver interp id exit acc observer).2).map weight).sum = (acc.2.map weight).sum ∧
       ∀ command ∈ (fireObserver interp id exit acc observer).2, command ∈ acc.2 ∨ Allowed command := by
-  exact observer_producer_path_metadata interp weight Allowed id exit acc observer
-    (fun m target old next found key frame dispatcher parked _ _ _ _ =>
+  exact observer_producer_path_races interp weight Allowed id exit acc observer
+    (fun m target old next found key frame dispatcher parked _ _ _ _ _ _ =>
       update m target old next found key frame dispatcher parked)
     (fun m target observed _ => observe m target observed)
-    fired settled callback state halt race interrupted evaluateProducer awaitProducer
-    raceProducer (fun waiter token fiber pending exits same found member _ =>
+    fired settled callback state halt
+    (fun m raceId _ r matching _ _ _ => race m raceId r matching)
+    interrupted evaluateProducer awaitProducer raceProducer
+    (fun waiter token fiber pending exits same found member _ =>
       countdownProducer waiter token fiber pending exits same found member)
 
 /-- The shared producer transports any command predicate without a machine invariant.

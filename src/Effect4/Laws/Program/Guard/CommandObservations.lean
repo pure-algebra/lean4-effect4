@@ -77,7 +77,7 @@ theorem interruptedAt_driveStep (p : NativeEff) (table : RowTable)
   refine ⟨g, seen, ?_⟩
   rcases moved.fibers g (List.mem_of_find?_eq_some seen) with ⟨old, was, word⟩ | ⟨fresh, _⟩
   · have equal : old = f := Option.some.inj
-      ((fiber_lookup_of_mem_nodup m state.fiberIds old was).symm.trans
+      ((RunMachine.fiber?_of_mem state.fiberIds was).symm.trans
         ((word.id.symm.trans ((fiber_id_of_lookup seen).trans named.symm)) ▸ (named.symm ▸ found)))
     subst equal
     rcases interrupted with pending | exited

@@ -42,14 +42,6 @@ theorem mapAt_setMap_other (w : MemoWorld) (m : MemoMap) (id : MemoMapId)
     · simp only [ha, ↓reduceIte]
       split <;> simp_all
 
-/-- A hit registers release and awaits the stored deferred; it contains no build. -/
-theorem memoize_hit (root : NativeEff) (q : Point) (map : MemoMapId) (scope : Nat)
-    (entry : MemoEntry) (owner : MemoMapId) :
-    contAOf root (.memoize q map scope) (Val.memoHit entry.deferred owner) =
-      Prim.onSuccess (scopeAddAt scope (FinName.memoEntry q.layerKey owner))
-        (EffName.awaitPromise entry.deferred) :=
-  by aesop
-
 /-- The store hit and the continuation agree on the stored deferred and owner. -/
 theorem memoGet_memoize_hit (root : NativeEff) (s : Stores) (q : Point)
     (map : MemoMapId) (scope : Nat) (entry : MemoEntry) (owner : MemoMapId)
@@ -58,7 +50,7 @@ theorem memoGet_memoize_hit (root : NativeEff) (s : Stores) (q : Point)
       some (s.refs, Prim.onSuccess (scopeAddAt scope (FinName.memoEntry q.layerKey owner))
         (EffName.awaitPromise entry.deferred)) := by
   rw [syncOpStep_memoGet_some s q.layerKey map h]
-  simp only [Option.map_some, memoize_hit]
+  simp only [Option.map_some, Agreement.contAOf_memoize_hit]
 
 def Isolated (inside : List MemoMapId) (w : MemoWorld) : Prop :=
   ∀ m ∈ w, m.id ∈ inside → ∀ parent, m.parent = some parent → parent ∈ inside

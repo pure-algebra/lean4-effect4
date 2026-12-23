@@ -41,19 +41,8 @@ def body? (decls : TyDecls) (name : String) : Option Ty := decls.lookup name
 
 /-- A declared name has an entry. -/
 theorem mem_of_body? {decls : TyDecls} {name : String} {body : Ty}
-    (h : decls.body? name = some body) : (name, body) ∈ decls := by
-  induction decls with
-  | nil => cases h
-  | cons d decls ih =>
-    obtain ⟨m, b⟩ := d
-    unfold body? at h
-    simp only [List.lookup] at h
-    split at h
-    · rename_i heq
-      cases h
-      rw [beq_iff_eq.mp heq]
-      exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (ih h)
+    (h : decls.body? name = some body) : (name, body) ∈ decls :=
+  Constructive.List.lookup_mem decls name body h
 
 end TyDecls
 

@@ -24,7 +24,6 @@ open Effect4 (ServiceKey ServiceTypeCode)
 open Effect4.Machine.Env (Requirement)
 variable {Op : Type}
 
-
 section Congr
 variable {Op Op' : Type} {s₁ : Signature Op} {s₂ : Signature Op'}
 
@@ -74,7 +73,6 @@ theorem causeTy_congr (ha : s₁.atomOf = s₂.atomOf) (hc : s₁.constAtom = s�
     simp only [causeTy, causeTy_congr ha hc ht env left, causeTy_congr ha hc ht env right]
 
 end Congr
-
 
 structure SigExtends {Op : Type} (s s' : Signature Op) : Prop where
   atomOf : s'.atomOf = s.atomOf
@@ -136,7 +134,6 @@ theorem termUse (h : SigExtends s s') (env : TyEnv) (op : Op) :
 
 end SigExtends
 
-
 theorem rows_append (t t' : RowTable) :
     SigExtends (nativeSignature t) (nativeSignature (t ++ t')) := by
   refine ⟨rfl, rfl, rfl, ?_, fun _ _ hk => hk, rfl, rfl, fun _ _ hk => hk, rfl, rfl, rfl⟩
@@ -154,14 +151,12 @@ theorem rows_append (t t' : RowTable) :
   | param i => cases hd
   | _ => exact ⟨rfl, rfl⟩
 
-
 namespace SigApp
 
 theorem rows_append (app : SigApp) (t' : RowTable) :
     SigExtends app.signature (SigApp.mk (app.rows ++ t') app.services app.types).signature := by
   have h := Effect4.Program.rows_append app.rows t'
   exact ⟨rfl, rfl, rfl, h.row, fun _ _ hk => hk, rfl, rfl, fun _ _ hk => hk, rfl, rfl, rfl⟩
-
 
 end SigApp
 
@@ -591,7 +586,6 @@ end
 
 end FoldCongr
 
-
 def SigOkOp {Op : Type} (s : Signature Op) (op : Op) : Prop := s.dom op = true
 
 /-- The service keys a signature types: the checker reads a key's carrier. -/
@@ -640,7 +634,6 @@ theorem cause?_ext {Op : Type} {s s' : Signature Op} (h : SigExtends s s') :
   have hterm : termTy s' env = termTy s env := funext fun value => h.termTy env value
   simp only [Checker.cause?, TermRefusal.diagnoseCause, hcause, hterm, termDiagnostic_ext h]
 
-
 theorem Signature.withDefs_dom_of_none (sig : Signature Op) (decls : List DefDecl) {op : Op}
     (h : sig.callOf op = none) : (sig.withDefs decls).dom op = sig.dom op := by
   simp only [Signature.withDefs, h]
@@ -658,12 +651,10 @@ theorem Signature.withDefs_dom_call (sig : Signature Op) (decls : List DefDecl) 
     (sig.withDefs decls).dom op = decls[k]?.any (·.params.isEmpty) := by
   simp only [Signature.withDefs, h]
 
-
 theorem Signature.withDefs_rowOf_call (sig : Signature Op) (decls : List DefDecl) {op : Op}
     {k : Nat} {d : DefDecl} (h : sig.callOf op = some k) (hd : decls[k]? = some d) :
     (sig.withDefs decls).rowOf op = d.row.normalizeTypes := by
   simp only [Signature.withDefs, h, hd]
-
 
 theorem SigExtends.withDefs {s s' : Signature Op} (h : SigExtends s s') (decls : List DefDecl) :
     SigExtends (s.withDefs decls) (s'.withDefs decls) := by
@@ -750,41 +741,18 @@ theorem SigData.extends_of_extendsB {a b : SigData} (h : a.extendsB b = true) :
   | block decls => exact hext.withDefs decls
   | body decls ps => exact (hext.withDefs decls).withParams ps
 
-
-
 namespace Checker
-
-theorem contextKeysEqOk (sig : Signature Op) (p : List Nat) (keys : List ServiceKey) :
-    keys.foldlM (fun (_ : PUnit) key =>
-      (fun _ => PUnit.unit) <$> expect ⟨p, .serviceUnknown key⟩ (sig.serviceTy key)) PUnit.unit =
-      .ok PUnit.unit ↔ ∀ key ∈ keys, ∃ carrier, sig.serviceTy key = some carrier := by
-  induction keys with
-  | nil => simp only [List.foldlM_nil, pure, Except.pure, List.not_mem_nil, false_implies, implies_true]
-  | cons key keys ih =>
-    rw [List.foldlM_cons]
-    cases hs : sig.serviceTy key with
-    | none => simp only [expect, hs, Functor.map, Except.map, bind, Except.bind,
-        reduceCtorEq, List.mem_cons, forall_eq_or_imp, exists_false, false_and]
-    | some carrier =>
-      change (_ >>= fun result => keys.foldlM _ result) = _ ↔ _
-      simp only [expect, Functor.map, Except.map, bind, Except.bind] at ih ⊢
-      rw [ih]
-      simp only [List.mem_cons, forall_eq_or_imp, hs, Option.some.injEq]
-      exact ⟨fun h => ⟨⟨carrier, rfl⟩, h⟩, fun h => h.2⟩
 
 theorem checkActionContext (sig : Signature Op) (env : TyEnv) (p : List Nat)
     (keys : Effect4.Machine.Env.Requirement)
     (hk : ∀ key ∈ keys.elems, ∃ carrier, sig.serviceTy key = some carrier) :
     checkAction sig env p (.context keys) = .ok ⟨.contextOf keys, .never, keys⟩ := by
-  have loop := (contextKeysEqOk sig p keys.elems).mpr hk
+  have loop := (context_keys_eq_ok sig p keys.elems).mpr hk
   simp only [checkAction, bind_pure_comp, List.forIn_yield_eq_foldlM]
   rw [loop]
   rfl
 
-
 end Checker
-
-
 
 theorem Annotate.check_alg_agreeOnCore {s s' : Signature Op} (h : SigExtends s s') :
     (Annotate.check.alg s').AgreeOn (Annotate.check.alg s) (SigOkOp s) (SigOkKey s)
@@ -896,6 +864,5 @@ theorem Annotate.check_restrictCore {s s' : Signature Op} (h : SigExtends s s') 
     Annotate.check s' env p e = Annotate.check s env p e := by
   rw [Annotate.check.eq_cata, Annotate.check.eq_cata]
   rw [cata_eff_congr_on (Annotate.check_alg_agreeOnCore h) e hp]
-
 
 end Effect4.Program

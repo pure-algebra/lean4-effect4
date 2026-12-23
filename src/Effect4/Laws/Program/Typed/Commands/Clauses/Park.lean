@@ -43,191 +43,6 @@ theorem addToken_leHost (fresh : w.Θ n tok = none) : w.leHost (w.addToken n tok
 
 end Token
 
-/-! ## The clauses at a world whose token table grew at one key
-
-Every clause reads the token table positively (a declaration exists) except three: a resume's code
-(`ResumeOk`, at a queued `resume` and a dispatcher task) and the due list's completions. Each of those
-reads sits at an internal or queued key, below the counter, so never at the fresh key. -/
-
-section World
-variable {w w' : World} (ord : w.leHost w') (hΓ : w'.Γ = w.Γ) {key : FiberId × Nat}
-  (back : ∀ id t ty, w'.Θ id t = some ty → (id, t) ≠ key → w.Θ id t = some ty)
-
-include ord in
-theorem theta_of {id : FiberId} {t : Nat} {ty : EffTy} (h : w.Θ id t = some ty) :
-    w'.Θ id t = some ty :=
-  ord.1.2.2.2.2.2.1 id t ty h
-
-include ord in
-theorem theta_isSome {id : FiberId} {t : Nat} (h : (w.Θ id t).isSome = true) :
-    (w'.Θ id t).isSome = true := by
-  obtain ⟨ty, hty⟩ := Option.isSome_iff_exists.mp h
-  rw [theta_of ord hty]
-  rfl
-
-include ord in
-theorem racePayload_tok {root : ProgramSource} {race : RRace} {ty : EffTy}
-    (h : RacePayload root w race ty) : RacePayload root w' race ty := by
-  refine ⟨theta_of ord h.token, strongExit_mono _ _ _ _ ord h.failures,
-    fun pair hp => fits_mono ord (h.winner pair hp),
-    fun ex hx => strongExit_mono _ _ _ _ ord (h.accepted ex hx),
-    fun wait hw => strongExit_mono _ _ _ _ ord (h.cleanup wait hw),
-    fun id hid => by
-      obtain ⟨t, declared, ha, he⟩ := h.live id hid
-      exact ⟨t, ord.1.2.1 _ _ declared, ha, he⟩⟩
-
-include ord in
-theorem countdownAt_tok {m : RState} {waiter : FiberId} {token : Nat}
-    (h : CountdownAt w m waiter token) : CountdownAt w' m waiter token :=
-  countdownAt_transport ord (fun f' _ hf hp => ⟨f', hf, hp⟩) h
-
-include ord in
-theorem storedObserverOk_tok {root : ProgramSource} {m : RState} {source : FiberId} (o : Observer)
-    (h : StoredObserverOk root w m source o) : StoredObserverOk root w' m source o := by
-  cases o with
-  | resumeAwait waiter token mode =>
-    obtain ⟨sourceTy, declared, token'⟩ := h
-    exact ⟨sourceTy, ord.1.2.1 _ _ declared, theta_of ord token'⟩
-  | countdown waiter token => exact countdownAt_tok ord h
-  | raceCallback raceId =>
-    unfold StoredObserverOk at h ⊢
-    dsimp only at h ⊢
-    split at h
-    · trivial
-    · obtain ⟨resultTy, payload, live⟩ := h
-      exact ⟨resultTy, racePayload_tok ord payload,
-        fun hl => fiberColumnsBelow_ext (fun _ _ d => ord.1.2.1 _ _ d) (live hl)⟩
-  | dropScopeFinalizer scope k => exact h
-  | untrackChild parent => trivial
-  | callback k => trivial
-
-include ord in
-theorem observerCommandOk_tok {root : ProgramSource} {m : RState} {source : FiberId}
-    {exit : ExitV} (o : Observer) (h : ObserverCommandOk root w m source exit o) :
-    ObserverCommandOk root w' m source exit o := by
-  cases o with
-  | resumeAwait waiter token mode =>
-    obtain ⟨sourceTy, declared, token', typed⟩ := h
-    exact ⟨sourceTy, ord.1.2.1 _ _ declared, theta_of ord token', strongExit_mono _ _ _ _ ord typed⟩
-  | countdown waiter token =>
-    obtain ⟨at_, sourceTy, declared, typed⟩ := h
-    exact ⟨countdownAt_tok ord at_, sourceTy, ord.1.2.1 _ _ declared, strongExit_mono _ _ _ _ ord typed⟩
-  | raceCallback raceId =>
-    unfold ObserverCommandOk at h ⊢
-    dsimp only at h ⊢
-    split at h
-    · trivial
-    · obtain ⟨resultTy, payload, live⟩ := h
-      exact ⟨resultTy, racePayload_tok ord payload, fun hl => strongExit_mono _ _ _ _ ord (live hl)⟩
-  | dropScopeFinalizer scope k => exact h
-  | untrackChild parent => trivial
-  | callback k => trivial
-
-include ord in
-theorem enrollRaceOk_tok {root : ProgramSource} {m : RState} {raceId : Nat} {child : FiberId}
-    (h : EnrollRaceOk root w m raceId child) : EnrollRaceOk root w' m raceId child := by
-  unfold EnrollRaceOk at h ⊢
-  obtain ⟨below, h⟩ := h
-  refine ⟨below, ?_⟩
-  split at h
-  · obtain ⟨resultTy, payload, cols⟩ := h
-    exact ⟨resultTy, racePayload_tok ord payload,
-      fiberColumnsBelow_ext (fun _ _ d => ord.1.2.1 _ _ d) cols⟩
-  · trivial
-
-include ord back in
-theorem resumeOk_tok {root : ProgramSource} {target : FiberId} {token : Nat} {code : RProgram}
-    (off : (target, token) ≠ key) (h : ResumeCode root w target token code) :
-    ResumeCode root w' target token code := by
-  intro ty declared row
-  exact ambientProg_mono root ord (h ty (back _ _ _ declared off) row)
-
-include ord hΓ back in
-theorem rcmdOk_tok {root : ProgramSource} (c : RCmd) (off : ∀ k ∈ Guard.commandKeys c, k ≠ key)
-    (h : RCmdOk (preds root) w c) : RCmdOk (preds root) w' c :=
-  rcmdOk_transport ord hΓ c (fun _ _ _ same => by
-    subst same
-    exact resumeOk_tok ord back (off _ (List.mem_singleton_self _)) h) h
-
-include ord hΓ back in
-theorem queueOk_tok {root : ProgramSource} {m : RState} {q : List RCmd} (queue : QueueOk root w m q)
-    (off : ∀ k ∈ q.flatMap Guard.commandKeys, k ≠ key) : QueueOk root w' m q :=
-  ⟨fun c hc => rcmdOk_tok ord hΓ back c
-      (fun k hk => off k (List.mem_flatMap.mpr ⟨c, hc, hk⟩)) (queue.payload c hc),
-    queue.authority,
-    fun c hc => commandDelivery_mono ord (fun _ _ h => by rw [hΓ]; exact h)
-      (racesKept_of_eq fun _ => rfl) (fun _ _ => rfl) (queue.delivery c hc), queue.owners,
-    queue.registration, queue.keys,
-    fun s e o ho => ⟨(queue.observer s e o ho).1,
-      observerCommandOk_tok ord o (queue.observer s e o ho).2⟩,
-    fun r c hc => enrollRaceOk_tok ord (queue.enroll r c hc),
-    queue.noRaceAfterInterrupt, queue.links, queue.raceObservers⟩
-
-include ord hΓ back in
-theorem runFiberOk_tok {root : ProgramSource} {f : RFiber} (off : ∀ k ∈ Guard.fiberKeys f, k ≠ key)
-    (h : RunFiberOk (preds root) w Expect.root f) : RunFiberOk (preds root) w' Expect.root f := by
-  obtain ⟨⟨c0⟩, c1, c2, c3, ⟨c4⟩, c5⟩ := h
-  refine ⟨⟨fun ty declared => ?_⟩, fun p hp => ?_, fun v hv ty declared => ?_,
-    fun v hv ty declared => ?_, ⟨fun b hb => ⟨fun t ht => ?_⟩⟩, servicesFit_mono ord c5⟩
-  · change w'.Γ f.id = some ty at declared
-    rw [hΓ] at declared
-    obtain ⟨tin, flag, stack, provenance⟩ := c0 ty declared
-    exact ⟨tin, flag, stack.mono ord, provenance⟩
-  · obtain ⟨id, isSome⟩ := c1 p hp
-    exact ⟨id, theta_isSome ord isSome⟩
-  · change w'.Γ f.id = some ty at declared
-    rw [hΓ] at declared
-    exact strongExit_mono _ _ _ _ ord (c2 v hv ty declared)
-  · change w'.Γ f.id = some ty at declared
-    rw [hΓ] at declared
-    exact strongExit_mono _ _ _ _ ord (c3 v hv ty declared)
-  · have task := (c4 b hb).c0 t ht
-    cases t with
-    | resume target token code =>
-      refine resumeOk_tok ord back (off _ ?_) task
-      exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨b, hb,
-        List.mem_flatMap.mpr ⟨_, ht, List.mem_singleton_self _⟩⟩)
-    | start _ => trivial
-    | wake _ _ => trivial
-
-include ord hΓ back in
-theorem fiberTyped_tok {root : ProgramSource} {m : RState} {x : RFiber}
-    (off : ∀ k ∈ Guard.fiberKeys x, k ≠ key) (h : FiberTyped root w m x) : FiberTyped root w' m x := by
-  refine ⟨runFiberOk_tok ord hΓ back off h.ok, fun token hp => ?_, h.below, h.pendingShape,
-    h.parkedIdle, h.parkedBelow, h.exited, h.exitedStack, h.deferredCause,
-    fun p hp => theta_isSome ord (h.pendingOwner p hp),
-    fun o ho => storedObserverOk_tok ord o (h.observers o ho), fun raceId marker => ?_,
-    fun hx hr hm hp ty declared => ?_, fun token hp => theta_isSome ord (h.tokens token hp),
-    h.raceObservers, h.targetsBelow, h.observersBelow, fun c hc => by rw [hΓ]; exact h.children c hc⟩
-  · obtain ⟨tin, row, declared, final, flag, final', covered, stack, provenance⟩ := h.delivery token hp
-    exact ⟨tin, row, theta_of ord declared, final, flag, by rw [hΓ]; exact final', covered,
-      stack.mono ord, provenance⟩
-  · obtain ⟨race, resultTy, found, host, token, reply⟩ := h.registration raceId marker
-    exact ⟨race, resultTy, found, host, theta_of ord token,
-      reply.imp (fun _ ⟨final, flag, declaredF, covered, stack, provenance⟩ =>
-        ⟨final, flag, by rw [hΓ]; exact declaredF, covered, stack.mono ord, provenance⟩)
-        (fun _ e live => (e live).mono ord)⟩
-  · rw [hΓ] at declared
-    exact (h.code hx hr hm hp ty declared).mono ord
-
-include ord back in
-theorem storesOk_tok {root : ProgramSource} (hΡ : w'.Ρ = w.Ρ) (hPi : w'.«Π» = w.«Π») {e : Expect}
-    {s : Stores} (off : ∀ o ∈ s.deferreds.due, (o.waiter, o.token) ≠ key)
-    (h : StoresOk (preds root) w e s) : StoresOk (preds root) w' e s := by
-  obtain ⟨c0, c1, ⟨c2⟩, ⟨c3⟩, c4, c5⟩ := h
-  refine ⟨⟨fun o ho ty declared => ?_, MemoTableTyped.mono ord (PromiseTableOk.memo c0)⟩,
-    fun i v hv ty declared => ?_,
-    ⟨fun i cell hc a e' declared c hcomp => ?_⟩, ⟨fun entry he => ?_⟩, fun mm hm => ?_, c5⟩
-  · exact completionStrong_mono ord (PromiseTableOk.due c0 o ho ty (back _ _ _ declared (off o ho)))
-  · rw [hΡ] at declared
-    exact fits_mono ord (c1 i v hv ty declared)
-  · rw [hPi] at declared
-    exact completionStrong_mono ord (c2 i cell hc a e' declared c hcomp)
-  · exact ⟨⟨scopeStateOk_world ord (c3 entry he).c0.c0⟩⟩
-  · exact ⟨fun v0 hv => ⟨finNameOk_world ord ((c4 mm hm).c0 v0 hv).c0⟩⟩
-
-end World
-
 /-! ## The token transport -/
 
 /-- A key below the counter is not the fresh key. -/
@@ -242,7 +57,7 @@ theorem commandOwner_bump (M : RState) (k : Nat) :
 
 /-- The bumped counter keeps every lookup: the fibers, the races and the store are the old ones. -/
 theorem obsView_bump (m : RState) (k : Nat) : ObsView m { m with nextToken := k } :=
-  ObsView.ofLookup (fun _ => rfl) (fun _ => rfl) (fun _ h => h)
+  ViewAt.ofLookup (fun _ => rfl) (fun _ => rfl) (fun _ h => h)
 
 /-- **A fresh token declared keeps `I`**: the counter bumped and the world declaring the old counter
 at fiber `n` (declared). Every key a negative token read sits at is internal or queued, so below the
@@ -261,6 +76,8 @@ theorem configTyped_token {root : ProgramSource} {rootTy : EffTy} {w : World} {m
       (id, t) ≠ (n, m.nextToken) → w.Θ id t = some ty' := by
     intro id t ty' h ne
     rwa [addToken_Θ_other ne] at h
+  have later : LaterWorld (fun _ => True) (· ≠ (n, m.nextToken)) w (w.addToken n m.nextToken ty) :=
+    ⟨ord, fun _ _ h _ => h, back⟩
   have below : ∀ {id : FiberId} {t : Nat}, t < m.nextToken → (id, t) ≠ (n, m.nextToken) :=
     fun lt => key_ne_of_lt lt
   have internal : ∀ k ∈ Guard.internalKeys m, k ≠ (n, m.nextToken) :=
@@ -269,10 +86,10 @@ theorem configTyped_token {root : ProgramSource} {rootTy : EffTy} {w : World} {m
   have view : ObsView m m' := obsView_bump m _
   have bump : m.nextToken ≤ m'.nextToken := Nat.le_succ _
   refine ⟨ord, machineTyped_of ?_ (fun x hx => fiberTyped_transport
-      (fiberTyped_tok ord hΓ back (fun k hk => internal k (fiberKeys_internal hx hk))
+      (fiberTyped_later later trivial (fun k hk => internal k (fiberKeys_internal hx hk))
         (typed.machine.fiber hx)) view (Nat.le_refl _) bump),
     readCode_races (m := m) rfl (racesKept_of_eq fun _ => rfl) (readCode_world ord hΓ typed.code),
-    queueOk_transport (queueOk_tok ord hΓ back typed.queue
+    queueOk_transport (queueOk_later later typed.queue (fun _ _ _ _ _ => trivial)
       (fun k hk => below (typed.queue.keys.below k hk))) view (Nat.le_refl _)
       (fun _ _ h => h) (fun c _ h => commandDelivery_mono (m := m) (m' := m') (leHost_refl _) (fun _ _ d => d)
         (racesKept_of_eq fun _ => rfl) (fun _ _ => rfl) h) (fun _ _ _ h => h) bump⟩
@@ -299,8 +116,8 @@ theorem configTyped_token {root : ProgramSource} {rootTy : EffTy} {w : World} {m
       rootDeclared := wide.rootDeclared
       races := fun r hr => by
         obtain ⟨resultTy, payload⟩ := wide.races r hr
-        exact ⟨resultTy, racePayload_tok ord payload⟩
-      stores := storesOk_tok ord back rfl rfl
+        exact ⟨resultTy, racePayload_mono ord payload⟩
+      stores := storesOk_later later rfl rfl
         (fun o ho => internal _ (by
           rw [internalKeys_fibers]
           exact List.mem_append_left _ (List.mem_append_left _
@@ -320,6 +137,327 @@ theorem configTyped_token {root : ProgramSource} {rootTy : EffTy} {w : World} {m
       liveBelow := wide.liveBelow
       sourceWF := wide.sourceWF
       types := wide.types }
+
+/-! ## The park on the fresh token, shared by the park clauses -/
+
+/-- **The park on the fresh token keeps `I`** (every park clause's shared shape, no deferred
+interrupt): the evaluated fiber becomes idle and parked on `m.nextToken`, declared at `tin`
+(`configTyped_token`), with one pending record there; its frame's stack meets `tin`. Its dispatcher
+may gain tasks typed at the new world, and the fresh key. The current code may make an external
+request at the fresh key, unless the dispatcher holds it: no internal or queued key meets it. -/
+theorem Evaluating.park_fresh {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
+    {rest : List RCmd} {f : RFiber} {y : Bool} (ev : Evaluating root rootTy w m rest f y)
+    (tin : EffTy) (row : Env.Requirement) (flag : Bool) (covered : f.context.services.Satisfies row)
+    (fr : RSaved) (d : Dispatcher EffName EffThunk Val Err Defect FiberId Ann RProgram)
+    (p : RPending)
+    (stack : ∀ ty, w.Γ f.id = some ty → MHostStack root w (m.update f) f.id
+      (((tin, row, row) : AmbientPosition), fr.interruptible) (finalPos ty flag) fr.stack)
+    (prov : InterruptProvenance fr) (ptoken : p.token = m.nextToken)
+    (ptargets : ∀ id ∈ p.remaining, id.value < m.nextId)
+    (marker : raceRegistrationR fr.current = none)
+    (tasks : ∀ b ∈ d.buckets, ∀ t ∈ b.tasks, (∃ b' ∈ f.dispatcher.buckets, t ∈ b'.tasks) ∨
+      TaskOk (preds root) (w.addToken f.id m.nextToken tin) Expect.root t)
+    (keys : ∀ k ∈ Guard.bucketKeys d.buckets, k ∈ Guard.bucketKeys f.dispatcher.buckets ∨
+      (k = (f.id, m.nextToken) ∧ externalRequestR fr.current = none)) :
+    w.leHost (w.addToken f.id m.nextToken tin) ∧
+      ConfigTyped root rootTy (w.addToken f.id m.nextToken tin)
+        (({ (m.update f) with nextToken := m.nextToken + 1 } : RState).update
+          { f with frame := fr, dispatcher := d, parked := .withGuard m.nextToken,
+                   pending := f.pending ++ [p], running := false }) rest := by
+  let M0 : RState := m.update f
+  let tok : Nat := m.nextToken
+  let M1 : RState := { M0 with nextToken := tok + 1 }
+  let w1 : World := w.addToken f.id tok tin
+  let g : RFiber := { f with frame := fr, dispatcher := d, parked := .withGuard tok,
+                             pending := f.pending ++ [p], running := false }
+  have hmem : f ∈ M0.fibers := rfiber?_mem ev.look
+  have old : FiberTyped root w M0 f := ev.typed.machine.fiber hmem
+  have wide := ev.typed.machine.wide
+  have notParked : f.parked = .notParked := old.notParked ev.running
+  have live : f.exit = none := old.live ev.running
+  have hpend : f.pending = [] := old.pending ev.running
+  obtain ⟨ty, declared⟩ := ev.declared
+  have same : ∀ ty', w.Γ f.id = some ty' → ty' = ty :=
+    fun _ h => Option.some.inj (h.symm.trans declared)
+  obtain ⟨ord, bumped⟩ := configTyped_token (configTyped_tail ev.typed)
+    (show (w.Γ f.id).isSome = true by rw [declared]; rfl) tin
+  have later : LaterWorld (fun _ => True) (· ≠ (f.id, tok)) w w1 :=
+    ⟨ord, fun _ _ h _ => h, fun id t ty' h ne => by rwa [addToken_Θ_other ne] at h⟩
+  have internal : ∀ k ∈ Guard.fiberKeys f, k ≠ (f.id, tok) :=
+    fun k hk => key_ne_of_lt (wide.keysBelow k (fiberKeys_internal hmem hk))
+  have hf1 : M1.fiber? f.id = some f := ev.look
+  have free1 : f.id ∉ rest.filterMap (Guard.commandOwner M1) := by
+    rw [commandOwner_bump]
+    exact owner_free ev.typed.queue rfl
+  obtain ⟨_, _, c2, c3, ⟨c4⟩, c5⟩ := runFiberOk_later later trivial internal old.ok
+  have tasksOk : ∀ b ∈ d.buckets, ∀ t ∈ b.tasks, TaskOk (preds root) w1 Expect.root t :=
+    fun b hb t ht => (tasks b hb t ht).elim (fun ⟨b', hb', ht'⟩ => (c4 b' hb').c0 t ht') id
+  have lookG : (M1.update g).fiber? g.id = some g := rfiber?_update_self hf1 rfl
+  have hpOf : g.pending = [p] := by
+    show f.pending ++ [p] = [p]
+    rw [hpend]
+    rfl
+  have weakOff : PendingWeakerOff tok f.pending g.pending := by
+    rw [hpOf, hpend]
+    have single := pendingWeakerOff_single p
+    rwa [ptoken] at single
+  have viewOff : ViewAt (· ≠ (g.id, tok)) M1 (M1.update g) := viewAt_park (g := g) hf1 rfl weakOff
+  have stackG : ∀ ty', w1.Γ g.id = some ty' → MHostStack root w1 (M1.update g) g.id
+      (((tin, row, row) : AmbientPosition), g.frame.interruptible) (finalPos ty' flag) g.frame.stack :=
+    fun ty' d' => ((stack ty' d').mono ord).races (racesKept_of_eq (m := M0) fun _ => rfl)
+  have tokenOf : ∀ token, g.parked = .withGuard token → token = tok := by
+    intro token h
+    have h' : Parked.withGuard tok = .withGuard token := h
+    injection h' with e
+    exact e.symm
+  have declaredG : w1.Θ g.id tok = some tin := addToken_Θ_self
+  have pendOk : ∀ q ∈ g.pending, (w1.Θ g.id q.token).isSome = true := by
+    intro q hq
+    rw [hpOf, List.mem_singleton] at hq
+    subst hq
+    rw [ptoken]
+    show (w1.Θ g.id tok).isSome = true
+    rw [declaredG]
+    rfl
+  have fresh : FiberTyped root w1 (M1.update g) g :=
+    { ok := ⟨⟨fun ty' d' => ⟨_, flag, MPositionStack.of_host (stackG ty' d'), prov⟩⟩,
+        fun q hq => ⟨g.id, pendOk q hq⟩, c2, c3, ⟨fun b hb => ⟨tasksOk b hb⟩⟩, c5⟩
+      delivery := fun token h => by
+        rw [tokenOf token h]
+        exact ⟨tin, row, declaredG, ty, flag, declared, covered, stackG ty declared, prov⟩
+      below := old.below
+      pendingShape := by
+        show ∃ q, g.pending = [q] ∧ q.token = tok
+        exact ⟨p, hpOf, ptoken⟩
+      parkedIdle := fun _ => rfl
+      parkedBelow := fun token h => by
+        rw [tokenOf token h]
+        exact Nat.lt_succ_self _
+      exited := fun hx => by
+        rw [show g.exit = none from live] at hx
+        cases hx
+      exitedStack := fun hx => by
+        rw [show g.exit = none from live] at hx
+        cases hx
+      deferredCause := prov.deferred
+      pendingOwner := pendOk
+      observers := fun o ho => storedObserverOk_move (leHost_refl _) viewOff o
+        (countdown_off fun hk => internal _ (List.mem_append_left _ (List.mem_flatMap.mpr ⟨o, ho, hk⟩)) rfl)
+        (storedObserverOk_move ord (obsView_bump M0 _) o (fun _ _ _ => trivial) (old.observers o ho))
+      registration := fun _ h => by
+        change raceRegistrationR fr.current = some _ at h
+        rw [marker] at h
+        cases h
+      code := fun _ _ _ hp => nomatch hp
+      tokens := fun token h => by
+        rw [tokenOf token h, declaredG]
+        rfl
+      raceObservers := old.raceObservers
+      targetsBelow := fun q hq id hid => by
+        rw [hpOf, List.mem_singleton] at hq
+        subst hq
+        exact ptargets id hid
+      observersBelow := old.observersBelow
+      children := old.children }
+  have requests : ∀ tok' r, requestOfR (M1.update g) g.id tok' = some r →
+      requestOfR M1 f.id tok' = some r ∨ (tok' < M1.nextToken ∧
+        (g.id, tok') ∉ Guard.internalKeys (M1.update g) ∧ (g.id, tok') ∉ rest.flatMap Guard.commandKeys) := by
+    intro tok' r hr
+    by_cases hp : g.parked = .withGuard tok'
+    · rw [requestOfR_of_parked lookG hp] at hr
+      change externalRequestR fr.current = some r at hr
+      rw [tokenOf tok' hp]
+      refine .inr ⟨Nat.lt_succ_self _, fun hk => ?_, fun hk => ?_⟩
+      · rcases List.mem_append.mp (internalKeys_rupdate M1 g hk) with hold | hnew
+        · exact Nat.lt_irrefl _ (wide.keysBelow _ hold)
+        · unfold Guard.fiberKeys at hnew
+          rcases List.mem_append.mp hnew with ho | hb
+          · exact Nat.lt_irrefl _ (wide.keysBelow _ (fiberKeys_internal hmem (List.mem_append_left _ ho)))
+          · rcases keys _ hb with hold | ⟨_, none⟩
+            · exact Nat.lt_irrefl _
+                (wide.keysBelow _ (fiberKeys_internal hmem (List.mem_append_right _ hold)))
+            · rw [none] at hr
+              cases hr
+      · obtain ⟨c, hc, hkc⟩ := List.mem_flatMap.mp hk
+        exact Nat.lt_irrefl _ (ev.typed.queue.keys.below _
+          (List.mem_flatMap.mpr ⟨c, List.mem_cons_of_mem _ hc, hkc⟩))
+    · rw [requestOfR_of_not_parked lookG hp] at hr
+      cases hr
+  have keysG : ∀ k ∈ Guard.fiberKeys g, k ∈ Guard.internalKeys M1 ∨
+      (k.2 < M1.nextToken ∧ requestOfR M1 k.1 k.2 = none) := by
+    intro k hk
+    unfold Guard.fiberKeys at hk
+    rcases List.mem_append.mp hk with ho | hb
+    · exact Or.inl (fiberKeys_internal hmem (List.mem_append_left _ ho))
+    · rcases keys k hb with hold | ⟨rfl, _⟩
+      · exact Or.inl (fiberKeys_internal hmem (List.mem_append_right _ hold))
+      · refine Or.inr ⟨Nat.lt_succ_self _, requestOfR_of_not_parked hf1 ?_⟩
+        rw [notParked]
+        exact fun h => nomatch h
+  exact ⟨ord, configTyped_rupdate_park (g := g) bumped hf1 rfl weakOff
+    (fun x hx o ho hk => key_ne_of_lt (n := g.id) (t := tok)
+      (wide.keysBelow _ (fiberKeys_internal hx (List.mem_append_left _
+        (List.mem_flatMap.mpr ⟨o, ho, hk⟩)))) rfl)
+    (fun s e o ho hk => key_ne_of_lt (ev.typed.queue.keys.below _
+      (List.mem_flatMap.mpr ⟨.observe s e o, List.mem_cons_of_mem _ ho, hk⟩)) rfl)
+    free1 keysG requests
+    (fun c hc h => commandAuthority_unowned (g := g) hf1 rfl live free1
+      bumped.queue.registration c hc h)
+    (fun h => Bool.noConfusion h) fresh⟩
+
+/-- `configTyped_cons_loop` for a fiber whose read code is `ReadOk` at the new queue (the stack
+half alone when a deferred interrupt makes the loop top replace its code, decisions 2026-10-02). -/
+theorem configTyped_cons_loop_read {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
+    {q : List RCmd} (typed : ConfigTyped root rootTy w m q) {f : RFiber}
+    (hf : m.fiber? f.id = some f) (running : f.running = true) (parked : f.parked = .notParked)
+    (free : f.id ∉ q.filterMap (Guard.commandOwner m)) (yielding : Bool)
+    (code : raceRegistrationR f.frame.current = none → ∀ ty, w.Γ f.id = some ty →
+      ReadOk root w m (.loop f.id yielding :: q) f ty) :
+    ConfigTyped root rootTy w m (.loop f.id yielding :: q) := by
+  have wide := typed.machine.wide
+  refine ⟨typed.machine, ?_, queueOk_cons ?_ typed.queue⟩
+  · intro x hx run reads marker ty declared
+    by_cases same : x.id = f.id
+    · have xf : x = f := rfiber?_same hf (rfiber?_of_mem wide.fiberIds hx) same
+      rw [xf] at marker declared ⊢
+      exact code marker ty declared
+    · obtain ⟨y, r⟩ := reads
+      refine (typed.code x hx run ⟨y, ?_⟩ marker ty declared).cons fun y' h => ?_
+      rotate_left
+      · cases h
+      rcases r with r | r
+      · rcases List.mem_cons.mp r with h | h
+        · injection h with hid _
+          exact absurd hid same
+        · exact Or.inl h
+      · rcases List.mem_cons.mp r with h | h
+        · cases h
+        · exact Or.inr h
+  · refine ⟨trivial, ⟨f, hf, running, parked⟩, trivial, ?_, trivial, (fun _ h => nomatch h),
+      (fun _ _ _ _ h => nomatch h), (fun _ _ _ h => nomatch h), (fun _ _ h => nomatch h),
+      (fun _ _ _ h => nomatch h), (fun _ _ _ _ _ h => nomatch h), (fun _ _ _ h => nomatch h)⟩
+    intro o owner
+    cases owner
+    exact free
+
+/-- **A park cleared by a deferred interrupt keeps `I`** (`settle`'s deferred arm over the park
+clauses): the evaluated fiber took the fresh token (declared at `tin`), its frame `fr` saved over a
+stack meeting `tin`; the park and its record are cleared and the same entry continues with `loop`,
+whose top replaces the current code with the recorded failure, so the read is the stack half
+(`ReadOk`). The dispatcher gains what `Evaluating.park_fresh` lets it gain. -/
+theorem Evaluating.unpark_fresh {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
+    {rest : List RCmd} {f : RFiber} {y : Bool} (ev : Evaluating root rootTy w m rest f y)
+    (tin : EffTy) (row : Env.Requirement) (flag : Bool) (covered : f.context.services.Satisfies row)
+    (fr : RSaved) (d : Dispatcher EffName EffThunk Val Err Defect FiberId Ann RProgram)
+    (stack : ∀ ty, w.Γ f.id = some ty → MHostStack root w (m.update f) f.id
+      (((tin, row, row) : AmbientPosition), fr.interruptible) (finalPos ty flag) fr.stack)
+    (prov : InterruptProvenance fr) (frdef : fr.deferredInterrupt = true)
+    (marker : raceRegistrationR fr.current = none)
+    (tasks : ∀ b ∈ d.buckets, ∀ t ∈ b.tasks, (∃ b' ∈ f.dispatcher.buckets, t ∈ b'.tasks) ∨
+      TaskOk (preds root) (w.addToken f.id m.nextToken tin) Expect.root t)
+    (keys : ∀ k ∈ Guard.bucketKeys d.buckets, k ∈ Guard.bucketKeys f.dispatcher.buckets ∨
+      (k = (f.id, m.nextToken) ∧ externalRequestR fr.current = none)) (y' : Bool) :
+    w.leHost (w.addToken f.id m.nextToken tin) ∧
+      ConfigTyped root rootTy (w.addToken f.id m.nextToken tin)
+        (({ (m.update f) with nextToken := m.nextToken + 1 } : RState).update
+          { f with frame := fr, dispatcher := d, parked := .notParked, pending := [] }) (.loop f.id y' :: rest) := by
+  let M0 : RState := m.update f
+  let tok : Nat := m.nextToken
+  let M1 : RState := { M0 with nextToken := tok + 1 }
+  let w1 : World := w.addToken f.id tok tin
+  let g : RFiber := { f with frame := fr, dispatcher := d, parked := .notParked, pending := [] }
+  have hmem : f ∈ M0.fibers := rfiber?_mem ev.look
+  have old : FiberTyped root w M0 f := ev.typed.machine.fiber hmem
+  have wide := ev.typed.machine.wide
+  have notParked : f.parked = .notParked := old.notParked ev.running
+  have live : f.exit = none := old.live ev.running
+  obtain ⟨ty, declared⟩ := ev.declared
+  have same : ∀ ty', w.Γ f.id = some ty' → ty' = ty :=
+    fun _ h => Option.some.inj (h.symm.trans declared)
+  obtain ⟨ord, bumped⟩ := configTyped_token (configTyped_tail ev.typed)
+    (show (w.Γ f.id).isSome = true by rw [declared]; rfl) tin
+  have later : LaterWorld (fun _ => True) (· ≠ (f.id, tok)) w w1 :=
+    ⟨ord, fun _ _ h _ => h, fun id t ty' h ne => by rwa [addToken_Θ_other ne] at h⟩
+  have internal : ∀ k ∈ Guard.fiberKeys f, k ≠ (f.id, tok) :=
+    fun k hk => key_ne_of_lt (wide.keysBelow k (fiberKeys_internal hmem hk))
+  have hf1 : M1.fiber? f.id = some f := ev.look
+  have free1 : f.id ∉ rest.filterMap (Guard.commandOwner M1) := by
+    rw [commandOwner_bump]
+    exact owner_free ev.typed.queue rfl
+  obtain ⟨_, _, c2, c3, ⟨c4⟩, c5⟩ := runFiberOk_later later trivial internal old.ok
+  have tasksOk : ∀ b ∈ d.buckets, ∀ t ∈ b.tasks, TaskOk (preds root) w1 Expect.root t :=
+    fun b hb t ht => (tasks b hb t ht).elim (fun ⟨b', hb', ht'⟩ => (c4 b' hb').c0 t ht') id
+  have lookG : (M1.update g).fiber? g.id = some g := rfiber?_update_self hf1 rfl
+  have stackG : ∀ ty', w1.Γ g.id = some ty' → MHostStack root w1 (M1.update g) g.id
+      (((tin, row, row) : AmbientPosition), g.frame.interruptible) (finalPos ty' flag) g.frame.stack :=
+    fun ty' d' => ((stack ty' d').mono ord).races (racesKept_of_eq (m := M0) fun _ => rfl)
+  have cleared : PendingWeaker f.pending g.pending := fun _ _ h => nomatch h
+  have view : ObsView M1 (M1.update g) := obsView_rupdate hf1 rfl cleared
+  have fresh : FiberTyped root w1 (M1.update g) g :=
+    { ok := ⟨⟨fun ty' d' => ⟨_, flag, MPositionStack.of_host (stackG ty' d'), prov⟩⟩,
+        (fun _ hp => nomatch hp), c2, c3, ⟨fun b hb => ⟨tasksOk b hb⟩⟩, c5⟩
+      delivery := fun _ h => nomatch h
+      below := old.below
+      pendingShape := rfl
+      parkedIdle := fun h => absurd rfl h
+      parkedBelow := fun _ h => nomatch h
+      exited := fun hx => by
+        rw [show g.exit = none from live] at hx
+        cases hx
+      exitedStack := fun hx => by
+        rw [show g.exit = none from live] at hx
+        cases hx
+      deferredCause := prov.deferred
+      pendingOwner := fun _ hp => nomatch hp
+      observers := fun o ho => storedObserverOk_view view o
+        (storedObserverOk_move ord (obsView_bump M0 _) o (fun _ _ _ => trivial) (old.observers o ho))
+      registration := fun _ h => by
+        change raceRegistrationR fr.current = some _ at h
+        rw [marker] at h
+        cases h
+      code := fun _ h => by
+        rw [show g.running = true from ev.running] at h
+        cases h
+      tokens := fun _ h => nomatch h
+      raceObservers := old.raceObservers
+      targetsBelow := fun _ hp => nomatch hp
+      observersBelow := old.observersBelow
+      children := old.children }
+  have noRequest : ∀ tok' r, requestOfR (M1.update g) g.id tok' = some r →
+      requestOfR M1 f.id tok' = some r := by
+    intro tok' r hr
+    rw [requestOfR_of_not_parked lookG (fun h => nomatch h)] at hr
+    cases hr
+  have keysG : ∀ k ∈ Guard.fiberKeys g, k ∈ Guard.internalKeys M1 ∨
+      (k.2 < M1.nextToken ∧ requestOfR M1 k.1 k.2 = none) := by
+    intro k hk
+    unfold Guard.fiberKeys at hk
+    rcases List.mem_append.mp hk with ho | hb
+    · exact Or.inl (fiberKeys_internal hmem (List.mem_append_left _ ho))
+    · rcases keys k hb with hold | ⟨rfl, _⟩
+      · exact Or.inl (fiberKeys_internal hmem (List.mem_append_right _ hold))
+      · refine Or.inr ⟨Nat.lt_succ_self _, requestOfR_of_not_parked hf1 ?_⟩
+        rw [notParked]
+        exact fun h => nomatch h
+  have edited := configTyped_rupdate_owner (g := g) bumped hf1 rfl cleared free1
+    keysG noRequest
+    (fun c hc h => commandAuthority_flags (g := g) hf1 rfl rfl notParked.symm rfl free1 c hc h)
+    (fun _ reads => by
+      obtain ⟨y'', r⟩ := reads
+      rcases r with r | r
+      · exact (free1 (List.mem_filterMap.mpr ⟨_, r, rfl⟩)).elim
+      · exact (free1 (List.mem_filterMap.mpr ⟨_, r, rfl⟩)).elim) fresh
+  have freeG : g.id ∉ rest.filterMap (Guard.commandOwner (M1.update g)) := by
+    rw [commandOwner_update]
+    exact free1
+  exact ⟨ord, configTyped_cons_loop_read edited lookG ev.running rfl freeG y' (fun _ ty' d' =>
+    Or.inr ⟨frdef, fun y'' hy => by
+      rcases List.mem_cons.mp hy with h | h
+      · cases h
+      · exact free1 (List.mem_filterMap.mpr ⟨_, h, rfl⟩), row,
+      (((tin, row, row) : AmbientPosition), g.frame.interruptible), flag, covered, rfl,
+      Row.subset_refl _, (Row.subset_refl row : AmbientPosition.WF ((tin, row, row) : AmbientPosition)),
+      stackG ty' d', prov⟩)⟩
 
 /-! ## `yieldNow`: a park on the fresh token, its resume posted on the fiber's own dispatcher -/
 
@@ -347,37 +485,7 @@ theorem clause_yieldNow (root : ProgramSource) (rootTy : EffTy) (priority : Nat)
     FiberClauseKeeps root rootTy (.yieldNow priority) := by
   intro w m rest f y next ev hc
   rw [evaluateFiberR_yieldNow]
-  let M0 : RState := m.update f
-  let tok : Nat := m.nextToken
-  let M1 : RState := { M0 with nextToken := tok + 1 }
-  let w1 : World := w.addToken f.id tok (EffTy.pure .unit)
-  let task : RTask := .resume f.id tok (.pure (.success .unit))
-  have hmem : f ∈ M0.fibers := rfiber?_mem ev.look
-  have old : FiberTyped root w M0 f := ev.typed.machine.fiber hmem
-  have wide := ev.typed.machine.wide
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [ev.running] at idle
-      cases idle
-  have live : f.exit = none := by
-    cases hx : f.exit with
-    | none => rfl
-    | some _ =>
-      have stopped := (old.exited (by rw [hx]; rfl)).2
-      rw [ev.running] at stopped
-      cases stopped
-  have hpend : f.pending = [] := by
-    have shape := old.pendingShape
-    unfold Guard.PendingShape at shape
-    rw [notParked] at shape
-    exact shape
-  -- the code and stack at the evaluated state
   obtain ⟨ty, declared⟩ := ev.declared
-  have same : ∀ ty', w.Γ f.id = some ty' → ty' = ty :=
-    fun _ h => Option.some.inj (h.symm.trans declared)
   obtain ⟨row, ⟨q, b⟩, flag, covered, bit, current, stack, prov⟩ := ev.code (by rw [hc]; rfl) ty declared
   change b = f.frame.interruptible at bit
   subst bit
@@ -385,53 +493,38 @@ theorem clause_yieldNow (root : ProgramSource) (rootTy : EffTy) (priority : Nat)
   rw [hc] at current
   obtain ⟨_, _, typedNext, entry, wf⟩ := ambientProg_fiber_inv current (fun _ h => nomatch h)
     (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  let p : MachinePos :=
-    ((((⟨.unit, .never, Env.Requirement.empty⟩ : EffTy), row, row) : AmbientPosition), f.frame.interruptible)
-  have hstack : MHostStack root w M0 f.id p (finalPos ty flag) (.answer (seqR next) :: f.frame.stack) :=
-    .cons (.inl (Evaluating.unitAnswerFrame (fun w' o ans post => typedNext w' o ans post) entry wf))
-      stack
-  -- the token transport
-  obtain ⟨ord, bumped⟩ := configTyped_token (configTyped_tail ev.typed)
-    (show (w.Γ f.id).isSome = true by rw [declared]; rfl) (EffTy.pure .unit)
-  have back : ∀ id t ty', w1.Θ id t = some ty' → (id, t) ≠ (f.id, tok) → w.Θ id t = some ty' :=
-    fun id t ty' h ne => by rwa [addToken_Θ_other ne] at h
-  have internal : ∀ k ∈ Guard.fiberKeys f, k ≠ (f.id, tok) :=
-    fun k hk => key_ne_of_lt (wide.keysBelow k (fiberKeys_internal hmem hk))
-  have hf1 : M1.fiber? f.id = some f := ev.look
-  have freeM0 : f.id ∉ rest.filterMap (Guard.commandOwner M0) := owner_free ev.typed.queue rfl
-  have free1 : f.id ∉ rest.filterMap (Guard.commandOwner M1) := by
-    rw [commandOwner_bump]
-    exact freeM0
+  let tok : Nat := m.nextToken
+  let w1 : World := w.addToken f.id tok (EffTy.pure .unit)
+  let task : RTask := .resume f.id tok (.pure (.success .unit))
+  let fr : RSaved := { f.frame with current := .pure (.success .unit),
+                                    stack := .answer (seqR next) :: f.frame.stack }
+  let d := f.dispatcher.enqueue priority task
+  let pend : RPending := ⟨tok, none, [], [], .void, false⟩
+  have saved : ∀ ty', w.Γ f.id = some ty' → MHostStack root w (m.update f) f.id
+      (((EffTy.pure .unit, row, row) : AmbientPosition), fr.interruptible) (finalPos ty' flag) fr.stack :=
+    fun ty' d' => by
+      rw [Option.some.inj (d'.symm.trans declared)]
+      exact .cons (.inl (Evaluating.unitAnswerFrame (fun w' o ans post => typedNext w' o ans post) entry wf))
+        stack
   have taskOk : ResumeCode root w1 f.id tok (.pure (.success .unit)) := by
-    intro ty' d row'
-    rw [addToken_Θ_self] at d
-    cases d
+    intro ty' d' row'
+    rw [addToken_Θ_self] at d'
+    cases d'
     exact .pure (ambientExit_const (strongExit_success w1 _ _ trivial))
       ⟨Row.subset_refl _, Row.subset_refl _⟩
-  have okF : RunFiberOk (preds root) w1 Expect.root f := runFiberOk_tok ord rfl back internal old.ok
-  obtain ⟨_, _, c2, c3, ⟨c4⟩, c5⟩ := okF
-  have dispatcherOk : ∀ b ∈ (f.dispatcher.enqueue priority task).buckets, ∀ t ∈ b.tasks,
-      TaskOk (preds root) w1 Expect.root t := by
-    intro b hb t ht
-    rcases mem_insert_tasks hb ht with rfl | ⟨b', hb', ht'⟩
-    · exact taskOk
-    · exact (c4 b' hb').c0 t ht'
-  have keysG : ∀ (g : RFiber), g.observers = f.observers →
-      g.dispatcher = f.dispatcher.enqueue priority task →
-      ∀ k ∈ Guard.fiberKeys g, k ∈ Guard.internalKeys M1 ∨
-        (k.2 < M1.nextToken ∧ requestOfR M1 k.1 k.2 = none) := by
-    intro g hobs hdisp k hk
-    unfold Guard.fiberKeys at hk
-    rw [hobs, hdisp] at hk
-    rcases List.mem_append.mp hk with ho | hb
-    · exact Or.inl (fiberKeys_internal hmem (List.mem_append_left _ ho))
-    · rcases List.mem_append.mp (bucketKeys_insert hb) with hold | hnew
-      · exact Or.inl (fiberKeys_internal hmem (List.mem_append_right _ hold))
-      · rw [show Guard.taskKeys task = [(f.id, tok)] from rfl, List.mem_singleton] at hnew
-        subst hnew
-        refine Or.inr ⟨Nat.lt_succ_self _, requestOfR_of_not_parked hf1 ?_⟩
-        rw [notParked]
-        exact fun h => nomatch h
+  have tasks : ∀ b ∈ d.buckets, ∀ t ∈ b.tasks, (∃ b' ∈ f.dispatcher.buckets, t ∈ b'.tasks) ∨
+      TaskOk (preds root) w1 Expect.root t := fun b hb t ht => by
+    rcases mem_insert_tasks hb ht with rfl | old
+    · exact .inr taskOk
+    · exact .inl old
+  have keys : ∀ k ∈ Guard.bucketKeys d.buckets, k ∈ Guard.bucketKeys f.dispatcher.buckets ∨
+      (k = (f.id, tok) ∧ externalRequestR fr.current = none) := fun k hk => by
+    rcases List.mem_append.mp (bucketKeys_insert hk) with hold | hnew
+    · exact .inl hold
+    · rw [show Guard.taskKeys task = [(f.id, tok)] from rfl, List.mem_singleton] at hnew
+      exact .inr ⟨hnew, rfl⟩
+  obtain ⟨ord, parked⟩ := ev.park_fresh (EffTy.pure .unit) row flag covered fr d pend saved
+    ⟨prov.recorded, prov.deferred⟩ rfl (fun _ hid => nomatch hid) rfl tasks keys
   show SettlesTyped root rootTy w f.id rest (prepareIterR ⟨_, yieldFiber f next tok priority, y, .parked, [], []⟩)
   refine ⟨w1, ord, ?_⟩
   show ConfigTyped root rootTy w1
@@ -445,164 +538,16 @@ theorem clause_yieldNow (root : ProgramSource) (rootTy : EffTy) (priority : Nat)
   · -- a deferred interrupt: the park cleared, the same entry continues (`:662-667`)
     rename_i hdef
     let g : RFiber := { yieldFiber f next tok priority with parked := .notParked, pending := [] }
-    have lookG : (M1.update g).fiber? g.id = some g := rfiber?_update_self hf1 rfl
-    have stackG : ∀ ty', w1.Γ g.id = some ty' →
-        MHostStack root w1 (M1.update g) g.id p (finalPos ty' flag) g.frame.stack := by
-      intro ty' d
-      rw [same ty' d]
-      exact (hstack.mono ord).races (racesKept_of_eq (m := M0) fun _ => rfl)
-    have pG : InterruptProvenance g.frame := ⟨prov.recorded, prov.deferred⟩
-    have codeG : ∀ ty', w1.Γ g.id = some ty' → MCodeOk root w1 (M1.update g) g ty' :=
-      fun ty' d => ⟨row, p, flag, covered, rfl,
-        .pure (ambientExit_const (strongExit_success w1 _ _ trivial)) ⟨Row.subset_refl _, Row.subset_refl _⟩,
-        stackG ty' d, pG⟩
-    have cleared : PendingWeaker f.pending g.pending := fun _ _ h => nomatch h
-    have view : ObsView M1 (M1.update g) := obsView_rupdate hf1 rfl cleared
-    have fresh : FiberTyped root w1 (M1.update g) g :=
-      { ok := ⟨⟨fun ty' d => ⟨_, flag, MPositionStack.of_host (stackG ty' d), pG⟩⟩,
-          (fun _ hp => nomatch hp), c2, c3, ⟨fun b hb => ⟨fun t ht => dispatcherOk b hb t ht⟩⟩, c5⟩
-        delivery := fun _ h => nomatch h
-        below := old.below
-        pendingShape := rfl
-        parkedIdle := fun h => absurd rfl h
-        parkedBelow := fun _ h => nomatch h
-        exited := fun hx => by
-          rw [show g.exit = none from live] at hx
-          cases hx
-        exitedStack := fun hx => by
-          rw [show g.exit = none from live] at hx
-          cases hx
-        deferredCause := old.deferredCause
-        pendingOwner := fun _ hp => nomatch hp
-        observers := fun o ho => storedObserverOk_view view o
-          (storedObserverOk_view (obsView_bump M0 _) o (storedObserverOk_tok ord o (old.observers o ho)))
-        registration := fun _ h => nomatch h
-        code := fun _ h => by
-          rw [show g.running = true from ev.running] at h
-          cases h
-        tokens := fun _ h => nomatch h
-        raceObservers := old.raceObservers
-        targetsBelow := fun _ hp => nomatch hp
-        observersBelow := old.observersBelow
-        children := old.children }
-    have noRequest : ∀ tok' r, requestOfR (M1.update g) g.id tok' = some r →
-        requestOfR M1 f.id tok' = some r := by
-      intro tok' r hr
-      rw [requestOfR_of_not_parked lookG (fun h => nomatch h)] at hr
-      cases hr
-    have edited := configTyped_rupdate_owner (g := g) bumped hf1 rfl cleared free1
-      (keysG g rfl rfl) noRequest
-      (fun c hc h => commandAuthority_flags (g := g) hf1 rfl rfl notParked.symm rfl free1 c hc h)
-      (fun _ reads => by
-        obtain ⟨y', r⟩ := reads
-        rcases r with r | r
-        · exact (free1 (List.mem_filterMap.mpr ⟨_, r, rfl⟩)).elim
-        · exact (free1 (List.mem_filterMap.mpr ⟨_, r, rfl⟩)).elim) fresh
-    have freeG : g.id ∉ rest.filterMap (Guard.commandOwner (M1.update g)) := by
-      rw [commandOwner_update]
-      exact free1
-    have looped := configTyped_cons_loop edited lookG ev.running rfl freeG y (fun _ => codeG)
-    have final := configTyped_emit (configTyped_congr (m := M1.update g)
-      (m' := (M1.update g).arm f.id) rfl rfl rfl rfl rfl rfl rfl looped) [.parkedOn f.id m.nextToken]
-    refine configTyped_congr (m := ((M1.update g).arm f.id).emit [.parkedOn f.id m.nextToken]) ?_ rfl
-      rfl rfl rfl rfl rfl final
-    exact (congrArg RunMachine.fibers (rupdate_rupdate m (show g.id = f.id from rfl))).symm
+    obtain ⟨_, unparked⟩ := ev.unpark_fresh (EffTy.pure .unit) row flag covered fr d saved
+      ⟨prov.recorded, prov.deferred⟩ hdef rfl tasks keys y
+    exact configTyped_congr (m := ({ (m.update f) with nextToken := tok + 1 } : RState).update g)
+      (congrArg RunMachine.fibers (rupdate_rupdate m (show g.id = f.id from rfl))).symm
+      rfl rfl rfl rfl rfl rfl unparked
   · -- the park: idle on the token, the `void` record, the resume posted
-    rename_i hdef
     let g : RFiber := { yieldFiber f next tok priority with running := false }
-    let pend : RPending := ⟨tok, none, [], [], .void, false⟩
-    have lookG : (M1.update g).fiber? g.id = some g := rfiber?_update_self hf1 rfl
-    have hpOf : g.pending = [pend] := by
-      show f.pending ++ [pend] = [pend]
-      rw [hpend]
-      rfl
-    have weakOff : PendingWeakerOff tok f.pending g.pending := by
-      rw [hpOf, hpend]
-      exact pendingWeakerOff_single pend
-    have viewOff : ObsViewOff (g.id, tok) M1 (M1.update g) := obsViewOff_rupdate (g := g) hf1 rfl weakOff
-    have stackG : ∀ ty', w1.Γ g.id = some ty' →
-        MHostStack root w1 (M1.update g) g.id p (finalPos ty' flag) g.frame.stack := by
-      intro ty' d
-      rw [same ty' d]
-      exact (hstack.mono ord).races (racesKept_of_eq (m := M0) fun _ => rfl)
-    have pG : InterruptProvenance g.frame := ⟨prov.recorded, prov.deferred⟩
-    have tokenOf : ∀ token, g.parked = .withGuard token → token = tok := by
-      intro token h
-      have h' : Parked.withGuard tok = .withGuard token := h
-      injection h' with e
-      exact e.symm
-    have declaredG : w1.Θ g.id tok = some (EffTy.pure .unit) := addToken_Θ_self
-    have pendOk : ∀ p ∈ g.pending, (w1.Θ g.id p.token).isSome = true := by
-      intro p hp
-      rw [hpOf, List.mem_singleton] at hp
-      subst hp
-      show (w1.Θ g.id tok).isSome = true
-      rw [declaredG]
-      rfl
-    have fresh : FiberTyped root w1 (M1.update g) g :=
-      { ok := ⟨⟨fun ty' d => ⟨_, flag, MPositionStack.of_host (stackG ty' d), pG⟩⟩,
-          fun p hp => ⟨g.id, pendOk p hp⟩, c2, c3,
-          ⟨fun b hb => ⟨fun t ht => dispatcherOk b hb t ht⟩⟩, c5⟩
-        delivery := fun token h => by
-          rw [tokenOf token h]
-          obtain ⟨d⟩ : ∃ _ : w1.Γ g.id = some ty, True := ⟨declared, trivial⟩
-          exact ⟨EffTy.pure .unit, row, declaredG, ty, flag, d, covered, stackG ty d, pG⟩
-        below := old.below
-        pendingShape := by
-          show ∃ p, g.pending = [p] ∧ p.token = tok
-          exact ⟨pend, hpOf, rfl⟩
-        parkedIdle := fun _ => rfl
-        parkedBelow := fun token h => by
-          rw [tokenOf token h]
-          exact Nat.lt_succ_self _
-        exited := fun hx => by
-          rw [show g.exit = none from live] at hx
-          cases hx
-        exitedStack := fun hx => by
-          rw [show g.exit = none from live] at hx
-          cases hx
-        deferredCause := old.deferredCause
-        pendingOwner := pendOk
-        observers := fun o ho => storedObserverOk_off viewOff o
-          (fun hk => internal _ (List.mem_append_left _ (List.mem_flatMap.mpr ⟨o, ho, hk⟩)) rfl)
-          (storedObserverOk_view (obsView_bump M0 _) o (storedObserverOk_tok ord o (old.observers o ho)))
-        registration := fun _ h => nomatch h
-        code := fun _ _ _ hp => nomatch hp
-        tokens := fun token h => by
-          rw [tokenOf token h, declaredG]
-          rfl
-        raceObservers := old.raceObservers
-        targetsBelow := fun p hp id hid => by
-          rw [hpOf, List.mem_singleton] at hp
-          subst hp
-          cases hid
-        observersBelow := old.observersBelow
-        children := old.children }
-    have noRequest : ∀ tok' r, requestOfR (M1.update g) g.id tok' = some r →
-        requestOfR M1 f.id tok' = some r := by
-      intro tok' r hr
-      by_cases hp : g.parked = .withGuard tok'
-      · rw [requestOfR_of_parked lookG hp] at hr
-        cases hr
-      · rw [requestOfR_of_not_parked lookG hp] at hr
-        cases hr
-    have edited := configTyped_rupdate_park (g := g) bumped hf1 rfl weakOff
-      (fun x hx o ho hk => internal _ (by
-        have := key_ne_of_lt (n := g.id) (t := tok)
-          (wide.keysBelow _ (fiberKeys_internal hx (List.mem_append_left _
-            (List.mem_flatMap.mpr ⟨o, ho, hk⟩))))
-        exact absurd rfl this) rfl)
-      (fun s e o ho hk => key_ne_of_lt (ev.typed.queue.keys.below _
-        (List.mem_flatMap.mpr ⟨.observe s e o, List.mem_cons_of_mem _ ho, hk⟩)) rfl)
-      free1 (keysG g rfl rfl) noRequest
-      (fun c hc h => commandAuthority_unowned (g := g) hf1 rfl live free1
-        bumped.queue.registration c hc h)
-      (fun h => Bool.noConfusion h) fresh
-    have final := configTyped_emit (configTyped_congr (m := M1.update g)
-      (m' := (M1.update g).arm f.id) rfl rfl rfl rfl rfl rfl rfl edited) [.parkedOn f.id m.nextToken]
-    refine configTyped_congr (m := ((M1.update g).arm f.id).emit [.parkedOn f.id m.nextToken]) ?_ rfl
-      rfl rfl rfl rfl rfl final
-    exact (congrArg RunMachine.fibers (rupdate_rupdate m (show g.id = f.id from rfl))).symm
+    exact configTyped_congr (m := ({ (m.update f) with nextToken := tok + 1 } : RState).update g)
+      (congrArg RunMachine.fibers (rupdate_rupdate m (show g.id = f.id from rfl))).symm
+      rfl rfl rfl rfl rfl rfl parked
 
 /-! ## `await`: an exited target answers at once; a live one parks -/
 
@@ -627,13 +572,7 @@ theorem Evaluating.target_exit {root : ProgramSource} {rootTy : EffTy} {w : Worl
     (hx : t.exit = some exit) : ∀ ty, w.Γ target = some ty → ExitOk w ty exit := by
   obtain ⟨f0, hf0, exit0⟩ := ev.stale
   have hmem : f ∈ (m.update f).fibers := rfiber?_mem ev.look
-  have live : f.exit = none := by
-    cases hfx : f.exit with
-    | none => rfl
-    | some _ =>
-      have stopped := ((ev.typed.machine.fiber hmem).exited (by rw [hfx]; rfl)).2
-      rw [ev.running] at stopped
-      cases stopped
+  have live : f.exit = none := (ev.typed.machine.fiber hmem).live ev.running
   have other : target ≠ f.id := by
     intro same
     rw [same, hf0] at ht
@@ -945,7 +884,7 @@ theorem clause_awaitNewChildren_of_parks (root : ProgramSource) (rootTy : EffTy)
       exact walkAnswer_codeOk (replyTy := .unit) covered stack prov trivial
         (fun w' o ans hv => typedNext w' o ans (fits_unit_inv hv)) entry wf
 
-/-! ## The park on the fresh token, shared by the park branches -/
+/-! ## The cancel frame of a park -/
 
 /-- The park's cancel program (`FiberAction.join`, `countdownPark`: an `AsyncFinalizer` over
 `cancelPark`, `Laws/Program/InterpR.lean`'s `denoteStoreCancel`) drops the park's observers, answers
@@ -984,169 +923,6 @@ theorem mHostStack_parkFinalizer (root : ProgramSource) {w : World} {m : RState}
   .cons (.inl (.asyncFinalizer _ (fun _ _ => ⟨rfl, fun _ _ cause typed _ =>
     ambientProg_of_admin root (parkCancelThenFail_typed root host token typed)
       (parkCancelThenFail_admin root host token cause) row⟩) (Row.subset_refl _))) h
-
-/-- **The park on the fresh token keeps `I`** (the park clauses' shared shape, no deferred
-interrupt): the evaluated fiber becomes idle and parked on `m.nextToken`, declared at `tin`
-(`configTyped_token`), with one pending record there; its frame's stack meets `tin`, its dispatcher's
-tasks are typed at the new world, and its current code makes no external request. -/
-theorem Evaluating.park_fresh {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
-    {rest : List RCmd} {f : RFiber} {y : Bool} (ev : Evaluating root rootTy w m rest f y)
-    (tin : EffTy) (row : Env.Requirement) (flag : Bool) (covered : f.context.services.Satisfies row)
-    (fr : RSaved) (d : Dispatcher EffName EffThunk Val Err Defect FiberId Ann RProgram)
-    (p : RPending)
-    (stack : ∀ ty, w.Γ f.id = some ty → MHostStack root w (m.update f) f.id
-      (((tin, row, row) : AmbientPosition), fr.interruptible) (finalPos ty flag) fr.stack)
-    (prov : InterruptProvenance fr) (ptoken : p.token = m.nextToken)
-    (ptargets : ∀ id ∈ p.remaining, id.value < m.nextId)
-    (request : externalRequestR fr.current = none) (marker : raceRegistrationR fr.current = none)
-    (tasks : ∀ b ∈ d.buckets, ∀ t ∈ b.tasks,
-      TaskOk (preds root) (w.addToken f.id m.nextToken tin) Expect.root t)
-    (keys : ∀ k ∈ Guard.bucketKeys d.buckets, k ∈ Guard.fiberKeys f ∨ k = (f.id, m.nextToken)) :
-    w.leHost (w.addToken f.id m.nextToken tin) ∧
-      ConfigTyped root rootTy (w.addToken f.id m.nextToken tin)
-        (({ (m.update f) with nextToken := m.nextToken + 1 } : RState).update
-          { f with frame := fr, dispatcher := d, parked := .withGuard m.nextToken,
-                   pending := f.pending ++ [p], running := false }) rest := by
-  let M0 : RState := m.update f
-  let tok : Nat := m.nextToken
-  let M1 : RState := { M0 with nextToken := tok + 1 }
-  let w1 : World := w.addToken f.id tok tin
-  let g : RFiber := { f with frame := fr, dispatcher := d, parked := .withGuard tok,
-                             pending := f.pending ++ [p], running := false }
-  have hmem : f ∈ M0.fibers := rfiber?_mem ev.look
-  have old : FiberTyped root w M0 f := ev.typed.machine.fiber hmem
-  have wide := ev.typed.machine.wide
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [ev.running] at idle
-      cases idle
-  have live : f.exit = none := by
-    cases hx : f.exit with
-    | none => rfl
-    | some _ =>
-      have stopped := (old.exited (by rw [hx]; rfl)).2
-      rw [ev.running] at stopped
-      cases stopped
-  have hpend : f.pending = [] := by
-    have shape := old.pendingShape
-    unfold Guard.PendingShape at shape
-    rw [notParked] at shape
-    exact shape
-  obtain ⟨ty, declared⟩ := ev.declared
-  have same : ∀ ty', w.Γ f.id = some ty' → ty' = ty :=
-    fun _ h => Option.some.inj (h.symm.trans declared)
-  obtain ⟨ord, bumped⟩ := configTyped_token (configTyped_tail ev.typed)
-    (show (w.Γ f.id).isSome = true by rw [declared]; rfl) tin
-  have back : ∀ id t ty', w1.Θ id t = some ty' → (id, t) ≠ (f.id, tok) → w.Θ id t = some ty' :=
-    fun id t ty' h ne => by rwa [addToken_Θ_other ne] at h
-  have internal : ∀ k ∈ Guard.fiberKeys f, k ≠ (f.id, tok) :=
-    fun k hk => key_ne_of_lt (wide.keysBelow k (fiberKeys_internal hmem hk))
-  have hf1 : M1.fiber? f.id = some f := ev.look
-  have free1 : f.id ∉ rest.filterMap (Guard.commandOwner M1) := by
-    rw [commandOwner_bump]
-    exact owner_free ev.typed.queue rfl
-  obtain ⟨_, _, c2, c3, _, c5⟩ := runFiberOk_tok ord rfl back internal old.ok
-  have lookG : (M1.update g).fiber? g.id = some g := rfiber?_update_self hf1 rfl
-  have hpOf : g.pending = [p] := by
-    show f.pending ++ [p] = [p]
-    rw [hpend]
-    rfl
-  have weakOff : PendingWeakerOff tok f.pending g.pending := by
-    rw [hpOf, hpend]
-    have single := pendingWeakerOff_single p
-    rwa [ptoken] at single
-  have viewOff : ObsViewOff (g.id, tok) M1 (M1.update g) := obsViewOff_rupdate (g := g) hf1 rfl weakOff
-  have stackG : ∀ ty', w1.Γ g.id = some ty' → MHostStack root w1 (M1.update g) g.id
-      (((tin, row, row) : AmbientPosition), g.frame.interruptible) (finalPos ty' flag) g.frame.stack :=
-    fun ty' d' => ((stack ty' d').mono ord).races (racesKept_of_eq (m := M0) fun _ => rfl)
-  have tokenOf : ∀ token, g.parked = .withGuard token → token = tok := by
-    intro token h
-    have h' : Parked.withGuard tok = .withGuard token := h
-    injection h' with e
-    exact e.symm
-  have declaredG : w1.Θ g.id tok = some tin := addToken_Θ_self
-  have pendOk : ∀ q ∈ g.pending, (w1.Θ g.id q.token).isSome = true := by
-    intro q hq
-    rw [hpOf, List.mem_singleton] at hq
-    subst hq
-    rw [ptoken]
-    show (w1.Θ g.id tok).isSome = true
-    rw [declaredG]
-    rfl
-  have fresh : FiberTyped root w1 (M1.update g) g :=
-    { ok := ⟨⟨fun ty' d' => ⟨_, flag, MPositionStack.of_host (stackG ty' d'), prov⟩⟩,
-        fun q hq => ⟨g.id, pendOk q hq⟩, c2, c3, ⟨fun b hb => ⟨fun t ht => tasks b hb t ht⟩⟩, c5⟩
-      delivery := fun token h => by
-        rw [tokenOf token h]
-        exact ⟨tin, row, declaredG, ty, flag, declared, covered, stackG ty declared, prov⟩
-      below := old.below
-      pendingShape := by
-        show ∃ q, g.pending = [q] ∧ q.token = tok
-        exact ⟨p, hpOf, ptoken⟩
-      parkedIdle := fun _ => rfl
-      parkedBelow := fun token h => by
-        rw [tokenOf token h]
-        exact Nat.lt_succ_self _
-      exited := fun hx => by
-        rw [show g.exit = none from live] at hx
-        cases hx
-      exitedStack := fun hx => by
-        rw [show g.exit = none from live] at hx
-        cases hx
-      deferredCause := prov.deferred
-      pendingOwner := pendOk
-      observers := fun o ho => storedObserverOk_off viewOff o
-        (fun hk => internal _ (List.mem_append_left _ (List.mem_flatMap.mpr ⟨o, ho, hk⟩)) rfl)
-        (storedObserverOk_view (obsView_bump M0 _) o (storedObserverOk_tok ord o (old.observers o ho)))
-      registration := fun _ h => by
-        change raceRegistrationR fr.current = some _ at h
-        rw [marker] at h
-        cases h
-      code := fun _ _ _ hp => nomatch hp
-      tokens := fun token h => by
-        rw [tokenOf token h, declaredG]
-        rfl
-      raceObservers := old.raceObservers
-      targetsBelow := fun q hq id hid => by
-        rw [hpOf, List.mem_singleton] at hq
-        subst hq
-        exact ptargets id hid
-      observersBelow := old.observersBelow
-      children := old.children }
-  have noRequest : ∀ tok' r, requestOfR (M1.update g) g.id tok' = some r →
-      requestOfR M1 f.id tok' = some r := by
-    intro tok' r hr
-    by_cases hp : g.parked = .withGuard tok'
-    · rw [requestOfR_of_parked lookG hp] at hr
-      change externalRequestR fr.current = some r at hr
-      rw [request] at hr
-      cases hr
-    · rw [requestOfR_of_not_parked lookG hp] at hr
-      cases hr
-  have keysG : ∀ k ∈ Guard.fiberKeys g, k ∈ Guard.internalKeys M1 ∨
-      (k.2 < M1.nextToken ∧ requestOfR M1 k.1 k.2 = none) := by
-    intro k hk
-    unfold Guard.fiberKeys at hk
-    rcases List.mem_append.mp hk with ho | hb
-    · exact Or.inl (fiberKeys_internal hmem (List.mem_append_left _ ho))
-    · rcases keys k hb with hold | rfl
-      · exact Or.inl (fiberKeys_internal hmem hold)
-      · refine Or.inr ⟨Nat.lt_succ_self _, requestOfR_of_not_parked hf1 ?_⟩
-        rw [notParked]
-        exact fun h => nomatch h
-  exact ⟨ord, configTyped_rupdate_park (g := g) bumped hf1 rfl weakOff
-    (fun x hx o ho hk => key_ne_of_lt (n := g.id) (t := tok)
-      (wide.keysBelow _ (fiberKeys_internal hx (List.mem_append_left _
-        (List.mem_flatMap.mpr ⟨o, ho, hk⟩)))) rfl)
-    (fun s e o ho hk => key_ne_of_lt (ev.typed.queue.keys.below _
-      (List.mem_flatMap.mpr ⟨.observe s e o, List.mem_cons_of_mem _ ho, hk⟩)) rfl)
-    free1 keysG noRequest
-    (fun c hc h => commandAuthority_unowned (g := g) hf1 rfl live free1
-      bumped.queue.registration c hc h)
-    (fun h => Bool.noConfusion h) fresh⟩
 
 /-- The observer message commutes with the parked disposition; its target is the installed owner. -/
 theorem settle_observe_park {M : RState} {g old : RFiber} {id target : FiberId} {rest : List RCmd} {y : Bool} {o : Observer}
@@ -1216,155 +992,6 @@ theorem settle_observe_park {M : RState} {g old : RFiber} {id target : FiberId} 
         simp only [rupdate_rupdate]
         rfl
 
-/-- `configTyped_cons_loop` for a fiber whose read code is `ReadOk` at the new queue (the stack
-half alone when a deferred interrupt makes the loop top replace its code, decisions 2026-10-02). -/
-theorem configTyped_cons_loop_read {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
-    {q : List RCmd} (typed : ConfigTyped root rootTy w m q) {f : RFiber}
-    (hf : m.fiber? f.id = some f) (running : f.running = true) (parked : f.parked = .notParked)
-    (free : f.id ∉ q.filterMap (Guard.commandOwner m)) (yielding : Bool)
-    (code : raceRegistrationR f.frame.current = none → ∀ ty, w.Γ f.id = some ty →
-      ReadOk root w m (.loop f.id yielding :: q) f ty) :
-    ConfigTyped root rootTy w m (.loop f.id yielding :: q) := by
-  have wide := typed.machine.wide
-  refine ⟨typed.machine, ?_, queueOk_cons ?_ typed.queue⟩
-  · intro x hx run reads marker ty declared
-    by_cases same : x.id = f.id
-    · have xf : x = f := rfiber?_same hf (rfiber?_of_mem wide.fiberIds hx) same
-      rw [xf] at marker declared ⊢
-      exact code marker ty declared
-    · obtain ⟨y, r⟩ := reads
-      refine (typed.code x hx run ⟨y, ?_⟩ marker ty declared).cons fun y' h => ?_
-      rotate_left
-      · cases h
-      rcases r with r | r
-      · rcases List.mem_cons.mp r with h | h
-        · injection h with hid _
-          exact absurd hid same
-        · exact Or.inl h
-      · rcases List.mem_cons.mp r with h | h
-        · cases h
-        · exact Or.inr h
-  · refine ⟨trivial, ⟨f, hf, running, parked⟩, trivial, ?_, trivial, (fun _ h => nomatch h),
-      (fun _ _ _ _ h => nomatch h), (fun _ _ _ h => nomatch h), (fun _ _ h => nomatch h),
-      (fun _ _ _ h => nomatch h), (fun _ _ _ _ _ h => nomatch h), (fun _ _ _ h => nomatch h)⟩
-    intro o owner
-    cases owner
-    exact free
-
-/-- **A park cleared by a deferred interrupt keeps `I`** (`settle`'s deferred arm over the park
-clauses): the evaluated fiber took the fresh token (declared at `tin`), its frame `fr` saved over a
-stack meeting `tin`; the park and its record are cleared and the same entry continues with `loop`,
-whose top replaces the current code with the recorded failure, so the read is the stack half
-(`ReadOk`). -/
-theorem Evaluating.unpark_fresh {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
-    {rest : List RCmd} {f : RFiber} {y : Bool} (ev : Evaluating root rootTy w m rest f y)
-    (tin : EffTy) (row : Env.Requirement) (flag : Bool) (covered : f.context.services.Satisfies row)
-    (fr : RSaved)
-    (stack : ∀ ty, w.Γ f.id = some ty → MHostStack root w (m.update f) f.id
-      (((tin, row, row) : AmbientPosition), fr.interruptible) (finalPos ty flag) fr.stack)
-    (prov : InterruptProvenance fr) (frdef : fr.deferredInterrupt = true)
-    (marker : raceRegistrationR fr.current = none) (y' : Bool) :
-    w.leHost (w.addToken f.id m.nextToken tin) ∧
-      ConfigTyped root rootTy (w.addToken f.id m.nextToken tin)
-        (({ (m.update f) with nextToken := m.nextToken + 1 } : RState).update
-          { f with frame := fr, parked := .notParked, pending := [] }) (.loop f.id y' :: rest) := by
-  let M0 : RState := m.update f
-  let tok : Nat := m.nextToken
-  let M1 : RState := { M0 with nextToken := tok + 1 }
-  let w1 : World := w.addToken f.id tok tin
-  let g : RFiber := { f with frame := fr, parked := .notParked, pending := [] }
-  have hmem : f ∈ M0.fibers := rfiber?_mem ev.look
-  have old : FiberTyped root w M0 f := ev.typed.machine.fiber hmem
-  have wide := ev.typed.machine.wide
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [ev.running] at idle
-      cases idle
-  have live : f.exit = none := by
-    cases hx : f.exit with
-    | none => rfl
-    | some _ =>
-      have stopped := (old.exited (by rw [hx]; rfl)).2
-      rw [ev.running] at stopped
-      cases stopped
-  obtain ⟨ty, declared⟩ := ev.declared
-  have same : ∀ ty', w.Γ f.id = some ty' → ty' = ty :=
-    fun _ h => Option.some.inj (h.symm.trans declared)
-  obtain ⟨ord, bumped⟩ := configTyped_token (configTyped_tail ev.typed)
-    (show (w.Γ f.id).isSome = true by rw [declared]; rfl) tin
-  have back : ∀ id t ty', w1.Θ id t = some ty' → (id, t) ≠ (f.id, tok) → w.Θ id t = some ty' :=
-    fun id t ty' h ne => by rwa [addToken_Θ_other ne] at h
-  have internal : ∀ k ∈ Guard.fiberKeys f, k ≠ (f.id, tok) :=
-    fun k hk => key_ne_of_lt (wide.keysBelow k (fiberKeys_internal hmem hk))
-  have hf1 : M1.fiber? f.id = some f := ev.look
-  have free1 : f.id ∉ rest.filterMap (Guard.commandOwner M1) := by
-    rw [commandOwner_bump]
-    exact owner_free ev.typed.queue rfl
-  obtain ⟨_, _, c2, c3, c4, c5⟩ := runFiberOk_tok ord rfl back internal old.ok
-  have lookG : (M1.update g).fiber? g.id = some g := rfiber?_update_self hf1 rfl
-  have stackG : ∀ ty', w1.Γ g.id = some ty' → MHostStack root w1 (M1.update g) g.id
-      (((tin, row, row) : AmbientPosition), g.frame.interruptible) (finalPos ty' flag) g.frame.stack :=
-    fun ty' d' => ((stack ty' d').mono ord).races (racesKept_of_eq (m := M0) fun _ => rfl)
-  have cleared : PendingWeaker f.pending g.pending := fun _ _ h => nomatch h
-  have view : ObsView M1 (M1.update g) := obsView_rupdate hf1 rfl cleared
-  have fresh : FiberTyped root w1 (M1.update g) g :=
-    { ok := ⟨⟨fun ty' d' => ⟨_, flag, MPositionStack.of_host (stackG ty' d'), prov⟩⟩,
-        (fun _ hp => nomatch hp), c2, c3, c4, c5⟩
-      delivery := fun _ h => nomatch h
-      below := old.below
-      pendingShape := rfl
-      parkedIdle := fun h => absurd rfl h
-      parkedBelow := fun _ h => nomatch h
-      exited := fun hx => by
-        rw [show g.exit = none from live] at hx
-        cases hx
-      exitedStack := fun hx => by
-        rw [show g.exit = none from live] at hx
-        cases hx
-      deferredCause := prov.deferred
-      pendingOwner := fun _ hp => nomatch hp
-      observers := fun o ho => storedObserverOk_view view o
-        (storedObserverOk_view (obsView_bump M0 _) o (storedObserverOk_tok ord o (old.observers o ho)))
-      registration := fun _ h => by
-        change raceRegistrationR fr.current = some _ at h
-        rw [marker] at h
-        cases h
-      code := fun _ h => by
-        rw [show g.running = true from ev.running] at h
-        cases h
-      tokens := fun _ h => nomatch h
-      raceObservers := old.raceObservers
-      targetsBelow := fun _ hp => nomatch hp
-      observersBelow := old.observersBelow
-      children := old.children }
-  have noRequest : ∀ tok' r, requestOfR (M1.update g) g.id tok' = some r →
-      requestOfR M1 f.id tok' = some r := by
-    intro tok' r hr
-    rw [requestOfR_of_not_parked lookG (fun h => nomatch h)] at hr
-    cases hr
-  have edited := configTyped_rupdate_owner (g := g) bumped hf1 rfl cleared free1
-    (fun k hk => Or.inl (fiberKeys_internal hmem hk)) noRequest
-    (fun c hc h => commandAuthority_flags (g := g) hf1 rfl rfl notParked.symm rfl free1 c hc h)
-    (fun _ reads => by
-      obtain ⟨y'', r⟩ := reads
-      rcases r with r | r
-      · exact (free1 (List.mem_filterMap.mpr ⟨_, r, rfl⟩)).elim
-      · exact (free1 (List.mem_filterMap.mpr ⟨_, r, rfl⟩)).elim) fresh
-  have freeG : g.id ∉ rest.filterMap (Guard.commandOwner (M1.update g)) := by
-    rw [commandOwner_update]
-    exact free1
-  exact ⟨ord, configTyped_cons_loop_read edited lookG ev.running rfl freeG y' (fun _ ty' d' =>
-    Or.inr ⟨frdef, fun y'' hy => by
-      rcases List.mem_cons.mp hy with h | h
-      · cases h
-      · exact free1 (List.mem_filterMap.mpr ⟨_, h, rfl⟩), row,
-      (((tin, row, row) : AmbientPosition), g.frame.interruptible), flag, covered, rfl,
-      Row.subset_refl _, (Row.subset_refl row : AmbientPosition.WF ((tin, row, row) : AmbientPosition)),
-      stackG ty' d', prov⟩)⟩
-
 /-! ## `await`'s park -/
 
 /-- The glue leaves a parked fiber whose current is an `await`. -/
@@ -1409,20 +1036,12 @@ theorem Evaluating.join_parks {root : ProgramSource} {rootTy : EffTy} {w : World
                               pending := f.pending ++ [p], running := false }
   obtain ⟨ty, declared⟩ := ev.declared
   obtain ⟨_, _, _, _, _, _, _, prov⟩ := ev.code (by rw [hc]; rfl) ty declared
-  have ord0 : w.leHost (w.addToken f.id tok tin) :=
-    addToken_leHost (valid_nextToken_fresh rootTy w (m.update f) ev.typed.machine.typed.1 f.id)
-  have back : ∀ id t' ty', (w.addToken f.id tok tin).Θ id t' = some ty' → (id, t') ≠ (f.id, tok) →
-      w.Θ id t' = some ty' := fun id t' ty' h ne => by rwa [addToken_Θ_other ne] at h
-  have internal : ∀ k ∈ Guard.fiberKeys f, k ≠ (f.id, tok) :=
-    fun k hk => key_ne_of_lt (wide.keysBelow k (fiberKeys_internal hmem hk))
-  obtain ⟨_, _, _, _, ⟨c4⟩, _⟩ := runFiberOk_tok ord0 rfl back internal old.ok
   obtain ⟨ord, parked⟩ := ev.park_fresh tin row flag covered fr f.dispatcher p
     (fun ty' d => mHostStack_parkFinalizer root f.id tok (frame ty' d)) ⟨prov.recorded, prov.deferred⟩
     rfl
     (fun _ hid => nomatch hid)
-    (by show externalRequestR f.frame.current = none; rw [hc]; rfl)
     (by show raceRegistrationR f.frame.current = none; rw [hc]; rfl)
-    (fun b hb t' ht' => (c4 b hb).c0 t' ht') (fun k hk => Or.inl (List.mem_append_right _ hk))
+    (fun b hb _ ht => .inl ⟨b, hb, ht⟩) (fun _ hk => .inl hk)
   let gE : RFiber := { f with frame := fr, parked := .withGuard tok, pending := f.pending ++ [p] }
   simp only [FiberAction.join, ht, hx]
   let base : RState := ({m with nextToken := m.nextToken + 1} : RState).emit [.parkedOn f.id tok]
@@ -1453,9 +1072,10 @@ theorem Evaluating.join_parks {root : ProgramSource} {rootTy : EffTy} {w : World
   · rename_i hd
     let gD : RFiber := { f with frame := fr, parked := .notParked, pending := [] }
     let Md : RState := ({ (m.update f) with nextToken := m.nextToken + 1 } : RState).update gD
-    obtain ⟨_, unparked⟩ := ev.unpark_fresh tin row flag covered fr
+    obtain ⟨_, unparked⟩ := ev.unpark_fresh tin row flag covered fr f.dispatcher
       (fun ty' d => mHostStack_parkFinalizer root f.id tok (frame ty' d)) ⟨prov.recorded, prov.deferred⟩
-      hd (by show raceRegistrationR f.frame.current = none; rw [hc]; rfl) y
+      hd (by show raceRegistrationR f.frame.current = none; rw [hc]; rfl)
+      (fun b hb _ ht => .inl ⟨b, hb, ht⟩) (fun _ hk => .inl hk) y
     have lookD : Md.fiber? f.id = some gD := rfiber?_update_self (f := f) ev.look rfl
     have added := configTyped_observe unparked target (.resumeAwait f.id tok mode)
       (fun k hk => by
@@ -1583,18 +1203,11 @@ theorem Evaluating.countdown_parks {root : ProgramSource} {rootTy : EffTy} {w : 
   obtain ⟨tmem, ⟨t, hlook, _⟩, rsub⟩ := hnext target remaining rfl
   obtain ⟨ty, declared⟩ := ev.declared
   obtain ⟨_, _, _, _, _, _, _, prov⟩ := ev.code marker ty declared
-  have ord0 : w.leHost (w.addToken f.id tok tt) :=
-    addToken_leHost (valid_nextToken_fresh rootTy w (m.update f) ev.typed.machine.typed.1 f.id)
-  have back : ∀ id t' ty', (w.addToken f.id tok tt).Θ id t' = some ty' → (id, t') ≠ (f.id, tok) →
-      w.Θ id t' = some ty' := fun id t' ty' h ne => by rwa [addToken_Θ_other ne] at h
-  have internal : ∀ k ∈ Guard.fiberKeys f, k ≠ (f.id, tok) :=
-    fun k hk => key_ne_of_lt (wide.keysBelow k (fiberKeys_internal hmem hk))
-  obtain ⟨_, _, _, _, ⟨c4⟩, _⟩ := runFiberOk_tok ord0 rfl back internal old.ok
   have ptargets : ∀ id ∈ p.remaining, id ∈ targets := rsub
   obtain ⟨ord, parked⟩ := ev.park_fresh tt row flag covered fr f.dispatcher p
     (fun ty' d => mHostStack_parkFinalizer root f.id tok (frame ty' d)) ⟨prov.recorded, prov.deferred⟩
-    rfl (fun id hid => tbelow id (ptargets id hid)) request marker
-    (fun b hb t' ht' => (c4 b hb).c0 t' ht') (fun k hk => Or.inl (List.mem_append_right _ hk))
+    rfl (fun id hid => tbelow id (ptargets id hid)) marker
+    (fun b hb _ ht => .inl ⟨b, hb, ht⟩) (fun _ hk => .inl hk)
   -- every target is declared, so the machine holds it, and the walk splits the targets at the
   -- live one: the visited ones with their exits, the live one and the rest
   have held : ∀ t ∈ targets,
@@ -1658,9 +1271,10 @@ theorem Evaluating.countdown_parks {root : ProgramSource} {rootTy : EffTy} {w : 
   · rename_i hd
     let gD : RFiber := { f with frame := fr, parked := .notParked, pending := [] }
     let Md : RState := ({ (m.update f) with nextToken := m.nextToken + 1 } : RState).update gD
-    obtain ⟨_, unparked⟩ := ev.unpark_fresh tt row flag covered fr
+    obtain ⟨_, unparked⟩ := ev.unpark_fresh tt row flag covered fr f.dispatcher
       (fun ty' d => mHostStack_parkFinalizer root f.id tok (frame ty' d)) ⟨prov.recorded, prov.deferred⟩
-      hd marker y
+      hd marker
+      (fun b hb _ ht => .inl ⟨b, hb, ht⟩) (fun _ hk => .inl hk) y
     have lookD : Md.fiber? f.id = some gD := rfiber?_update_self (f := f) ev.look rfl
     have added := configTyped_observe unparked target (.countdown f.id tok)
       (fun k hk => by
@@ -1686,13 +1300,7 @@ theorem Evaluating.countdown_parks {root : ProgramSource} {rootTy : EffTy} {w : 
   · let Mp : RState := ({ (m.update f) with nextToken := m.nextToken + 1 } : RState).update gP
     have lookP : Mp.fiber? f.id = some gP := rfiber?_update_self (f := f) ev.look rfl
     have hpend : f.pending = [] := by
-      have notParked : f.parked = .notParked := by
-        cases hp : f.parked with
-        | notParked => rfl
-        | withGuard _ =>
-          have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-          rw [ev.running] at idle
-          cases idle
+      have notParked : f.parked = .notParked := old.notParked ev.running
       have shape := old.pendingShape
       unfold Guard.PendingShape at shape
       rw [notParked] at shape

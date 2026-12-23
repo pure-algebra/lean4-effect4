@@ -236,7 +236,8 @@ The agreement, `Effect4.Program.Agreement` (two modules, landed with the lanes):
     step keeps the fiber plain, and every `syncOpStep` keeps the stores quiet (no resume
     owed, no waiter), so `Cmd.drainDue` is the identity.
 29. Historical first-landing `finalizerOr_plain` excluded OnExit from plain
-    stacks. After its admission, `evaluatePrim_localStep` relates the actual
+    stacks. After its admission, `evaluatePrim_contextStep` (`evaluatePrim_localStep` until
+    2026-12-23) relates the actual
     program-finalizer path as well as the pure frame step.
 30. `drive_seg` (`src/Effect4/Laws/Program/Agreement/Segment.lean`; `drive_localRun` until
     2026-10-09) relates the command loop over the one fiber `Api.load` makes to the local run

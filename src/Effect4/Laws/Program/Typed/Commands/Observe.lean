@@ -13,7 +13,7 @@ the waiter's record waits on the firing fiber (the guard, decisions row 376 (2))
 changes nothing but the trace. When it acts, it advances the waiter's pending record, so the one
 correlation that reads that record (`CountdownAt`, keyed by the waiter and the token) is re-proved
 over the new record, and every other one moves by a view that agrees on all other records
-(`ExceptView`). The new record keeps the old one's columns, one pair for each target in order: the
+(`ViewAt`). The new record keeps the old one's columns, one pair for each target in order: the
 firing fiber's exit and the walk's exits join the collected ones at their own columns.
 -/
 
@@ -28,24 +28,6 @@ open Contracts
 def PendingExcept (old new : List RPending) (skip : Nat → Prop) : Prop :=
   ∀ token p, ¬ skip token → new.find? (fun q => q.token = token) = some p →
     old.find? (fun q => q.token = token) = some p
-
-/-- Two machines whose lookups agree, whose pending records agree except at `key`, whose races
-agree and whose second store holds every scope the first does. -/
-structure ExceptView (m m' : RState) (key : FiberId × Nat) : Prop where
-  fibers : ∀ id f', m'.fiber? id = some f' → ∃ f, m.fiber? id = some f ∧ f'.id = f.id ∧
-    PendingExcept f.pending f'.pending (fun token => (id, token) = key)
-  exists_ : ∀ id, (m.fiber? id).isSome = true → (m'.fiber? id).isSome = true
-  races : ∀ r, m'.race? r = m.race? r
-  scopes : ∀ sc, m.state.ScopeLive sc → m'.state.ScopeLive sc
-
-/-- A countdown correlation at another key moves along the view. -/
-theorem countdownAt_except {w : World} {m m' : RState} {key : FiberId × Nat}
-    (view : ExceptView m m' key) {waiter : FiberId} {token : Nat}
-    (hne : (waiter, token) ≠ key) (h : CountdownAt w m waiter token) :
-    CountdownAt w m' waiter token :=
-  countdownAt_transport (leHost_refl w) (fun f' p hf hp => by
-    obtain ⟨f, h0, _, except⟩ := view.fibers waiter f' hf
-    exact ⟨f, h0, except token p hne hp⟩) h
 
 /-- An observer that is not the countdown at `key`. -/
 def OffKey (key : FiberId × Nat) (o : Observer) : Prop :=
@@ -63,106 +45,13 @@ instance (key : FiberId × Nat) (o : Observer) : Decidable (OffKey key o) := by
   | untrackChild _ => exact isTrue (fun _ _ ho => nomatch ho)
   | callback _ => exact isTrue (fun _ _ ho => nomatch ho)
 
-theorem storedObserverOk_except {root : ProgramSource} {w : World} {m m' : RState}
-    {key : FiberId × Nat} (view : ExceptView m m' key) {source : FiberId} (o : Observer)
-    (off : OffKey key o) (h : StoredObserverOk root w m source o) :
-    StoredObserverOk root w m' source o := by
-  cases o with
-  | resumeAwait waiter token mode => exact h
-  | countdown waiter token => exact countdownAt_except view (off waiter token rfl) h
-  | raceCallback raceId =>
-    unfold StoredObserverOk at h ⊢
-    dsimp only at h ⊢
-    rw [view.races]
-    exact h
-  | dropScopeFinalizer scope key => exact view.scopes scope h
-  | untrackChild parent => trivial
-  | callback key => trivial
-
-theorem observerCommandOk_except {root : ProgramSource} {w : World} {m m' : RState}
-    {key : FiberId × Nat} (view : ExceptView m m' key) {source : FiberId} {exit : ExitV}
-    (o : Observer) (off : OffKey key o) (h : ObserverCommandOk root w m source exit o) :
-    ObserverCommandOk root w m' source exit o := by
-  cases o with
-  | resumeAwait waiter token mode => exact h
-  | countdown waiter token => exact ⟨countdownAt_except view (off waiter token rfl) h.1, h.2⟩
-  | raceCallback raceId =>
-    unfold ObserverCommandOk at h ⊢
-    dsimp only at h ⊢
-    rw [view.races]
-    exact h
-  | dropScopeFinalizer scope key => exact view.scopes scope h
-  | untrackChild parent => trivial
-  | callback key => trivial
-
-theorem enrollRaceOk_except {root : ProgramSource} {w : World} {m m' : RState}
-    {key : FiberId × Nat} (view : ExceptView m m' key) (ids : m.nextId ≤ m'.nextId)
-    {raceId : Nat} {child : FiberId}
-    (h : EnrollRaceOk root w m raceId child) : EnrollRaceOk root w m' raceId child := by
-  unfold EnrollRaceOk at h ⊢
-  obtain ⟨below, h⟩ := h
-  refine ⟨Nat.lt_of_lt_of_le below ids, ?_⟩
-  rw [view.races]
-  cases hr : m.race? raceId with
-  | none => trivial
-  | some race =>
-    cases h' : m'.fiber? child with
-    | none => trivial
-    | some c' =>
-      obtain ⟨c, h0, hid, _⟩ := view.fibers child c' h'
-      rw [hr, h0] at h
-      dsimp only at h ⊢
-      rw [hid]
-      exact h
-
-/-- A fiber's clauses move along the view, its observers at `key` re-proved by the caller. -/
-theorem fiberTyped_except {root : ProgramSource} {w : World} {m m' : RState} {x : RFiber}
-    {key : FiberId × Nat} (h : FiberTyped root w m x) (view : ExceptView m m' key)
-    (nextId : m.nextId ≤ m'.nextId) (nextToken : m.nextToken ≤ m'.nextToken)
-    (keyed : ∀ o ∈ x.observers, ¬ OffKey key o → StoredObserverOk root w m' x.id o) :
-    FiberTyped root w m' x := by
-  refine ⟨h.ok, h.delivery_races (racesKept_of_eq view.races), Nat.lt_of_lt_of_le h.below nextId,
-    h.pendingShape, h.parkedIdle,
-    fun token hp => Nat.lt_of_lt_of_le (h.parkedBelow token hp) nextToken, h.exited,
-    h.exitedStack, h.deferredCause, h.pendingOwner, fun o ho => ?_, fun raceId marker => ?_,
-    h.code_races (racesKept_of_eq view.races), h.tokens,
-    fun r race hr o ho => h.raceObservers r race ((view.races r).symm.trans hr) o ho,
-    fun p hp id hid => Nat.lt_of_lt_of_le (h.targetsBelow p hp id hid) nextId,
-    fun o ho k hk => Nat.lt_of_lt_of_le (h.observersBelow o ho k hk) nextId, h.children⟩
-  · by_cases off : OffKey key o
-    · exact storedObserverOk_except view o off (h.observers o ho)
-    · exact keyed o ho off
-  · obtain ⟨race, resultTy, found, host, token, reply⟩ := h.registration raceId marker
-    exact ⟨race, resultTy, (view.races raceId).trans found, host, token,
-      reply.races (racesKept_of_eq view.races)⟩
-
-/-- The view after replacing one fiber's record by one that agrees on every pending record but
-the one at `key`. -/
-theorem exceptView_rupdate {m : RState} {y g : RFiber} (hy : m.fiber? y.id = some y)
+/-- Replacing one fiber's record by one that agrees on every pending record but the one at `key`
+keeps every other key. -/
+theorem viewAt_except {m : RState} {y g : RFiber} (hy : m.fiber? y.id = some y)
     (hid : g.id = y.id) {key : FiberId × Nat}
     (agree : PendingExcept y.pending g.pending (fun token => (y.id, token) = key)) :
-    ExceptView m (m.update g) key := by
-  refine ⟨fun id f' h' => ?_, fun id h => ?_, fun _ => rfl, fun _ h => h⟩
-  · rw [rfiber?_update] at h'
-    cases h0 : m.fiber? id with
-    | none =>
-      rw [h0] at h'
-      cases h'
-    | some x =>
-      rw [h0, Option.map_some] at h'
-      cases h'
-      by_cases hx : x.id = g.id
-      · rw [if_pos hx]
-        have same : x = y := rfiber?_same hy h0 (hx.trans hid)
-        subst same
-        have idx : id = x.id := (rfiber?_id h0).symm
-        refine ⟨x, rfl, hid, fun token p skip hp => agree token p ?_ hp⟩
-        rw [← idx]
-        exact skip
-      · rw [if_neg hx]
-        exact ⟨x, rfl, rfl, fun token p _ hp => hp⟩
-  · rw [rfiber?_update, Option.isSome_map]
-    exact h
+    ViewAt (· ≠ key) m (m.update g) :=
+  viewAt_rupdate hy hid fun token p off => agree token p (hid ▸ off)
 
 /-- A queued command's delivery facts read an active host's stack; replacing an idle fiber's
 record keeps them all. -/
@@ -198,7 +87,7 @@ theorem configTyped_replace {root : ProgramSource} {rootTy : EffTy} {w : World} 
     (keyedQ : ∀ src ex o, .observe src ex o ∈ Q → ¬ OffKey key o →
       ObserverCommandOk root w (M.update g) src ex o)
     (fresh : FiberTyped root w (M.update g) g) : ConfigTyped root rootTy w (M.update g) Q := by
-  have view := exceptView_rupdate hy hid agree
+  have view := viewAt_except hy hid agree
   obtain ⟨machine, code, queue⟩ := typed
   have requests : ∀ fiber token r, requestOfR (M.update g) fiber token = some r →
       requestOfR M fiber token = some r := by
@@ -213,29 +102,21 @@ theorem configTyped_replace {root : ProgramSource} {rootTy : EffTy} {w : World} 
     fun x hx hrun reads marker ty declared => ?_, ?_⟩
   · rcases mem_rupdate hx with rfl | ⟨hold, hne⟩
     · exact fresh
-    · exact fiberTyped_except (machine.fiber hold) view (Nat.le_refl _) (Nat.le_refl _)
-        (keyed x hold (by rw [← hid]; exact hne))
+    · refine fiberTyped_view (machine.fiber hold) view (Nat.le_refl _) (Nat.le_refl _) fun o ho => ?_
+      by_cases off : OffKey key o
+      · exact storedObserverOk_move (leHost_refl w) view o off ((machine.fiber hold).observers o ho)
+      · exact keyed x hold (by rw [← hid]; exact hne) o ho off
   · rcases mem_rupdate hx with rfl | ⟨hold, _⟩
     · rw [gIdle] at hrun
       cases hrun
     · exact (code x hold hrun reads marker ty declared).races (racesKept_of_eq view.races)
-  · have same : Guard.commandOwner (Code := RProgram) (M.update g) = Guard.commandOwner M :=
-      commandOwner_update M g
-    refine ⟨queue.payload,
-      fun c hc => commandAuthority_idle hy hid idle live c (queue.authority c hc),
-      fun c hc => commandDelivery_idle hy hid idle c (queue.authority c hc) (queue.delivery c hc),
-      by rw [same]; exact queue.owners, queue.registration,
-      ⟨queue.keys.below, fun fiber token r hr hk => queue.keys.disjoint fiber token r
-        (requests fiber token r hr) hk⟩,
-      fun s e o ho => ?_, fun r c hc => enrollRaceOk_except view (Nat.le_refl _) (queue.enroll r c hc),
-      queue.noRaceAfterInterrupt, fun md sc tg ir ex hl => ?_,
-      fun s e o ho r race hr => queue.raceObservers s e o ho r race ((view.races r).symm.trans hr)⟩
-    · refine ⟨(queue.observer s e o ho).1, ?_⟩
-      by_cases off : OffKey key o
-      · exact observerCommandOk_except view o off (queue.observer s e o ho).2
-      · exact keyedQ s e o ho off
-    · obtain ⟨live', present⟩ := queue.links md sc tg ir ex hl
-      exact ⟨view.scopes sc live', view.exists_ tg present⟩
+  · refine queueOk_view queue view (Nat.le_refl _) (fun s e o ho => ?_)
+      (fun c _ h => commandAuthority_idle hy hid idle live c h)
+      (fun c hc h => commandDelivery_idle hy hid idle c (queue.authority c hc) h)
+      (fun fiber token r hr => .inl (requests fiber token r hr)) (Nat.le_refl _)
+    by_cases off : OffKey key o
+    · exact observerCommandOk_move (leHost_refl w) view o off (queue.observer s e o ho).2
+    · exact keyedQ s e o ho off
 
 /-! ## The fail-fast interrupt walk -/
 
@@ -692,7 +573,7 @@ theorem configTyped_evaluates {root : ProgramSource} {rootTy : EffTy} {w : World
 its own observers at the countdown's key are re-proved by the caller. -/
 theorem fiberTyped_repend {root : ProgramSource} {w : World} {m M' : RState} {wf : RFiber}
     {p' : RPending} {token : Nat} (old : FiberTyped root w m wf)
-    (view : ExceptView m M' (wf.id, token)) (nextId : m.nextId ≤ M'.nextId)
+    (view : ViewAt (· ≠ (wf.id, token)) m M') (nextId : m.nextId ≤ M'.nextId)
     (nextToken : m.nextToken ≤ M'.nextToken) (parked : wf.parked = .withGuard token)
     (ptok : p'.token = token)
     (keyed : ∀ o ∈ wf.observers, ¬ OffKey (wf.id, token) o → StoredObserverOk root w M' wf.id o)
@@ -719,7 +600,7 @@ theorem fiberTyped_repend {root : ProgramSource} {w : World} {m M' : RState} {wf
   · rw [List.mem_singleton.mp hq, ptok]
     exact declared
   · by_cases off : OffKey (wf.id, token) o
-    · exact storedObserverOk_except view o off (old.observers o ho)
+    · exact storedObserverOk_move (leHost_refl w) view o off (old.observers o ho)
     · exact keyed o ho off
   · obtain ⟨race, resultTy, found, host, token', reply⟩ := old.registration raceId marker
     exact ⟨race, resultTy, (view.races raceId).trans found, host, token',
@@ -1090,9 +971,9 @@ theorem observe_countdown (root : ProgramSource) (rootTy : EffTy) {w : World} {m
             rw [ho']
             exact newAt
           have fresh : FiberTyped root w (m2.update g) g := by
-            have view' : ExceptView m2 (m2.update g) (y.id, token) := by
+            have view' : ViewAt (· ≠ (y.id, token)) m2 (m2.update g) := by
               rw [yid]
-              exact exceptView_rupdate hy' hid agree
+              exact viewAt_except hy' hid agree
             exact fiberTyped_repend currentOld view' (Nat.le_refl _) (Nat.le_refl _) parkedY tokenEq
               (fun o ho off => by
                 rw [ykept.1]
@@ -1199,7 +1080,7 @@ theorem observe_countdown (root : ProgramSource) (rootTy : EffTy) {w : World} {m
                 exact ht
               have view := obsView_rupdate (m := m2.update g) (f := t) (g := t')
                 lookT rfl (PendingWeaker.refl _)
-              exact countdownAt_view view.fibers (countdownAt_of_found look find' newPayload))
+              exact countdownAt_move (leHost_refl _) view trivial (countdownAt_of_found look find' newPayload))
           have all := configTyped_evaluates added nested evals
           simpa only [applyFiberEdit, RunMachine.observe, List.nil_append, List.append_nil] using all
 

@@ -42,7 +42,7 @@ theorem guardQueue_settle_iteration (p : NativeEff) (table : RowTable)
     GuardQueue p table (settle f.id rest (iteration (interpOf p table) m f yielding)).1
       (settle f.id rest (iteration (interpOf p table) m f yielding)).2 := by
   letI := evaluatorFor p table
-  have hid := Effect4.Program.Guard.Interruption.iteration_id p table m f yielding
+  have hid := Moves.iteration_id p table m f yielding
   apply Effect4.Program.Guard.NativeQueueTail.guardQueue_settle p table m f.id rest
     (iteration (interpOf p table) m f yielding)
   · rw [hid]; exact ⟨f, lookup, running, park⟩

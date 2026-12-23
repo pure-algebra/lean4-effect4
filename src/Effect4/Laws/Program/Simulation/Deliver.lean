@@ -1,3 +1,4 @@
+import Effect4.Laws.Machine.PopCurrent
 import Effect4.Laws.Program.Simulation.Fibers
 
 /-!
@@ -20,48 +21,6 @@ open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote Effect4.Prog
 open Effect4.FrameFiber
 
 variable {table : RowTable}
-
-/-! ## The pop keeps the current -/
-
-theorem ensure_current (frame : NCode) (fiber : FFiber) :
-    (frame.ensure fiber).fst.current = fiber.current := by
-  cases frame <;> simp only [Prim.ensure] <;> (try split) <;> (try split) <;> rfl
-
-theorem passPushed_current (demand : Effect4.Arm) (skip : Bool) (fiber : FFiber) :
-    (passPushed demand skip fiber).fiber.current = fiber.current := by
-  unfold passPushed
-  split
-  · rfl
-  · exact ensure_current _ _
-
-theorem joinPushed_current (demand : Effect4.Arm) (skip : Bool) (afterHook : FFiber)
-    (rest : List NCode) (tail : NPop) (h : tail.fiber.current = afterHook.current) :
-    (joinPushed demand skip afterHook rest tail).fiber.current = afterHook.current := by
-  unfold joinPushed
-  split
-  · exact h
-  · exact passPushed_current demand skip afterHook
-
-/-- No hook rewrites the current: the pop leaves the exit it was delivering. -/
-theorem popFrom_current (demand : Effect4.Arm) (skip : Bool) :
-    ∀ (S : List NCode) (fiber : FFiber), (popFrom demand skip S fiber).fiber.current = fiber.current
-  | [], _ => rfl
-  | frame :: rest, fiber => by
-    unfold popFrom
-    simp only [skippedCause_none, passPushed_carriedCause_none]
-    split
-    · split
-      · show (joinPushed demand skip (frame.ensure fiber).fst rest
-          (popFrom demand skip rest (passPushed demand skip (frame.ensure fiber).fst).fiber)).fiber.current =
-            fiber.current
-        rw [joinPushed_current _ _ _ _ _ (by rw [popFrom_current demand skip rest, passPushed_current]),
-          ensure_current]
-      · exact ensure_current _ _
-    · show (joinPushed demand skip (frame.ensure fiber).fst rest
-        (popFrom demand skip rest (passPushed demand skip (frame.ensure fiber).fst).fiber)).fiber.current =
-          fiber.current
-      rw [joinPushed_current _ _ _ _ _ (by rw [popFrom_current demand skip rest, passPushed_current]),
-        ensure_current]
 
 /-! ## The exit's pop -/
 
@@ -508,7 +467,7 @@ theorem deliver_rel (root : NativeEff) {m₁ : FMachine} {m₂ : RState} (hok : 
     let delivered := pop.deliveredExit ex
     have hpc : pop.fiber.current = f₁.frame.current := by
       rw [← hP, popFrom_fiber_cause]
-      exact popFrom_current _ _ _ _
+      exact PopTrace.pop_current _ _ _ _ _
     -- the common chain when the pop does not answer the scoped callback
     have hchain : (∀ body previous scope flag,
         pop.answer ≠ .frame (Prim.onExit body (.scopedExit previous scope) flag)) →

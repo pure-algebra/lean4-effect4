@@ -673,13 +673,7 @@ theorem finish_preserves (root : ProgramSource) (rootTy : EffTy) (id : FiberId) 
   have hf : m.fiber? f.id = some f := by rw [fid]; exact hfound
   have hmem : f ∈ m.fibers := rfiber?_mem hf
   have old := typed.machine.fiber hmem
-  have live : f.exit = none := by
-    cases hx : f.exit with
-    | none => rfl
-    | some _ =>
-      have stopped := (old.exited (by rw [hx]; rfl)).2
-      rw [running] at stopped
-      cases stopped
+  have live : f.exit = none := old.live running
   have freeF : f.id ∉ rest.filterMap (Guard.commandOwner m) := by rw [fid]; exact free
   have exitF : ∀ ty, w.Γ f.id = some ty → ExitOk w ty exit := by rw [fid]; exact payload
   obtain ⟨final, declared⟩ : ∃ final, w.Γ f.id = some final :=

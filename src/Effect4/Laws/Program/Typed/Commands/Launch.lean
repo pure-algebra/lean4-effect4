@@ -117,47 +117,6 @@ theorem fresh_of_typed {root : ProgramSource} {rootTy : EffTy} {w : World} {m : 
     | none => rfl
     | some t => exact absurd ((wide.fibers _).mp (by rw [hd]; rfl)) absent
 
-/-! ## Transports of the clauses across one allocation -/
-
-section Transport
-variable {root : ProgramSource} {w w' : World} {m m' : RState} {n : FiberId}
-  (ord : w.leHost w') (ext : ∀ id t, w.Γ id = some t → w'.Γ id = some t)
-  (back : ∀ id t, w'.Γ id = some t → id ≠ n → w.Γ id = some t) (hΘ : w'.Θ = w.Θ)
-
-omit ord back hΘ in
-include ext in
-theorem fiberColumnsBelow_ext {id : FiberId} {a e : Ty} (h : FiberColumnsBelow w id a e) :
-    FiberColumnsBelow w' id a e := by
-  obtain ⟨t, declared, ha, he⟩ := h
-  exact ⟨t, ext _ _ declared, ha, he⟩
-
-omit ext back in
-include ord hΘ in
-theorem racePayload_alloc {race : RRace} {resultTy : EffTy} (h : RacePayload root w race resultTy) :
-    RacePayload root w' race resultTy := by
-  refine ⟨by rw [hΘ]; exact h.token, strongExit_mono _ _ _ _ ord h.failures,
-    fun pair hp => fits_mono ord (h.winner pair hp),
-    fun ex hx => strongExit_mono _ _ _ _ ord (h.accepted ex hx),
-    fun wait hw => strongExit_mono _ _ _ _ ord (h.cleanup wait hw),
-    fun id hid => by
-      obtain ⟨t, declared, ha, he⟩ := h.live id hid
-      exact ⟨t, ord.1.2.1 _ _ declared, ha, he⟩⟩
-
-include ord in
-/-- A countdown at a waiter whose lookup is unchanged, or at the fresh fiber, which has no pending
-record. The payload reads the record and the world, so the fresh fiber constrains none of it. -/
-theorem countdownAt_alloc {waiter : FiberId} {token : Nat}
-    (lookup : m'.fiber? waiter = m.fiber? waiter ∨
-      (m.fiber? waiter = none ∧ ∀ f, m'.fiber? waiter = some f → f.pending = []))
-    (h : CountdownAt w m waiter token) : CountdownAt w' m' waiter token :=
-  countdownAt_transport ord (fun f' p hf hp => by
-    rcases lookup with same | ⟨_, empty⟩
-    · exact ⟨f', by rw [← same]; exact hf, hp⟩
-    · rw [empty f' hf, List.find?_nil] at hp
-      cases hp) h
-
-end Transport
-
 /-! ## The allocation of one spawned child -/
 
 section Spawn
@@ -172,107 +131,6 @@ abbrev spawnChild (m : RState) (program : RProgram) (flag : Bool) (budget : Nat 
 theorem ne_next {id : FiberId} (below : id.value < m.nextId) : id ≠ ⟨m.nextId⟩ := fun same => by
   rw [same] at below
   exact Nat.lt_irrefl _ below
-
-theorem storedObserverOk_alloc (typed : MachineTyped root rootTy w m) {x : RFiber}
-    (hx : x ∈ m.fibers) {o : Observer} (ho : o ∈ x.observers)
-    (h : StoredObserverOk root w m x.id o) :
-    StoredObserverOk root (w.addFiber ⟨m.nextId⟩ ty)
-      (allocR m (spawnChild m program flag budget ctx) record) x.id o := by
-  have sched := typed.typed.2.2.2.1
-  have freshΓ := (fresh_of_typed typed).2
-  have ord : w.leHost (w.addFiber ⟨m.nextId⟩ ty) := addFiber_leHost freshΓ
-  have ext : ∀ id t, w.Γ id = some t → (w.addFiber ⟨m.nextId⟩ ty).Γ id = some t :=
-    fun _ _ h => addFiber_extends freshΓ h
-  have back : ∀ id t, (w.addFiber ⟨m.nextId⟩ ty).Γ id = some t → id ≠ ⟨m.nextId⟩ →
-      w.Γ id = some t := fun _ _ h ne => by rwa [addFiber_Γ_other (Ne.symm ne)] at h
-  have fibers : ∀ id, id ≠ ⟨m.nextId⟩ →
-      (allocR m (spawnChild m program flag budget ctx) record).fiber? id = m.fiber? id :=
-    fun _ ne => allocR_fiber_other (Ne.symm ne)
-  cases o with
-  | resumeAwait waiter token mode =>
-    obtain ⟨sourceTy, declared, token'⟩ := h
-    exact ⟨sourceTy, ext _ _ declared, token'⟩
-  | countdown waiter token =>
-    have below := sched.observersBelow x hx _ ho (waiter, token) (List.mem_singleton_self _)
-    exact countdownAt_alloc ord (.inl (fibers waiter (ne_next below))) h
-  | raceCallback raceId =>
-    unfold StoredObserverOk at h ⊢
-    dsimp only at h ⊢
-    rw [allocR_race]
-    split at h
-    · trivial
-    · rename_i race found
-      obtain ⟨resultTy, payload, live⟩ := h
-      exact ⟨resultTy, racePayload_alloc ord rfl payload,
-        fun hl => fiberColumnsBelow_ext ext (live hl)⟩
-  | dropScopeFinalizer scope key => exact h
-  | untrackChild parent => trivial
-  | callback key => trivial
-
-theorem observerCommandOk_alloc (typed : MachineTyped root rootTy w m) {source : FiberId}
-    {exit : ExitV} {o : Observer} (h : ObserverCommandOk root w m source exit o) :
-    ObserverCommandOk root (w.addFiber ⟨m.nextId⟩ ty)
-      (allocR m (spawnChild m program flag budget ctx) record) source exit o := by
-  have sched := typed.typed.2.2.2.1
-  have fresh := fresh_of_typed typed
-  have ord : w.leHost (w.addFiber ⟨m.nextId⟩ ty) := addFiber_leHost fresh.2
-  have ext : ∀ id t, w.Γ id = some t → (w.addFiber ⟨m.nextId⟩ ty).Γ id = some t :=
-    fun _ _ h => addFiber_extends fresh.2 h
-  have back : ∀ id t, (w.addFiber ⟨m.nextId⟩ ty).Γ id = some t → id ≠ ⟨m.nextId⟩ →
-      w.Γ id = some t := fun _ _ h ne => by rwa [addFiber_Γ_other (Ne.symm ne)] at h
-  have fibers : ∀ id, id ≠ ⟨m.nextId⟩ →
-      (allocR m (spawnChild m program flag budget ctx) record).fiber? id = m.fiber? id :=
-    fun _ ne => allocR_fiber_other (Ne.symm ne)
-  cases o with
-  | resumeAwait waiter token mode =>
-    obtain ⟨sourceTy, declared, token', typedExit⟩ := h
-    exact ⟨sourceTy, ext _ _ declared, token', strongExit_mono _ _ _ _ ord typedExit⟩
-  | countdown waiter token =>
-    have lookup : (allocR m (spawnChild m program flag budget ctx) record).fiber? waiter =
-          m.fiber? waiter ∨
-        (m.fiber? waiter = none ∧ ∀ f, (allocR m (spawnChild m program flag budget ctx)
-          record).fiber? waiter = some f → f.pending = []) := by
-      by_cases same : waiter = ⟨m.nextId⟩
-      · subst same
-        refine .inr ⟨fresh.1, fun f hf => ?_⟩
-        have self : (allocR m (spawnChild m program flag budget ctx) record).fiber? ⟨m.nextId⟩ =
-            some (spawnChild m program flag budget ctx) := allocR_fiber_self fresh.1
-        rw [self] at hf
-        cases hf
-        rfl
-      · exact .inl (fibers waiter same)
-    obtain ⟨sourceTy, declared, typedExit⟩ := h.2
-    exact ⟨countdownAt_alloc ord lookup h.1, sourceTy, ext _ _ declared,
-      strongExit_mono _ _ _ _ ord typedExit⟩
-  | raceCallback raceId =>
-    unfold ObserverCommandOk at h ⊢
-    dsimp only at h ⊢
-    rw [allocR_race]
-    split at h
-    · trivial
-    · rename_i race found
-      obtain ⟨resultTy, payload, live⟩ := h
-      exact ⟨resultTy, racePayload_alloc ord rfl payload,
-        fun hl => strongExit_mono _ _ _ _ ord (live hl)⟩
-  | dropScopeFinalizer scope key => exact h
-  | untrackChild parent => trivial
-  | callback key => trivial
-
-theorem enrollRaceOk_alloc (typed : MachineTyped root rootTy w m) {raceId : Nat}
-    {c : FiberId} (h : EnrollRaceOk root w m raceId c) :
-    EnrollRaceOk root (w.addFiber ⟨m.nextId⟩ ty)
-      (allocR m (spawnChild m program flag budget ctx) record) raceId c := by
-  have sched := typed.typed.2.2.2.1
-  have fresh := fresh_of_typed typed
-  obtain ⟨below, h⟩ := h
-  refine ⟨Nat.lt_succ_of_lt below, ?_⟩
-  rw [allocR_race, allocR_fiber_other (Ne.symm (ne_next below))]
-  split at h
-  · rename_i race fiber found _
-    obtain ⟨resultTy, payload, cols⟩ := h
-    exact ⟨resultTy, racePayload_alloc (addFiber_leHost fresh.2) rfl payload,
-      fiberColumnsBelow_ext (fun _ _ h => addFiber_extends fresh.2 h) cols⟩
-  · trivial
 
 theorem internalKeys_allocR :
     Guard.internalKeys (allocR m (spawnChild m program flag budget ctx) record) =
@@ -328,7 +186,7 @@ theorem machineWide_alloc (typed : MachineTyped root rootTy w m) :
       (fork_extension w _ ty fresh.2).2.2.2.1 wide.cells.2⟩
   · intro r hr
     obtain ⟨resultTy, payload⟩ := wide.races r hr
-    exact ⟨resultTy, racePayload_alloc ord rfl payload⟩
+    exact ⟨resultTy, racePayload_mono ord payload⟩
   · show ((m.fibers ++ [spawnChild m program flag budget ctx]).map RunFiber.id).Nodup
     rw [List.map_append]
     refine List.nodup_append.mpr ⟨wide.fiberIds, List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩,
@@ -356,50 +214,38 @@ theorem machineWide_alloc (typed : MachineTyped root rootTy w m) :
     rw [allocR_fiber_other (Ne.symm (ne_next (exists_below _ _ hf))), hf]
     rfl
 
-/-- An old fiber keeps its per-fiber clauses across the allocation: its own declaration reflects
-back (its id is below `nextId`), and its observers' read sites avoid the fresh id. -/
+/-- The spawned child's declaration is the only new one: the later world keeps every key and every
+older fiber. -/
+theorem laterWorld_alloc (typed : MachineTyped root rootTy w m) :
+    LaterWorld (· ≠ ⟨m.nextId⟩) (fun _ => True) w (w.addFiber ⟨m.nextId⟩ ty) :=
+  ⟨addFiber_leHost (fresh_of_typed typed).2, fun _ _ h ne => addFiber_Γ_other (Ne.symm ne) ▸ h,
+    fun _ _ _ h _ => h⟩
+
+/-- The allocation keeps every key: the child is fresh and has no pending record. -/
+theorem obsView_alloc (typed : MachineTyped root rootTy w m) :
+    ObsView m (allocR m (spawnChild m program flag budget ctx) record) := by
+  have fresh := fresh_of_typed typed
+  refine ⟨fun id f' h => ?_, fun id h => ?_, fun _ => rfl, fun _ live => live⟩
+  · by_cases same : id = ⟨m.nextId⟩
+    · subst same
+      rw [show (allocR m (spawnChild m program flag budget ctx) record).fiber? ⟨m.nextId⟩ =
+        some (spawnChild m program flag budget ctx) from allocR_fiber_self fresh.1] at h
+      cases h
+      exact .inr ⟨Nat.le_refl _, rfl⟩
+    · rw [allocR_fiber_other (Ne.symm same)] at h
+      exact .inl ⟨f', h, rfl, fun _ _ _ found => found⟩
+  · have ne : id ≠ ⟨m.nextId⟩ := fun same => by
+      rw [same, fresh.1] at h
+      cases h
+    rw [allocR_fiber_other (Ne.symm ne)]
+    exact h
+
+/-- An old fiber keeps its clauses across the allocation: its id is below `nextId`. -/
 theorem fiberTyped_alloc (typed : MachineTyped root rootTy w m) {x : RFiber} (hx : x ∈ m.fibers) :
     FiberTyped root (w.addFiber ⟨m.nextId⟩ ty)
-      (allocR m (spawnChild m program flag budget ctx) record) x := by
-  have old := typed.fiber hx
-  have fresh := fresh_of_typed typed
-  have ord : w.leHost (w.addFiber ⟨m.nextId⟩ ty) := addFiber_leHost fresh.2
-  have ne : (⟨m.nextId⟩ : FiberId) ≠ x.id := Ne.symm (ne_next old.below)
-  have kept : RacesKept m (allocR m (spawnChild m program flag budget ctx) record) :=
-    racesKept_of_eq fun r => allocR_race r
-  obtain ⟨⟨c0⟩, c1, c2, c3, ⟨c4⟩, c5⟩ := old.ok
-  refine ⟨⟨⟨fun ty' declared => ?_⟩, c1, fun v hv ty' declared => ?_, fun v hv ty' declared => ?_,
-      ⟨fun b hb => ⟨fun t ht => ?_⟩⟩, servicesFit_mono ord c5⟩,
-    fun token hp => ?_, Nat.lt_succ_of_lt old.below, old.pendingShape, old.parkedIdle,
-    old.parkedBelow, old.exited, old.exitedStack, old.deferredCause, old.pendingOwner,
-    fun o ho => storedObserverOk_alloc typed hx ho (old.observers o ho),
-    fun raceId marker => ?_, fun hx' hr hm hp ty' declared => ?_, old.tokens, old.raceObservers,
-    fun p hp id hid => Nat.lt_succ_of_lt (old.targetsBelow p hp id hid),
-    fun o ho k hk => Nat.lt_succ_of_lt (old.observersBelow o ho k hk),
-    fun c hc => let ⟨t, ht⟩ := Option.isSome_iff_exists.mp (old.children c hc)
-      Option.isSome_iff_exists.mpr ⟨t, addFiber_extends fresh.2 ht⟩⟩
-  · change (w.addFiber ⟨m.nextId⟩ ty).Γ x.id = some ty' at declared
-    rw [addFiber_Γ_other ne] at declared
-    obtain ⟨tin, flag', stack, provenance⟩ := c0 ty' declared
-    exact ⟨tin, flag', stack.mono ord, provenance⟩
-  · change (w.addFiber ⟨m.nextId⟩ ty).Γ x.id = some ty' at declared
-    rw [addFiber_Γ_other ne] at declared
-    exact strongExit_mono _ _ _ _ ord (c2 v hv ty' declared)
-  · change (w.addFiber ⟨m.nextId⟩ ty).Γ x.id = some ty' at declared
-    rw [addFiber_Γ_other ne] at declared
-    exact strongExit_mono _ _ _ _ ord (c3 v hv ty' declared)
-  · have task := (c4 b hb).c0 t ht
-    cases t with
-    | resume target token code => exact resumeOk_world ord rfl task
-    | start _ => trivial
-    | wake _ _ => trivial
-  · obtain ⟨tin, row, declared, reply⟩ := old.delivery token hp
-    exact ⟨tin, row, declared, reply.mono ord kept⟩
-  · obtain ⟨race, resultTy, found, host, token, reply⟩ := old.registration raceId marker
-    exact ⟨race, resultTy, found, host, token,
-      reply.imp (fun _ r => r.mono ord kept) fun _ e live => (e live).mono ord⟩
-  · rw [addFiber_Γ_other ne] at declared
-    exact ((old.code hx' hr hm hp ty' declared).races kept).mono ord
+      (allocR m (spawnChild m program flag budget ctx) record) x :=
+  fiberTyped_transport (fiberTyped_later (laterWorld_alloc typed) (ne_next (typed.fiber hx).below)
+    (fun _ _ => trivial) (typed.fiber hx)) (obsView_alloc typed) (Nat.le_succ _) (Nat.le_refl _)
 
 /-- The spawned child's per-fiber clauses: idle, unparked, no pending record, observer or exit,
 an empty stack, its typed code at its declaration, entered at a row its context covers. -/
@@ -474,63 +320,24 @@ theorem commandAuthority_alloc (typed : MachineTyped root rootTy w m) {c : RCmd}
     CommandAuthorityR (allocR m (spawnChild m program flag budget ctx) record) c :=
   commandAuthority_mono (fun _ _ hf => allocR_fiber_old typed hf) (fun _ => rfl) h
 
-/-- A command's payload at the extended world: the two antitone reads (a queued `finish`'s fiber,
-a queued observer's source) name ids below `nextId`, whose declarations the allocation leaves
-unchanged. -/
-theorem rcmdOk_alloc (typed : MachineTyped root rootTy w m) {c : RCmd}
-    (authority : CommandAuthorityR m c)
-    (source : ∀ s e o, c = .observe s e o → s.value < m.nextId) (h : RCmdOk (preds root) w c) :
-    RCmdOk (preds root) (w.addFiber ⟨m.nextId⟩ ty) c := by
-  have ord : w.leHost (w.addFiber ⟨m.nextId⟩ ty) := addFiber_leHost (fresh_of_typed typed).2
-  cases c with
-  | finish fiber exit =>
-    obtain ⟨f, hf, _, _⟩ := authority
-    intro ty' declared
-    change (w.addFiber ⟨m.nextId⟩ ty).Γ fiber = some ty' at declared
-    rw [addFiber_Γ_other (Ne.symm (ne_next (below_of_lookup typed hf)))] at declared
-    exact strongExit_mono _ _ _ _ ord (h ty' declared)
-  | observe fiber exit observer =>
-    intro ty' declared
-    change (w.addFiber ⟨m.nextId⟩ ty).Γ fiber = some ty' at declared
-    rw [addFiber_Γ_other (Ne.symm (ne_next (source fiber exit observer rfl)))] at declared
-    exact strongExit_mono _ _ _ _ ord (h ty' declared)
-  | resume target token code => exact resumeOk_world ord rfl h
-  | _ => trivial
-
-/-- A command's delivery facts across the allocation: its owner is found, so old
-(`commandDelivery_mono`). -/
-theorem commandDelivery_alloc (typed : MachineTyped root rootTy w m) {c : RCmd}
-    (authority : CommandAuthorityR m c) (h : CommandDeliveryOk root w m c) :
-    CommandDeliveryOk root (w.addFiber ⟨m.nextId⟩ ty)
-      (allocR m (spawnChild m program flag budget ctx) record) c := by
-  have fresh := fresh_of_typed typed
-  refine commandDelivery_mono (addFiber_leHost fresh.2) (fun _ _ h => addFiber_extends fresh.2 h)
-    (racesKept_of_eq fun r => allocR_race r) (fun o ho => ?_) h
-  obtain ⟨_, hf, _⟩ := commandOwner_found authority ho
-  exact allocR_fiber_other (Ne.symm (ne_next (below_of_lookup typed hf)))
-
+/-- The queue facts across the allocation: each fiber a queued command names is below `nextId`. -/
 theorem queueOk_alloc (typed : ConfigTyped root rootTy w m q) :
     QueueOk root (w.addFiber ⟨m.nextId⟩ ty)
       (allocR m (spawnChild m program flag budget ctx) record) q := by
   have machine := typed.machine
   have queue := typed.queue
-  have fresh := fresh_of_typed machine
-  refine ⟨fun c hc => rcmdOk_alloc machine (queue.authority c hc)
-      (fun s e o h => (queue.observer s e o (h ▸ hc)).1) (queue.payload c hc),
-    fun c hc => commandAuthority_alloc machine (queue.authority c hc),
-    fun c hc => commandDelivery_alloc machine (queue.authority c hc) (queue.delivery c hc),
-    queue.owners, queue.registration,
-    ⟨queue.keys.below, fun fiber token r hr hk => queue.keys.disjoint fiber token r
-      (by rw [allocR_requestOfR rfl fresh.1] at hr; exact hr) hk⟩,
-    fun s e o ho => ⟨Nat.lt_succ_of_lt (queue.observer s e o ho).1,
-      observerCommandOk_alloc machine (queue.observer s e o ho).2⟩,
-    fun r c hc => enrollRaceOk_alloc machine (queue.enroll r c hc), queue.noRaceAfterInterrupt,
-    fun md sc tg ir ex hl => ?_, queue.raceObservers⟩
-  obtain ⟨live, present⟩ := queue.links md sc tg ir ex hl
-  refine ⟨live, ?_⟩
-  cases hf : m.fiber? tg with
-  | none => rw [hf] at present; cases present
-  | some f => rw [allocR_fiber_old machine hf]; rfl
+  refine queueOk_transport (queueOk_later (laterWorld_alloc machine) queue ?_ fun _ _ => trivial)
+    (obsView_alloc machine) (Nat.le_succ _) (fun _ _ => commandAuthority_alloc machine)
+    (fun c hc h => commandDelivery_mono (leHost_refl _) (fun _ _ d => d)
+      (racesKept_of_eq fun r => allocR_race r) (fun o own => ?_) h)
+    (fun fiber token r hr => by rwa [allocR_requestOfR rfl (fresh_of_typed machine).1] at hr)
+    (Nat.le_refl _)
+  · rintro c hc fiber exit (rfl | ⟨o, rfl⟩)
+    · obtain ⟨f, hf, _, _⟩ := queue.authority _ hc
+      exact ne_next (below_of_lookup machine hf)
+    · exact ne_next (queue.observer _ _ _ hc).1
+  · obtain ⟨_, hf, _⟩ := commandOwner_found (queue.authority c hc) own
+    exact allocR_fiber_other (Ne.symm (ne_next (below_of_lookup machine hf)))
 
 /-- **The allocation keeps `I`**: the queue unchanged, the world extended by the child's
 declaration at a closed type its code is typed at. -/
@@ -640,13 +447,7 @@ theorem launch_preserves (root : ProgramSource) (rootTy : EffTy) (raceId : Nat) 
           cases hr₂
           have sameTy : resultTy = resultTy₂ := Option.some.inj (payload.token.symm.trans token₂)
           subst sameTy
-          have live : host.exit = none := by
-            cases hx : host.exit with
-            | none => rfl
-            | some _ =>
-              have stopped := (hostTyped.exited (by rw [hx]; rfl)).2
-              rw [hrun] at stopped
-              cases stopped
+          have live : host.exit = none := hostTyped.live hrun
           obtain ⟨childTy, entry, code, within, subA, subE⟩ :=
             entrants live program (by rw [hp]; exact List.mem_cons_self)
           have covered : host.context.services.Satisfies entry :=
@@ -654,7 +455,7 @@ theorem launch_preserves (root : ProgramSource) (rootTy : EffTy) (raceId : Nat) 
           obtain ⟨_, _, _, _, _, services⟩ := hostTyped.ok
           have ord : w.leHost (w.addFiber ⟨m.nextId⟩ resultTy) := addFiber_leHost fresh.2
           have payload' : RacePayload root (w.addFiber ⟨m.nextId⟩ resultTy) race resultTy :=
-            racePayload_alloc ord rfl payload
+            racePayload_mono ord payload
           let new : RRace :=
             { race with programs := more, nextSite := race.nextSite.map (fun site => site ++ [1]) }
           have payloadNew : RacePayload root (w.addFiber ⟨m.nextId⟩ resultTy) new resultTy :=

@@ -1,6 +1,7 @@
 import Effect4.Laws.Machine.RefKernel
 import Effect4.Laws.Machine.CompletionData
 import Effect4.Laws.Store.Names
+import Effect4.Laws.Auto.Semantics
 
 /-!
 # Machine.StoresLaws — growth, validity and well-formedness of the stores (slice 1, lane 2)
@@ -641,23 +642,6 @@ theorem syncOpStep_memoRelease_dec (s : Stores) (layer : LayerId) (memoMap : Mem
         Val.unit) := by
   simp only [syncOpStep, h, hobs, ite_false]
 
-/-- `memoGet` is a read of every family but `memo` (the Layer machine's
-`memoGet_rebuilds_nothing`, restated on the joined store in a stronger spelling). -/
-theorem syncOpStep_memoGet_families (s s' : Stores) (layer : LayerId) (memoMap : MemoMapId)
-    (v : Val) (h : syncOpStep (SyncOp.memoGet layer memoMap) s = some (s', v)) :
-    s'.refs = s.refs ∧ s'.deferreds = s.deferreds ∧ s'.scopes = s.scopes ∧
-      s'.nextName = s.nextName ∧ s'.externals = s.externals := by
-  cases hget : s.memo.get layer memoMap with
-  | none =>
-    rw [syncOpStep_memoGet_none s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  | some p =>
-    obtain ⟨owner, entry⟩ := p
-    rw [syncOpStep_memoGet_some s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-
 /-! ### The join's finalizer names, as programs (`Layer.ts:343`, `:401-417`)
 
 The program a finalizer name runs and the store continuation `closeIfLast` reads, one `rfl`
@@ -715,144 +699,192 @@ theorem syncOpStep_externals (o : SyncOp) (s s' : Stores) (v : Val)
   fun_cases syncOpStep o s <;>
     aesop (add norm simp [syncOpStep, Option.map_eq_some_iff])
 
+/-! ### What one operation writes
+
+A store operation writes few columns. These two classifications say which writes the memo maps and
+the scopes can take, so an invariant of either column is a case split over its writes, and never a
+walk over the operations. Concept: store-typing, the store's own step. -/
+
+/-- **What an operation writes of the memo maps**: nothing, or one of five writes, each by the
+operation it names. -/
+inductive MemoWrite (s : Stores) : SyncOp → Stores → Prop
+  | kept {o : SyncOp} {s' : Stores} : s'.memo = s.memo → MemoWrite s o s'
+  | fork {s' : Stores} (parent : Option MemoMapId) :
+      s'.memo = s.memo ++ [⟨⟨s.nextName⟩, parent, []⟩] → s'.nextName = s.nextName + 1 →
+        MemoWrite s (.memoFork parent) s'
+  | hit {s' : Stores} (layer : LayerId) (memoMap owner : MemoMapId) :
+      s'.memo = s.memo.updateEntry owner layer (fun e => { e with observers := e.observers + 1 }) →
+        MemoWrite s (.memoGet layer memoMap) s'
+  | build {s' : Stores} (layer : LayerId) (memoMap : MemoMapId) :
+      s'.memo = s.memo.insertEntry memoMap layer
+        ⟨1, s.nextName, s.deferreds.make.1, FinName.memoEntry layer memoMap⟩ →
+      s'.deferreds = s.deferreds.make.2 →
+      s'.scopes = s.scopes.make s.nextName FinalizerStrategy.sequential →
+        MemoWrite s (.memoBuild layer memoMap) s'
+  | last {s' : Stores} (layer : LayerId) (memoMap : MemoMapId) :
+      s'.memo = s.memo.deleteEntry memoMap layer → MemoWrite s (.memoRelease layer memoMap) s'
+  | release {s' : Stores} (layer : LayerId) (memoMap : MemoMapId) (entry : MemoEntry) :
+      s.memo.entryAt memoMap layer = some entry → ¬entry.observers ≤ 1 →
+      s'.memo = s.memo.updateEntry memoMap layer (fun e => { e with observers := e.observers - 1 }) →
+        MemoWrite s (.memoRelease layer memoMap) s'
+
+/-- **What an operation writes of the scopes**, with the name supply: nothing, or one of four writes. -/
+inductive ScopeWrite (s : Stores) : SyncOp → Stores → Prop
+  | kept {o : SyncOp} {s' : Stores} : s'.scopes = s.scopes → s.nextName ≤ s'.nextName →
+      ScopeWrite s o s'
+  | make {o : SyncOp} {s' : Stores} (strategy : FinalizerStrategy) :
+      s'.scopes = s.scopes.make s.nextName strategy → s'.nextName = s.nextName + 1 →
+        ScopeWrite s o s'
+  | add {s' : Stores} (scope : Nat) (entry : ScopeEntry) (finalizer : FinName) :
+      s.scopes.entryAt scope = some entry → entry.scope.closingExit? = none →
+      s'.scopes = s.scopes.setEntry
+        { entry with scope := entry.scope.addUnsafe s.nextName finalizer } →
+      s'.nextName = s.nextName + 1 → ScopeWrite s (.scopeAdd scope finalizer) s'
+  | remove {s' : Stores} (scope key : Nat) :
+      s'.scopes = s.scopes.removeFinalizer scope key → s'.nextName = s.nextName →
+        ScopeWrite s (.scopeRemove scope key) s'
+  | fork {s' : Stores} (parent : Nat) (entry : ScopeEntry) (strategy : FinalizerStrategy) :
+      s.scopes.entryAt parent = some entry →
+      s'.scopes = s.scopes.forkChild parent s.nextName (s.nextName + 1) strategy →
+      s'.nextName = s.nextName + 2 → ScopeWrite s (.scopeFork parent strategy) s'
+
+/-- Every operation makes one of the memo writes. -/
+@[semantics "store-typing"]
+theorem syncOpStep_memoWrite {o : SyncOp} {s s' : Stores} {v : Val}
+    (h : syncOpStep o s = some (s', v)) : MemoWrite s o s' := by
+  cases o with
+  | memoFork parent => cases h; exact .fork parent rfl rfl
+  | memoGet layer memoMap =>
+    simp only [syncOpStep] at h
+    split at h
+    · cases h; exact .kept rfl
+    · cases h; exact .hit layer memoMap _ rfl
+  | memoBuild layer memoMap => cases h; exact .build layer memoMap rfl rfl rfl
+  | memoComplete layer memoMap exit =>
+    simp only [syncOpStep] at h
+    split at h <;> (cases h; exact .kept rfl)
+  | memoRelease layer memoMap =>
+    simp only [syncOpStep] at h
+    split at h
+    · cases h; exact .kept rfl
+    · rename_i entry found
+      split at h
+      · cases h; exact .last layer memoMap rfl
+      · rename_i more
+        cases h; exact .release layer memoMap entry found more rfl
+  | _ => exact .kept (by aesop (add norm simp [syncOpStep, Option.map_eq_some_iff]))
+
+/-- Every operation makes one of the scope writes. -/
+@[semantics "store-typing"]
+theorem syncOpStep_scopeWrite {o : SyncOp} {s s' : Stores} {v : Val}
+    (h : syncOpStep o s = some (s', v)) : ScopeWrite s o s' := by
+  cases o with
+  | scopeMake strategy => cases h; exact .make strategy rfl rfl
+  | memoBuild layer memoMap => cases h; exact .make .sequential rfl rfl
+  | memoFork parent => cases h; exact .kept rfl (Nat.le_succ _)
+  | scopeRemove scope key => cases h; exact .remove scope key rfl rfl
+  | scopeAdd scope finalizer =>
+    simp only [syncOpStep] at h
+    split at h
+    · cases h
+    · rename_i entry found
+      split at h
+      · cases h; exact .kept rfl (Nat.le_refl _)
+      · rename_i isOpen
+        cases h; exact .add scope entry finalizer found isOpen rfl rfl
+  | scopeFork parent strategy =>
+    simp only [syncOpStep] at h
+    split at h
+    · cases h
+    · rename_i entry found
+      cases h; exact .fork parent entry strategy found rfl rfl
+  | _ =>
+    exact .kept (by aesop (add norm simp [syncOpStep, Option.map_eq_some_iff]))
+      (by aesop (add norm simp [syncOpStep, Option.map_eq_some_iff]))
+
+/-- **What an operation writes of the heap**: nothing, or it is the heap's own step and writes nothing
+else. -/
+@[semantics "store-typing"]
+theorem syncOpStep_heapWrite {o : SyncOp} {s s' : Stores} {v : Val}
+    (h : syncOpStep o s = some (s', v)) :
+    s'.refs = s.refs ∨ ∃ heap, refStep o s.refs = some (v, heap) ∧ s' = { s with refs := heap } := by
+  cases o with
+  | deferredMake | deferredCompleteWith _ _ | deferredInterruptWith _ _ | deferredAwaitCleanup _ _ _
+  | scopeMake _ | scopeRemove _ _ | memoFork _ | memoBuild _ _ | clockNow | sleepCancel _ _ =>
+    cases h
+    exact .inl rfl
+  | deferredIsDone _ | deferredPoll _ | scopeIsClosed _ =>
+    simp only [syncOpStep, Option.map_eq_some_iff] at h
+    obtain ⟨_, _, result⟩ := h
+    cases result
+    exact .inl rfl
+  | scopeAdd _ _ | scopeFork _ _ | memoGet _ _ | memoComplete _ _ _ | memoRelease _ _ =>
+    exact .inl (by aesop (add norm simp [syncOpStep]))
+  | _ =>
+    simp only [syncOpStep, Option.map_eq_some_iff] at h
+    obtain ⟨⟨_, heap⟩, step, result⟩ := h
+    cases result
+    exact .inr ⟨heap, step, rfl⟩
+
+/-- No operation removes a Deferred cell. A step of `syncOpStep_le`. -/
+theorem syncOpStep_deferreds_length {o : SyncOp} {s s' : Stores} {v : Val}
+    (h : syncOpStep o s = some (s', v)) : s.deferreds.cells.length ≤ s'.deferreds.cells.length := by
+  cases o with
+  | deferredMake | memoBuild _ _ =>
+    cases h
+    aesop (rule_sets := [Effect4.Stores, Effect4.StoreKernel])
+  | deferredCompleteWith _ _ | deferredInterruptWith _ _ =>
+    cases h
+    exact Nat.le_of_eq (DeferredStore.complete_cells_length _ _ _).symm
+  | deferredAwaitCleanup _ _ _ =>
+    cases h
+    exact Nat.le_of_eq (DeferredStore.cancel_cells_length _ _ _ _).symm
+  | memoComplete _ _ _ =>
+    simp only [syncOpStep] at h
+    split at h
+    · cases h
+      exact Nat.le_refl _
+    · cases h
+      exact Nat.le_of_eq (DeferredStore.complete_cells_length _ _ _).symm
+  | _ =>
+    have kept : s'.deferreds = s.deferreds := by
+      aesop (add norm simp [syncOpStep, Option.map_eq_some_iff])
+    rw [kept]
+    exact Nat.le_refl _
+
 /-- A step grows the store (plan §3.2, ENSURES 11): one case per arm of `syncOpStep`. -/
 theorem syncOpStep_le (o : SyncOp) (s s' : Stores) (v : Val) (h : syncOpStep o s = some (s', v)) :
     s.le s' := by
-  cases o with
-  | deferredMake =>
-    simp only [syncOpStep_deferredMake, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact ⟨Nat.le_refl _, by aesop (rule_sets := [Effect4.Stores, Effect4.StoreKernel]), fun _ hk => hk, Nat.le_refl _, fun _ hm => hm, Nat.le_refl _⟩
-  | deferredIsDone cell | deferredPoll cell | scopeIsClosed cell =>
-    simp only [syncOpStep_deferredIsDone, syncOpStep_deferredPoll, syncOpStep_scopeIsClosed] at h
-    obtain ⟨_, _, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact Stores.le_refl s
-  | deferredCompleteWith cell c =>
-    simp only [syncOpStep_deferredCompleteWith, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact ⟨Nat.le_refl _, Nat.le_of_eq (DeferredStore.complete_cells_length _ _ _).symm,
-      fun _ hk => hk, Nat.le_refl _, fun _ hm => hm, Nat.le_refl _⟩
-  | deferredInterruptWith cell interruptor =>
-    simp only [syncOpStep_deferredInterruptWith, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact ⟨Nat.le_refl _, Nat.le_of_eq (DeferredStore.complete_cells_length _ _ _).symm,
-      fun _ hk => hk, Nat.le_refl _, fun _ hm => hm, Nat.le_refl _⟩
-  | deferredAwaitCleanup cell waiter token =>
-    simp only [syncOpStep_deferredAwaitCleanup, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact ⟨Nat.le_refl _, Nat.le_of_eq (DeferredStore.cancel_cells_length _ _ _ _).symm,
-      fun _ hk => hk, Nat.le_refl _, fun _ hm => hm, Nat.le_refl _⟩
-  | scopeMake strategy =>
-    simp only [syncOpStep_scopeMake, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact ⟨Nat.le_refl _, Nat.le_refl _,
-      fun key hk => ScopeStore.entryAt_make_isSome _ _ _ key hk, Nat.le_succ _, fun _ hm => hm, Nat.le_refl _⟩
-  | scopeAdd scope fin =>
-    cases hentry : s.scopes.entryAt scope with
-    | none => rw [syncOpStep_scopeAdd_none s scope fin hentry] at h; cases h
-    | some entry =>
-      cases hclose : entry.scope.closingExit? with
-      | some exit =>
-        rw [syncOpStep_scopeAdd_closed s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact Stores.le_refl s
-      | none =>
-        rw [syncOpStep_scopeAdd_open s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact ⟨Nat.le_refl _, Nat.le_refl _,
-          fun k hk => ScopeStore.entryAt_setEntry_isSome _ _ k hk, Nat.le_succ _, fun _ hm => hm, Nat.le_refl _⟩
-  | scopeRemove scope key =>
-    simp only [syncOpStep_scopeRemove, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact ⟨Nat.le_refl _, Nat.le_refl _,
-      fun k hk => ScopeStore.entryAt_removeFinalizer_isSome _ _ _ k hk, Nat.le_refl _, fun _ hm => hm, Nat.le_refl _⟩
-  | scopeFork parent strategy =>
-    cases hentry : s.scopes.entryAt parent with
-    | none => rw [syncOpStep_scopeFork_none s parent strategy hentry] at h; cases h
-    | some entry =>
-      rw [syncOpStep_scopeFork_some s parent strategy hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact ⟨Nat.le_refl _, Nat.le_refl _,
-        fun k hk => ScopeStore.entryAt_forkChild_isSome _ _ _ _ _ k hk, Nat.le_add_right _ _,
-        fun _ hm => hm, Nat.le_refl _⟩
-  | memoFork parent =>
-    simp only [syncOpStep_memoFork, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact ⟨Nat.le_refl _, Nat.le_refl _, fun _ hk => hk, Nat.le_succ _, fun id hm => by
-      show ((s.memo ++ [(⟨⟨s.nextName⟩, parent, []⟩ : MemoMap)]).mapAt id).isSome = true
-      exact MemoWorld.mapAt_append_isSome hm, Nat.le_refl _⟩
-  | memoGet layer memoMap =>
-    cases hget : s.memo.get layer memoMap with
-    | none =>
-      rw [syncOpStep_memoGet_none s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact Stores.le_refl s
-    | some p =>
-      obtain ⟨owner, entry⟩ := p
-      rw [syncOpStep_memoGet_some s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact ⟨Nat.le_refl _, Nat.le_refl _, fun _ hk => hk, Nat.le_refl _, fun id hm => by
-        show ((s.memo.updateEntry owner layer fun e => { e with observers := e.observers + 1 }).mapAt
-          id).isSome = true
-        exact MemoWorld.mapAt_updateEntry_isSome hm, Nat.le_refl _⟩
-  | memoBuild layer memoMap =>
-    simp only [syncOpStep_memoBuild, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact ⟨Nat.le_refl _, by aesop (rule_sets := [Effect4.Stores, Effect4.StoreKernel]),
-      fun k hk => ScopeStore.entryAt_make_isSome _ _ _ k hk, Nat.le_succ _, fun id hm => by
-        show ((s.memo.insertEntry memoMap layer _).mapAt id).isSome = true
-        exact MemoWorld.mapAt_insertEntry_isSome hm, Nat.le_refl _⟩
-  | memoComplete layer memoMap exit =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoComplete_none s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact Stores.le_refl s
-    | some entry =>
-      rw [syncOpStep_memoComplete_some s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact ⟨Nat.le_refl _, Nat.le_of_eq (DeferredStore.complete_cells_length _ _ _).symm,
-        fun _ hk => hk, Nat.le_refl _, fun _ hm => hm, Nat.le_refl _⟩
-  | memoRelease layer memoMap =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoRelease_none s layer memoMap hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact Stores.le_refl s
-    | some entry =>
-      by_cases hobs : entry.observers ≤ 1
-      · rw [syncOpStep_memoRelease_last s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact ⟨Nat.le_refl _, Nat.le_refl _, fun _ hk => hk, Nat.le_refl _, fun id hm => by
-          show ((s.memo.deleteEntry memoMap layer).mapAt id).isSome = true
-          exact MemoWorld.mapAt_deleteEntry_isSome hm, Nat.le_refl _⟩
-      · rw [syncOpStep_memoRelease_dec s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact ⟨Nat.le_refl _, Nat.le_refl _, fun _ hk => hk, Nat.le_refl _, fun id hm => by
-          show ((s.memo.updateEntry memoMap layer fun e => { e with observers := e.observers - 1 }).mapAt
-            id).isSome = true
-          exact MemoWorld.mapAt_updateEntry_isSome hm, Nat.le_refl _⟩
-  | clockNow =>
-    simp only [syncOpStep_clockNow, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact Stores.le_refl s
-  | sleepCancel waiter token =>
-    simp only [syncOpStep_sleepCancel, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact ⟨Nat.le_refl _, Nat.le_refl _, fun _ hk => hk, Nat.le_refl _, fun _ hm => hm, Nat.le_refl _⟩
-  | _ =>
-    simp only [syncOpStep] at h
-    obtain ⟨⟨a, heap'⟩, hstep, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact ⟨refStep_length _ s.refs a heap' hstep, Nat.le_refl _, fun _ hk => hk, Nat.le_refl _,
-      fun _ hm => hm, Nat.le_refl _⟩
+  have externals := syncOpStep_externals o s s' v h
+  refine ⟨?_, syncOpStep_deferreds_length h, fun key held => ?_, ?_, fun id held => ?_,
+    Nat.le_of_eq (by rw [externals])⟩
+  · rcases syncOpStep_heapWrite h with same | ⟨heap, step, rfl⟩
+    · exact Nat.le_of_eq (by rw [same])
+    · exact refStep_length o s.refs v heap step
+  · cases syncOpStep_scopeWrite h with
+    | kept scopes _ => rw [scopes]; exact held
+    | make strategy scopes _ => rw [scopes]; exact ScopeStore.entryAt_make_isSome _ _ _ key held
+    | add scope entry finalizer _ _ scopes _ =>
+      rw [scopes]
+      exact ScopeStore.entryAt_setEntry_isSome _ _ key held
+    | remove scope _ scopes _ =>
+      rw [scopes]
+      exact ScopeStore.entryAt_removeFinalizer_isSome _ _ _ key held
+    | fork parent entry strategy _ scopes _ =>
+      rw [scopes]
+      exact ScopeStore.entryAt_forkChild_isSome _ _ _ _ _ key held
+  · cases syncOpStep_scopeWrite h with
+    | kept _ names => exact names
+    | make _ _ names | add _ _ _ _ _ _ names | fork _ _ _ _ _ names =>
+      rw [names]
+      exact Nat.le_add_right _ _
+    | remove _ _ _ names => exact Nat.le_of_eq names.symm
+  · cases syncOpStep_memoWrite h with
+    | kept memo => rw [memo]; exact held
+    | fork parent memo _ => rw [memo]; exact MemoWorld.mapAt_append_isSome held
+    | hit _ _ _ memo | release _ _ _ _ _ memo => rw [memo]; exact MemoWorld.mapAt_updateEntry_isSome held
+    | build _ _ memo _ _ => rw [memo]; exact MemoWorld.mapAt_insertEntry_isSome held
+    | last _ _ memo => rw [memo]; exact MemoWorld.mapAt_deleteEntry_isSome held
 
 /-- A step keeps every closing exit the store held: a closed scope's exit is answered, never
 rewritten; an open registration goes under `addUnsafe`; the heap and Deferred arms leave the
@@ -861,147 +893,52 @@ theorem syncOpStep_closingExit (o : SyncOp) (s s' : Stores) (v : Val)
     (h : syncOpStep o s = some (s', v)) :
     ∀ e ∈ s'.scopes.entries, ∀ exit, e.scope.closingExit? = some exit →
       ∃ e₀ ∈ s.scopes.entries, e₀.scope.closingExit? = some exit := by
-  cases o with
-  | deferredMake =>
-    simp only [syncOpStep_deferredMake, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact fun e he exit hc => ⟨e, he, hc⟩
-  | deferredIsDone cell | deferredPoll cell | scopeIsClosed cell =>
-    simp only [syncOpStep_deferredIsDone, syncOpStep_deferredPoll, syncOpStep_scopeIsClosed] at h
-    obtain ⟨_, _, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact fun e he exit hc => ⟨e, he, hc⟩
-  | deferredCompleteWith _ _ | deferredInterruptWith _ _ | deferredAwaitCleanup _ _ _ =>
-    simp only [syncOpStep_deferredCompleteWith, syncOpStep_deferredInterruptWith,
-      syncOpStep_deferredAwaitCleanup, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact fun e he exit hc => ⟨e, he, hc⟩
-  | scopeMake strategy =>
-    simp only [syncOpStep_scopeMake, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    intro e he exit hc
-    simp only [ScopeStore.make, List.mem_append, List.mem_singleton] at he
-    rcases he with he | rfl
-    · exact ⟨e, he, hc⟩
-    · exact nomatch hc
-  | scopeAdd scope fin =>
-    cases hentry : s.scopes.entryAt scope with
-    | none => rw [syncOpStep_scopeAdd_none s scope fin hentry] at h; cases h
-    | some entry =>
-      cases hclose : entry.scope.closingExit? with
-      | some exit =>
-        rw [syncOpStep_scopeAdd_closed s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact fun e he exit hc => ⟨e, he, hc⟩
-      | none =>
-        rw [syncOpStep_scopeAdd_open s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        intro e he exit hc
-        rcases ScopeStore.mem_setEntry he with rfl | he
-        · rw [Scope.closingExit_addUnsafe] at hc
-          exact ⟨entry, List.mem_of_find?_eq_some hentry, hc⟩
-        · exact ⟨e, he, hc⟩
-  | scopeRemove scope key =>
-    simp only [syncOpStep_scopeRemove, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    intro e he exit hc
+  intro e he exit hc
+  cases syncOpStep_scopeWrite h with
+  | kept scopes _ => exact ⟨e, scopes ▸ he, hc⟩
+  | make strategy scopes _ =>
+    rw [scopes] at he
+    rcases List.mem_append.mp he with old | new
+    · exact ⟨e, old, hc⟩
+    · cases List.mem_singleton.mp new
+      cases hc
+  | add scope entry finalizer found _ scopes _ =>
+    rw [scopes] at he
+    rcases ScopeStore.mem_setEntry he with rfl | old
+    · rw [Scope.closingExit_addUnsafe] at hc
+      exact ⟨entry, List.mem_of_find?_eq_some found, hc⟩
+    · exact ⟨e, old, hc⟩
+  | remove scope key scopes _ =>
+    rw [scopes] at he
     simp only [ScopeStore.removeFinalizer] at he
     split at he
     · exact ⟨e, he, hc⟩
-    · next entry hentry =>
-      rcases ScopeStore.mem_setEntry he with rfl | he
+    · rename_i entry found
+      rcases ScopeStore.mem_setEntry he with rfl | old
       · rw [Scope.closingExit_removeUnsafe] at hc
-        exact ⟨entry, List.mem_of_find?_eq_some hentry, hc⟩
-      · exact ⟨e, he, hc⟩
-  | scopeFork parent strategy =>
-    cases hentry : s.scopes.entryAt parent with
-    | none => rw [syncOpStep_scopeFork_none s parent strategy hentry] at h; cases h
-    | some entry =>
-      rw [syncOpStep_scopeFork_some s parent strategy hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      intro e he exit hc
-      simp only [ScopeStore.forkChild, hentry] at he
-      cases hclose : entry.scope.closingExit? with
-      | some ex =>
-        simp only [Effect4.Scope.fork, hclose, List.mem_append, List.mem_singleton] at he
-        rcases he with he | rfl
-        · rcases ScopeStore.mem_setEntry he with rfl | he
-          · exact ⟨entry, List.mem_of_find?_eq_some hentry, hc⟩
-          · exact ⟨e, he, hc⟩
-        · refine ⟨entry, List.mem_of_find?_eq_some hentry, ?_⟩
-          rw [hclose]
-          exact hc
-      | none =>
-        simp only [Effect4.Scope.fork, hclose, List.mem_append, List.mem_singleton] at he
-        rcases he with he | rfl
-        · rcases ScopeStore.mem_setEntry he with rfl | he
-          · rw [Scope.closingExit_addUnsafe, hclose] at hc
-            exact nomatch hc
-          · exact ⟨e, he, hc⟩
-        · rw [Scope.closingExit_addUnsafe] at hc
-          exact nomatch hc
-  | memoFork parent =>
-    simp only [syncOpStep_memoFork, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact fun e he exit hc => ⟨e, he, hc⟩
-  | memoGet layer memoMap =>
-    cases hget : s.memo.get layer memoMap with
+        exact ⟨entry, List.mem_of_find?_eq_some found, hc⟩
+      · exact ⟨e, old, hc⟩
+  | fork parent entry strategy found scopes _ =>
+    have parentHeld := List.mem_of_find?_eq_some found
+    rw [scopes] at he
+    simp only [ScopeStore.forkChild, found] at he
+    cases closing : entry.scope.closingExit? with
+    | some ex =>
+      simp only [Effect4.Scope.fork, closing, List.mem_append, List.mem_singleton] at he
+      rcases he with old | rfl
+      · rcases ScopeStore.mem_setEntry old with rfl | old
+        · exact ⟨entry, parentHeld, hc⟩
+        · exact ⟨e, old, hc⟩
+      · exact ⟨entry, parentHeld, closing.trans hc⟩
     | none =>
-      rw [syncOpStep_memoGet_none s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact fun e he exit hc => ⟨e, he, hc⟩
-    | some p =>
-      obtain ⟨owner, entry⟩ := p
-      rw [syncOpStep_memoGet_some s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact fun e he exit hc => ⟨e, he, hc⟩
-  | memoBuild layer memoMap =>
-    simp only [syncOpStep_memoBuild, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    intro e he exit hc
-    simp only [ScopeStore.make, List.mem_append, List.mem_singleton] at he
-    rcases he with he | rfl
-    · exact ⟨e, he, hc⟩
-    · exact nomatch hc
-  | memoComplete layer memoMap exit =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoComplete_none s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact fun e he exit hc => ⟨e, he, hc⟩
-    | some entry =>
-      rw [syncOpStep_memoComplete_some s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact fun e he exit hc => ⟨e, he, hc⟩
-  | memoRelease layer memoMap =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoRelease_none s layer memoMap hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact fun e he exit hc => ⟨e, he, hc⟩
-    | some entry =>
-      by_cases hobs : entry.observers ≤ 1
-      · rw [syncOpStep_memoRelease_last s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact fun e he exit hc => ⟨e, he, hc⟩
-      · rw [syncOpStep_memoRelease_dec s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact fun e he exit hc => ⟨e, he, hc⟩
-  | clockNow | sleepCancel _ _ =>
-    simp only [syncOpStep_clockNow, syncOpStep_sleepCancel, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact fun e he exit hc => ⟨e, he, hc⟩
-  | _ =>
-    simp only [syncOpStep] at h
-    obtain ⟨⟨a, heap'⟩, hstep, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact fun e he exit hc => ⟨e, he, hc⟩
+      simp only [Effect4.Scope.fork, closing, List.mem_append, List.mem_singleton] at he
+      rcases he with old | rfl
+      · rcases ScopeStore.mem_setEntry old with rfl | old
+        · rw [Scope.closingExit_addUnsafe, closing] at hc
+          cases hc
+        · exact ⟨e, old, hc⟩
+      · rw [Scope.closingExit_addUnsafe] at hc
+        cases hc
 
 /-- The closing exits stay valid across a step: each one is one the old store held, and
 validity is monotone along `le`. -/
@@ -1108,131 +1045,36 @@ of `Stores.WF` (`StoreTyped.memo` carries that clause alone, decisions row 156).
 theorem syncOpStep_memoValid (o : SyncOp) (s s' : Stores) (v : Val) (hmemo : s.MemoValid)
     (h : syncOpStep o s = some (s', v)) : s'.MemoValid := by
   have hle := syncOpStep_le o s s' v h
-  have hsame : ∀ {t : Stores}, t.memo = s.memo → s.le t → t.MemoValid := by
-    intro t ht hlt m hm e he
-    rw [ht] at hm
-    obtain ⟨hd, hs⟩ := hmemo m hm e he
-    exact ⟨Nat.lt_of_lt_of_le hd hlt.2.1, hlt.2.2.1 _ hs⟩
-  cases o with
-  | memoFork parent =>
-    simp only [syncOpStep_memoFork, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    intro m hm e he
-    rcases List.mem_append.mp hm with hm | hm
-    · exact hmemo m hm e he
-    · rw [List.mem_singleton] at hm
-      subst hm
-      exact nomatch he
-  | memoGet layer memoMap =>
-    cases hget : s.memo.get layer memoMap with
-    | none =>
-      rw [syncOpStep_memoGet_none s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hmemo
-    | some p =>
-      obtain ⟨owner, entry⟩ := p
-      rw [syncOpStep_memoGet_some s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      intro m hm e he
-      have hm' : m ∈ s.memo.updateEntry owner layer fun e => { e with observers := e.observers + 1 } :=
-        hm
-      obtain ⟨m₀, hm₀, e₀, he₀, heq⟩ := MemoWorld.mem_updateEntry_entries hm' he
-      obtain ⟨hd, hs⟩ := hmemo m₀ hm₀ e₀ he₀
-      rcases heq with rfl | rfl
-      · exact ⟨hd, hs⟩
-      · exact ⟨hd, hs⟩
-  | memoBuild layer memoMap =>
-    simp only [syncOpStep_memoBuild, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    intro m hm e he
-    have hm' : m ∈ s.memo.insertEntry memoMap layer _ := hm
-    rcases MemoWorld.mem_insertEntry_entries hm' he with ⟨m₀, hm₀, he₀⟩ | rfl
+  intro m hm e he
+  cases syncOpStep_memoWrite h with
+  | kept memo =>
+    obtain ⟨hd, hs⟩ := hmemo m (memo ▸ hm) e he
+    exact ⟨Nat.lt_of_lt_of_le hd hle.2.1, hle.2.2.1 _ hs⟩
+  | fork parent memo _ =>
+    rw [memo] at hm
+    rcases List.mem_append.mp hm with old | new
+    · obtain ⟨hd, hs⟩ := hmemo m old e he
+      exact ⟨Nat.lt_of_lt_of_le hd hle.2.1, hle.2.2.1 _ hs⟩
+    · rw [List.mem_singleton.mp new] at he
+      cases he
+  | hit layer memoMap owner memo | release layer memoMap entry _ _ memo =>
+    rw [memo] at hm
+    obtain ⟨m₀, hm₀, e₀, he₀, same⟩ := MemoWorld.mem_updateEntry_entries hm he
+    obtain ⟨hd, hs⟩ := hmemo m₀ hm₀ e₀ he₀
+    rcases same with rfl | rfl <;> exact ⟨Nat.lt_of_lt_of_le hd hle.2.1, hle.2.2.1 _ hs⟩
+  | build layer memoMap memo deferreds scopes =>
+    rw [memo] at hm
+    rcases MemoWorld.mem_insertEntry_entries hm he with ⟨m₀, hm₀, he₀⟩ | rfl
     · obtain ⟨hd, hs⟩ := hmemo m₀ hm₀ e he₀
       exact ⟨Nat.lt_of_lt_of_le hd hle.2.1, hle.2.2.1 _ hs⟩
-    · exact ⟨by aesop (rule_sets := [Effect4.Stores, Effect4.StoreKernel]), ScopeStore.entryAt_make_self _ _ _⟩
-  | memoComplete layer memoMap exit =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoComplete_none s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hmemo
-    | some entry =>
-      rw [syncOpStep_memoComplete_some s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      intro m hm e he
-      obtain ⟨hd, hs⟩ := hmemo m hm e he
-      exact ⟨Nat.lt_of_lt_of_le hd hle.2.1, hs⟩
-  | memoRelease layer memoMap =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoRelease_none s layer memoMap hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hmemo
-    | some entry =>
-      by_cases hobs : entry.observers ≤ 1
-      · rw [syncOpStep_memoRelease_last s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        intro m hm e he
-        have hm' : m ∈ s.memo.deleteEntry memoMap layer := hm
-        obtain ⟨m₀, hm₀, he₀⟩ := MemoWorld.mem_deleteEntry_entries hm' he
-        exact hmemo m₀ hm₀ e he₀
-      · rw [syncOpStep_memoRelease_dec s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        intro m hm e he
-        have hm' : m ∈ s.memo.updateEntry memoMap layer fun e => { e with observers := e.observers - 1 } :=
-          hm
-        obtain ⟨m₀, hm₀, e₀, he₀, heq⟩ := MemoWorld.mem_updateEntry_entries hm' he
-        obtain ⟨hd, hs⟩ := hmemo m₀ hm₀ e₀ he₀
-        rcases heq with rfl | rfl
-        · exact ⟨hd, hs⟩
-        · exact ⟨hd, hs⟩
-  | scopeFork parent strategy =>
-    cases hentry : s.scopes.entryAt parent with
-    | none => rw [syncOpStep_scopeFork_none s parent strategy hentry] at h; cases h
-    | some entry =>
-      rw [syncOpStep_scopeFork_some s parent strategy hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hsame rfl hle
-  | deferredMake | deferredCompleteWith _ _ | deferredInterruptWith _ _
-  | deferredAwaitCleanup _ _ _ | scopeMake _ | scopeRemove _ _ =>
-    simp only [syncOpStep_deferredMake, syncOpStep_deferredCompleteWith,
-      syncOpStep_deferredInterruptWith, syncOpStep_deferredAwaitCleanup, syncOpStep_scopeMake,
-      syncOpStep_scopeRemove, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact hsame rfl hle
-  | scopeAdd scope fin =>
-    cases hentry : s.scopes.entryAt scope with
-    | none => rw [syncOpStep_scopeAdd_none s scope fin hentry] at h; cases h
-    | some entry =>
-      cases hclose : entry.scope.closingExit? with
-      | some exit =>
-        rw [syncOpStep_scopeAdd_closed s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hsame rfl hle
-      | none =>
-        rw [syncOpStep_scopeAdd_open s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hsame rfl hle
-  | deferredIsDone cell | deferredPoll cell | scopeIsClosed cell =>
-    simp only [syncOpStep_deferredIsDone, syncOpStep_deferredPoll, syncOpStep_scopeIsClosed] at h
-    obtain ⟨_, _, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact hsame rfl hle
-  | clockNow | sleepCancel _ _ =>
-    simp only [syncOpStep_clockNow, syncOpStep_sleepCancel, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact hsame rfl hle
-  | _ =>
-    simp only [syncOpStep] at h
-    obtain ⟨⟨a, heap'⟩, hstep, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact hsame rfl hle
+    · rw [deferreds, scopes]
+      exact ⟨by aesop (rule_sets := [Effect4.Stores, Effect4.StoreKernel]),
+        ScopeStore.entryAt_make_self _ _ _⟩
+  | last layer memoMap memo =>
+    rw [memo] at hm
+    obtain ⟨m₀, hm₀, he₀⟩ := MemoWorld.mem_deleteEntry_entries hm he
+    obtain ⟨hd, hs⟩ := hmemo m₀ hm₀ e he₀
+    exact ⟨Nat.lt_of_lt_of_le hd hle.2.1, hle.2.2.1 _ hs⟩
 
 /-! ## The memo world's cells by layer (decisions row 187)
 
@@ -1291,108 +1133,20 @@ theorem syncOpStep_layerCells (o : SyncOp) (s s' : Stores) (v : Val)
     p ∈ s.memo.layerCells ∨
       ((∃ memoMap, o = .memoBuild p.1 memoMap) ∧ p.2 = s.deferreds.make.1 ∧
         s'.deferreds = s.deferreds.make.2) := by
-  have hsame : s'.memo = s.memo → p ∈ s.memo.layerCells := fun ht => by
-    rw [ht] at hp
-    exact hp
-  cases o with
-  | memoFork parent =>
-    simp only [syncOpStep_memoFork, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    left
-    have hp' : p ∈ MemoWorld.layerCells (s.memo ++ [⟨⟨s.nextName⟩, parent, []⟩]) := hp
-    rwa [MemoWorld.layerCells_append_empty _ _ rfl] at hp'
-  | memoGet layer memoMap =>
-    cases hget : s.memo.get layer memoMap with
-    | none =>
-      rw [syncOpStep_memoGet_none s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact Or.inl hp
-    | some q =>
-      obtain ⟨owner, entry⟩ := q
-      rw [syncOpStep_memoGet_some s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      have hp' : p ∈ (s.memo.updateEntry owner layer fun e =>
-          { e with observers := e.observers + 1 }).layerCells := hp
-      exact Or.inl (MemoWorld.layerCells_updateEntry hp' (by intro _; rfl))
-  | memoBuild layer memoMap =>
-    simp only [syncOpStep_memoBuild, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    rcases MemoWorld.layerCells_insertEntry hp with old | rfl
-    · exact Or.inl old
-    · exact Or.inr ⟨⟨memoMap, rfl⟩, rfl, rfl⟩
-  | memoComplete layer memoMap exit =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoComplete_none s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact Or.inl hp
-    | some entry =>
-      rw [syncOpStep_memoComplete_some s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact Or.inl hp
-  | memoRelease layer memoMap =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoRelease_none s layer memoMap hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact Or.inl hp
-    | some entry =>
-      by_cases hobs : entry.observers ≤ 1
-      · rw [syncOpStep_memoRelease_last s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact Or.inl (MemoWorld.layerCells_deleteEntry hp)
-      · rw [syncOpStep_memoRelease_dec s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        have hp' : p ∈ (s.memo.updateEntry memoMap layer fun e =>
-            { e with observers := e.observers - 1 }).layerCells := hp
-        exact Or.inl (MemoWorld.layerCells_updateEntry hp' (by intro _; rfl))
-  | scopeFork parent strategy =>
-    cases hentry : s.scopes.entryAt parent with
-    | none => rw [syncOpStep_scopeFork_none s parent strategy hentry] at h; cases h
-    | some entry =>
-      rw [syncOpStep_scopeFork_some s parent strategy hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact Or.inl (hsame rfl)
-  | deferredMake | deferredCompleteWith _ _ | deferredInterruptWith _ _
-  | deferredAwaitCleanup _ _ _ | scopeMake _ | scopeRemove _ _ =>
-    simp only [syncOpStep_deferredMake, syncOpStep_deferredCompleteWith,
-      syncOpStep_deferredInterruptWith, syncOpStep_deferredAwaitCleanup, syncOpStep_scopeMake,
-      syncOpStep_scopeRemove, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact Or.inl (hsame rfl)
-  | scopeAdd scope fin =>
-    cases hentry : s.scopes.entryAt scope with
-    | none => rw [syncOpStep_scopeAdd_none s scope fin hentry] at h; cases h
-    | some entry =>
-      cases hclose : entry.scope.closingExit? with
-      | some exit =>
-        rw [syncOpStep_scopeAdd_closed s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact Or.inl (hsame rfl)
-      | none =>
-        rw [syncOpStep_scopeAdd_open s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact Or.inl (hsame rfl)
-  | deferredIsDone cell | deferredPoll cell | scopeIsClosed cell =>
-    simp only [syncOpStep_deferredIsDone, syncOpStep_deferredPoll, syncOpStep_scopeIsClosed] at h
-    obtain ⟨_, _, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact Or.inl (hsame rfl)
-  | clockNow | sleepCancel _ _ =>
-    simp only [syncOpStep_clockNow, syncOpStep_sleepCancel, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact Or.inl (hsame rfl)
-  | _ =>
-    simp only [syncOpStep] at h
-    obtain ⟨⟨a, heap'⟩, hstep, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact Or.inl (hsame rfl)
+  cases syncOpStep_memoWrite h with
+  | kept memo => exact .inl (memo ▸ hp)
+  | fork parent memo _ =>
+    rw [memo, MemoWorld.layerCells_append_empty _ _ rfl] at hp
+    exact .inl hp
+  | hit layer memoMap owner memo | release layer memoMap entry _ _ memo =>
+    rw [memo] at hp
+    refine .inl (MemoWorld.layerCells_updateEntry hp ?_)
+    exact fun _ => rfl
+  | build layer memoMap memo deferreds _ =>
+    rcases MemoWorld.layerCells_insertEntry (memo ▸ hp) with old | rfl
+    · exact .inl old
+    · exact .inr ⟨⟨memoMap, rfl⟩, rfl, deferreds⟩
+  | last layer memoMap memo => exact .inl (MemoWorld.layerCells_deleteEntry (memo ▸ hp))
 
 /-! ## Memo map ids (slice 6, the memo cleanup)
 
@@ -1478,20 +1232,21 @@ end MemoWorld
 theorem syncOpStep_memoIdsOk (o : SyncOp) (s s' : Stores) (v : Val) (hok : s.MemoIdsOk)
     (h : syncOpStep o s = some (s', v)) : s'.MemoIdsOk := by
   have hle := syncOpStep_le o s s' v h
-  have hsame : ∀ {t : Stores}, t.memo.map (·.id) = s.memo.map (·.id) → s.le t → t.MemoIdsOk := by
-    intro t ht hlt
-    show (t.memo.map (·.id)).Nodup ∧ ∀ i ∈ t.memo.map (·.id), i.index < t.nextName
-    rw [ht]
-    exact ⟨hok.1, fun i hi => Nat.lt_of_lt_of_le (hok.2 i hi) hlt.2.2.2.1⟩
-  cases o with
-  | memoFork parent =>
-    simp only [syncOpStep_memoFork, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    show ((s.memo ++ [(⟨⟨s.nextName⟩, parent, []⟩ : MemoMap)]).map (fun m : MemoMap => m.id)).Nodup ∧
-      ∀ i ∈ (s.memo ++ [(⟨⟨s.nextName⟩, parent, []⟩ : MemoMap)]).map (fun m : MemoMap => m.id),
-        i.index < s.nextName + 1
-    rw [List.map_append]
-    refine ⟨List.nodup_append.mpr ⟨hok.1, List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩, ?_⟩, fun i hi => ?_⟩
+  have same (ids : s'.memo.map (·.id) = s.memo.map (·.id)) : s'.MemoIdsOk := by
+    unfold Stores.MemoIdsOk
+    rw [ids]
+    exact ⟨hok.1, fun i hi => Nat.lt_of_lt_of_le (hok.2 i hi) hle.2.2.2.1⟩
+  cases syncOpStep_memoWrite h with
+  | kept memo => exact same (by rw [memo])
+  | hit layer memoMap owner memo | release layer memoMap entry _ _ memo =>
+    exact same (by rw [memo, MemoWorld.updateEntry_ids])
+  | build layer memoMap memo _ _ => exact same (by rw [memo, MemoWorld.insertEntry_ids])
+  | last layer memoMap memo => exact same (by rw [memo, MemoWorld.deleteEntry_ids])
+  | fork parent memo names =>
+    unfold Stores.MemoIdsOk
+    rw [memo, names, List.map_append]
+    refine ⟨List.nodup_append.mpr ⟨hok.1, List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩, ?_⟩,
+      fun i hi => ?_⟩
     · intro a ha b hb heq
       rw [List.map_singleton, List.mem_singleton] at hb
       subst hb
@@ -1503,92 +1258,6 @@ theorem syncOpStep_memoIdsOk (o : SyncOp) (s s' : Stores) (v : Val) (hok : s.Mem
       · rw [List.map_singleton, List.mem_singleton] at hi
         subst hi
         exact Nat.lt_succ_self _
-  | memoGet layer memoMap =>
-    cases hget : s.memo.get layer memoMap with
-    | none =>
-      rw [syncOpStep_memoGet_none s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hok
-    | some p =>
-      obtain ⟨owner, entry⟩ := p
-      rw [syncOpStep_memoGet_some s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hsame (by simp only [MemoWorld.updateEntry_ids]) hle
-  | memoBuild layer memoMap =>
-    simp only [syncOpStep_memoBuild, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact hsame (MemoWorld.insertEntry_ids s.memo memoMap layer _) hle
-  | memoComplete layer memoMap exit =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoComplete_none s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hok
-    | some entry =>
-      rw [syncOpStep_memoComplete_some s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hsame rfl hle
-  | memoRelease layer memoMap =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoRelease_none s layer memoMap hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hok
-    | some entry =>
-      by_cases hobs : entry.observers ≤ 1
-      · rw [syncOpStep_memoRelease_last s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hsame (MemoWorld.deleteEntry_ids s.memo memoMap layer) hle
-      · rw [syncOpStep_memoRelease_dec s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hsame (by simp only [MemoWorld.updateEntry_ids]) hle
-  | scopeFork parent strategy =>
-    cases hentry : s.scopes.entryAt parent with
-    | none => rw [syncOpStep_scopeFork_none s parent strategy hentry] at h; cases h
-    | some entry =>
-      rw [syncOpStep_scopeFork_some s parent strategy hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hsame rfl hle
-  | deferredMake | deferredCompleteWith _ _ | deferredInterruptWith _ _
-  | deferredAwaitCleanup _ _ _ | scopeMake _ | scopeRemove _ _ =>
-    simp only [syncOpStep_deferredMake, syncOpStep_deferredCompleteWith,
-      syncOpStep_deferredInterruptWith, syncOpStep_deferredAwaitCleanup, syncOpStep_scopeMake,
-      syncOpStep_scopeRemove, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact hsame rfl hle
-  | scopeAdd scope fin =>
-    cases hentry : s.scopes.entryAt scope with
-    | none => rw [syncOpStep_scopeAdd_none s scope fin hentry] at h; cases h
-    | some entry =>
-      cases hclose : entry.scope.closingExit? with
-      | some exit =>
-        rw [syncOpStep_scopeAdd_closed s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hsame rfl hle
-      | none =>
-        rw [syncOpStep_scopeAdd_open s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hsame rfl hle
-  | deferredIsDone cell | deferredPoll cell | scopeIsClosed cell =>
-    simp only [syncOpStep_deferredIsDone, syncOpStep_deferredPoll, syncOpStep_scopeIsClosed] at h
-    obtain ⟨_, _, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact hsame rfl hle
-  | clockNow | sleepCancel _ _ =>
-    simp only [syncOpStep_clockNow, syncOpStep_sleepCancel, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact hsame rfl hle
-  | _ =>
-    simp only [syncOpStep] at h
-    obtain ⟨⟨a, heap'⟩, hstep, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact hsame rfl hle
 
 /-- The timer's law across a step (the timer, A4): only `sleepCancel` touches the timer store,
 and a cancel keeps every remaining deadline ahead of the clock. -/
@@ -1596,91 +1265,12 @@ theorem syncOpStep_timers_wf (o : SyncOp) (s s' : Stores) (v : Val) (hwf : s.tim
     (h : syncOpStep o s = some (s', v)) : s'.timers.WF := by
   cases o with
   | sleepCancel waiter token =>
-    simp only [syncOpStep_sleepCancel, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
+    cases h
     exact TimerStore.cancel_wf hwf waiter token
-  | clockNow =>
-    simp only [syncOpStep_clockNow, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact hwf
-  | deferredMake | deferredCompleteWith _ _ | deferredInterruptWith _ _
-  | deferredAwaitCleanup _ _ _ | scopeMake _ | scopeRemove _ _ | memoFork _ | memoBuild _ _ =>
-    simp only [syncOpStep_deferredMake, syncOpStep_deferredCompleteWith,
-      syncOpStep_deferredInterruptWith, syncOpStep_deferredAwaitCleanup, syncOpStep_scopeMake,
-      syncOpStep_scopeRemove, syncOpStep_memoFork, syncOpStep_memoBuild,
-      Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact hwf
-  | deferredIsDone cell | deferredPoll cell | scopeIsClosed cell =>
-    simp only [syncOpStep_deferredIsDone, syncOpStep_deferredPoll, syncOpStep_scopeIsClosed] at h
-    obtain ⟨_, _, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact hwf
-  | scopeAdd scope fin =>
-    cases hentry : s.scopes.entryAt scope with
-    | none => rw [syncOpStep_scopeAdd_none s scope fin hentry] at h; cases h
-    | some entry =>
-      cases hclose : entry.scope.closingExit? with
-      | some exit =>
-        rw [syncOpStep_scopeAdd_closed s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hwf
-      | none =>
-        rw [syncOpStep_scopeAdd_open s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hwf
-  | scopeFork parent strategy =>
-    cases hentry : s.scopes.entryAt parent with
-    | none => rw [syncOpStep_scopeFork_none s parent strategy hentry] at h; cases h
-    | some entry =>
-      rw [syncOpStep_scopeFork_some s parent strategy hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hwf
-  | memoGet layer memoMap =>
-    cases hget : s.memo.get layer memoMap with
-    | none =>
-      rw [syncOpStep_memoGet_none s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hwf
-    | some p =>
-      obtain ⟨owner, entry⟩ := p
-      rw [syncOpStep_memoGet_some s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hwf
-  | memoComplete layer memoMap exit =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoComplete_none s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hwf
-    | some entry =>
-      rw [syncOpStep_memoComplete_some s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hwf
-  | memoRelease layer memoMap =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoRelease_none s layer memoMap hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hwf
-    | some entry =>
-      by_cases hobs : entry.observers ≤ 1
-      · rw [syncOpStep_memoRelease_last s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hwf
-      · rw [syncOpStep_memoRelease_dec s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hwf
   | _ =>
-    simp only [syncOpStep] at h
-    obtain ⟨⟨a, heap'⟩, hstep, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
+    have kept : s'.timers = s.timers := by
+      aesop (add norm simp [syncOpStep, Option.map_eq_some_iff])
+    rw [kept]
     exact hwf
 
 /-- A valid step from a well-formed store reaches a well-formed store (plan §3.2,
@@ -1691,89 +1281,10 @@ theorem syncOpStep_wf (o : SyncOp) (s s' : Stores) (v : Val) (hwf : s.WF)
   have hle := syncOpStep_le o s s' v h
   refine ⟨?_, syncOpStep_closingValid o s s' v hwf h, syncOpStep_memoValid o s s' v hwf.2.2.1 h,
     syncOpStep_timers_wf o s s' v hwf.2.2.2 h⟩
-  cases o with
-  | deferredMake | deferredCompleteWith _ _ | deferredInterruptWith _ _
-  | deferredAwaitCleanup _ _ _ | scopeMake _ | scopeRemove _ _ | clockNow | sleepCancel _ _ =>
-    simp only [syncOpStep_deferredMake, syncOpStep_deferredCompleteWith,
-      syncOpStep_deferredInterruptWith, syncOpStep_deferredAwaitCleanup, syncOpStep_scopeMake,
-      syncOpStep_scopeRemove, syncOpStep_clockNow, syncOpStep_sleepCancel,
-      Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    intro x hx
-    exact Val.validIn_mono hle x (hwf.1 x hx)
-  | scopeAdd scope fin =>
-    cases hentry : s.scopes.entryAt scope with
-    | none => rw [syncOpStep_scopeAdd_none s scope fin hentry] at h; cases h
-    | some entry =>
-      cases hclose : entry.scope.closingExit? with
-      | some exit =>
-        rw [syncOpStep_scopeAdd_closed s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hwf.1
-      | none =>
-        rw [syncOpStep_scopeAdd_open s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        intro x hx
-        exact Val.validIn_mono hle x (hwf.1 x hx)
-  | deferredIsDone cell | deferredPoll cell | scopeIsClosed cell =>
-    simp only [syncOpStep_deferredIsDone, syncOpStep_deferredPoll, syncOpStep_scopeIsClosed] at h
-    obtain ⟨_, _, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact hwf.1
-  | scopeFork parent strategy =>
-    cases hentry : s.scopes.entryAt parent with
-    | none => rw [syncOpStep_scopeFork_none s parent strategy hentry] at h; cases h
-    | some entry =>
-      rw [syncOpStep_scopeFork_some s parent strategy hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact fun x hx => Val.validIn_mono hle x (hwf.1 x hx)
-  | memoFork parent =>
-    simp only [syncOpStep_memoFork, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
+  rcases syncOpStep_heapWrite h with same | ⟨heap, step, rfl⟩
+  · rw [same]
     exact fun x hx => Val.validIn_mono hle x (hwf.1 x hx)
-  | memoGet layer memoMap =>
-    obtain ⟨hrefs, _, _, _, _⟩ := syncOpStep_memoGet_families s s' layer memoMap v h
-    rw [hrefs]
-    exact fun x hx => Val.validIn_mono hle x (hwf.1 x hx)
-  | memoBuild layer memoMap =>
-    simp only [syncOpStep_memoBuild, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact fun x hx => Val.validIn_mono hle x (hwf.1 x hx)
-  | memoComplete layer memoMap exit =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoComplete_none s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hwf.1
-    | some entry =>
-      rw [syncOpStep_memoComplete_some s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact fun x hx => Val.validIn_mono hle x (hwf.1 x hx)
-  | memoRelease layer memoMap =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoRelease_none s layer memoMap hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hwf.1
-    | some entry =>
-      by_cases hobs : entry.observers ≤ 1
-      · rw [syncOpStep_memoRelease_last s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact fun x hx => Val.validIn_mono hle x (hwf.1 x hx)
-      · rw [syncOpStep_memoRelease_dec s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact fun x hx => Val.validIn_mono hle x (hwf.1 x hx)
-  | _ =>
-    simp only [syncOpStep] at h
-    obtain ⟨⟨a, heap'⟩, hstep, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact (refStep_valid _ s a heap' hwf hv hstep).1
+  · exact (refStep_valid o s v heap hwf hv step).1
 
 /-- A valid step from a well-formed store answers a valid value (plan §3.2, ENSURES 16):
 `refMake` answers the fresh cell, reads answer heap values, `deferredMake` the new index,
@@ -2023,248 +1534,78 @@ theorem syncOpStep_memoKeysNodup (o : SyncOp) (s s' : Stores) (v : Val) (hnodup 
     (hbuild : ∀ layer memoMap, o = SyncOp.memoBuild layer memoMap →
       s.memo.entryAt memoMap layer = none)
     (h : syncOpStep o s = some (s', v)) : s'.MemoKeysNodup := by
-  have hsame : ∀ {t : Stores}, t.memo = s.memo → t.MemoKeysNodup := by
-    intro t ht m hm
-    rw [ht] at hm
-    exact hnodup m hm
-  cases o with
-  | memoFork parent =>
-    simp only [syncOpStep_memoFork, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    intro m hm
-    rcases List.mem_append.mp hm with hm | hm
-    · exact hnodup m hm
-    · rw [List.mem_singleton] at hm
-      subst hm
+  intro m hm
+  cases syncOpStep_memoWrite h with
+  | kept memo => exact hnodup m (memo ▸ hm)
+  | fork parent memo _ =>
+    rw [memo] at hm
+    rcases List.mem_append.mp hm with old | new
+    · exact hnodup m old
+    · rw [List.mem_singleton.mp new]
       exact List.nodup_nil
-  | memoGet layer memoMap =>
-    cases hget : s.memo.get layer memoMap with
-    | none =>
-      rw [syncOpStep_memoGet_none s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hnodup
-    | some p =>
-      obtain ⟨owner, entry⟩ := p
-      rw [syncOpStep_memoGet_some s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact fun m hm => memoKeysNodup_updateEntry hnodup m (by dsimp only at hm; exact hm)
-  | memoBuild layer memoMap =>
-    simp only [syncOpStep_memoBuild, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact fun m hm =>
-      memoKeysNodup_insertEntry hnodup (hbuild layer memoMap rfl) m (by dsimp only at hm; exact hm)
-  | memoComplete layer memoMap exit =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoComplete_none s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hnodup
-    | some entry =>
-      rw [syncOpStep_memoComplete_some s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hnodup
-  | memoRelease layer memoMap =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoRelease_none s layer memoMap hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hnodup
-    | some entry =>
-      by_cases hobs : entry.observers ≤ 1
-      · rw [syncOpStep_memoRelease_last s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact fun m hm => memoKeysNodup_deleteEntry hnodup m (by dsimp only at hm; exact hm)
-      · rw [syncOpStep_memoRelease_dec s layer memoMap hentry hobs, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact fun m hm => memoKeysNodup_updateEntry hnodup m (by dsimp only at hm; exact hm)
-  | deferredMake | deferredCompleteWith _ _ | deferredInterruptWith _ _
-  | deferredAwaitCleanup _ _ _ | scopeMake _ | scopeRemove _ _ | clockNow | sleepCancel _ _ =>
-    simp only [syncOpStep_deferredMake, syncOpStep_deferredCompleteWith,
-      syncOpStep_deferredInterruptWith, syncOpStep_deferredAwaitCleanup, syncOpStep_scopeMake,
-      syncOpStep_scopeRemove, syncOpStep_clockNow, syncOpStep_sleepCancel,
-      Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact hsame rfl
-  | deferredIsDone cell | deferredPoll cell | scopeIsClosed cell =>
-    simp only [syncOpStep_deferredIsDone, syncOpStep_deferredPoll, syncOpStep_scopeIsClosed] at h
-    obtain ⟨_, _, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact hsame rfl
-  | scopeAdd scope fin =>
-    cases hentry : s.scopes.entryAt scope with
-    | none => rw [syncOpStep_scopeAdd_none s scope fin hentry] at h; cases h
-    | some entry =>
-      cases hclose : entry.scope.closingExit? with
-      | some exit =>
-        rw [syncOpStep_scopeAdd_closed s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hsame rfl
-      | none =>
-        rw [syncOpStep_scopeAdd_open s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hsame rfl
-  | scopeFork parent strategy =>
-    cases hentry : s.scopes.entryAt parent with
-    | none => rw [syncOpStep_scopeFork_none s parent strategy hentry] at h; cases h
-    | some entry =>
-      rw [syncOpStep_scopeFork_some s parent strategy hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hsame rfl
-  | _ =>
-    simp only [syncOpStep] at h
-    obtain ⟨⟨a, heap'⟩, hstep, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact hsame rfl
+  | hit layer memoMap owner memo | release layer memoMap entry _ _ memo =>
+    exact memoKeysNodup_updateEntry hnodup m (memo ▸ hm)
+  | build layer memoMap memo _ _ =>
+    exact memoKeysNodup_insertEntry hnodup (hbuild layer memoMap rfl) m (memo ▸ hm)
+  | last layer memoMap memo => exact memoKeysNodup_deleteEntry hnodup m (memo ▸ hm)
 
 /-- The refcount law across a step: under the nodup premise, every entry present after a step
 has an observer — a build starts at one, a hit adds one, a release that leaves an entry leaves
 it with at least one, a release of the last deletes it. -/
 theorem syncOpStep_memoObserved (o : SyncOp) (s s' : Stores) (v : Val) (hnodup : s.MemoKeysNodup)
     (hobs : s.MemoObserved) (h : syncOpStep o s = some (s', v)) : s'.MemoObserved := by
-  have hsame : ∀ {t : Stores}, t.memo = s.memo → t.MemoObserved := by
-    intro t ht m hm e he
-    rw [ht] at hm
-    exact hobs m hm e he
-  cases o with
-  | memoFork parent =>
-    simp only [syncOpStep_memoFork, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    intro m hm e he
-    rcases List.mem_append.mp hm with hm | hm
-    · exact hobs m hm e he
-    · rw [List.mem_singleton] at hm
-      subst hm
-      exact nomatch he
-  | memoGet layer memoMap =>
-    cases hget : s.memo.get layer memoMap with
-    | none =>
-      rw [syncOpStep_memoGet_none s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hobs
-    | some p =>
-      obtain ⟨owner, entry⟩ := p
-      rw [syncOpStep_memoGet_some s layer memoMap hget, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      intro m hm e he
-      have hm' : m ∈ s.memo.updateEntry owner layer fun e => { e with observers := e.observers + 1 } :=
-        hm
-      obtain ⟨m₀, hm₀, e₀, he₀, heq⟩ := MemoWorld.mem_updateEntry_entries hm' he
-      have h₀ := hobs m₀ hm₀ e₀ he₀
-      rcases heq with rfl | rfl
-      · exact h₀
-      · exact Nat.succ_pos _
-  | memoBuild layer memoMap =>
-    simp only [syncOpStep_memoBuild, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    intro m hm e he
-    have hm' : m ∈ s.memo.insertEntry memoMap layer _ := hm
-    rcases MemoWorld.mem_insertEntry_entries hm' he with ⟨m₀, hm₀, he₀⟩ | rfl
+  intro m hm e he
+  cases syncOpStep_memoWrite h with
+  | kept memo => exact hobs m (memo ▸ hm) e he
+  | fork parent memo _ =>
+    rw [memo] at hm
+    rcases List.mem_append.mp hm with old | new
+    · exact hobs m old e he
+    · rw [List.mem_singleton.mp new] at he
+      cases he
+  | hit layer memoMap owner memo =>
+    rw [memo] at hm
+    obtain ⟨m₀, hm₀, e₀, he₀, same⟩ := MemoWorld.mem_updateEntry_entries hm he
+    rcases same with rfl | rfl
+    · exact hobs m₀ hm₀ _ he₀
+    · exact Nat.succ_pos _
+  | build layer memoMap memo _ _ =>
+    rw [memo] at hm
+    rcases MemoWorld.mem_insertEntry_entries hm he with ⟨m₀, hm₀, he₀⟩ | rfl
     · exact hobs m₀ hm₀ e he₀
     · exact Nat.one_pos
-  | memoComplete layer memoMap exit =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoComplete_none s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hobs
-    | some entry =>
-      rw [syncOpStep_memoComplete_some s layer memoMap exit hentry, Option.some.injEq,
-        Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hobs
-  | memoRelease layer memoMap =>
-    cases hentry : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoRelease_none s layer memoMap hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hobs
-    | some entry =>
-      by_cases hob : entry.observers ≤ 1
-      · rw [syncOpStep_memoRelease_last s layer memoMap hentry hob, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        intro m hm e he
-        have hm' : m ∈ s.memo.deleteEntry memoMap layer := hm
-        obtain ⟨m₀, hm₀, he₀⟩ := MemoWorld.mem_deleteEntry_entries hm' he
-        exact hobs m₀ hm₀ e he₀
-      · rw [syncOpStep_memoRelease_dec s layer memoMap hentry hob, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        intro m hm e he
-        -- the decremented entry is the one the release found, by the nodup premise; it had
-        -- more than one observer
-        have hentry' := hentry
-        unfold MemoWorld.entryAt at hentry'
-        obtain ⟨mm, hmm, hfind⟩ := Option.bind_eq_some_iff.mp hentry'
-        obtain ⟨p, hp, hsnd⟩ := Option.map_eq_some_iff.mp hfind
-        have hm' : m ∈ s.memo.updateEntry memoMap layer fun e => { e with observers := e.observers - 1 } :=
-          hm
-        unfold MemoWorld.updateEntry at hm'
-        rw [hmm] at hm'
-        rcases MemoWorld.mem_setMap hm' with rfl | hm'
-        · obtain ⟨e₀, he₀, heq⟩ := List.mem_map.mp he
-          by_cases hk : e₀.1 = layer
-          · have hp' : p ∈ mm.entries := List.mem_of_find?_eq_some hp
-            have hpk : p.1 = layer := by simpa using List.find?_some hp
-            have hep : e₀ = p :=
-              eq_of_nodup_keys (hnodup mm (MemoWorld.mapAt_mem hmm).1) he₀ hp' (hk.trans hpk.symm)
-            subst hep
-            simp only [hk, if_true] at heq
-            rw [← heq]
-            show 0 < e₀.2.observers - 1
-            rw [hsnd]
-            omega
-          · simp only [hk, if_false] at heq
-            rw [← heq]
-            exact hobs mm (MemoWorld.mapAt_mem hmm).1 e₀ he₀
-        · exact hobs m hm' e he
-  | deferredMake | deferredCompleteWith _ _ | deferredInterruptWith _ _
-  | deferredAwaitCleanup _ _ _ | scopeMake _ | scopeRemove _ _ | clockNow | sleepCancel _ _ =>
-    simp only [syncOpStep_deferredMake, syncOpStep_deferredCompleteWith,
-      syncOpStep_deferredInterruptWith, syncOpStep_deferredAwaitCleanup, syncOpStep_scopeMake,
-      syncOpStep_scopeRemove, syncOpStep_clockNow, syncOpStep_sleepCancel,
-      Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    exact hsame rfl
-  | deferredIsDone cell | deferredPoll cell | scopeIsClosed cell =>
-    simp only [syncOpStep_deferredIsDone, syncOpStep_deferredPoll, syncOpStep_scopeIsClosed] at h
-    obtain ⟨_, _, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact hsame rfl
-  | scopeAdd scope fin =>
-    cases hentry : s.scopes.entryAt scope with
-    | none => rw [syncOpStep_scopeAdd_none s scope fin hentry] at h; cases h
-    | some entry =>
-      cases hclose : entry.scope.closingExit? with
-      | some exit =>
-        rw [syncOpStep_scopeAdd_closed s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hsame rfl
-      | none =>
-        rw [syncOpStep_scopeAdd_open s scope fin hentry hclose, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, _⟩ := h
-        exact hsame rfl
-  | scopeFork parent strategy =>
-    cases hentry : s.scopes.entryAt parent with
-    | none => rw [syncOpStep_scopeFork_none s parent strategy hentry] at h; cases h
-    | some entry =>
-      rw [syncOpStep_scopeFork_some s parent strategy hentry, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact hsame rfl
-  | _ =>
-    simp only [syncOpStep] at h
-    obtain ⟨⟨a, heap'⟩, hstep, hf⟩ := Option.map_eq_some_iff.mp h
-    cases hf
-    exact hsame rfl
+  | last layer memoMap memo =>
+    rw [memo] at hm
+    obtain ⟨m₀, hm₀, he₀⟩ := MemoWorld.mem_deleteEntry_entries hm he
+    exact hobs m₀ hm₀ e he₀
+  | release layer memoMap entry found hob memo =>
+    rw [memo] at hm
+    -- the decremented entry is the one the release found, by the nodup premise; it had
+    -- more than one observer
+    unfold MemoWorld.entryAt at found
+    obtain ⟨mm, hmm, hfind⟩ := Option.bind_eq_some_iff.mp found
+    obtain ⟨p, hp, hsnd⟩ := Option.map_eq_some_iff.mp hfind
+    have hm' : m ∈ s.memo.updateEntry memoMap layer fun e => { e with observers := e.observers - 1 } :=
+      hm
+    unfold MemoWorld.updateEntry at hm'
+    rw [hmm] at hm'
+    rcases MemoWorld.mem_setMap hm' with rfl | hm'
+    · obtain ⟨e₀, he₀, heq⟩ := List.mem_map.mp he
+      by_cases hk : e₀.1 = layer
+      · have hp' : p ∈ mm.entries := List.mem_of_find?_eq_some hp
+        have hpk : p.1 = layer := by simpa using List.find?_some hp
+        have hep : e₀ = p :=
+          eq_of_nodup_keys (hnodup mm (MemoWorld.mapAt_mem hmm).1) he₀ hp' (hk.trans hpk.symm)
+        subst hep
+        simp only [hk, if_true] at heq
+        rw [← heq]
+        show 0 < e₀.2.observers - 1
+        rw [hsnd]
+        omega
+      · simp only [hk, if_false] at heq
+        rw [← heq]
+        exact hobs mm (MemoWorld.mapAt_mem hmm).1 e₀ he₀
+    · exact hobs m hm' e he
 
 attribute [aesop norm simp (rule_sets := [Effect4.Stores])]
   DeferredStore.setCell_cells_length DeferredStore.complete_cells_length

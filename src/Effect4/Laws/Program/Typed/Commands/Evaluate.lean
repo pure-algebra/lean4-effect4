@@ -1,3 +1,4 @@
+import Effect4.Laws.Program.Typed.Edits
 import Effect4.Laws.Program.Typed.Commands.Observe
 import Effect4.Laws.Program.Typed.Body
 import Effect4.Laws.Program.Typed.HostWalk
@@ -154,20 +155,8 @@ theorem fiberTyped_reset {root : ProgramSource} {w : World} {m : RState} {f : RF
   have view : ObsView m (m.update (resetFiber f ctx maxOps prevent fr)) :=
     obsView_rupdate hf rfl (PendingWeaker.refl f.pending)
   have moved := fiberTyped_transport old view (Nat.le_refl _) (Nat.le_refl _)
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [running] at idle
-      cases idle
-  have live : f.exit = none := by
-    cases hx : f.exit with
-    | none => rfl
-    | some _ =>
-      have stopped := (old.exited (by rw [hx]; rfl)).2
-      rw [running] at stopped
-      cases stopped
+  have notParked : f.parked = .notParked := old.notParked running
+  have live : f.exit = none := old.live running
   refine ⟨⟨⟨fun ty declared => ?_⟩, moved.ok.c1, moved.ok.c2, moved.ok.c3, moved.ok.c4,
       services⟩, fun token hp => ?_, moved.below, moved.pendingShape, moved.parkedIdle,
     moved.parkedBelow, moved.exited, fun hx => ?_, fun _ => ?_, moved.pendingOwner,
@@ -221,13 +210,7 @@ theorem configTyped_reset_edit {root : ProgramSource} {rootTy : EffTy} {w : Worl
   have hmem : f ∈ m.fibers := rfiber?_mem hf
   have old := typed.machine.fiber hmem
   have free := owner_free_rest typed.queue owner
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [running] at idle
-      cases idle
+  have notParked : f.parked = .notParked := old.notParked running
   have look : (m.update g).fiber? g.id = some g := rfiber?_update_self hf rfl
   refine configTyped_rupdate_frame (configTyped_tail typed) hf rfl (PendingWeaker.refl f.pending)
     free (fun k hk => Or.inl (fiberKeys_internal hmem hk)) ?_
@@ -273,13 +256,7 @@ theorem configTyped_reset_step {root : ProgramSource} {rootTy : EffTy} {w : Worl
   let g : RFiber := resetFiber f ctx maxOps prevent fr
   have hmem : f ∈ m.fibers := rfiber?_mem hf
   have old := typed.machine.fiber hmem
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [running] at idle
-      cases idle
+  have notParked : f.parked = .notParked := old.notParked running
   obtain ⟨ty, declared⟩ : ∃ ty, w.Γ f.id = some ty :=
     Option.isSome_iff_exists.mp ((typed.machine.wide.fibers f.id).mpr
       (List.mem_map.mpr ⟨f, hmem, rfl⟩))
@@ -1057,19 +1034,6 @@ host adequacy, or backend correctness. Source-well-formedness and the existing q
 hypotheses stay in `Evaluating`; no output-preservation premise is added.
 -/
 
-/-- DrainDue has no payload obligation, owner, token, registration tail or code read. -/
-theorem configTyped_cons_drainDue {root : ProgramSource} {rootTy : EffTy}
-    {w : World} {m : RState} {q : List RCmd} (typed : ConfigTyped root rootTy w m q) :
-    ConfigTyped root rootTy w m (.drainDue :: q) := by
-  refine ⟨typed.machine,
-    readCode_cons (fun _ _ h => nomatch h) (fun _ _ h => nomatch h) typed.code,
-    queueOk_cons ?_ typed.queue⟩
-  exact ⟨trivial, trivial, trivial, (fun _ h => nomatch h), trivial,
-    (fun _ h => nomatch h), (fun _ _ _ _ h => nomatch h),
-    (fun _ _ _ h => nomatch h), (fun _ _ h => nomatch h),
-    (fun _ _ _ h => nomatch h), (fun _ _ _ _ _ h => nomatch h),
-    (fun _ _ _ h => nomatch h)⟩
-
 /-- The actual successful-store queue: drain the due work before delivering the answer. -/
 theorem Evaluating.settle_answered_drain {root : ProgramSource} {rootTy : EffTy}
     {w : World} {m : RState} {rest : List RCmd} {f : RFiber} {y y' : Bool}
@@ -1078,7 +1042,7 @@ theorem Evaluating.settle_answered_drain {root : ProgramSource} {rootTy : EffTy}
     SettlesTyped root rootTy w f.id rest
       (prepareIterR ⟨m, { f with frame := fr }, y', .answered, [.drainDue], []⟩) := by
   obtain ⟨w', ord, typed⟩ := ev.settle_answered (y' := y') fr code
-  exact ⟨w', ord, configTyped_cons_drainDue typed⟩
+  exact ⟨w', ord, configTyped_drainDue typed⟩
 
 /-- Store inversion gives the same-world continuation, at the same row, without any fiber-control
 exclusions. -/
@@ -1307,13 +1271,7 @@ theorem injected_frame_code {root : ProgramSource} {rootTy : EffTy} {w : World} 
       entrants⟩ := old.registration raceId marker
     have same : final0 = final := Option.some.inj (declared0.symm.trans declared)
     subst same
-    have live : f.exit = none := by
-      cases hx : f.exit with
-      | none => rfl
-      | some _ =>
-        have stopped := (old.exited (by rw [hx]; rfl)).2
-        rw [running] at stopped
-        cases stopped
+    have live : f.exit = none := old.live running
     exact ⟨row, (((EffTy.pure .unit, row, row) : AmbientPosition), f.frame.interruptible), flag,
       covered, rfl, yield_body_typed root w row f.frame.current,
       .cons (.inr (.mk (fun _ => marker)
@@ -1489,13 +1447,7 @@ theorem configTyped_frame_marker {root : ProgramSource} {rootTy : EffTy} {w : Wo
   have hmem : f ∈ m.fibers := rfiber?_mem hf
   have old := typed.machine.fiber hmem
   obtain ⟨raceId, race, resultTy, r, hmark, found, host, token, sub, entrants, stack, prov⟩ := marker
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [running] at idle
-      cases idle
+  have notParked : f.parked = .notParked := old.notParked running
   have look : (m.update g).fiber? g.id = some g := rfiber?_update_self hf rfl
   have fresh : FiberTyped root w (m.update g) g :=
     fiberTyped_frame old hf running fr
@@ -1532,13 +1484,7 @@ theorem configTyped_frame_finish {root : ProgramSource} {rootTy : EffTy} {w : Wo
   let g : RFiber := { f with frame := fr }
   have hmem : f ∈ m.fibers := rfiber?_mem hf
   have old := typed.machine.fiber hmem
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [running] at idle
-      cases idle
+  have notParked : f.parked = .notParked := old.notParked running
   have look : (m.update g).fiber? g.id = some g := rfiber?_update_self hf rfl
   have fresh : FiberTyped root w (m.update g) g :=
     fiberTyped_frame old hf running fr (fun ty _ => ⟨finalPos ty true, true, by rw [empty]; exact .nil _⟩) prov
@@ -2415,13 +2361,7 @@ theorem clause_interruptAs (root : ProgramSource) (rootTy : EffTy) (target who :
   have wide := ev.typed.machine.wide
   have hmem : f ∈ (m.update f).fibers := rfiber?_mem ev.look
   have old := ev.typed.machine.fiber hmem
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [ev.running] at idle
-      cases idle
+  have notParked : f.parked = .notParked := old.notParked ev.running
   -- the saved answer frame, an arrow from `unit` to the code's type
   let fr' : RSaved := { f.frame with stack := .answer (seqR next) :: f.frame.stack }
   let g : RFiber := { f with frame := fr' }
@@ -2578,13 +2518,7 @@ theorem clause_cancelRace (root : ProgramSource) (rootTy : EffTy) (raceId : Nat)
     let g : RFiber := { f with frame := fr' }
     have hmem : f ∈ (m.update f).fibers := rfiber?_mem ev.look
     have old := ev.typed.machine.fiber hmem
-    have notParked : f.parked = .notParked := by
-      cases hp : f.parked with
-      | notParked => rfl
-      | withGuard _ =>
-        have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-        rw [ev.running] at idle
-        cases idle
+    have notParked : f.parked = .notParked := old.notParked ev.running
     have fresh : FiberTyped root w ((m.update f).update g) g :=
       fiberTyped_frame old ev.look ev.running fr'
         (fun ty' d => by

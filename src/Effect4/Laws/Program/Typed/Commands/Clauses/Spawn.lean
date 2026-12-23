@@ -403,13 +403,7 @@ theorem clause_raceRegister (root : ProgramSource) (rootTy : EffTy) (raceId : Na
   have old := ev.typed.machine.fiber hmem
   have marker : raceRegistrationR f.frame.current = some raceId := by rw [hc]; rfl
   obtain ⟨race, _, found, host, _, _⟩ := old.registration raceId marker
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [ev.running] at idle
-      cases idle
+  have notParked : f.parked = .notParked := old.notParked ev.running
   obtain ⟨resultTy, payload⟩ := ev.typed.machine.wide.races race (List.mem_of_find?_eq_some found)
   have hr : (m.update f).race? race.id = some race := by rw [rrace?_id found]; exact found
   have lookHost : (m.update f).fiber? race.host = some f := by rw [host]; exact look
@@ -676,41 +670,38 @@ theorem configTyped_addRace {root : ProgramSource} {rootTy : EffTy} {w : World} 
 
 /-! ## `raceAll` -/
 
-/-- **`raceAll`** (`beginRace`, `Machine/Fibers.lean:919-933`, rc.112 `:1493`): the answer frame saved;
-the host's next token declared at the certificate (`configTyped_token`); the race appended with the
-entrants' programs and no live entrant (`configTyped_addRace`); the registration marker installed
-over the answer frame at the fiber's row, which carries the race's exit to the continuation at the
-post, each entrant typed at that row at a type below the certificate (the pre's point and stack
-typing, `denoteAt_ambient`; `EntrantsWithin`), so its child, holding the host's context, is covered
-(`Evaluating.settle_marker`). -/
-theorem clause_raceAll (root : ProgramSource) (rootTy : EffTy) (entrants : List Point)
-    (site : Option (List Nat)) : FiberClauseKeeps root rootTy (.raceAll entrants site) := by
-  intro w m rest f y next ev hc
-  obtain ⟨ty, declared⟩ := ev.declared
-  obtain ⟨row, ⟨q, b⟩, flag, covered, bit, current, stack, prov⟩ :=
-    ev.code (by rw [hc]; rfl) ty declared
-  change b = f.frame.interruptible at bit
-  subst bit
-  change AmbientProg root w row q f.frame.current at current
-  rw [hc] at current
-  obtain ⟨cert, pre, typedNext, _⟩ := ambientProg_fiber_inv current (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  change EffTy at cert
+/-- **A race launch keeps `I`**, in either mode (`beginRace`, `Machine/Fibers.lean`, rc.112 `:1493`):
+the answer frame saved; the host's next token declared at the certificate (`configTyped_token`);
+the race appended with the entrants' programs and no live entrant (`configTyped_addRace`); the
+registration marker installed over the answer frame at the fiber's row, which carries the race's
+exit to the continuation at the post, each entrant typed at that row at a type below the
+certificate (the pre's point and stack typing, `denoteAt_ambient`; `EntrantsWithin`), so its child,
+holding the host's context, is covered (`Evaluating.settle_marker`). Consumers: `clause_raceAll` and
+`clause_raceAllFirst`, whose contracts are the same. -/
+theorem Evaluating.launch_race {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
+    {rest : List RCmd} {f : RFiber} {y : Bool} (ev : Evaluating root rootTy w m rest f y)
+    (mode : Supervision.RaceMode) (entrants : List Point) (site : Option (List Nat))
+    {next : ExitV → RProgram} {ty cert : EffTy} {row : Env.Requirement} {q : AmbientPosition}
+    {flag : Bool} (declared : w.Γ f.id = some ty) (covered : f.context.services.Satisfies row)
+    (pre : ambientFiberPre root w row (.raceAll entrants site) cert)
+    (typedNext : ∀ later, w.leHost later → ∀ ans,
+      ambientFiberPost later row (.raceAll entrants site) cert ans →
+        AmbientProg root later (ambientFiberInput row (.raceAll entrants site) ans) q (next ans))
+    (stack : MHostStack root w (m.update f) f.id (q, f.frame.interruptible) (finalPos ty flag)
+      f.frame.stack)
+    (prov : InterruptProvenance f.frame) :
+    SettlesTyped root rootTy w f.id rest (prepareIterR
+      (beginRace (interpRAt root.program m.completedExits) m (saveAnswerR f next) y
+        (entrants.map fun p => bodyR (interpRAt root.program m.completedExits) (.at_ p)) site mode)) := by
   have wide := ev.typed.machine.wide
   have hmem : f ∈ (m.update f).fibers := rfiber?_mem ev.look
   have old := ev.typed.machine.fiber hmem
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [ev.running] at idle
-      cases idle
+  have notParked : f.parked = .notParked := old.notParked ev.running
   obtain ⟨ord, tokened⟩ := configTyped_token ev.typed (n := f.id) (by rw [declared]; rfl) cert
   let programs := entrants.map fun p => bodyR (interpRAt root.program m.completedExits) (.at_ p)
   let race : RRace := ⟨m.nextRace, f.id, m.nextToken,
     { Supervision.RaceAllState.initial [] with remaining := programs.length }, false, programs,
-    false, site, .firstSuccess, none⟩
+    false, site, mode, none⟩
   have payload : RacePayload root (w.addToken f.id m.nextToken cert) race cert :=
     { token := addToken_Θ_self
       failures := strongExit_of_clean _ cert _ rfl (fun _ h => nomatch h)
@@ -754,9 +745,9 @@ theorem clause_raceAll (root : ProgramSource) (rootTy : EffTy) (entrants : List 
       have lt := wide.racesBelow r (List.mem_of_find?_eq_some hr)
       rw [rrace?_id hr] at lt
       exact absurd lt (Nat.lt_irrefl _)
-  show SettlesTyped root rootTy w f.id rest (prepareIterR (FiberAction.raceAll _ m
-    (saveAnswerR f next) y programs site))
-  unfold FiberAction.raceAll beginRace
+  show SettlesTyped root rootTy w f.id rest (prepareIterR (beginRace _ m
+    (saveAnswerR f next) y programs site mode))
+  unfold beginRace
   refine SettlesTyped.mono ord (Evaluating.settle_marker ?_ fr declared covered
     ⟨m.nextRace, race, cert, row, rfl, ?_, rfl, addToken_Θ_self, Row.subset_refl _, entrants,
       hstack.races ?_, ⟨prov.recorded, prov.deferred⟩⟩)
@@ -772,7 +763,22 @@ theorem clause_raceAll (root : ProgramSource) (rootTy : EffTy) (entrants : List 
     rw [List.find?_append, h']
     rfl
 
-/-- First-exit race launch serves `fiberClauses` with the same entrant custody. -/
+/-- **`raceAll`** (rc.112 `:1493`): the launch in the first-success mode (`Evaluating.launch_race`). -/
+theorem clause_raceAll (root : ProgramSource) (rootTy : EffTy) (entrants : List Point)
+    (site : Option (List Nat)) : FiberClauseKeeps root rootTy (.raceAll entrants site) := by
+  intro w m rest f y next ev hc
+  obtain ⟨ty, declared⟩ := ev.declared
+  obtain ⟨row, ⟨q, b⟩, flag, covered, bit, current, stack, prov⟩ :=
+    ev.code (by rw [hc]; rfl) ty declared
+  change b = f.frame.interruptible at bit
+  subst bit
+  change AmbientProg root w row q f.frame.current at current
+  rw [hc] at current
+  obtain ⟨cert, pre, typedNext, _⟩ := ambientProg_fiber_inv current (fun _ h => nomatch h)
+    (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
+  exact ev.launch_race .firstSuccess entrants site declared covered pre typedNext stack prov
+
+/-- **`raceAllFirst`** (rc.112 `:1550`): the launch in the first-exit mode (`Evaluating.launch_race`). -/
 theorem clause_raceAllFirst (root : ProgramSource) (rootTy : EffTy) (entrants : List Point)
     (site : Option (List Nat)) : FiberClauseKeeps root rootTy (.raceAllFirst entrants site) := by
   intro w m rest f y next ev hc
@@ -785,81 +791,6 @@ theorem clause_raceAllFirst (root : ProgramSource) (rootTy : EffTy) (entrants : 
   rw [hc] at current
   obtain ⟨cert, pre, typedNext, _⟩ := ambientProg_fiber_inv current (fun _ h => nomatch h)
     (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-  change EffTy at cert
-  have wide := ev.typed.machine.wide
-  have hmem : f ∈ (m.update f).fibers := rfiber?_mem ev.look
-  have old := ev.typed.machine.fiber hmem
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [ev.running] at idle
-      cases idle
-  obtain ⟨ord, tokened⟩ := configTyped_token ev.typed (n := f.id) (by rw [declared]; rfl) cert
-  let programs := entrants.map fun p => bodyR (interpRAt root.program m.completedExits) (.at_ p)
-  let race : RRace := ⟨m.nextRace, f.id, m.nextToken,
-    { Supervision.RaceAllState.initial [] with remaining := programs.length }, false, programs,
-    false, site, .firstExit, none⟩
-  have payload : RacePayload root (w.addToken f.id m.nextToken cert) race cert :=
-    { token := addToken_Θ_self
-      failures := strongExit_of_clean _ cert _ rfl (fun _ h => nomatch h)
-      winner := fun _ h => nomatch h
-      accepted := fun _ h => nomatch h
-      cleanup := fun _ h => nomatch h
-      live := fun _ h => nomatch h }
-  have entrants : EntrantsWithin root (w.addToken f.id m.nextToken cert) race cert row :=
-    fun code hcode => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hcode
-      obtain ⟨pty, ptyped, ha, he, required⟩ := pre p hp
-      exact ⟨pty, row, ambientProg_mono root ord (denoteAt_ambient root ev.typed.machine.sourceWF
-        ⟨ev.typed.machine.services, ev.typed.machine.types⟩ ptyped.1 required ptyped.2), Row.subset_refl _,
-        Ty.sub_le_subN ha, Ty.sub_le_subN he⟩
-  have internal : ∀ k ∈ Guard.internalKeys (m.update f), k ≠ (f.id, m.nextToken) :=
-    fun k hk same => by
-      have lt := wide.keysBelow k hk
-      rw [same] at lt
-      exact Nat.lt_irrefl _ lt
-  have queued : ∀ k ∈ (Cmd.deliver f.id y :: rest).flatMap Guard.commandKeys,
-      k ≠ (f.id, m.nextToken) := fun k hk same => by
-    have lt := ev.typed.queue.keys.below k hk
-    rw [same] at lt
-    exact Nat.lt_irrefl _ lt
-  have noRequest : requestOfR (m.update f) f.id m.nextToken = none :=
-    requestOfR_of_not_parked ev.look (by rw [notParked]; exact fun h => nomatch h)
-  have appended := configTyped_addRace tokened (race := race) rfl payload rfl
-    (by show ((m.update f).fiber? f.id).isSome = true; rw [ev.look]; rfl) internal queued
-    (Nat.lt_succ_self _) noRequest
-  let fr : RSaved := { f.frame with
-    current := .vis (.inr (.raceRegister m.nextRace)) Effects.Program.pure
-    stack := .answer next :: f.frame.stack }
-  have hstack : MHostStack root (w.addToken f.id m.nextToken cert) (m.update f) f.id
-      (((cert, row, row) : AmbientPosition), f.frame.interruptible) (finalPos ty flag) fr.stack :=
-    .cons (.inl (ambient_answerFrame
-      (fun w'' o ans post => typedNext w'' (leHost_trans _ _ _ ord o) ans post))) (stack.mono ord)
-  have fresh : m.races.find? (fun s => decide (s.id = m.nextRace)) = none := by
-    cases hr : (m.update f).race? m.nextRace with
-    | none => exact hr
-    | some r =>
-      have lt := wide.racesBelow r (List.mem_of_find?_eq_some hr)
-      rw [rrace?_id hr] at lt
-      exact absurd lt (Nat.lt_irrefl _)
-  show SettlesTyped root rootTy w f.id rest (prepareIterR (FiberAction.raceAllFirst _ m
-    (saveAnswerR f next) y programs site))
-  unfold FiberAction.raceAllFirst beginRace
-  refine SettlesTyped.mono ord (Evaluating.settle_marker ?_ fr declared covered
-    ⟨m.nextRace, race, cert, row, rfl, ?_, rfl, addToken_Θ_self, Row.subset_refl _, entrants,
-      hstack.races ?_, ⟨prov.recorded, prov.deferred⟩⟩)
-  · obtain ⟨f0, hf0, exit0⟩ := ev.stale
-    exact ⟨configTyped_congr (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) (by rfl)
-      appended, ⟨f0, hf0, exit0⟩, ev.running, ev.live⟩
-  · show (m.races ++ [race]).find? (fun s => decide (s.id = m.nextRace)) = some race
-    rw [List.find?_append, fresh, Option.none_or, List.find?_cons, decide_eq_true rfl]
-  · intro r old h
-    refine ⟨old, ?_, rfl, rfl, fun _ h => h⟩
-    have h' : m.races.find? (fun s => decide (s.id = r)) = some old := h
-    show (m.races ++ [race]).find? (fun s => decide (s.id = r)) = some old
-    rw [List.find?_append, h']
-    rfl
+  exact ev.launch_race .firstExit entrants site declared covered pre typedNext stack prov
 
 end Effect4.Program.Typed

@@ -83,7 +83,7 @@ theorem state_decision_lift (root : NativeEff) (table : RowTable) :
     refine ⟨(), trivial, ?_, fun _ => ⟨?_, ?_⟩⟩
     · exact guardState_driveStep_resume root table _ id token _ [.drainDue] prepared shape.2.2
     · exact ⟨AnswerDecision.guardQueue_resume_from_tail root table _ id token _ [.drainDue]
-        prepared (AnswerDecision.guardQueue_drainDue root table _),
+        prepared (RegistrationQueue.guardQueue_drainDue root table _),
         AnswerDecision.registrationQueue_resume_result root table _ id token _ [.drainDue]
           ⟨trivial, trivial⟩⟩
     · exact ⟨reservedKeys_nil _, fun _ member => False.elim (List.not_mem_nil member)⟩

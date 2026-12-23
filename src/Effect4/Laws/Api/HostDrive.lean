@@ -169,7 +169,7 @@ theorem tapeFrom_control (s : Run) (d : Api.Decision) :
 /-- Step of `drive_hostAnswered`: an answer that the session accepts, read on the tape. A call
 the machine is holding at a key the session has no record of, answered with a completion the
 machine admits: when the tape reads its three rows, it holds one decision, the answer. The
-session facts are `answer_accepted`'s. -/
+session facts are `answer_steps`'s. -/
 theorem answer_tape (s : Run) (key : Key) (c : Answer) (call : Call)
     (hat : Api.HostSession.Call.at s key = some call)
     (hfresh : s.session.active.any (fun b => b.key == key) = false)
@@ -177,108 +177,18 @@ theorem answer_tape (s : Run) (key : Key) (c : Answer) (call : Call)
     (hfits : admit s.built.app s.machine (.answerAsync key.fiber key.token c) = none)
     (hread : (tapeFrom s (Rows.answer s key c)).2 = []) :
     (tapeFrom s (Rows.answer s key c)).1.map (·.decision) = [.answerAsync key.fiber key.token c] := by
-  obtain ⟨op, request, hr, hshape⟩ := at_eq s key call hat
-  have hfib : call.fiber = key.fiber := by
-    simp only [hshape, Api.HostSession.Call.claim]
-  have hop : call.op = op := by
-    simp only [hshape, Api.HostSession.Call.claim]
-  have hreq : call.request = request := by
-    simp only [hshape, Api.HostSession.Call.claim]
-  have htab : call.table = s.built.table := by
-    simp only [hshape, Api.HostSession.Call.claim]
-  have hbkey : (⟨call, key.token⟩ : BoundCall).key = key := by
-    show (⟨call.fiber, key.token⟩ : Key) = key
-    rw [hfib]
-  have hobs : Api.HostProtocol.observe s.session.machine = .awaitingAsync :=
-    observe_awaitingAsync s.session.machine key.fiber key.token op request hr
-  -- the run after the bind row
-  have hb := bindCall_at_bound s key call hat hfresh
-  have ha1 : (s.step (.bind call key.token)).session.active =
-      s.session.active ++ [(⟨call, key.token⟩ : BoundCall)] := by
-    rw [step_session_bind, hb]
-  have hp1 : (s.step (.bind call key.token)).session.pending =
-      s.session.pending ++ [(⟨key, none⟩ : ReplySlot)] := by
-    rw [step_session_bind, hb]
-  have hm1 : (s.step (.bind call key.token)).session.machine = s.session.machine := by
-    rw [step_session_bind, hb]
-  have hh1 : (s.step (.bind call key.token)).session.header = s.session.header := by
-    rw [step_session_bind, hb]
-  -- the receipt is accepted
-  have hfind : (s.step (.bind call key.token)).session.active.find?
-      (fun b => b.key == (Rows.reply s call key c).key) = some ⟨call, key.token⟩ := by
-    rw [ha1]
-    exact find_append_fresh s.session.active ⟨call, key.token⟩ key hbkey hfresh
-  have hslot1 : Api.HostSession.readReply (s.step (.bind call key.token)).session.pending
-      (Rows.reply s call key c).key = none := by
-    rw [hp1]
-    exact readReply_append_fresh s.session.pending key hslot
-  have hany1 : (s.step (.bind call key.token)).session.pending.any
-      (fun slot => slot.key == (Rows.reply s call key c).key) = true := by
-    rw [hp1]
-    exact any_append_key s.session.pending key
-  have henv : Envelope s.built.app (s.step (.bind call key.token)).session.machine
-      ((⟨call, key.token⟩ : BoundCall).record (Rows.reply s call key c)) := by
-    rw [hm1]
-    refine ⟨htab, ?_, ?_⟩
-    · show requestOf s.session.machine call.fiber key.token = some (call.op, call.request)
-      rw [hfib, hop, hreq]
-      exact hr
-    · show admit s.built.app s.session.machine (.answerAsync call.fiber key.token c) = none
-      rw [hfib]
-      exact hfits
-  have hobs1 : Api.HostProtocol.observe (s.step (.bind call key.token)).session.machine =
-      .awaitingAsync := by
-    rw [hm1]
-    exact hobs
-  have hsub := submit_accepted (s.step (.bind call key.token)).session (Rows.reply s call key c)
-    ⟨call, key.token⟩ rfl (by rw [hh1]; rfl) hfind rfl hslot1 hany1 henv hobs1
-  have hpre := preflight_ok (s.step (.bind call key.token)).session (Rows.reply s call key c)
-    ⟨call, key.token⟩ rfl (by rw [hh1]; rfl) hfind rfl henv
-  -- the run after the receipt row
-  have ha2 : ((s.step (.bind call key.token)).step (.submit (Rows.reply s call key c))).session.active
-      = (s.step (.bind call key.token)).session.active := by
-    rw [step_session_submit, hsub]
-  have hp2 : ((s.step (.bind call key.token)).step (.submit (Rows.reply s call key c))).session.pending
-      = Api.HostSession.storeReply (s.step (.bind call key.token)).session.pending
-        (Rows.reply s call key c) := by
-    rw [step_session_submit, hsub]
-  have hm2 : ((s.step (.bind call key.token)).step (.submit (Rows.reply s call key c))).session.machine
-      = (s.step (.bind call key.token)).session.machine := by
-    rw [step_session_submit, hsub]
-  have hfind2 : ((s.step (.bind call key.token)).step
-      (.submit (Rows.reply s call key c))).session.active.find? (fun b => b.key == key)
-      = some ⟨call, key.token⟩ := by
-    rw [ha2]
-    exact hfind
-  have hread2 : Api.HostSession.readReply ((s.step (.bind call key.token)).step
-      (.submit (Rows.reply s call key c))).session.pending key
-      = some (Rows.reply s call key c) := by
-    rw [hp2]
-    exact Api.HostSession.readReply_store_self (s.step (.bind call key.token)).session.pending
-      (Rows.reply s call key c) hany1
-  have hpre2 : Api.HostSession.preflight ((s.step (.bind call key.token)).step
-      (.submit (Rows.reply s call key c))).session (Rows.reply s call key c)
-      = .ok (.answerAsync call.fiber key.token c) := by
-    rw [step_session_submit, hsub]
-    exact hpre
-  have hobs2 : Api.HostProtocol.observe ((s.step (.bind call key.token)).step
-      (.submit (Rows.reply s call key c))).session.machine = .awaitingAsync := by
-    rw [hm2]
-    exact hobs1
-  have happly := applyReply_accepted ((s.step (.bind call key.token)).step
-    (.submit (Rows.reply s call key c))).session key s.budget.fuel ⟨call, key.token⟩
-    (Rows.reply s call key c) (.answerAsync call.fiber key.token c) hfind2 hread2 hpre2 hobs2
+  obtain ⟨hbound, hreceived, hread2, happly⟩ := answer_steps s key c call hat hfresh hslot hfits
   -- the tape of the three rows
   have hfront1 : ((Api.Runner.result s.runner (.bind call key.token)).phase == Phase.frontier)
       = false := by
     show ((Api.HostSession.bindCall s.session call key.token).phase == Phase.frontier) = false
-    rw [hb]
+    rw [hbound]
     rfl
   have hfront2 : ((Api.Runner.result (s.step (.bind call key.token)).runner
       (.submit (Rows.reply s call key c))).phase == Phase.frontier) = false := by
     show ((Api.HostSession.submit (s.step (.bind call key.token)).session
       (Rows.reply s call key c)).phase == Phase.frontier) = false
-    rw [hsub]
+    rw [hreceived]
     rfl
   rw [answer_rows_three s key c call hat] at hread ⊢
   rw [tapeFrom_skip s _ _ hfront1 rfl, tapeFrom_skip _ _ _ hfront2 rfl] at hread ⊢

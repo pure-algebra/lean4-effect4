@@ -1699,20 +1699,10 @@ theorem keys_disarm_subset (owner : FiberId) : (m.disarm owner).keys nk sk ⊆ m
   · refine List.Subset.trans (map_filter_subset Handle.fiber _ m.armed) ?_; sub_tac
   · sub_tac
 
-theorem fibers_update_ids (f : RunFiber ν σ Val Err Defect FiberId Ann Ctx) :
-    (m.update f).fibers.map RunFiber.id = m.fibers.map RunFiber.id := by
-  simp only [RunMachine.update, List.map_map]
-  apply List.map_congr_left
-  intro g _
-  simp only [Function.comp]
-  split
-  · next h => exact h.symm
-  · rfl
-
 theorem world_update (f : RunFiber ν σ Val Err Defect FiberId Ann Ctx) :
     (m.update f).world = m.world := by
   unfold RunMachine.world
-  rw [fibers_update_ids]
+  rw [RunMachine.update_ids]
   rfl
 
 theorem world_fibers_append (c : RunFiber ν σ Val Err Defect FiberId Ann Ctx) (n : Nat)
@@ -1783,21 +1773,12 @@ theorem primKeys_getD (o : Option (Prim ν σ Val Err Defect FiberId Ann)) (body
   | none => exact List.subset_append_right _ _
   | some p => exact List.subset_append_left _ _
 
-theorem fiber?_mem {id : FiberId} {f : RunFiber ν σ Val Err Defect FiberId Ann Ctx}
-    (h : m.fiber? id = some f) : f ∈ m.fibers :=
-  List.mem_of_find?_eq_some h
-
-theorem fiber?_id {id : FiberId} {f : RunFiber ν σ Val Err Defect FiberId Ann Ctx}
-    (h : m.fiber? id = some f) : f.id = id := by
-  have := List.find?_some h
-  simpa using this
-
 theorem fiber?_keys_subset {id : FiberId} {f : RunFiber ν σ Val Err Defect FiberId Ann Ctx}
     (h : m.fiber? id = some f) : f.keys nk sk ⊆ m.keys nk sk := by
   intro x hx
   simp only [RunMachine.keys]
   refine List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ ?_))
-  exact List.mem_flatMap.mpr ⟨f, fiber?_mem h, hx⟩
+  exact List.mem_flatMap.mpr ⟨f, RunMachine.mem_of_fiber? h, hx⟩
 
 /-- Captured completed exits contain only handles already collected from the machine.
 The fiber identifiers used to select exits are comparison keys, not dereferences. -/
@@ -1822,11 +1803,11 @@ theorem RunMachine.completedExits_keys (m : RunMachine ν σ Val Err Defect Fibe
 theorem fiber?_exists {id : FiberId} {f : RunFiber ν σ Val Err Defect FiberId Ann Ctx}
     (h : m.fiber? id = some f) : (Handle.fiber f.id).existsIn m.world = true := by
   show decide (f.id ∈ m.fibers.map RunFiber.id) = true
-  exact decide_eq_true (List.mem_map.mpr ⟨f, fiber?_mem h, rfl⟩)
+  exact decide_eq_true (List.mem_map.mpr ⟨f, RunMachine.mem_of_fiber? h, rfl⟩)
 
 theorem fiber?_id_exists {id : FiberId} {f : RunFiber ν σ Val Err Defect FiberId Ann Ctx}
     (h : m.fiber? id = some f) : (Handle.fiber id).existsIn m.world = true := by
-  rw [← fiber?_id h]
+  rw [← RunMachine.id_of_fiber? h]
   exact fiber?_exists h
 
 theorem world_modify (id : FiberId)
@@ -4232,7 +4213,7 @@ theorem driveStep_enrollRace_minted (hb : KeyBounded nk sk interp)
     have hrk : Ok m.world (race.keys nk sk) := Ok_of_subset (race?_keys_subset nk sk hrace) hmk
     have hcid : (Handle.fiber child).existsIn m.world = true := by
       have := fiber?_exists hc
-      rwa [fiber?_id hc] at this
+      rwa [RunMachine.id_of_fiber? hc] at this
     have hck : Ok m.world (c.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk hc) hmk
     have hM : Ok m.world ((m.updateRace { race with state :=
         { race.state with live := race.state.live ++ [child] } }).keys nk sk) := by

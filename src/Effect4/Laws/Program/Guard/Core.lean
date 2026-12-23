@@ -197,20 +197,13 @@ theorem requestOf_eq_of_fiber_eq {m m' : NativeMachine} (fiber : FiberId) (token
   simp only [requestOf, h]
 
 theorem fiber_id_of_lookup {m : NativeMachine} {fiber : FiberId} {f : NFiber}
-    (h : m.fiber? fiber = some f) : f.id = fiber := by
-  exact of_decide_eq_true (List.find?_some (p := fun g : NFiber => decide (g.id = fiber)) h)
+    (h : m.fiber? fiber = some f) : f.id = fiber :=
+  RunMachine.id_of_fiber? h
 
 theorem fiber_lookup_update (m : NativeMachine) (f : NFiber) (fiber : FiberId) :
     (m.update f).fiber? fiber =
-      (m.fiber? fiber).map (fun g => if g.id = f.id then f else g) := by
-  unfold RunMachine.update RunMachine.fiber?
-  rw [List.find?_map]
-  have hp : (fun g : NFiber => decide ((if g.id = f.id then f else g).id = fiber)) =
-      (fun g : NFiber => decide (g.id = fiber)) := by
-    funext g
-    split <;> simp_all
-  rw [show ((fun g : NFiber => decide (g.id = fiber)) ∘
-      (fun g => if g.id = f.id then f else g)) = _ from hp]
+      (m.fiber? fiber).map (fun g => if g.id = f.id then f else g) :=
+  RunMachine.fiber?_update m f fiber
 
 theorem requestOf_update_other (m : NativeMachine) (f : NFiber) (fiber : FiberId) (token : Nat)
     (hne : f.id ≠ fiber) : requestOf (m.update f) fiber token = requestOf m fiber token := by
@@ -422,9 +415,8 @@ theorem internalKeys_update_subset {m : NativeMachine} {f : NFiber}
 
 theorem fiber_lookup_update_self {m : NativeMachine} {fiber : FiberId} {f : NFiber}
     (hf : m.fiber? fiber = some f) (g : NFiber) (hid : g.id = fiber) :
-    (m.update g).fiber? fiber = some g := by
-  rw [fiber_lookup_update, hf]
-  simp only [Option.map_some, fiber_id_of_lookup hf, hid, ↓reduceIte]
+    (m.update g).fiber? fiber = some g :=
+  RunMachine.fiber?_update_self hf g hid
 
 /-! Store operations move existing resume keys or register the caller's fresh key. -/
 
@@ -1053,14 +1045,6 @@ theorem update_all (m : NativeMachine) (g : NFiber) (P : NFiber → Prop)
   · exact hg
   · exact hold old hm
 
-theorem fiberIds_update (m : NativeMachine) (g : NFiber) :
-    (m.update g).fibers.map RunFiber.id = m.fibers.map RunFiber.id := by
-  simp only [RunMachine.update, List.map_map]
-  congr 1
-  funext old
-  dsimp only [Function.comp_def]
-  split <;> simp_all
-
 theorem guardState_setRunning {m : NativeMachine} {f : NFiber}
     (state : GuardState m) (hf : m.fiber? f.id = some f)
     (hp : f.parked = .notParked) (hexit : f.exit.isSome = false) (count : Nat) :
@@ -1070,7 +1054,7 @@ theorem guardState_setRunning {m : NativeMachine} {f : NFiber}
   have hkeys := internalKeys_update_subset hmem g rfl rfl
   have hrequests := requestOf_update_view hf g ⟨rfl, rfl, rfl⟩
   constructor
-  · rw [fiberIds_update]
+  · rw [RunMachine.update_ids]
     exact state.fiberIds
   · exact update_all m g _ state.fibersBelow (state.fibersBelow f hmem)
   · exact state.raceIds
@@ -1371,7 +1355,7 @@ theorem guardState_update_at {active : Option FiberId} {m : NativeMachine} {f : 
   have hkeys := internalKeys_update_add m g (fiberKeys g) (List.subset_append_right _ _)
   have hparked := update_all m g _ state.parkedBelow valid.parkedBelow
   constructor
-  · rw [fiberIds_update]; exact state.fiberIds
+  · rw [RunMachine.update_ids]; exact state.fiberIds
   · exact update_all m g _ state.fibersBelow valid.below
   · exact state.raceIds
   · exact state.racesBelow

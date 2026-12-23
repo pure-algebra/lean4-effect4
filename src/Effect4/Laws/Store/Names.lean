@@ -330,25 +330,7 @@ theorem renameAlg_related {c : Corr} {π : Name → Name} (hπ : ∀ a b, c a b 
   float _ := rfl
 
 /-- The identity fold is the identity. -/
-theorem cata_id (v : Val) : cata_val ValAlgebra.id v = v := by
-  induction v using Store.Val.ind with
-  | list xs ih =>
-    rw [cata_val_list]
-    show Val.list (xs.map (cata_val ValAlgebra.id)) = Val.list xs
-    rw [List.map_congr_left ih, List.map_id']
-  | pair a b iha ihb =>
-    rw [cata_val_pair]
-    show Val.pair _ _ = Val.pair a b
-    rw [iha, ihb]
-  | some a ih =>
-    rw [cata_val_some]
-    show Val.some _ = Val.some a
-    rw [ih]
-  | ctor i xs ih =>
-    rw [cata_val_ctor]
-    show Val.ctor i (xs.map (cata_val ValAlgebra.id)) = Val.ctor i xs
-    rw [List.map_congr_left ih, List.map_id']
-  | _ => rfl
+theorem cata_id (v : Val) : cata_val ValAlgebra.id v = v := cata_id_val v
 
 /-- **A renaming's graph is functional.** A value agrees up to `graph π` only with its renaming. -/
 theorem Rel.graph_eq {π : Name → Name} {v v' : Val} (h : Rel (Corr.graph π) v v') :

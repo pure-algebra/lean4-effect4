@@ -16,18 +16,6 @@ theorem fiberGuardState_reframe {m : NativeMachine} {f : NFiber}
   ⟨valid.below, valid.pending, valid.idle, valid.parkedBelow, valid.exited,
     fun h => cause ▸ valid.deferredCause (deferred ▸ h), codes, valid.tasks⟩
 
-theorem requestOf_update_unparked_eq {m : NativeMachine} {f : NFiber}
-    (lookup : m.fiber? f.id = some f) (park : f.parked = .notParked)
-    (g : NFiber) (id : g.id = f.id) (nextPark : g.parked = .notParked)
-    (fiber : FiberId) (token : Nat) :
-    requestOf (m.update g) fiber token = requestOf m fiber token := by
-  by_cases same : g.id = fiber
-  · have old : m.fiber? fiber = some f := by simpa only [← id, same] using lookup
-    have new := fiber_lookup_update_self old g same
-    simp [requestOf, new, old, nextPark, park, guard]
-    rfl
-  · exact requestOf_update_other m g fiber token same
-
 theorem guardQueue_update_active (p : NativeEff) (table : RowTable)
     {m : NativeMachine} {f : NFiber} {rest : List NCmd}
     (state : GuardState m) (lookup : m.fiber? f.id = some f)

@@ -47,11 +47,4 @@ theorem levelAt_suffix (node target : Node NativeOp) (path suffix : List Nat) (n
       simp only [List.cons_append, levelAt, hc, Option.bind_some]
       exact ih child (node.childLevel n i) found
 
-/-- Resolution at a scoped point uses the source node at that point.
-Consumer: `resolve_modify_keeps`. -/
-theorem resolve_at (root : NativeEff) (p : Point) (e : NativeEff)
-    (found : Node.at_ (.eff root) p.path = some (.eff e)) :
-    resolve root p = compileEff e p := by
-  simp only [resolve, found]
-
 end Effect4.Program.SourceScope

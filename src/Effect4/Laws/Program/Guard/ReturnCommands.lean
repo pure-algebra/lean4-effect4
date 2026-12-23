@@ -448,10 +448,10 @@ theorem iteration_generatedQueue (p : NativeEff) (table : RowTable)
   letI := evaluatorFor p table
   have owned := state.frameCodes f (List.mem_of_find?_eq_some lookup)
   have present := iteration_present p table m f yielding f.id (present_lookup lookup)
-  have id := Effect4.Program.Guard.Interruption.iteration_id p table m f yielding
+  have id := Moves.iteration_id p table m f yielding
   have after := settle_generatedQueue p table (iteration (interpOf p table) m f yielding)
     (iteration_nested p table m f yielding owned) (id.symm ▸ present)
-    ((iteration_running p table m f yielding).trans running)
+    ((Moves.iteration_running p table m f yielding).trans running)
     (iteration_ready p table m f yielding park)
   simpa only [id] using after
 

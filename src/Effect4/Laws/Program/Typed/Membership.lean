@@ -2133,24 +2133,6 @@ theorem fits_leafRule {a b : Ty} (h : Ty.leafRule a b = true) (w : World) (v : V
     · exact leafEdges_target_ne_lit e he
   exact fits_of_leafRep hy hy_ne w v (fits_leafPath hpath w v (fits_leafRep hx w v hv))
 
-/-- Equal canonical heads pair every field with a field of the same flag. -/
-theorem heads_zip_flag {cf cg : List (String × Bool × Ty)}
-    (hh : cf.map (fun p => (p.1, p.2.1)) = cg.map (fun p => (p.1, p.2.1)))
-    {q1 q2 : String × Bool × Ty} (hq : (q1, q2) ∈ cf.zip cg) : q1.2.1 = q2.2.1 := by
-  induction cf generalizing cg with
-  | nil => exact absurd hq (by rw [List.zip_nil_left]; exact List.not_mem_nil)
-  | cons a cf ih =>
-    cases cg with
-    | nil => exact absurd hq (by rw [List.zip_nil_right]; exact List.not_mem_nil)
-    | cons b cg =>
-      simp only [List.map_cons, List.cons.injEq, Prod.mk.injEq] at hh
-      rw [List.zip_cons_cons, List.mem_cons] at hq
-      rcases hq with hq | hq
-      · simp only [Prod.mk.injEq] at hq
-        rw [hq.1, hq.2]
-        exact hh.1.2
-      · exact ih hh.2 hq
-
 /-- **Fits is closed under `Ty.sub`.** By `fun_induction Ty.sub`, so the cases are `sub`'s own arms
 (as `cata_admits_sub`, `Laws/Program/Admits.lean`): `case2` is the leaf table's line
 (`fits_leafRule`, naming no edge); the record case reads the named read's monotonicity; the handle
@@ -2272,7 +2254,7 @@ theorem fits_sub (w : World) {a b : Ty} (hsub : Ty.sub a b = true) : ∀ v, Fits
       rw [List.zip_map, List.mem_map] at hpq
       obtain ⟨⟨q1, q2⟩, hq, rfl⟩ := hpq
       refine ⟨fun hf => ?_, fun x hx => ih (q1, q2) hq (hall' (q1, q2) hq) x hx⟩
-      have he : q1.2.1 = q2.2.1 := heads_zip_flag hh' hq
+      have he : q1.2.1 = q2.2.1 := Ty.zip_flag hh' hq
       show q2.2.1 = true
       rw [← he]
       exact hf
@@ -3154,12 +3136,6 @@ theorem valueVars_tuple_items {ts : List Ty} (h : Ty.valueVars (.tuple ts) = tru
   rw [valueVarsAlg_tuple] at h
   exact fun t ht => List.all_eq_true.mp h t ht
 
-/-- Canonical order sees names only, so it commutes with instantiation. -/
-theorem canon_instantiate (σ : Ty.Subst) (fs : List (String × Bool × Ty)) :
-    Ty.canon (fs.map fun q => (q.1, q.2.1, Ty.instantiate σ q.2.2)) =
-      (Ty.canon fs).map fun q => (q.1, q.2.1, Ty.instantiate σ q.2.2) :=
-  Field.canonBy_map (fun c : Bool × Ty => (c.1, Ty.instantiate σ c.2)) fs
-
 /-! ### Templates: membership is monotone in the bindings -/
 
 /-- Membership moves along a widening of the bindings on a template whose parameters sit under
@@ -3304,8 +3280,8 @@ theorem fits_instantiate_widens {σ σ' : Ty.Subst} (hw : Ty.WidensSub σ σ') (
     show Fits w v (.record (Ty.instantiateFields σ' fs))
     rw [Ty.instantiateFields_eq_map] at h ⊢
     obtain ⟨ns, xs, hp, hfit⟩ := fits_record_inv w v _ h
-    rw [fits_record w hp, canon_instantiate, List.map_map]
-    rw [canon_instantiate, List.map_map] at hfit
+    rw [fits_record w hp, Ty.canon_map_payload _ (Ty.instantiate _), List.map_map]
+    rw [Ty.canon_map_payload _ (Ty.instantiate _), List.map_map] at hfit
     exact namedFit_map (fun t x => Fits w x (Ty.instantiate σ t)) (fun t x => Fits w x (Ty.instantiate σ' t))
       (Ty.canon fs) ns xs (fun q hq x hx => ih q (Ty.mem_canon hq) (hvs q (Ty.mem_canon hq)) x hx) hfit
   | tuple ts ih =>

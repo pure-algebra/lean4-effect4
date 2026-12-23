@@ -188,16 +188,8 @@ theorem closed_payloadTy {tag : String} {t p : Ty} (ht : t.closed = true)
 
 /-- A binding that `lookup` finds is one of the bindings. -/
 @[semantics "subtyping-algebra" (requirement := R14)]
-theorem mem_of_lookup : ∀ {σ : Subst} {i : Nat} {t : Ty}, σ.lookup i = some t → (i, t) ∈ σ
-  | [], _, _, h => nomatch h
-  | (j, u) :: σ, i, t, h => by
-    simp only [List.lookup] at h
-    split at h
-    · rename_i heq
-      cases h
-      rw [eq_of_beq heq]
-      exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (mem_of_lookup h)
+theorem mem_of_lookup {σ : Subst} {i : Nat} {t : Ty} (h : σ.lookup i = some t) : (i, t) ∈ σ :=
+  Constructive.List.lookup_mem σ i t h
 
 /-- Bindings whose every type is closed: what a match reads from a closed request. -/
 def ClosedSubst (σ : Subst) : Prop := ∀ b ∈ σ, b.2.closed = true
@@ -505,7 +497,6 @@ theorem closed_listOf {t item : Ty} (ht : t.closed = true)
 theorem closed_exitOf {t : Ty} {pair : Ty × Ty} (ht : t.closed = true)
     (h : Checker.exitOf? t = some pair) : pair.1.closed = true ∧ pair.2.closed = true :=
   UnionRule.extendAll_closed_pair Member.exit_closed h ht
-
 
 /-- The error column of `catchIf` is closed when the body's and the handler's are. -/
 @[semantics "subtyping-algebra" (requirement := R14)]

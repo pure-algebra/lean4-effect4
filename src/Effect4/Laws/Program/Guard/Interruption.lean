@@ -125,25 +125,11 @@ theorem injectYield_id (m : NativeMachine) (f : NFiber) (yielding : Bool)
   · injection h with h'; subst h'; rfl
   · cases h
 
-theorem iteration_id (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    letI := evaluatorFor p table
-    (iteration (interpOf p table) m f yielding).fiber.id =
-      f.id :=
-  (Moves.iteration_footprint p table (interpOf p table) m f yielding).id
-
 theorem evaluateNative_exit (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) :
     (evaluateNative p m f yielding table).fiber.exit =
       f.exit :=
   (Moves.evaluateNative_footprint p table m f yielding).exit
-
-theorem iteration_exit (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    letI := evaluatorFor p table
-    (iteration (interpOf p table) m f yielding).fiber.exit =
-      f.exit :=
-  (Moves.iteration_footprint p table (interpOf p table) m f yielding).exit
 
 /-- The owner-approved interruption observation; consistency is an internal invariant. -/
 def Interrupted (f : NFiber) : Prop := f.interruptPending = true ∨ f.exit.isSome = true

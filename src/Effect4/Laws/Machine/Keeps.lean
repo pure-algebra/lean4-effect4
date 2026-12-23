@@ -64,55 +64,79 @@ theorem update_keeps_ids :
     exact h.symm
   · rfl
 
-/-- A lookup at another id is untouched by replacing a fiber. -/
-theorem fiber?_update_other (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (id : FiberId) (hne : id ≠ f.id) :
-    (m.update f).fiber? id = m.fiber? id := by
-  simp only [fiber?, update, List.find?_map]
-  have hp : ((fun g : RunFiber ν σ β ε δ ι α χ κ φ => decide (g.id = id)) ∘
-      (fun g => if g.id = f.id then f else g)) = fun g => decide (g.id = id) := by
-    funext g
-    simp only [Function.comp_apply]
-    split
-    · rename_i h
-      rw [h]
-    · rfl
-  rw [hp]
-  cases hfind : m.fibers.find? (fun g => decide (g.id = id)) with
-  | none => rfl
-  | some g =>
-    have hg := List.find?_some hfind
-    have hid : g.id = id := of_decide_eq_true hg
-    simp only [Option.map_some]
-    congr 1
-    split
-    · rename_i h
-      exact absurd (hid.symm.trans h) hne
-    · rfl
-
-/-- A lookup at the replaced fiber's id finds the replacement, when some fiber had that id. -/
-theorem fiber?_update_self (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
-    (present : ∃ g ∈ m.fibers, g.id = f.id) : (m.update f).fiber? f.id = some f := by
-  simp only [fiber?, update, List.find?_map]
-  have hp : ((fun g : RunFiber ν σ β ε δ ι α χ κ φ => decide (g.id = f.id)) ∘
-      (fun g => if g.id = f.id then f else g)) = fun g => decide (g.id = f.id) := by
-    funext g
-    simp only [Function.comp_apply]
-    split
-    · rename_i h
-      simp only [h]
-    · rfl
-  rw [hp]
-  obtain ⟨g, mem, hid⟩ := present
-  cases hfind : m.fibers.find? (fun g => decide (g.id = f.id)) with
-  | none =>
-    have := List.find?_eq_none.mp hfind g mem
-    simp only [hid, decide_true, not_true_eq_false] at this
-  | some g' =>
-    have hg' := List.find?_some hfind
-    have hid' : g'.id = f.id := of_decide_eq_true hg'
-    simp only [Option.map_some, hid', ↓reduceIte]
-
 end update
+
+/-! ## The fiber table
+
+Every proof family reads and edits the table through `fiber?` and `update`. Their laws are stated
+here once, for any machine; the guard and the typed layer name the instances they use. -/
+
+section table
+variable {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f g : RunFiber ν σ β ε δ ι α χ κ φ} {id : FiberId}
+
+/-- A fiber that a lookup finds has the lookup's id. -/
+theorem id_of_fiber? (h : m.fiber? id = some f) : f.id = id :=
+  of_decide_eq_true (List.find?_some (p := fun g : RunFiber ν σ β ε δ ι α χ κ φ => decide (g.id = id)) h)
+
+/-- A fiber that a lookup finds is in the table. -/
+theorem mem_of_fiber? (h : m.fiber? id = some f) : f ∈ m.fibers := List.mem_of_find?_eq_some h
+
+/-- With distinct ids, a member is what its id looks up. -/
+theorem fiber?_of_mem (nodup : (m.fibers.map RunFiber.id).Nodup) (hf : f ∈ m.fibers) :
+    m.fiber? f.id = some f := by
+  unfold RunMachine.fiber?
+  generalize m.fibers = fibers at nodup hf
+  induction fibers with
+  | nil => cases hf
+  | cons x rest ih =>
+    rw [List.map_cons, List.nodup_cons] at nodup
+    rw [List.find?_cons]
+    rcases List.mem_cons.mp hf with rfl | there
+    · rw [decide_eq_true rfl]
+    · have hne : x.id ≠ f.id := fun h => nodup.1 (h ▸ List.mem_map_of_mem there)
+      rw [decide_eq_false hne]
+      exact ih nodup.2 there
+
+/-- **A lookup after a replacement** is the old lookup, with the replaced fiber exchanged. -/
+theorem fiber?_update (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (g : RunFiber ν σ β ε δ ι α χ κ φ)
+    (id : FiberId) :
+    (m.update g).fiber? id = (m.fiber? id).map (fun x => if x.id = g.id then g else x) := by
+  unfold RunMachine.update RunMachine.fiber?
+  rw [List.find?_map]
+  have hp : ((fun x : RunFiber ν σ β ε δ ι α χ κ φ => decide (x.id = id)) ∘
+      fun x => if x.id = g.id then g else x) = fun x => decide (x.id = id) := by
+    funext x
+    by_cases hx : x.id = g.id
+    · rw [Function.comp_apply, if_pos hx, hx]
+    · rw [Function.comp_apply, if_neg hx]
+  rw [hp]
+
+/-- The id of a fiber the machine holds finds its replacement. -/
+theorem fiber?_update_self (hf : m.fiber? id = some f) (g : RunFiber ν σ β ε δ ι α χ κ φ)
+    (hid : g.id = id) : (m.update g).fiber? id = some g := by
+  rw [fiber?_update, hf, Option.map_some, if_pos ((id_of_fiber? hf).trans hid.symm)]
+
+/-- A lookup at another id is untouched by replacing a fiber. -/
+theorem fiber?_update_other (hne : id ≠ g.id) : (m.update g).fiber? id = m.fiber? id := by
+  rw [fiber?_update]
+  cases h : m.fiber? id with
+  | none => rfl
+  | some x => rw [Option.map_some, id_of_fiber? h, if_neg hne]
+
+/-- `update_keeps_ids`, as the equation a rewrite reads. -/
+theorem update_ids (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (g : RunFiber ν σ β ε δ ι α χ κ φ) :
+    (m.update g).fibers.map RunFiber.id = m.fibers.map RunFiber.id := update_keeps_ids g m
+
+/-- A member after a replacement is the replacement, or an old fiber at another id. -/
+theorem mem_update (hx : f ∈ (m.update g).fibers) : f = g ∨ (f ∈ m.fibers ∧ f.id ≠ g.id) := by
+  obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+  by_cases h : y.id = g.id
+  · rw [if_pos h]
+    exact Or.inl rfl
+  · rw [if_neg h]
+    exact Or.inr ⟨hy, h⟩
+
+end table
 
 /-! ## Appending to the trace keeps every other field -/
 

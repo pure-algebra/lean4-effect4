@@ -49,42 +49,6 @@ def ParkHandshake (interp : RunInterp ν σ Val Err Defect FiberId Ann χ Stores
     ∀ fiber ∈ m.fibers, fiber.id = waiter.fiber →
       fiber.parked = Parked.withGuard waiter.token ∨ Inert interp m waiter.fiber waiter.token
 
--- Isolated list fact: a member is the first match for its id when ids are unique.
--- Its statement takes no evaluator or operational assumption.
-omit [FiberCore ν Val Err Defect FiberId Ann κ φ] in
-private theorem find_id_of_nodup
-    (fibers : List (RunFiber ν σ Val Err Defect FiberId Ann χ κ φ)) :
-    (fibers.map RunFiber.id).Nodup →
-      ∀ f, f ∈ fibers → (fibers.find? fun g => g.id = f.id) = some f := by
-  induction fibers with
-  | nil =>
-    intro _ f member
-    cases member
-  | cons first rest ih =>
-    intro unique f member
-    have headTail := List.nodup_cons.mp unique
-    rcases List.mem_cons.mp member with same | tailMember
-    · subst f
-      exact List.find?_cons_of_pos (decide_eq_true rfl)
-    · have different : first.id ≠ f.id := by
-        intro same
-        apply headTail.1
-        rw [same]
-        exact List.mem_map_of_mem tailMember
-      rw [List.find?_cons_of_neg (p := fun g : RunFiber ν σ Val Err Defect FiberId Ann χ κ φ => g.id = f.id)
-        (show ¬ decide (first.id = f.id) = true from
-          fun h => different (of_decide_eq_true h))]
-      exact ih headTail.2 f tailMember
-
-omit [FiberCore ν Val Err Defect FiberId Ann κ φ]
-  [FiberEvaluator ν σ Val Err Defect FiberId Ann χ Stores κ φ η] in
-theorem fiber_lookup_of_mem_nodup
-    (m : RunMachine ν σ Val Err Defect FiberId Ann χ Stores κ φ η)
-    (unique : (m.fibers.map RunFiber.id).Nodup)
-    (f : RunFiber ν σ Val Err Defect FiberId Ann χ κ φ) (member : f ∈ m.fibers) :
-    m.fiber? f.id = some f :=
-  find_id_of_nodup m.fibers unique f member
-
 /-- A resume whose looked-up fiber is not at its token changes no machine field.
 The guard transcribes `vendor/effect-4.0.0-rc.112/src/internal/effect.ts:1121–1126`.
 This uses generic code κ, unlike the default-Prim resume lemmas in Clauses. -/
@@ -137,7 +101,7 @@ theorem parkHandshake_of_fiberIds_nodup
   · exact Or.inl guarded
   · apply Or.inr
     apply inert_of_lookup_not_guard interp m waiter.fiber waiter.token f
-    · simpa only [sameId] using fiber_lookup_of_mem_nodup m unique f member
+    · simpa only [sameId] using RunMachine.fiber?_of_mem unique member
     · exact guarded
 
 end Predicate

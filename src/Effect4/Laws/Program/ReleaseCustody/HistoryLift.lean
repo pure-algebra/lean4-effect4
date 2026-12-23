@@ -168,12 +168,12 @@ theorem resume_first (q : List Nat) (root : NativeEff) (table : RowTable) (m : N
     held.2.2.2 held.1.scopes (pending root m held.2.2.1) held.2.1 queue
     (by intro _ _ wrong; cases wrong) (by intro _ _ wrong; cases wrong) funded
   have frames := AdministrativeKept.non_evaluator root table m (.resume id token answer) [.drainDue]
-    held.2.1 queue ⟨owned, reply⟩ raceFree (ReplySequencing.no_races root raceFree m held.2.2.1)
+    held.2.1 queue ⟨owned, reply⟩ raceFree (SourceScope.no_races root raceFree m held.2.2.1)
     (by intro _ _ wrong; cases wrong) (by intro _ _ wrong; cases wrong)
   have source := SourceScope.command_at root fragment table m (.resume id token answer) [.drainDue] held.2.2.1 code
   have guard := guardState_driveStep_resume root table m id token answer [.drainDue] held.2.2.2 sites
   have owners := AnswerDecision.guardQueue_resume_from_tail root table m id token answer [.drainDue]
-    held.2.2.2 (AnswerDecision.guardQueue_drainDue root table m)
+    held.2.2.2 (RegistrationQueue.guardQueue_drainDue root table m)
   have registration := AnswerDecision.registrationQueue_resume_result root table m id token answer [.drainDue]
     ⟨True.intro, True.intro⟩
   have ready : Execution.Ready q (driveStep (interpOf root table) m (.resume id token answer) [.drainDue]).1 :=

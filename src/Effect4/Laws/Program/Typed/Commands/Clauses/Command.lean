@@ -53,13 +53,7 @@ theorem clause_interruptAll (root : ProgramSource) (rootTy : EffTy) (targets : L
     (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
   have hmem : f ∈ (m.update f).fibers := rfiber?_mem ev.look
   have old := ev.typed.machine.fiber hmem
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [ev.running] at idle
-      cases idle
+  have notParked : f.parked = .notParked := old.notParked ev.running
   -- the saved answer frame, an arrow from `unit` to the code's type
   let fr' : RSaved := { f.frame with stack := .answer (seqR next) :: f.frame.stack }
   let g : RFiber := { f with frame := fr' }

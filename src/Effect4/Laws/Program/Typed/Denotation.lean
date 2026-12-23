@@ -1,3 +1,4 @@
+import Effect4.Laws.Program.Handles.Hooks
 import Effect4.Laws.Program.Typed.Denotation.Arguments
 
 /-!
@@ -853,24 +854,6 @@ theorem fitsCause_of_firstErrorValue_none {w : World} {e e' : Ty} {cause : Cause
   | die _ _ => trivial
   | interrupt _ _ => trivial
 
-/-- A caught value is the cause's first failure's value. -/
-theorem firstErrorValue?_of_caught {env : List Val} {test : Term} {cause : CauseV}
-    {value : Val} (h : caughtErrorValue? env test cause = some value) :
-    firstErrorValue? cause = some value := by
-  unfold caughtErrorValue? at h
-  cases hfirst : firstErrorValue? cause with
-  | none =>
-    rw [hfirst] at h
-    exact nomatch h
-  | some first =>
-    rw [hfirst] at h
-    change (if evalTerm (env ++ [first]) test = some (.bool true) then some first else none) =
-      some value at h
-    split at h
-    · cases h
-      rfl
-    · exact nomatch h
-
 /-- **A missed conditional handler's rethrow fits the error bound** (proved): the membership
 form of `catchIf_miss_error_admits` (`Laws/Program/Residual.lean`). A literal `true` test catches
 every selected failure; a tag test whose residual is empty catches every one (`Ty.diffTag_sound`);
@@ -969,7 +952,7 @@ theorem catchIf_arm {available : Env.Requirement} {test : Term} {b h : NativeEff
         | none => .pure (.failure cause))
       cases caught : caughtErrorValue? p.env test cause with
       | some value =>
-        have valueFits := fits_firstErrorValue causeFit (firstErrorValue?_of_caught caught)
+        have valueFits := fits_firstErrorValue causeFit (caughtErrorValue?_first caught)
         refine ambientProg_widen root (before := (th, available, available))
           (Ty.subN_join_right _ _) (subN_catchIfError test env.length tb.error th.error)
           (Row.subset_refl _) (Row.subset_refl _) ?_
@@ -1157,15 +1140,6 @@ theorem mapM_fibers {w : World} {a e : Ty} {g : Val → Option FiberId}
       · exact hdecl
       · exact hfits id hid
 
-/-- A list of fiber handles read element by element, at the reader's answer. -/
-theorem mapM_fibers_eq {w : World} {a e : Ty} {g : Val → Option FiberId} {xs : List Val}
-    {res : Option (List FiberId)} (heq : xs.mapM g = res)
-    (hg : ∀ index, g (Value.fiber index) = some ⟨index⟩)
-    (hall : ∀ x ∈ xs, Fits w x (.fiberOf a e)) :
-    ∃ ids, res = some ids ∧ ∀ id ∈ ids, Fits w (Val.fiber id) (.fiberOf a e) := by
-  obtain ⟨ids, hids, hfits⟩ := mapM_fibers hg xs hall
-  exact ⟨ids, heq.symm.trans hids, hfits⟩
-
 /-- **A value at a list of fiber handles** (proved): a list whose elements fit, or a snapshot whose
 handles the handle image reads back, each declared (the two shapes `Fits`' list arm reads,
 `fits_list_iff`). `actionAt` decodes a list of fibers by these two shapes (its `handles`,
@@ -1182,6 +1156,21 @@ theorem fibers_of_fits {w : World} {v : Val} {a e : Ty} (h : Fits w v (.list (.f
     refine .inr ⟨.list xs, ids, rfl, hsnap, fun id hid => hall _ ?_⟩
     rw [← hmap]
     exact List.mem_map_of_mem hid
+
+/-- `actionAt`'s decoder of a list of fibers (its `handles`, `Program/Compile.lean`), by name. -/
+def fiberHandles : Val → Option (List FiberId)
+  | Value.fiberSnapshot hs => (Store.Image.list Value.fiberHandle).ofVal hs
+  | v => (Val.tuple? v).bind fun vs => vs.mapM fun
+    | Val.fiber ⟨id⟩ => some ⟨id⟩
+    | _ => none
+
+/-- A value at a list of fiber handles decodes, and each fiber it names is a handle that fits.
+Consumers: the arms of the five actions that take a list of fibers. -/
+theorem fiberHandles_of_fits {w : World} {v : Val} {a e : Ty} (h : Fits w v (.list (.fiberOf a e))) :
+    ∃ ids, fiberHandles v = some ids ∧ ∀ id ∈ ids, Fits w (Val.fiber id) (.fiberOf a e) := by
+  rcases fibers_of_fits h with ⟨xs, rfl, hall⟩ | ⟨hs, ids, rfl, decoded, hall⟩
+  · exact mapM_fibers (by intro _; rfl) xs hall
+  · exact ⟨ids, decoded, hall⟩
 
 /-- A row answering `unit` continued by its answer is typed at `pure unit`. -/
 theorem unitAnswer_typed (root : ProgramSource) {w : World} {ans : Val} (h : ans = Val.unit) :
@@ -1294,11 +1283,7 @@ theorem awaitFiber_arm {available : Env.Requirement} {t : Term} {mode : Supervis
       obtain ⟨entry, hmem, hid, rfl⟩ := awaitExit_join hawait
       exact .pure ⟨view_exitOk hview hmem hid hdecl _, by cases entry.2 <;> exact Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
     | none =>
-      refine ambient_fiber_leaf_of_typed root available _ _
-        (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-        (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-        ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-        (fun answer => ⟨answer, rfl⟩)
+      refine ambient_fiber_leaf_of_typed root available _ _ ?_ (terminal := fun answer => ⟨answer, rfl⟩)
       refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
         (fun _ _ _ h => nomatch h) () ?_ (fun w' o ans post => ?_)
       · obtain ⟨fty, hΓ, -, -⟩ := hdecl
@@ -1322,11 +1307,7 @@ theorem awaitFiber_arm {available : Env.Requirement} {t : Term} {mode : Supervis
       exact .pure ⟨strongExit_success w _ _ (view_exitOk hview hmem hid hdecl .empty).1, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
     | none =>
       obtain ⟨fty, hΓ, ha, he⟩ := hdecl
-      refine ambient_fiber_leaf_of_typed root available _ _
-        (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-        (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-        ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-        (fun answer => ⟨.success answer, rfl⟩)
+      refine ambient_fiber_leaf_of_typed root available _ _ ?_
       refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
         (fun _ _ _ h => nomatch h) () ?_ (fun w' o ans post => ?_)
       · show (w.Γ ⟨index⟩).isSome = true
@@ -1433,11 +1414,7 @@ theorem forkScoped_arm {available : Env.Requirement} {b : NativeEff} {options : 
   simp only []
   have scopeRead : AmbientProg root w available (EffTy.pure Ty.scope, available, available)
       (fiberValR .ambientScope rfl) :=
-    ambient_fiber_leaf_of_typed root available .ambientScope _
-      (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-      (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-      (ambientScope_typed root w) (fun _ pre => pre) (fun _ _ _ _ post => post)
-      (fun _ => rfl) (fun value => ⟨.success value, rfl⟩)
+    ambient_fiber_leaf_of_typed root available .ambientScope _ (ambientScope_typed root w)
   refine ambient_guardBind root scopeRead (fun later ordered exit arm payload => ?_)
     (fun later ordered exit payload absent => ?_) (Row.subset_refl _)
   · cases exit with
@@ -1479,11 +1456,7 @@ theorem runIn_arm {available : Env.Requirement} {target scope : Term}
     rw [hv, hu]
     rfl
   rw [denoteAction_of _ _ hact]
-  refine ambient_fiber_leaf_of_typed root available _ _
-    (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-    (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-    ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-    (fun answer => ⟨.success answer, rfl⟩)
+  refine ambient_fiber_leaf_of_typed root available _ _ ?_
   refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) () ⟨?_, hlive⟩ (fun w' _ ans post => unitAnswer_typed root post)
   show (w.Γ ⟨index⟩).isSome = true
@@ -1509,11 +1482,7 @@ theorem interrupt_arm {available : Env.Requirement} {target : Term}
     rw [hv]
     rfl
   rw [denoteAction_of _ _ hact]
-  refine ambient_fiber_leaf_of_typed root available _ _
-    (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-    (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-    ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-    (fun answer => ⟨.success answer, rfl⟩)
+  refine ambient_fiber_leaf_of_typed root available _ _ ?_
   exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) () (show (w.Γ ⟨index⟩).isSome = true by rw [hdecl]; rfl)
     (fun w' _ ans post => unitAnswer_typed root post)
@@ -1538,11 +1507,7 @@ theorem interruptScoped_arm {available : Env.Requirement} {target : Term}
     rw [hv]
     rfl
   rw [denoteAction_of _ _ hact]
-  refine ambient_fiber_leaf_of_typed root available _ _
-    (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-    (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-    ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-    (fun answer => ⟨.success answer, rfl⟩)
+  refine ambient_fiber_leaf_of_typed root available _ _ ?_
   exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) () (show (w.Γ ⟨index⟩).isSome = true by rw [hdecl]; rfl)
     (fun w' _ ans post => unitAnswer_typed root post)
@@ -1573,31 +1538,17 @@ theorem interruptAll_arm {available : Env.Requirement} {targets : Term} {who : O
     obtain ⟨v, hv, hfit⟩ := evalTerm_progress_env henv htie.within hts
     replace hfit := fits_subN w (listOf_upper hlist) v hfit
     replace hfit := fits_subN w (subN_list (fiberTy_upper hfib)) v hfit
-    obtain ⟨ids, hact, hdecl⟩ : ∃ ids, actionAt root.program p =
-        some (WithFiberAction.interruptAll ids none) ∧
-          ∀ id ∈ ids, Fits w (Val.fiber id) (.fiberOf pair.1 pair.2) := by
+    obtain ⟨ids, decoded, hdecl⟩ := fiberHandles_of_fits hfit
+    have hact : actionAt root.program p =
+        some (WithFiberAction.interruptAll ids none) := by
       unfold actionAt
       rw [hat]
       simp only []
       rw [hv, Option.bind_some]
-      rcases fibers_of_fits hfit with ⟨xs, rfl, hall⟩ | ⟨hs, ids, rfl, hofv, hall⟩
-      · simp only [Val.tuple?, Option.bind_some]
-        split
-        · next ids heq =>
-          obtain ⟨ids', hids', hfits⟩ := mapM_fibers_eq heq (by intro _; rfl) hall
-          cases hids'
-          exact ⟨ids, rfl, hfits⟩
-        · next heq =>
-          obtain ⟨ids, hids, -⟩ := mapM_fibers_eq heq (by intro _; rfl) hall
-          exact nomatch hids
-      · simp only [hofv]
-        exact ⟨ids, rfl, hall⟩
+      change some (match fiberHandles v with | some ids => _ | none => _) = _
+      rw [decoded]
     rw [denoteAction_of _ _ hact]
-    refine ambient_fiber_leaf_of_typed root available _ _
-      (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-      (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-      ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-      (fun answer => ⟨.success answer, rfl⟩)
+    refine ambient_fiber_leaf_of_typed root available _ _ ?_
     exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
       (fun _ _ _ h => nomatch h) () (fibersDeclared_of_fits hdecl)
       (fun w' _ ans post => unitAnswer_typed root post)
@@ -1608,31 +1559,17 @@ theorem interruptAll_arm {available : Env.Requirement} {targets : Term} {who : O
     replace hfit := fits_subN w (subN_list (fiberTy_upper hfib)) v hfit
     obtain ⟨n, hn, hnfit⟩ := evalTerm_progress_env henv htie.within hwho
     obtain ⟨m, rfl⟩ := fits_nat_inv (fits_subN w (b := .nat) hsub_who n hnfit)
-    obtain ⟨ids, hact, hdecl⟩ : ∃ ids, actionAt root.program p =
-        some (WithFiberAction.interruptAll ids (some ⟨m⟩)) ∧
-          ∀ id ∈ ids, Fits w (Val.fiber id) (.fiberOf pair.1 pair.2) := by
+    obtain ⟨ids, decoded, hdecl⟩ := fiberHandles_of_fits hfit
+    have hact : actionAt root.program p =
+        some (WithFiberAction.interruptAll ids (some ⟨m⟩)) := by
       unfold actionAt
       rw [hat]
       simp only []
       rw [hv, Option.bind_some, hn]
-      rcases fibers_of_fits hfit with ⟨xs, rfl, hall⟩ | ⟨hs, ids, rfl, hofv, hall⟩
-      · simp only [Val.tuple?, Option.bind_some]
-        split
-        · next ids heq =>
-          obtain ⟨ids', hids', hfits⟩ := mapM_fibers_eq heq (by intro _; rfl) hall
-          cases hids'
-          exact ⟨ids, rfl, hfits⟩
-        · next heq =>
-          obtain ⟨ids, hids, -⟩ := mapM_fibers_eq heq (by intro _; rfl) hall
-          exact nomatch hids
-      · simp only [hofv]
-        exact ⟨ids, rfl, hall⟩
+      change some (match fiberHandles v with | some ids => _ | none => _) = _
+      rw [decoded]
     rw [denoteAction_of _ _ hact]
-    refine ambient_fiber_leaf_of_typed root available _ _
-      (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-      (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-      ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-      (fun answer => ⟨.success answer, rfl⟩)
+    refine ambient_fiber_leaf_of_typed root available _ _ ?_
     exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
       (fun _ _ _ h => nomatch h) () (fibersDeclared_of_fits hdecl)
       (fun w' _ ans post => unitAnswer_typed root post)
@@ -1651,32 +1588,18 @@ theorem awaitAll_arm {available : Env.Requirement} {targets : Term}
   obtain ⟨v, hv, hfit⟩ := evalTerm_progress_env henv htie.within hts
   replace hfit := fits_subN w (listOf_upper hlist) v hfit
   replace hfit := fits_subN w (subN_list (fiberTy_upper hfib)) v hfit
-  obtain ⟨ids, hact, hdecl⟩ : ∃ ids, actionAt root.program p =
-      some (WithFiberAction.awaitAll ids) ∧
-        ∀ id ∈ ids, Fits w (Val.fiber id) (.fiberOf pair.1 pair.2) := by
+  obtain ⟨ids, decoded, hdecl⟩ := fiberHandles_of_fits hfit
+  have hact : actionAt root.program p =
+      some (WithFiberAction.awaitAll ids) := by
     unfold actionAt
     rw [hat]
     simp only []
     rw [hv, Option.bind_some]
-    rcases fibers_of_fits hfit with ⟨xs, rfl, hall⟩ | ⟨hs, ids, rfl, hofv, hall⟩
-    · simp only [Val.tuple?, Option.bind_some]
-      split
-      · next ids heq =>
-        obtain ⟨ids', hids', hfits⟩ := mapM_fibers_eq heq (by intro _; rfl) hall
-        cases hids'
-        exact ⟨ids, rfl, hfits⟩
-      · next heq =>
-        obtain ⟨ids, hids, -⟩ := mapM_fibers_eq heq (by intro _; rfl) hall
-        exact nomatch hids
-    · simp only [hofv]
-      exact ⟨ids, rfl, hall⟩
+    change some (match fiberHandles v with | some ids => _ | none => _) = _
+    rw [decoded]
   rw [denoteAction_of _ _ hact]
   obtain ⟨A, E, hpre, hA, hE⟩ := awaitAllCert hdecl
-  refine ambient_fiber_leaf_of_typed root available _ _
-    (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-    (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-    ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-    (fun answer => ⟨.success answer, rfl⟩)
+  refine ambient_fiber_leaf_of_typed root available _ _ ?_
   exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) (.list (.exitOf A E)) (.inl ⟨A, E, rfl, hpre⟩)
     (fun w' _ ans post =>
@@ -1695,32 +1618,18 @@ theorem awaitAllFailFast_arm {available : Env.Requirement} {targets : Term}
   obtain ⟨v, hv, hfit⟩ := evalTerm_progress_env henv htie.within hts
   replace hfit := fits_subN w (listOf_upper hlist) v hfit
   replace hfit := fits_subN w (subN_list (fiberTy_upper hfib)) v hfit
-  obtain ⟨ids, hact, hdecl⟩ : ∃ ids, actionAt root.program p =
-      some (WithFiberAction.awaitAllFailFast ids) ∧
-        ∀ id ∈ ids, Fits w (Val.fiber id) (.fiberOf pair.1 pair.2) := by
+  obtain ⟨ids, decoded, hdecl⟩ := fiberHandles_of_fits hfit
+  have hact : actionAt root.program p =
+      some (WithFiberAction.awaitAllFailFast ids) := by
     unfold actionAt
     rw [hat]
     simp only []
     rw [hv, Option.bind_some]
-    rcases fibers_of_fits hfit with ⟨xs, rfl, hall⟩ | ⟨hs, ids, rfl, hofv, hall⟩
-    · simp only [Val.tuple?, Option.bind_some]
-      split
-      · next ids heq =>
-        obtain ⟨ids', hids', hfits⟩ := mapM_fibers_eq heq (by intro _; rfl) hall
-        cases hids'
-        exact ⟨ids, rfl, hfits⟩
-      · next heq =>
-        obtain ⟨ids, hids, -⟩ := mapM_fibers_eq heq (by intro _; rfl) hall
-        exact nomatch hids
-    · simp only [hofv]
-      exact ⟨ids, rfl, hall⟩
+    change some (match fiberHandles v with | some ids => _ | none => _) = _
+    rw [decoded]
   rw [denoteAction_of _ _ hact]
   obtain ⟨A, E, hpre, hA, hE⟩ := awaitAllCert hdecl
-  refine ambient_fiber_leaf_of_typed root available _ _
-    (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-    (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-    ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-    (fun answer => ⟨.success answer, rfl⟩)
+  refine ambient_fiber_leaf_of_typed root available _ _ ?_
   exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) (.list (.exitOf A E)) (.inl ⟨A, E, rfl, hpre⟩)
     (fun w' _ ans post =>
@@ -1739,11 +1648,7 @@ theorem snapshotChildren_arm {available : Env.Requirement}
     unfold actionAt
     rw [hat]
   rw [denoteAction_of _ _ hact]
-  refine ambient_fiber_leaf_of_typed root available _ _
-    (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-    (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-    ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-    (fun answer => ⟨.success answer, rfl⟩)
+  refine ambient_fiber_leaf_of_typed root available _ _ ?_
   exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) (.list (.fiberOf .unknown .unknown)) rfl
     (fun w' _ ans post => .pure (strongExit_success w' _ ans post))
@@ -1762,27 +1667,16 @@ theorem awaitNewChildren_arm {available : Env.Requirement} {snapshot : Term}
   obtain ⟨v, hv, hfit⟩ := evalTerm_progress_env henv htie.within hs
   have hfit' : Fits w v (.list (.fiberOf .unknown .unknown)) :=
     fits_sub w hsub v ((fits_normalize w s v).mpr hfit)
-  obtain ⟨ids, hact⟩ : ∃ ids, actionAt root.program p =
-      some (WithFiberAction.awaitNewChildren ids) := by
+  obtain ⟨ids, decoded, -⟩ := fiberHandles_of_fits hfit'
+  have hact : actionAt root.program p = some (WithFiberAction.awaitNewChildren ids) := by
     unfold actionAt
     rw [hat]
     simp only []
     rw [hv, Option.bind_some]
-    rcases fibers_of_fits hfit' with ⟨xs, rfl, hall⟩ | ⟨hs, ids, rfl, hofv, -⟩
-    · simp only [Val.tuple?, Option.bind_some]
-      split
-      · next ids _ => exact ⟨ids, rfl⟩
-      · next heq =>
-        obtain ⟨ids, hids, -⟩ := mapM_fibers_eq heq (by intro _; rfl) hall
-        exact nomatch hids
-    · simp only [hofv]
-      exact ⟨ids, rfl⟩
+    change some (match fiberHandles v with | some ids => _ | none => _) = _
+    rw [decoded]
   rw [denoteAction_of _ _ hact]
-  refine ambient_fiber_leaf_of_typed root available _ _
-    (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-    (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-    ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-    (fun answer => ⟨.success answer, rfl⟩)
+  refine ambient_fiber_leaf_of_typed root available _ _ ?_
   exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) () trivial (fun w' _ ans post => unitAnswer_typed root post)
 
@@ -1878,11 +1772,7 @@ theorem getId_arm {available : Env.Requirement}
     unfold actionAt
     rw [hat]
   rw [denoteAction_of _ _ hact]
-  refine ambient_fiber_leaf_of_typed root available _ _
-    (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-    (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-    ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-    (fun answer => ⟨.success answer, rfl⟩)
+  refine ambient_fiber_leaf_of_typed root available _ _ ?_
   refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) () trivial (fun w' _ ans post => ?_)
   obtain ⟨id, rfl⟩ := post
@@ -1904,11 +1794,7 @@ theorem getInterruptible_arm {available : Env.Requirement}
     unfold actionAt
     rw [hat]
   rw [denoteAction_of _ _ hact]
-  refine ambient_fiber_leaf_of_typed root available _ _
-    (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-    (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-    ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-    (fun answer => ⟨.success answer, rfl⟩)
+  refine ambient_fiber_leaf_of_typed root available _ _ ?_
   refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) () trivial (fun w' _ ans post => ?_)
   obtain ⟨flag, rfl⟩ := post
@@ -1947,11 +1833,7 @@ theorem closeScope_arm {available : Env.Requirement} {scope exit : Term}
     refine fits_subN w (subN_exitOf ?_ ?_) v hvfit
     · exact Ty.sub_unknown _
     · exact Ty.sub_unknown _
-  refine ambient_fiber_leaf_of_typed root available _ _
-    (fun _ impossible => nomatch impossible) (fun _ impossible => nomatch impossible)
-    (fun _ impossible => nomatch impossible) (fun _ _ _ impossible => nomatch impossible)
-    ?_ (fun _ pre => pre) (fun _ _ _ _ post => post) (fun _ => rfl)
-    (fun answer => ⟨answer, rfl⟩)
+  refine ambient_fiber_leaf_of_typed root available _ _ ?_ (terminal := fun answer => ⟨answer, rfl⟩)
   exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) () ⟨hlive, hfits⟩ (fun _ _ _ post => .pure post)
 

@@ -543,20 +543,26 @@ theorem ambient_foreign_registration_typed (root : ProgramSource) {w : World}
     · exact Or.inl True.intro
     · exact Or.inr member
 
-/-- A terminal fiber leaf reuses its existing unit certificate and actual answer proof.
+/-- A terminal fiber leaf reuses its existing unit certificate and actual answer proof. The side
+conditions hold by computation at an operation that is no bracket and answers a value.
 The producer supplies ambient preconditions and the actual unchanged entry row.
 Consumer: the primitive source-action arms of the ambient M5 induction. -/
 theorem ambient_fiber_leaf_of_typed (root : ProgramSource) {w : World} {ty : EffTy}
     (available : Env.Requirement) (op : FiberOp) (next : op.answer → RProgram)
-    (notGuard : ∀ kind, op ≠ .guard_ kind) (notUnguard : ∀ exit, op ≠ .unguard exit)
-    (notFinish : ∀ exit, op ≠ .finishFinalizer exit)
-    (notScopeExit : ∀ previous scope exit, op ≠ .scopeExit previous scope exit)
     (typed : TypedProg root w ty (.vis (.inr op) next))
-    (preAt : ∀ cert, fiberPre root w op cert → ambientFiberPre root w available op cert)
+    (notGuard : ∀ kind, op ≠ .guard_ kind := by exact fun _ h => nomatch h)
+    (notUnguard : ∀ exit, op ≠ .unguard exit := by exact fun _ h => nomatch h)
+    (notFinish : ∀ exit, op ≠ .finishFinalizer exit := by exact fun _ h => nomatch h)
+    (notScopeExit : ∀ previous scope exit, op ≠ .scopeExit previous scope exit := by
+      exact fun _ _ _ h => nomatch h)
+    (preAt : ∀ cert, fiberPre root w op cert → ambientFiberPre root w available op cert := by
+      exact fun _ pre => pre)
     (postAt : ∀ later, w.leHost later → ∀ cert answer,
-      ambientFiberPost later available op cert answer → fiberPost later op cert answer)
-    (inputAt : ∀ answer, ambientFiberInput available op answer = available)
-    (terminal : ∀ answer, ∃ exit, next answer = .pure exit) :
+      ambientFiberPost later available op cert answer → fiberPost later op cert answer := by
+        exact fun _ _ _ _ post => post)
+    (inputAt : ∀ answer, ambientFiberInput available op answer = available := by exact fun _ => rfl)
+    (terminal : ∀ answer, ∃ exit, next answer = .pure exit := by
+      exact fun answer => ⟨.success answer, rfl⟩) :
     AmbientProg root w available (ty, available, available) (.vis (.inr op) next) := by
   obtain ⟨cert, pre, answerTyped⟩ := TypedProg.fiber_inv typed notGuard notUnguard notFinish notScopeExit
   refine .fiber notGuard notUnguard notFinish notScopeExit cert (preAt cert pre) ?_

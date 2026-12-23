@@ -271,22 +271,14 @@ with these laws instead of re-deriving middles. -/
 /-- Composition: a stack `a → b` followed by a stack `b → c` is a stack `a → c`. -/
 theorem stackAccepts_append {w : World} {a b c : EffTy} {s₁ s₂ : List ScopeFrame}
     (h₁ : StackAccepts TP Ex hooks w a b s₁) (h₂ : StackAccepts TP Ex hooks w b c s₂) :
-    StackAccepts TP Ex hooks w a c (s₁ ++ s₂) := by
-  induction h₁ with
-  | nil ty => exact h₂
-  | cons head _ ih => exact .cons head (ih h₂)
+    StackAccepts TP Ex hooks w a c (s₁ ++ s₂) :=
+  Effect4.Contracts.Path.append h₁ h₂
 
 /-- Decomposition: a stack over `s₁ ++ s₂` factors through a middle type. -/
-theorem stackAccepts_split {w : World} :
-    ∀ (s₁ s₂ : List ScopeFrame) {a c : EffTy}, StackAccepts TP Ex hooks w a c (s₁ ++ s₂) →
-      ∃ b, StackAccepts TP Ex hooks w a b s₁ ∧ StackAccepts TP Ex hooks w b c s₂
-  | [], _, a, _, h => ⟨a, .nil a, h⟩
-  | f :: s₁, s₂, _, _, h => by
-    rw [List.cons_append] at h
-    cases h with
-    | cons head tail =>
-      obtain ⟨b, h₁, h₂⟩ := stackAccepts_split s₁ s₂ tail
-      exact ⟨b, .cons head h₁, h₂⟩
+theorem stackAccepts_split {w : World} (s₁ s₂ : List ScopeFrame) {a c : EffTy}
+    (h : StackAccepts TP Ex hooks w a c (s₁ ++ s₂)) :
+    ∃ b, StackAccepts TP Ex hooks w a b s₁ ∧ StackAccepts TP Ex hooks w b c s₂ :=
+  Effect4.Contracts.Path.split s₁ s₂ h
 
 /-- The identity: the empty stack at every type. -/
 theorem stackAccepts_id {w : World} (a : EffTy) : StackAccepts TP Ex hooks w a a [] := .nil a
@@ -329,25 +321,6 @@ theorem split (s₁ s₂ : List ScopeFrame) {a c : EffTy} (h : FramePath E a c (
     ∃ b, FramePath E a b s₁ ∧ FramePath E b c s₂ := Effect4.Contracts.Path.split s₁ s₂ h
 
 end FramePath
-
-section Paths
-variable {TP : World → EffTy → RProgram → Prop} {Ex : World → EffTy → ExitV → Prop}
-  {hooks : FrameProtocols}
-
-/-- `StackAccepts` is the frame path over the ordinary frame arrows. -/
-theorem framePath_of_stackAccepts {w : World} {a b : EffTy} {s : List ScopeFrame}
-    (h : StackAccepts TP Ex hooks w a b s) : FramePath (FrameAccepts TP Ex hooks w) a b s := by
-  induction h with
-  | nil ty => exact .nil ty
-  | cons head _ ih => exact .cons head ih
-
-theorem stackAccepts_of_framePath {w : World} {a b : EffTy} {s : List ScopeFrame}
-    (h : FramePath (FrameAccepts TP Ex hooks w) a b s) : StackAccepts TP Ex hooks w a b s := by
-  induction h with
-  | nil ty => exact .nil ty
-  | cons head _ ih => exact .cons head ih
-
-end Paths
 
 /-! ## The greatest predicate closed under a step (decisions row 190)
 

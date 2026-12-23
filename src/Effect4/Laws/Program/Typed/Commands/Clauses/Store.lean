@@ -68,7 +68,7 @@ theorem machineWide_store_step {root : ProgramSource} {rootTy : EffTy}
     exact wide.rootDeclared
   · intro r hr
     obtain ⟨ty, payload⟩ := wide.races r hr
-    exact ⟨ty, racePayload_world ord gamma theta payload⟩
+    exact ⟨ty, racePayload_mono ord payload⟩
 
 /-- **A store step keeps `I`** at a later world with the same fiber and token tables, given the new
 store's typing: the fibers and the queue move by the world and view transports. -/
@@ -89,7 +89,7 @@ theorem configTyped_store_step {root : ProgramSource} {rootTy : EffTy}
   obtain ⟨machine, code, queue⟩ := typed
   have grow := syncOpStep_le op m.state s ans step
   have view : ObsView m {m with state := s} :=
-    ObsView.ofLookup (fun _ => rfl) (fun _ => rfl) (fun sc h => grow.2.2.1 sc h)
+    ViewAt.ofLookup (fun _ => rfl) (fun _ => rfl) (fun sc h => grow.2.2.1 sc h)
   have ctl : ∀ id, (({m with state := s} : RState).fiber? id).map ctlView =
       (m.fiber? id).map ctlView := fun _ => rfl
   refine ⟨machineTyped_of

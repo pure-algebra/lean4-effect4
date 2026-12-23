@@ -1,3 +1,4 @@
+import Effect4.Laws.Machine.StatePreservation
 import Effect4.Laws.Program.Typed.Assembly
 import Effect4.Laws.Program.Typed.Seq
 
@@ -30,75 +31,38 @@ namespace Effect4.Program.Typed
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Sched Effect4.Program.Denote
 open Contracts
 
-/-! ## Lookups on the reference machine -/
+/-! ## Lookups on the reference machine
+
+The instances of `Machine/Keeps.lean`'s table laws at the reference machine. -/
 
 theorem rfiber?_id {m : RState} {id : FiberId} {f : RFiber} (h : m.fiber? id = some f) :
     f.id = id :=
-  of_decide_eq_true (List.find?_some (p := fun g : RFiber => decide (g.id = id)) h)
+  RunMachine.id_of_fiber? h
 
 theorem rfiber?_mem {m : RState} {id : FiberId} {f : RFiber} (h : m.fiber? id = some f) :
     f ∈ m.fibers :=
-  List.mem_of_find?_eq_some h
+  RunMachine.mem_of_fiber? h
 
 /-- With distinct ids, a member is what its id looks up. -/
 theorem rfiber?_of_mem {m : RState} (nodup : (m.fibers.map RunFiber.id).Nodup) {f : RFiber}
-    (hf : f ∈ m.fibers) : m.fiber? f.id = some f := by
-  unfold RunMachine.fiber?
-  generalize m.fibers = fibers at nodup hf
-  induction fibers with
-  | nil => cases hf
-  | cons x rest ih =>
-    rw [List.map_cons, List.nodup_cons] at nodup
-    rw [List.find?_cons]
-    rcases List.mem_cons.mp hf with rfl | there
-    · rw [decide_eq_true rfl]
-    · have hne : x.id ≠ f.id := fun h => nodup.1 (h ▸ List.mem_map_of_mem there)
-      rw [decide_eq_false hne]
-      exact ih nodup.2 there
+    (hf : f ∈ m.fibers) : m.fiber? f.id = some f := RunMachine.fiber?_of_mem nodup hf
 
 theorem rfiber?_update (m : RState) (g : RFiber) (id : FiberId) :
-    (m.update g).fiber? id = (m.fiber? id).map (fun x => if x.id = g.id then g else x) := by
-  unfold RunMachine.update RunMachine.fiber?
-  rw [List.find?_map]
-  have hp : ((fun x : RFiber => decide (x.id = id)) ∘ fun x => if x.id = g.id then g else x) =
-      fun x : RFiber => decide (x.id = id) := by
-    funext x
-    by_cases hx : x.id = g.id
-    · rw [Function.comp_apply, if_pos hx, hx]
-    · rw [Function.comp_apply, if_neg hx]
-  rw [hp]
+    (m.update g).fiber? id = (m.fiber? id).map (fun x => if x.id = g.id then g else x) :=
+  RunMachine.fiber?_update m g id
 
 theorem rfiber?_update_self {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f)
-    (hid : g.id = f.id) : (m.update g).fiber? g.id = some g := by
-  rw [rfiber?_update, hid, hf, Option.map_some, if_pos rfl]
+    (hid : g.id = f.id) : (m.update g).fiber? g.id = some g :=
+  RunMachine.fiber?_update_self (hid ▸ hf) g rfl
 
 theorem rfiber?_update_other {m : RState} {g : RFiber} {id : FiberId} (hne : id ≠ g.id) :
-    (m.update g).fiber? id = m.fiber? id := by
-  rw [rfiber?_update]
-  cases h : m.fiber? id with
-  | none => rfl
-  | some x =>
-    have hx : x.id = id := rfiber?_id h
-    rw [Option.map_some, hx, if_neg hne]
+    (m.update g).fiber? id = m.fiber? id := RunMachine.fiber?_update_other hne
 
 theorem mem_rupdate {m : RState} {g x : RFiber} (hx : x ∈ (m.update g).fibers) :
-    x = g ∨ (x ∈ m.fibers ∧ x.id ≠ g.id) := by
-  obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-  by_cases h : y.id = g.id
-  · rw [if_pos h]
-    exact Or.inl rfl
-  · rw [if_neg h]
-    exact Or.inr ⟨hy, h⟩
+    x = g ∨ (x ∈ m.fibers ∧ x.id ≠ g.id) := RunMachine.mem_update hx
 
 theorem rupdate_ids (m : RState) (g : RFiber) :
-    (m.update g).fibers.map RunFiber.id = m.fibers.map RunFiber.id := by
-  unfold RunMachine.update
-  rw [List.map_map]
-  apply List.map_congr_left
-  intro x _
-  by_cases h : x.id = g.id
-  · rw [Function.comp_apply, if_pos h, h]
-  · rw [Function.comp_apply, if_neg h]
+    (m.update g).fibers.map RunFiber.id = m.fibers.map RunFiber.id := RunMachine.update_ids m g
 
 /-- A fiber's keys are its observers' and its dispatcher's (`Guard.fiberKeys`); the machine's
 internal keys are the store's, the races' and every fiber's. -/
@@ -165,6 +129,34 @@ structure FiberTyped (root : ProgramSource) (w : World) (m : RState) (f : RFiber
   observersBelow : ∀ o ∈ f.observers, ∀ k ∈ Guard.observerKeys o, k.1.value < m.nextId
   /-- Its tracked children are declared (`WorldValid.children`). -/
   children : ∀ c ∈ f.children, (w.Γ c).isSome = true
+
+/-- A running fiber has no park. Consumers: the frame edits of `Evaluate.lean` and the fiber clauses. -/
+theorem FiberTyped.notParked {root : ProgramSource} {w : World} {m : RState} {f : RFiber}
+    (h : FiberTyped root w m f) (running : f.running = true) : f.parked = .notParked := by
+  cases parked : f.parked with
+  | notParked => rfl
+  | withGuard _ =>
+    have idle := h.parkedIdle (by rw [parked]; exact fun h => nomatch h)
+    rw [running] at idle
+    cases idle
+
+/-- A running fiber has not exited. Consumers: as `FiberTyped.notParked`, and `finish`. -/
+theorem FiberTyped.live {root : ProgramSource} {w : World} {m : RState} {f : RFiber}
+    (h : FiberTyped root w m f) (running : f.running = true) : f.exit = none := by
+  cases exited : f.exit with
+  | none => rfl
+  | some _ =>
+    have stopped := (h.exited (by rw [exited]; rfl)).2
+    rw [running] at stopped
+    cases stopped
+
+/-- A running fiber has no pending record. Consumers: the parks on a fresh token. -/
+theorem FiberTyped.pending {root : ProgramSource} {w : World} {m : RState} {f : RFiber}
+    (h : FiberTyped root w m f) (running : f.running = true) : f.pending = [] := by
+  have shape := h.pendingShape
+  unfold Guard.PendingShape at shape
+  rw [h.notParked running] at shape
+  exact shape
 
 /-- A fiber's delivery clause moves to a machine whose races keep their host and token (row 188
 (b)'s alternative reads them). -/
@@ -270,99 +262,17 @@ def PendingWeaker (old new : List RPending) : Prop :=
 
 theorem PendingWeaker.refl (l : List RPending) : PendingWeaker l l := fun _ _ h => h
 
-/-- Two machines whose fiber lookups agree on ids, find no new pending park, and keep every fiber;
-whose races agree; and whose second store holds every scope the first holds: the observer and
-enrollment correlations read the same facts on both, or weaker ones. -/
-structure ObsView (m m' : RState) : Prop where
-  fibers : ∀ id f', m'.fiber? id = some f' →
-    ∃ f, m.fiber? id = some f ∧ f'.id = f.id ∧ PendingWeaker f.pending f'.pending
-  exists_ : ∀ id, (m.fiber? id).isSome = true → (m'.fiber? id).isSome = true
-  races : ∀ race, m'.race? race = m.race? race
-  scopes : ∀ sc, m.state.ScopeLive sc → m'.state.ScopeLive sc
-
-theorem ObsView.refl (m : RState) : ObsView m m :=
-  ⟨fun _ f' h => ⟨f', h, rfl, PendingWeaker.refl _⟩, fun _ h => h, fun _ => rfl, fun _ h => h⟩
-
-theorem ObsView.trans {m m' m'' : RState} (a : ObsView m m') (b : ObsView m' m'') :
-    ObsView m m'' := by
-  refine ⟨fun id f'' h'' => ?_, fun id h => b.exists_ id (a.exists_ id h),
-    fun r => (b.races r).trans (a.races r), fun sc h => b.scopes sc (a.scopes sc h)⟩
-  obtain ⟨f', h', hid', weak'⟩ := b.fibers id f'' h''
-  obtain ⟨f, h, hid, weak⟩ := a.fibers id f' h'
-  exact ⟨f, h, hid'.trans hid, fun token p hp => weak token p (weak' token p hp)⟩
-
-/-- Machines with the same fibers agree on every lookup. -/
-theorem ObsView.ofLookup {m m' : RState} (lookup : ∀ id, m'.fiber? id = m.fiber? id)
-    (races : ∀ r, m'.race? r = m.race? r) (scopes : ∀ sc, m.state.ScopeLive sc → m'.state.ScopeLive sc) :
-    ObsView m m' :=
-  ⟨fun id f' h' => ⟨f', (lookup id).symm.trans h', rfl, PendingWeaker.refl _⟩,
-    fun id h => by rw [lookup]; exact h, races, scopes⟩
-
-theorem countdownAt_view {w : World} {m m' : RState}
-    (fibers : ∀ id f', m'.fiber? id = some f' →
-      ∃ f, m.fiber? id = some f ∧ f'.id = f.id ∧ PendingWeaker f.pending f'.pending)
-    {waiter : FiberId} {token : Nat}
-    (h : CountdownAt w m waiter token) : CountdownAt w m' waiter token :=
-  countdownAt_transport (leHost_refl w) (fun f' p hf hp => by
-    obtain ⟨f, h0, _, weak⟩ := fibers waiter f' hf
-    exact ⟨f, h0, weak token p hp⟩) h
-
-theorem storedObserverOk_view {root : ProgramSource} {w : World} {m m' : RState}
-    (view : ObsView m m') {source : FiberId} (o : Observer)
-    (h : StoredObserverOk root w m source o) : StoredObserverOk root w m' source o := by
-  cases o with
-  | resumeAwait waiter token mode => exact h
-  | countdown waiter token => exact countdownAt_view view.fibers h
-  | raceCallback raceId =>
-    unfold StoredObserverOk at h ⊢
-    dsimp only at h ⊢
-    rw [view.races]
-    exact h
-  | dropScopeFinalizer scope key => exact view.scopes scope h
-  | untrackChild parent => trivial
-  | callback key => trivial
-
-theorem observerCommandOk_view {root : ProgramSource} {w : World} {m m' : RState}
-    (view : ObsView m m') {source : FiberId} {exit : ExitV} (o : Observer)
-    (h : ObserverCommandOk root w m source exit o) : ObserverCommandOk root w m' source exit o := by
-  cases o with
-  | resumeAwait waiter token mode => exact h
-  | countdown waiter token => exact ⟨countdownAt_view view.fibers h.1, h.2⟩
-  | raceCallback raceId =>
-    unfold ObserverCommandOk at h ⊢
-    dsimp only at h ⊢
-    rw [view.races]
-    exact h
-  | dropScopeFinalizer scope key => exact view.scopes scope h
-  | untrackChild parent => trivial
-  | callback key => trivial
-
-theorem enrollRaceOk_view {root : ProgramSource} {w : World} {m m' : RState}
-    (view : ObsView m m') (ids : m.nextId ≤ m'.nextId) {raceId : Nat} {child : FiberId}
-    (h : EnrollRaceOk root w m raceId child) : EnrollRaceOk root w m' raceId child := by
-  unfold EnrollRaceOk at h ⊢
-  obtain ⟨below, h⟩ := h
-  refine ⟨Nat.lt_of_lt_of_le below ids, ?_⟩
-  rw [view.races]
-  cases hr : m.race? raceId with
-  | none => trivial
-  | some race =>
-    cases h' : m'.fiber? child with
-    | none => trivial
-    | some c' =>
-      obtain ⟨c, h0, hid, _⟩ := view.fibers child c' h'
-      rw [hr, h0] at h
-      dsimp only at h ⊢
-      rw [hid]
-      exact h
-
-/-- The queue facts move to a machine whose lookups agree, given the commands' authority and
-delivery there, no new external request and no smaller fiber-id or token supply. -/
-theorem queueOk_transport {root : ProgramSource} {w : World} {m m' : RState} {q : List RCmd}
-    (queue : QueueOk root w m q) (view : ObsView m m') (ids : m.nextId ≤ m'.nextId)
+/-- **The queue facts survive an edit of the machine**, given the commands' authority and delivery
+there, the queued observers typed there, no smaller fiber-id or token supply, and no new external
+request at a queued key. -/
+theorem queueOk_view {root : ProgramSource} {w : World} {m m' : RState} {q : List RCmd}
+    {kept : Guard.GuardKey → Prop} (queue : QueueOk root w m q) (view : ViewAt kept m m')
+    (ids : m.nextId ≤ m'.nextId)
+    (observers : ∀ s e o, .observe s e o ∈ q → ObserverCommandOk root w m' s e o)
     (authority : ∀ c ∈ q, CommandAuthorityR m c → CommandAuthorityR m' c)
     (delivery : ∀ c ∈ q, CommandDeliveryOk root w m c → CommandDeliveryOk root w m' c)
-    (requests : ∀ fiber token r, requestOfR m' fiber token = some r → requestOfR m fiber token = some r)
+    (requests : ∀ fiber token r, requestOfR m' fiber token = some r →
+      requestOfR m fiber token = some r ∨ (fiber, token) ∉ q.flatMap Guard.commandKeys)
     (tokens : m.nextToken ≤ m'.nextToken) : QueueOk root w m' q := by
   have same : Guard.commandOwner (Code := RProgram) m' = Guard.commandOwner m := by
     funext c
@@ -375,14 +285,26 @@ theorem queueOk_transport {root : ProgramSource} {w : World} {m m' : RState} {q 
   refine ⟨queue.payload, fun c hc => authority c hc (queue.authority c hc),
     fun c hc => delivery c hc (queue.delivery c hc), owners ▸ queue.owners, queue.registration,
     ⟨fun key hk => Nat.lt_of_lt_of_le (queue.keys.below key hk) tokens,
-      fun fiber token r hr hk => queue.keys.disjoint fiber token r (requests fiber token r hr) hk⟩,
+      fun fiber token r hr hk => (requests fiber token r hr).elim
+        (fun h => queue.keys.disjoint fiber token r h hk) fun h => h hk⟩,
     fun s e o ho => ⟨Nat.lt_of_lt_of_le (queue.observer s e o ho).1 ids,
-      observerCommandOk_view view o (queue.observer s e o ho).2⟩,
-    fun r c hc => enrollRaceOk_view view ids (queue.enroll r c hc), queue.noRaceAfterInterrupt,
+      observers s e o ho⟩,
+    fun r c hc => enrollRaceOk_move (leHost_refl w) view ids (queue.enroll r c hc), queue.noRaceAfterInterrupt,
     fun md sc tg ir ex hl => ?_,
     fun s e o ho r race hr => queue.raceObservers s e o ho r race ((view.races r).symm.trans hr)⟩
   obtain ⟨live, present⟩ := queue.links md sc tg ir ex hl
   exact ⟨view.scopes sc live, view.exists_ tg present⟩
+
+/-- `queueOk_view` for an edit that keeps every key and makes no request. -/
+theorem queueOk_transport {root : ProgramSource} {w : World} {m m' : RState} {q : List RCmd}
+    (queue : QueueOk root w m q) (view : ObsView m m') (ids : m.nextId ≤ m'.nextId)
+    (authority : ∀ c ∈ q, CommandAuthorityR m c → CommandAuthorityR m' c)
+    (delivery : ∀ c ∈ q, CommandDeliveryOk root w m c → CommandDeliveryOk root w m' c)
+    (requests : ∀ fiber token r, requestOfR m' fiber token = some r → requestOfR m fiber token = some r)
+    (tokens : m.nextToken ≤ m'.nextToken) : QueueOk root w m' q :=
+  queueOk_view queue view ids (fun s e o ho =>
+      observerCommandOk_move (leHost_refl w) view o (fun _ _ _ => trivial) (queue.observer s e o ho).2)
+    authority delivery (fun fiber token r h => .inl (requests fiber token r h)) tokens
 
 /-- Dropping the head of the queue keeps `I` on the same machine: every fact of the tail is a fact
 of the whole queue. -/
@@ -648,15 +570,16 @@ the edited machine (`fiberTyped_transport`); the machine-wide clauses need only 
 id, carries internal keys the machine already holds, and has no external request `f` did not
 have (`machineWide_rupdate`). -/
 
-/-- The unchanged fibers keep their clauses on a machine whose observer view agrees and whose
-counters did not shrink. -/
-theorem fiberTyped_transport {root : ProgramSource} {w : World} {m m' : RState} {x : RFiber}
-    (h : FiberTyped root w m x) (view : ObsView m m') (nextId : m.nextId ≤ m'.nextId)
-    (nextToken : m.nextToken ≤ m'.nextToken) : FiberTyped root w m' x := by
+/-- **An unchanged fiber keeps its clauses across an edit of the machine**, given its stored
+observers typed there and counters that did not shrink. -/
+theorem fiberTyped_view {root : ProgramSource} {w : World} {m m' : RState} {x : RFiber}
+    {kept : Guard.GuardKey → Prop} (h : FiberTyped root w m x) (view : ViewAt kept m m')
+    (nextId : m.nextId ≤ m'.nextId) (nextToken : m.nextToken ≤ m'.nextToken)
+    (observers : ∀ o ∈ x.observers, StoredObserverOk root w m' x.id o) : FiberTyped root w m' x := by
   refine ⟨h.ok, h.delivery_races (racesKept_of_eq view.races), Nat.lt_of_lt_of_le h.below nextId,
     h.pendingShape, h.parkedIdle,
     fun token hp => Nat.lt_of_lt_of_le (h.parkedBelow token hp) nextToken, h.exited,
-    h.exitedStack, h.deferredCause, h.pendingOwner, fun o ho => storedObserverOk_view view o (h.observers o ho),
+    h.exitedStack, h.deferredCause, h.pendingOwner, observers,
     fun raceId marker => ?_, h.code_races (racesKept_of_eq view.races), h.tokens,
     fun r race hr o ho => h.raceObservers r race ((view.races r).symm.trans hr) o ho,
     fun p hp id hid => Nat.lt_of_lt_of_le (h.targetsBelow p hp id hid) nextId,
@@ -665,6 +588,12 @@ theorem fiberTyped_transport {root : ProgramSource} {w : World} {m m' : RState} 
   exact ⟨race, resultTy, (view.races raceId).trans found, host, token,
     reply.races (racesKept_of_eq view.races)⟩
 
+/-- `fiberTyped_view` for an edit that keeps every key. -/
+theorem fiberTyped_transport {root : ProgramSource} {w : World} {m m' : RState} {x : RFiber}
+    (h : FiberTyped root w m x) (view : ObsView m m') (nextId : m.nextId ≤ m'.nextId)
+    (nextToken : m.nextToken ≤ m'.nextToken) : FiberTyped root w m' x :=
+  fiberTyped_view h view nextId nextToken fun o ho => storedObserverOk_view view o (h.observers o ho)
+
 /-- The fiber a lookup finds by the edited fiber's id is the replaced one. -/
 theorem rfiber?_same {m : RState} {f x : RFiber} {id : FiberId} (hf : m.fiber? f.id = some f)
     (hx : m.fiber? id = some x) (same : x.id = f.id) : x = f := by
@@ -672,11 +601,12 @@ theorem rfiber?_same {m : RState} {f x : RFiber} {id : FiberId} (hf : m.fiber? f
   rw [← hid, same, hf] at hx
   exact (Option.some.inj hx).symm
 
-/-- The observer view after an edit that keeps the edited fiber's id and finds no new pending
-park on it. -/
-theorem obsView_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f)
-    (hid : g.id = f.id) (pending : PendingWeaker f.pending g.pending) : ObsView m (m.update g) := by
-  refine ⟨fun id f' h' => ?_, fun id h => ?_, fun _ => rfl, fun _ h => h⟩
+/-- **What replacing one fiber keeps**: every key at which the new record's pending parks are old. -/
+theorem viewAt_rupdate {kept : Guard.GuardKey → Prop} {m : RState} {f g : RFiber}
+    (hf : m.fiber? f.id = some f) (hid : g.id = f.id)
+    (pending : ∀ token p, kept (g.id, token) → g.pending.find? (fun q => q.token = token) = some p →
+      f.pending.find? (fun q => q.token = token) = some p) : ViewAt kept m (m.update g) := by
+  refine ⟨fun id f' h' => .inl ?_, fun id h => ?_, fun _ => rfl, fun _ h => h⟩
   · rw [rfiber?_update] at h'
     cases h0 : m.fiber? id with
     | none =>
@@ -689,11 +619,17 @@ theorem obsView_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f
       · rw [if_pos hx]
         have same : x = f := rfiber?_same hf h0 (hx.trans hid)
         subst same
+        rw [(rfiber?_id h0).symm.trans hx]
         exact ⟨x, rfl, hid, pending⟩
       · rw [if_neg hx]
-        exact ⟨x, rfl, rfl, PendingWeaker.refl _⟩
+        exact ⟨x, rfl, rfl, fun _ _ _ found => found⟩
   · rw [rfiber?_update, Option.isSome_map]
     exact h
+
+/-- The edit that finds no new pending park keeps every key. -/
+theorem obsView_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f)
+    (hid : g.id = f.id) (pending : PendingWeaker f.pending g.pending) : ObsView m (m.update g) :=
+  viewAt_rupdate hf hid fun token p _ => pending token p
 
 /-- The control view after an edit that keeps the edited fiber's id, flags and saved state. -/
 theorem ctlView_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f)
@@ -712,32 +648,36 @@ theorem ctlView_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f
       simp only [ctlView, hid, running, parked, exit, frame, context, Option.map_some]
     · rw [Option.map_some, if_neg hx]
 
-/-- `J`'s machine-wide clauses after one fiber is edited. -/
-theorem machineWide_rupdate {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
-    {f g : RFiber} (wide : MachineWide root rootTy w m)
-    (hid : g.id = f.id)
+/-- **One fiber edited keeps the machine-wide clauses**, a new external request included: each
+request of the edited fiber is one the fiber had, or its key is below the counter and no internal
+key. Consumers: `machineWide_rupdate`, and the park of a host row (`configTyped_rupdate_park`). -/
+theorem machineWide_rupdate_request {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
+    {f g : RFiber} (wide : MachineWide root rootTy w m) (hid : g.id = f.id)
     (keys : ∀ k ∈ Guard.fiberKeys g, k ∈ Guard.internalKeys m ∨
       (k.2 < m.nextToken ∧ requestOfR m k.1 k.2 = none))
     (request : ∀ token r, requestOfR (m.update g) g.id token = some r →
-      requestOfR m f.id token = some r) :
+      requestOfR m f.id token = some r ∨
+        (token < m.nextToken ∧ (g.id, token) ∉ Guard.internalKeys (m.update g))) :
     MachineWide root rootTy w (m.update g) := by
   have ids : (m.update g).fibers.map (·.id) = m.fibers.map (·.id) := rupdate_ids m g
   have requests : ∀ fiber token r, requestOfR (m.update g) fiber token = some r →
-      requestOfR m fiber token = some r := by
+      requestOfR m fiber token = some r ∨
+        (token < m.nextToken ∧ (fiber, token) ∉ Guard.internalKeys (m.update g)) := by
     intro fiber token r hr
     by_cases same : fiber = g.id
     · subst same
-      rw [hid]
-      exact request token r hr
+      rcases request token r hr with h | h
+      · rw [hid]
+        exact Or.inl h
+      · exact Or.inr h
     · rw [requestOfR_congr (rfiber?_update_other same)] at hr
-      exact hr
+      exact Or.inl hr
   refine ⟨wide.ids.trans ids.symm, fun id => by rw [ids]; exact wide.fibers id, wide.heap,
     wide.promises, wide.tokenBound, wide.tokenTargets, wide.state, wide.wf, wide.cells,
     wide.rootDeclared,
     wide.races, wide.stores, by rw [rupdate_ids]; exact wide.fiberIds, wide.raceIds,
     wide.racesBelow, fun race hr => ?_, fun key hk => ?_,
-    fun fiber token r hr => wide.requestsBelow fiber token r (requests fiber token r hr),
-    fun fiber token r hr hk => ?_, wide.services,
+    fun fiber token r hr => ?_, fun fiber token r hr hk => ?_, wide.services,
     ⟨wide.live.running, fun o ho owner priority mode => ?_⟩, wide.timers, wide.waiters,
     wide.liveBelow, wide.sourceWF, wide.types⟩
   · obtain ⟨x, hx⟩ := wide.raceHosts race hr
@@ -748,16 +688,31 @@ theorem machineWide_rupdate {root : ProgramSource} {rootTy : EffTy} {w : World} 
     · rcases keys key new with old | ⟨below, _⟩
       · exact wide.keysBelow key old
       · exact below
-  · have before := requests fiber token r hr
-    rcases List.mem_append.mp (internalKeys_rupdate m g hk) with old | new
-    · exact wide.requestsOwned fiber token r before old
-    · rcases keys (fiber, token) new with old | ⟨_, none⟩
+  · rcases requests fiber token r hr with h | h
+    · exact wide.requestsBelow fiber token r h
+    · exact h.1
+  · rcases requests fiber token r hr with before | h
+    · rcases List.mem_append.mp (internalKeys_rupdate m g hk) with old | new
       · exact wide.requestsOwned fiber token r before old
-      · rw [none] at before
-        cases before
+      · rcases keys (fiber, token) new with old | ⟨_, none⟩
+        · exact wide.requestsOwned fiber token r before old
+        · rw [none] at before
+          cases before
+    · exact h.2 hk
   · have before := wide.live.dueOwners o ho owner priority mode
     rw [rfiber?_update, Option.isSome_map]
     exact before
+
+/-- `J`'s machine-wide clauses after one fiber is edited. -/
+theorem machineWide_rupdate {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
+    {f g : RFiber} (wide : MachineWide root rootTy w m)
+    (hid : g.id = f.id)
+    (keys : ∀ k ∈ Guard.fiberKeys g, k ∈ Guard.internalKeys m ∨
+      (k.2 < m.nextToken ∧ requestOfR m k.1 k.2 = none))
+    (request : ∀ token r, requestOfR (m.update g) g.id token = some r →
+      requestOfR m f.id token = some r) :
+    MachineWide root rootTy w (m.update g) :=
+  machineWide_rupdate_request wide hid keys fun token r h => .inl (request token r h)
 
 theorem runFiberOk_congr {P : Preds World} {w : World} {e : Expect} {f g : RFiber}
     (h : RunFiberOk P w e f) (id : g.id = f.id) (frame : g.frame = f.frame)
@@ -944,204 +899,145 @@ theorem configTyped_modify_quiet {root : ProgramSource} {rootTy : EffTy} {w : Wo
       · rw [requestOfR_congr (rfiber?_update_other same)] at hr
         exact hr
 
-/-! ## A later world with the same declarations
+/-! ## A later world
 
-A store edit outside the store rows (a drained due list, a scope's finalizer, the clock) moves the
-world's store and keeps every declaration table. Every clause of `J` and `I` that reads the world
-reads it through the tables, membership and the program judgment, all monotone along the host
-order (`fits_mono`, `strongExit_mono`, `typedProg_mono`, `stackAccepts_mono`); with the fiber and
-token tables unchanged, the antitone readings (`∀ ty, Γ id = some ty → …`) are unchanged too. -/
+A step's world is later along the host order, so every declaration stays and every positive read is
+monotone (`fits_mono`, `strongExit_mono`, `typedProg_mono`, `stackAccepts_mono`, and the laws of
+`Typed/Scheduler.lean`). A few clauses read a declaration the other way: a saved exit, a fiber's
+code and a queued exit hold at every type their fiber is declared at, and a queued resume's code at
+every type its token is. Those need the later world to add nothing at the ids and keys they read. -/
+
+/-- **What a later world keeps**: every declaration, and no new one at a marked fiber or key. -/
+structure LaterWorld (fibers : FiberId → Prop) (keys : Guard.GuardKey → Prop) (w w' : World) :
+    Prop where
+  ord : w.leHost w'
+  fiber : ∀ id ty, w'.Γ id = some ty → fibers id → w.Γ id = some ty
+  token : ∀ id t ty, w'.Θ id t = some ty → keys (id, t) → w.Θ id t = some ty
+
+/-- A later world with the same fiber and token tables keeps every read. -/
+theorem LaterWorld.same {w w' : World} (ord : w.leHost w') (hΓ : w'.Γ = w.Γ) (hΘ : w'.Θ = w.Θ) :
+    LaterWorld (fun _ => True) (fun _ => True) w w' :=
+  ⟨ord, fun _ _ h _ => hΓ ▸ h, fun _ _ _ h _ => hΘ ▸ h⟩
 
 section World
-variable {w w' : World} (ord : w.leHost w') (hΓ : w'.Γ = w.Γ) (hΘ : w'.Θ = w.Θ)
-include ord
+variable {w w' : World} {fibers : FiberId → Prop} {keys : Guard.GuardKey → Prop}
+  (later : LaterWorld fibers keys w w') {root : ProgramSource}
+include later
 
 -- `servicesFit_mono` (a context's services fit at every later world) is `Typed/Denotation.lean`'s.
 
-omit ord in
-include hΓ in
-theorem fiberColumnsBelow_world {id : FiberId} {a e : Ty} (h : FiberColumnsBelow w id a e) :
-    FiberColumnsBelow w' id a e := by
-  unfold FiberColumnsBelow at h ⊢
-  rw [hΓ]
-  exact h
+/-- A resume's code is typed at the later world where its token is a kept key. -/
+theorem resumeOk_later {target : FiberId} {token : Nat} {code : RProgram}
+    (off : keys (target, token)) (h : ResumeCode root w target token code) :
+    ResumeCode root w' target token code := fun ty declared row =>
+  ambientProg_mono root later.ord (h ty (later.token _ _ _ declared off) row)
 
-include hΓ hΘ in
-theorem racePayload_world {root : ProgramSource} {race : RRace} {ty : EffTy}
-    (h : RacePayload root w race ty) : RacePayload root w' race ty := by
-  refine ⟨by rw [hΘ]; exact h.token, strongExit_mono _ _ _ _ ord h.failures,
-    fun pair hp => fits_mono ord (h.winner pair hp),
-    fun ex hx => strongExit_mono _ _ _ _ ord (h.accepted ex hx),
-    fun wait hw => strongExit_mono _ _ _ _ ord (h.cleanup wait hw),
-    fun id hid => by
-      obtain ⟨t, hd, ha, he⟩ := h.live id hid
-      exact ⟨t, by rw [hΓ]; exact hd, ha, he⟩⟩
-
-theorem countdownAt_world {m : RState} {waiter : FiberId} {token : Nat}
-    (h : CountdownAt w m waiter token) : CountdownAt w' m waiter token :=
-  countdownAt_transport ord (fun f' _ hf hp => ⟨f', hf, hp⟩) h
-
-include hΓ hΘ in
-theorem storedObserverOk_world {root : ProgramSource} {m : RState} {source : FiberId} (o : Observer)
-    (h : StoredObserverOk root w m source o) : StoredObserverOk root w' m source o := by
-  cases o with
-  | resumeAwait waiter token mode =>
-    obtain ⟨sourceTy, declared, token'⟩ := h
-    exact ⟨sourceTy, by rw [hΓ]; exact declared, by rw [hΘ]; exact token'⟩
-  | countdown waiter token => exact countdownAt_world ord h
-  | raceCallback raceId =>
-    unfold StoredObserverOk at h ⊢
-    dsimp only at h ⊢
-    split at h
-    · trivial
-    · obtain ⟨resultTy, payload, live⟩ := h
-      exact ⟨resultTy, racePayload_world ord hΓ hΘ payload,
-        fun hl => fiberColumnsBelow_world hΓ (live hl)⟩
-  | dropScopeFinalizer scope key => exact h
-  | untrackChild parent => trivial
-  | callback key => trivial
-
-include hΓ hΘ in
-theorem observerCommandOk_world {root : ProgramSource} {m : RState} {source : FiberId}
-    {exit : ExitV} (o : Observer) (h : ObserverCommandOk root w m source exit o) :
-    ObserverCommandOk root w' m source exit o := by
-  cases o with
-  | resumeAwait waiter token mode =>
-    obtain ⟨sourceTy, declared, token', typed⟩ := h
-    exact ⟨sourceTy, by rw [hΓ]; exact declared, by rw [hΘ]; exact token',
-      strongExit_mono _ _ _ _ ord typed⟩
-  | countdown waiter token =>
-    obtain ⟨at_, sourceTy, declared, typed⟩ := h
-    exact ⟨countdownAt_world ord at_, sourceTy, by rw [hΓ]; exact declared,
-      strongExit_mono _ _ _ _ ord typed⟩
-  | raceCallback raceId =>
-    unfold ObserverCommandOk at h ⊢
-    dsimp only at h ⊢
-    split at h
-    · trivial
-    · obtain ⟨resultTy, payload, live⟩ := h
-      exact ⟨resultTy, racePayload_world ord hΓ hΘ payload,
-        fun hl => strongExit_mono _ _ _ _ ord (live hl)⟩
-  | dropScopeFinalizer scope key => exact h
-  | untrackChild parent => trivial
-  | callback key => trivial
-
-include hΓ hΘ in
-theorem enrollRaceOk_world {root : ProgramSource} {m : RState} {raceId : Nat} {child : FiberId}
-    (h : EnrollRaceOk root w m raceId child) : EnrollRaceOk root w' m raceId child := by
-  unfold EnrollRaceOk at h ⊢
-  obtain ⟨below, h⟩ := h
-  refine ⟨below, ?_⟩
-  split at h
-  · obtain ⟨resultTy, payload, cols⟩ := h
-    exact ⟨resultTy, racePayload_world ord hΓ hΘ payload, fiberColumnsBelow_world hΓ cols⟩
-  · trivial
-
-include hΓ in
-theorem stackReply_world {root : ProgramSource} {m : RState} {f : RFiber} {ty : EffTy}
-    (h : StackReply root w m f ty) : StackReply root w' m f ty := by
-  obtain ⟨row, final, flag, declared, covered, stack, provenance⟩ := h
-  exact ⟨row, final, flag, by rw [hΓ]; exact declared, covered, stack.mono ord, provenance⟩
-
-include hΘ in
-/-- A resume's code is typed at the same token declaration at the later world. -/
-theorem resumeOk_world {root : ProgramSource} {target : FiberId} {token : Nat} {code : RProgram}
-    (h : ResumeCode root w target token code) : ResumeCode root w' target token code := by
-  intro ty declared row
-  rw [hΘ] at declared
-  exact ambientProg_mono root ord (h ty declared row)
-
-include hΓ in
-/-- **What a command's payload facts read**: the declarations, for the exit that `finish` and
-`observe` carry, and the resumed code. A later world with the same declarations keeps them where it
-keeps the resume. -/
-theorem rcmdOk_transport {root : ProgramSource} (c : RCmd)
-    (resume : ∀ target token code, c = .resume target token code → RCmdOk (preds root) w' c)
-    (h : RCmdOk (preds root) w c) : RCmdOk (preds root) w' c := by
+/-- A command's payload is typed at the later world: `finish` and `observe` read their fiber's
+declaration, a `resume` its token's. -/
+theorem rcmdOk_later (c : RCmd)
+    (own : ∀ fiber exit, (c = .finish fiber exit ∨ ∃ o, c = .observe fiber exit o) → fibers fiber)
+    (off : ∀ k ∈ Guard.commandKeys c, keys k) (h : RCmdOk (preds root) w c) :
+    RCmdOk (preds root) w' c := by
   cases c with
-  | finish fiber exit | observe fiber exit _ =>
+  | finish fiber exit =>
     intro ty declared
-    change w'.Γ fiber = some ty at declared
-    rw [hΓ] at declared
-    exact strongExit_mono _ _ _ _ ord (h ty declared)
-  | resume target token code => exact resume target token code rfl
+    exact strongExit_mono _ _ _ _ later.ord
+      (h ty (later.fiber _ _ declared (own _ _ (.inl rfl))))
+  | observe fiber exit o =>
+    intro ty declared
+    exact strongExit_mono _ _ _ _ later.ord
+      (h ty (later.fiber _ _ declared (own _ _ (.inr ⟨o, rfl⟩))))
+  | resume target token code => exact resumeOk_later later (off _ (List.mem_singleton_self _)) h
   | _ => trivial
 
-include hΓ hΘ in
-theorem rcmdOk_world {root : ProgramSource} (c : RCmd) (h : RCmdOk (preds root) w c) :
-    RCmdOk (preds root) w' c :=
-  rcmdOk_transport ord hΓ c (fun _ _ _ same => by subst same; exact resumeOk_world ord hΘ h) h
-
-include hΓ hΘ in
-theorem queueOk_world {root : ProgramSource} {m : RState} {q : List RCmd}
-    (queue : QueueOk root w m q) : QueueOk root w' m q :=
-  ⟨fun c hc => rcmdOk_world ord hΓ hΘ c (queue.payload c hc), queue.authority,
-    fun c hc => commandDelivery_mono ord (fun _ _ h => by rw [hΓ]; exact h)
+/-- **The queue facts at a later world.** -/
+theorem queueOk_later {m : RState} {q : List RCmd} (queue : QueueOk root w m q)
+    (own : ∀ c ∈ q, ∀ fiber exit, (c = .finish fiber exit ∨ ∃ o, c = .observe fiber exit o) →
+      fibers fiber)
+    (off : ∀ k ∈ q.flatMap Guard.commandKeys, keys k) : QueueOk root w' m q :=
+  ⟨fun c hc => rcmdOk_later later c (own c hc)
+      (fun k hk => off k (List.mem_flatMap.mpr ⟨c, hc, hk⟩)) (queue.payload c hc),
+    queue.authority,
+    fun c hc => commandDelivery_mono later.ord later.ord.1.2.1
       (racesKept_of_eq fun _ => rfl) (fun _ _ => rfl) (queue.delivery c hc), queue.owners,
     queue.registration, queue.keys,
     fun s e o ho => ⟨(queue.observer s e o ho).1,
-      observerCommandOk_world ord hΓ hΘ o (queue.observer s e o ho).2⟩,
-    fun r c hc => enrollRaceOk_world ord hΓ hΘ (queue.enroll r c hc),
+      observerCommandOk_move later.ord (ViewAt.refl (kept := fun _ => True) m) o
+        (fun _ _ _ => trivial) (queue.observer s e o ho).2⟩,
+    fun r c hc => enrollRaceOk_move later.ord (ViewAt.refl (kept := fun _ => True) m)
+      (Nat.le_refl _) (queue.enroll r c hc),
     queue.noRaceAfterInterrupt, queue.links, queue.raceObservers⟩
 
-include hΓ in
-theorem readCode_world {root : ProgramSource} {m : RState} {q : List RCmd}
-    (code : ReadCode root w m q) : ReadCode root w' m q := by
-  intro f hf running reads marker ty declared
-  rw [hΓ] at declared
-  exact (code f hf running reads marker ty declared).world ord
-
-include hΓ hΘ in
-theorem runFiberOk_world {root : ProgramSource} {f : RFiber}
+theorem runFiberOk_later {f : RFiber} (own : fibers f.id) (off : ∀ k ∈ Guard.fiberKeys f, keys k)
     (h : RunFiberOk (preds root) w Expect.root f) : RunFiberOk (preds root) w' Expect.root f := by
   obtain ⟨⟨c0⟩, c1, c2, c3, ⟨c4⟩, c5⟩ := h
-  refine ⟨⟨fun ty declared => ?_⟩, fun p hp => ?_, fun v hv ty declared => ?_,
-    fun v hv ty declared => ?_, ⟨fun b hb => ⟨fun t ht => ?_⟩⟩, servicesFit_mono ord c5⟩
-  · change w'.Γ f.id = some ty at declared
-    rw [hΓ] at declared
-    obtain ⟨tin, flag, stack, provenance⟩ := c0 ty declared
-    exact ⟨tin, flag, stack.mono ord, provenance⟩
+  refine ⟨⟨fun ty declared => ?_⟩, fun p hp => ?_,
+    fun v hv ty declared => strongExit_mono _ _ _ _ later.ord
+      (c2 v hv ty (later.fiber _ _ declared own)),
+    fun v hv ty declared => strongExit_mono _ _ _ _ later.ord
+      (c3 v hv ty (later.fiber _ _ declared own)),
+    ⟨fun b hb => ⟨fun t ht => ?_⟩⟩, servicesFit_mono later.ord c5⟩
+  · obtain ⟨tin, flag, stack, provenance⟩ := c0 ty (later.fiber _ _ declared own)
+    exact ⟨tin, flag, stack.mono later.ord, provenance⟩
   · obtain ⟨id, isSome⟩ := c1 p hp
-    exact ⟨id, by rw [hΘ]; exact isSome⟩
-  · change w'.Γ f.id = some ty at declared
-    rw [hΓ] at declared
-    exact strongExit_mono _ _ _ _ ord (c2 v hv ty declared)
-  · change w'.Γ f.id = some ty at declared
-    rw [hΓ] at declared
-    exact strongExit_mono _ _ _ _ ord (c3 v hv ty declared)
+    exact ⟨id, theta_isSome later.ord isSome⟩
   · have task := (c4 b hb).c0 t ht
     cases t with
-    | resume target token code => exact resumeOk_world ord hΘ task
+    | resume target token code =>
+      refine resumeOk_later later (off _ ?_) task
+      exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨b, hb,
+        List.mem_flatMap.mpr ⟨_, ht, List.mem_singleton_self _⟩⟩)
     | start _ => trivial
     | wake _ _ => trivial
 
-include hΓ hΘ in
-/-- The clauses at one fiber move to a later world with the same fiber and token tables. -/
-theorem fiberTyped_world {root : ProgramSource} {m : RState} {x : RFiber}
-    (h : FiberTyped root w m x) : FiberTyped root w' m x := by
-  refine ⟨runFiberOk_world ord hΓ hΘ h.ok, fun token hp => ?_, h.below, h.pendingShape,
-    h.parkedIdle, h.parkedBelow, h.exited, h.exitedStack, h.deferredCause, fun p hp => ?_,
-    fun o ho => storedObserverOk_world ord hΓ hΘ o (h.observers o ho), fun raceId marker => ?_,
-    fun hx hr hm hp ty declared => ?_, fun token hp => ?_, h.raceObservers, h.targetsBelow,
-    h.observersBelow, fun c hc => by rw [hΓ]; exact h.children c hc⟩
+/-- **The clauses at one fiber at a later world**, given that its own id and keys are kept. -/
+theorem fiberTyped_later {m : RState} {x : RFiber} (own : fibers x.id)
+    (off : ∀ k ∈ Guard.fiberKeys x, keys k) (h : FiberTyped root w m x) : FiberTyped root w' m x := by
+  have ord := later.ord
+  have races : RacesKept m m := racesKept_of_eq fun _ => rfl
+  refine ⟨runFiberOk_later later own off h.ok, fun token hp => ?_, h.below, h.pendingShape,
+    h.parkedIdle, h.parkedBelow, h.exited, h.exitedStack, h.deferredCause,
+    fun p hp => theta_isSome ord (h.pendingOwner p hp),
+    fun o ho => storedObserverOk_move ord (ViewAt.refl (kept := fun _ => True) m) o
+      (fun _ _ _ => trivial) (h.observers o ho),
+    fun raceId marker => ?_,
+    fun hx hr hm hp ty declared => (h.code hx hr hm hp ty (later.fiber _ _ declared own)).mono ord,
+    fun token hp => theta_isSome ord (h.tokens token hp),
+    h.raceObservers, h.targetsBelow, h.observersBelow, fun c hc => gamma_isSome ord (h.children c hc)⟩
   · obtain ⟨tin, row, declared, reply⟩ := h.delivery token hp
-    exact ⟨tin, row, by rw [hΘ]; exact declared, (stackReply_world ord hΓ ⟨row, reply⟩).elim
-      fun _ _ => by
-        obtain ⟨final, flag, declaredF, covered, stack, provenance⟩ := reply
-        exact ⟨final, flag, by rw [hΓ]; exact declaredF, covered, stack.mono ord, provenance⟩⟩
-  · rw [hΘ]
-    exact h.pendingOwner p hp
+    exact ⟨tin, row, theta_of ord declared, reply.mono ord races⟩
   · obtain ⟨race, resultTy, found, host, token, reply⟩ := h.registration raceId marker
-    exact ⟨race, resultTy, found, host, by rw [hΘ]; exact token,
-      reply.imp (fun _ ⟨final, flag, declaredF, covered, stack, provenance⟩ =>
-        ⟨final, flag, by rw [hΓ]; exact declaredF, covered, stack.mono ord, provenance⟩)
-        (fun _ e live => (e live).mono ord)⟩
-  · rw [hΓ] at declared
-    exact (h.code hx hr hm hp ty declared).mono ord
-  · rw [hΘ]
-    exact h.tokens token hp
+    exact ⟨race, resultTy, found, host, theta_of ord token,
+      reply.imp (fun _ r => r.mono ord races) fun _ e live => (e live).mono ord⟩
+
+/-- The code the queue reads at a later world, given that every fiber's id is kept. -/
+theorem readCode_later {m : RState} {q : List RCmd} (own : ∀ f ∈ m.fibers, fibers f.id)
+    (code : ReadCode root w m q) : ReadCode root w' m q :=
+  fun f hf running reads marker ty declared =>
+    (code f hf running reads marker ty (later.fiber _ _ declared (own f hf))).world later.ord
 
 end World
+
+section SameTables
+variable {w w' : World} (ord : w.leHost w') (hΓ : w'.Γ = w.Γ) {root : ProgramSource} {m : RState}
+include ord hΓ
+
+/-- `queueOk_later` at a world with the same fiber and token tables. -/
+theorem queueOk_world (hΘ : w'.Θ = w.Θ) {q : List RCmd} (queue : QueueOk root w m q) :
+    QueueOk root w' m q :=
+  queueOk_later (LaterWorld.same ord hΓ hΘ) queue (fun _ _ _ _ _ => trivial) (fun _ _ => trivial)
+
+/-- `fiberTyped_later` at a world with the same fiber and token tables. -/
+theorem fiberTyped_world (hΘ : w'.Θ = w.Θ) {x : RFiber} (h : FiberTyped root w m x) :
+    FiberTyped root w' m x :=
+  fiberTyped_later (fibers := fun _ => True) (.same ord hΓ hΘ) trivial (fun _ _ => trivial) h
+
+/-- `readCode_later` at a world with the same fiber table. -/
+theorem readCode_world {q : List RCmd} (code : ReadCode root w m q) : ReadCode root w' m q :=
+  readCode_later (fibers := fun _ => True) (keys := fun _ => False)
+    ⟨ord, fun _ _ h _ => hΓ ▸ h, fun _ _ _ _ no => no.elim⟩ (fun _ _ => trivial) code
+
+end SameTables
 
 /-! ## `trackChild` (no halting arm)
 
@@ -1317,7 +1213,7 @@ theorem configTyped_congr {root : ProgramSource} {rootTy : EffTy} {w : World} {m
     unfold RunMachine.race?
     rw [races]
   have view : ObsView m m' :=
-    ObsView.ofLookup lookup raceLookup (fun sc h => by rw [state]; exact h)
+    ViewAt.ofLookup lookup raceLookup (fun sc h => by rw [state]; exact h)
   have ctl : ∀ id, (m'.fiber? id).map ctlView = (m.fiber? id).map ctlView := fun id => by
     rw [lookup]
   refine ⟨machineTyped_congr fibers races state nextId nextToken nextRace stuck typed.machine,
@@ -1577,22 +1473,33 @@ theorem scopeStateOk_world {root : ProgramSource} {w w' : World} (ord : w.leHost
       fun v0 hv => finNameOk_world ord (h.2 v0 hv)⟩
   | closed exit => exact fits_mono ord h
 
-/-- The store clauses move to a later world with the same declaration tables. -/
-theorem storesOk_world {root : ProgramSource} {w w' : World} (ord : w.leHost w')
-    (hΘ : w'.Θ = w.Θ) (hΡ : w'.Ρ = w.Ρ) (hPi : w'.«Π» = w.«Π») {e : Expect} {s : Stores}
+/-- **The store clauses at a later world** with the same cell declarations, given that each due
+completion's key is kept. -/
+theorem storesOk_later {root : ProgramSource} {w w' : World} {fibers : FiberId → Prop}
+    {keys : Guard.GuardKey → Prop} (later : LaterWorld fibers keys w w')
+    (hΡ : w'.Ρ = w.Ρ) (hPi : w'.«Π» = w.«Π») {e : Expect} {s : Stores}
+    (off : ∀ o ∈ s.deferreds.due, keys (o.waiter, o.token))
     (h : StoresOk (preds root) w e s) : StoresOk (preds root) w' e s := by
+  have ord := later.ord
   obtain ⟨c0, c1, ⟨c2⟩, ⟨c3⟩, c4, c5⟩ := h
   refine ⟨⟨fun o ho ty declared => ?_, MemoTableTyped.mono ord (PromiseTableOk.memo c0)⟩,
     fun i v hv ty declared => ?_,
     ⟨fun i cell hc a e' declared c hcomp => ?_⟩, ⟨fun entry he => ?_⟩, fun mm hm => ?_, c5⟩
-  · rw [hΘ] at declared
-    exact completionStrong_mono ord (PromiseTableOk.due c0 o ho ty declared)
+  · exact completionStrong_mono ord
+      (PromiseTableOk.due c0 o ho ty (later.token _ _ _ declared (off o ho)))
   · rw [hΡ] at declared
     exact fits_mono ord (c1 i v hv ty declared)
   · rw [hPi] at declared
     exact completionStrong_mono ord (c2 i cell hc a e' declared c hcomp)
   · exact ⟨⟨scopeStateOk_world ord (c3 entry he).c0.c0⟩⟩
   · exact ⟨fun v0 hv => ⟨finNameOk_world ord ((c4 mm hm).c0 v0 hv).c0⟩⟩
+
+/-- `storesOk_later` at a world with the same token table. -/
+theorem storesOk_world {root : ProgramSource} {w w' : World} (ord : w.leHost w')
+    (hΘ : w'.Θ = w.Θ) (hΡ : w'.Ρ = w.Ρ) (hPi : w'.«Π» = w.«Π») {e : Expect} {s : Stores}
+    (h : StoresOk (preds root) w e s) : StoresOk (preds root) w' e s :=
+  storesOk_later (fibers := fun _ => False) (keys := fun _ => True)
+    ⟨ord, fun _ _ _ no => no.elim, fun _ _ _ d _ => hΘ ▸ d⟩ hΡ hPi (fun _ _ => trivial) h
 
 /-- A store with the same heap, scopes, memo world, timers and Deferred cells as a well-formed
 one it grew from is well-formed. -/
@@ -1693,7 +1600,7 @@ theorem machineWide_frame {root : ProgramSource} {rootTy : EffTy} {w : World} {m
     exact completion_transport w { w with state := s } types (fun _ _ h => h) ext c
       (wide.cells.2 i c0 hc0 types hty c hcomp)
   · obtain ⟨resultTy, payload⟩ := wide.races r hr
-    exact ⟨resultTy, racePayload_world ord rfl rfl payload⟩
+    exact ⟨resultTy, racePayload_mono ord payload⟩
   · obtain ⟨c0, hc0, _, sub⟩ := frame.cells key cell hc
     exact WakeTyped.of_subset sub (wide.waiters key c0 hc0 a e declared)
 
@@ -1713,7 +1620,7 @@ theorem configTyped_frame {root : ProgramSource} {rootTy : EffTy} {w : World} {m
   have wide := machine.wide
   have ord : w.leHost { w with state := s } := leHost_frame wide.state frame
   have view : ObsView m { m with state := s } :=
-    ObsView.ofLookup (fun _ => rfl) (fun _ => rfl) (fun sc h => frame.le.2.2.1 sc h)
+    ViewAt.ofLookup (fun _ => rfl) (fun _ => rfl) (fun sc h => frame.le.2.2.1 sc h)
   have ctl : ∀ id, (({ m with state := s } : RState).fiber? id).map ctlView =
       (m.fiber? id).map ctlView := fun _ => rfl
   refine ⟨ord, machineTyped_of (machineWide_frame wide frame wf stores keys due)
@@ -2583,14 +2490,6 @@ theorem addFinalizer_open_eq {st : ScopeStore} {scope key : Nat} {fin : FinName}
   unfold Effect4.Scope.addExit
   rw [hopen]
 
-/-- A fiber edit keeps the store. -/
-theorem rmodify_state (m : RState) (id : FiberId) (k : RFiber → RFiber) :
-    (m.modify id k).state = m.state := by
-  unfold RunMachine.modify
-  split
-  · rfl
-  · rfl
-
 /-- The registration `link` makes on an open scope: an interrupt finalizer of the target, under
 the supply's fresh key. -/
 theorem scopeLinkFiber_open (root : ProgramSource) (mode : Supervision.ScopeMode) (scope : Nat)
@@ -2679,7 +2578,7 @@ theorem link_preserves (root : ProgramSource) (rootTy : EffTy) (mode : Supervisi
           · exact Or.inl old
           · refine Or.inr ?_
             show Stores.ScopeLive (RunMachine.modify _ target _).state scope
-            rw [rmodify_state]
+            rw [StatePreservation.modify_state]
             exact ScopeStore.entryAt_setEntry_isSome _ _ scope live)
         (fun _ _ kept => Or.inl kept)
       simp only [applyFiberEdits, List.foldl_cons, List.foldl_nil, applyFiberEdit, RunMachine.observe, List.nil_append]
@@ -2905,11 +2804,6 @@ theorem internalKeys_updateRace {m : RState} (nodup : (m.races.map Race.id).Nodu
   rw [internalKeys_fibers, internalKeys_fibers, races]
   rfl
 
-/-- A race edit keeps every fiber lookup. -/
-theorem sameFibers_updateRace (m : RState) (r : RRace) : ∀ id f', (m.updateRace r).fiber? id = some f' →
-    ∃ f, m.fiber? id = some f ∧ f'.id = f.id ∧ PendingWeaker f.pending f'.pending :=
-  fun _ f' h => ⟨f', h, rfl, PendingWeaker.refl _⟩
-
 section RaceEdit
 variable {root : ProgramSource} {w : World} {m : RState} {old new : RRace} {resultTy : EffTy}
   (hr : m.race? old.id = some old) (hid : new.id = old.id) (hhost : new.host = old.host)
@@ -2937,7 +2831,7 @@ theorem storedObserverOk_updateRace {source : FiberId} (o : Observer)
       · exact oldLive o
       · exact cols
   | resumeAwait _ _ _ => exact h
-  | countdown _ _ => exact countdownAt_view (sameFibers_updateRace m new) h
+  | countdown _ _ => exact countdownAt_congr (fun _ => rfl) h
   | dropScopeFinalizer _ _ => exact h
   | untrackChild _ => trivial
   | callback _ => trivial
@@ -2964,7 +2858,7 @@ theorem observerCommandOk_updateRace {source : FiberId} {exit : ExitV}
       · obtain ⟨ty, declared, ha, he⟩ := cols
         exact exitOk_widen ha he (typed ty declared)
   | resumeAwait _ _ _ => exact h
-  | countdown _ _ => exact ⟨countdownAt_view (sameFibers_updateRace m new) h.1, h.2⟩
+  | countdown _ _ => exact ⟨countdownAt_congr (fun _ => rfl) h.1, h.2⟩
   | dropScopeFinalizer _ _ => exact h
   | untrackChild _ => trivial
   | callback _ => trivial
@@ -3189,43 +3083,6 @@ theorem racePayload_settled {root : ProgramSource} {w : World} {r : RRace} {ty :
     (h : RacePayload root w r ty) (b : Bool) : RacePayload root w { r with settled := b } ty :=
   ⟨h.token, h.failures, h.winner, h.accepted, h.cleanup, h.live⟩
 
-/-- A callback only removes entrants from the live set. -/
-theorem raceComplete_live (s : Supervision.RaceAllState Val Err Defect FiberId Ann) (id : FiberId)
-    (exit : ExitV) : ∀ x ∈ (Supervision.raceComplete s id exit).live, x ∈ s.live := by
-  intro x hx
-  unfold Supervision.raceComplete at hx
-  split at hx
-  · have sub : ∀ y ∈ s.live.filter (fun y => decide (y ≠ id)), y ∈ s.live :=
-      fun y hy => (List.mem_filter.mp hy).1
-    split at hx
-    · exact sub x hx
-    · split at hx
-      · exact sub x hx
-      · split at hx
-        · exact sub x hx
-        · exact sub x hx
-  · exact hx
-
-/-- Both selection modes remove only live entrants. -/
-theorem raceCompleteWith_live (mode : Supervision.RaceMode)
-    (s : Supervision.RaceAllState Val Err Defect FiberId Ann) (id : FiberId) (exit : ExitV) :
-    ∀ x ∈ (Supervision.raceCompleteWith mode s id exit).live, x ∈ s.live := by
-  cases mode with
-  | firstSuccess => exact raceComplete_live s id exit
-  | firstExit =>
-    intro child present
-    change child ∈ (Supervision.raceCompleteFirst s id exit).live at present
-    unfold Supervision.raceCompleteFirst at present
-    split at present
-    · cases accepted : s.accepted with
-      | none =>
-        rw [accepted] at present
-        exact (List.mem_filter.mp present).1
-      | some old =>
-        rw [accepted] at present
-        exact raceComplete_live s id exit child present
-    · exact present
-
 /-- The race callback arm of `observe`: the callback's exit updates the race's bookkeeping, and a
 first accepted answer settles the race and, unless its registration is still running, resumes
 the host with the settle program. -/
@@ -3261,7 +3118,7 @@ theorem observe_raceCallback (root : ProgramSource) (rootTy : EffTy) {w : World}
       exact hr
     have m2 := configTyped_updateRace tail1 hr1 rfl rfl rfl (fun _ h => h)
       (new := (race.afterExit id exit)) payload1
-      (fun src h => Or.inl (raceCompleteWith_live race.mode race.state id exit src h))
+      (fun src h => Or.inl (raceCompleteWith_live_subset race.mode race.state id exit h))
     split
     · rename_i accepted hacc _
       have hr2 : ((m.emit [RunEvent.observerFired id (.raceCallback raceId)]).updateRace

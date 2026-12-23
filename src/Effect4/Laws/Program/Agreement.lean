@@ -121,20 +121,6 @@ def exitFrom (root : NativeEff) (ex : ExitV) (pop : NPop) (s : Stores) : LocalSt
     | none => ofFrameStep (resumeOf root ex pop) s
   | _ => ofFrameStep (resumeOf root ex pop) s
 
-/-- An answering `onExit` always leaves a running local step, including the
-static finalizer fallback. A locally finished step therefore cannot take the
-native scoped-exit branch. -/
-theorem exitFrom_finished_not_onExit (root : NativeEff) (ex : ExitV) (pop : NPop)
-    (s : Stores) (finished : ExitV) (s' : Stores)
-    (h : exitFrom root ex pop s = .finished finished s')
-    (body : NCode) (fin : EffName) (flag : Bool) :
-    pop.answer ≠ ContAnswer.frame (Prim.onExit body fin flag) := by
-  intro hanswer
-  cases hfin : (interpAt root []).finalizerProgram fin ex
-  · cases ex <;>
-      simp [exitFrom, hanswer, hfin, ofFrameStep, resumeOf, Prim.armA, Prim.armE] at h
-  · simp [exitFrom, hanswer, hfin] at h
-
 /-- One local step (`evaluatePrim` on a fiber of the fragment): a store `sync` answers
 through `syncOpStep` with the machine's `Val.unit` fallback (`Fibers.lean:837-843`), a pure
 `sync` answers the term's value (`Compile.lean:593`), an exit pops through `exitFrom`
@@ -354,26 +340,6 @@ theorem popFrom_pass (demand : Effect4.Arm) (skip : Bool) (frame : NCode) (K : L
   rw [he] at hcont
   exact ⟨by rw [FrameFiber.popFrom_continue_answer demand skip frame K _ (Or.inl hnone), hcont],
     by rw [FrameFiber.popFrom_continue_fiber demand skip frame K _ (Or.inl hnone), hcont]⟩
-
-/-- The pop through the restoring frame a mask left: the fiber is interruptible again, and
-the pop is the pop of the frames below (`Frames.lean`, `ensure` on `setInterruptible`; the
-frame declares `contAll` only, so no value or cause demand stops at it). -/
-theorem popFrom_pass_setInterruptible (demand : Effect4.Arm) (skip : Bool) (K : List NCode)
-    (cur : NCode) (i : Bool) (hno : (Prim.setInterruptible true : NCode).hasArm demand = false) :
-    (FrameFiber.popFrom demand skip (Prim.setInterruptible true :: K) (fiberOf cur [] i)).answer =
-        (FrameFiber.popFrom demand skip K (fiberOf cur [] true)).answer ∧
-      (FrameFiber.popFrom demand skip (Prim.setInterruptible true :: K) (fiberOf cur [] i)).fiber =
-        (FrameFiber.popFrom demand skip K (fiberOf cur [] true)).fiber := by
-  have he : (Prim.setInterruptible true : NCode).ensure (fiberOf cur [] i) =
-      (fiberOf cur [] true, none) := rfl
-  have hnone : (Prim.setInterruptible true : NCode).answerOf demand
-      ((Prim.setInterruptible true : NCode).ensure (fiberOf cur [] i)).snd = none := by
-    rw [he]; exact Prim.answerOf_missing _ demand hno
-  have hcont := FrameFiber.popFrom_pass_no_push demand skip (Prim.setInterruptible true) K
-    (fiberOf cur [] i) rfl (by rw [he]; rfl)
-  rw [he] at hcont
-  exact ⟨by rw [FrameFiber.popFrom_continue_answer demand skip _ K _ (Or.inl hnone), hcont],
-    by rw [FrameFiber.popFrom_continue_fiber demand skip _ K _ (Or.inl hnone), hcont]⟩
 
 /-- A cause passes an `OnSuccess` frame: the step is the step without the frame. -/
 theorem step_failure_pass_onSuccess (c : CauseV) (body : NCode) (n : EffName) (K : List NCode)

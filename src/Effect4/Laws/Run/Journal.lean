@@ -43,7 +43,7 @@ theorem reservedKeys_answerDrive (p : NativeEff) (table : RowTable) (fuel : Nat)
     · exact (driverContract p table).reserved fuel _ _ keys
         (guardState_driveStep_resume p table m target offered code [.drainDue] state sites)
         (AnswerDecision.guardQueue_resume_from_tail p table m target offered code [.drainDue] state
-          (AnswerDecision.guardQueue_drainDue p table m))
+          (RegistrationQueue.guardQueue_drainDue p table m))
         (AnswerDecision.registrationQueue_resume_result p table m target offered code [.drainDue]
           ⟨True.intro, True.intro⟩)
         (reservedKeys_driveStep_resume p table m target offered code [.drainDue] keys reserved)
@@ -1184,7 +1184,6 @@ theorem session_keys_once (s : Run) (h : Run.Reached s) :
 
 end Ledger
 
-
 /-- **The root's ending is a function of the tape** (proved). Two funded recorded runs of one
 built program, at one budget, with one tape, end the same way. A reply that the session never
 applied, a stale one among them, is on neither tape. Placement: concept `host-session-protocol`,
@@ -1209,6 +1208,5 @@ theorem ending_of_tape (s₁ s₂ : Run) (h₁ : Run.Reached s₁) (h₂ : Run.R
   show (Api.HostSession.inspect session₁).exit = (Api.HostSession.inspect session₂).exit
   unfold Api.HostSession.inspect
   rw [hm]
-
 
 end Effect4.Run

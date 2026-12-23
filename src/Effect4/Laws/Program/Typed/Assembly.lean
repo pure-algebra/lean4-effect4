@@ -810,7 +810,8 @@ theorem machineTyped_congr {root : ProgramSource} {rootTy : EffTy} {w : World} {
   refine ⟨⟨?_, ⟨fun f hf => ok.c0 f (member f hf), ?_, ?_⟩,
     fun f hf token parked => ?_, ?_,
     ⟨fun f hf => obsv.pendingOwner f (member f hf), fun f hf o ho =>
-      storedObserverOk_congr lookup raceLookup state o (obsv.observers f (member f hf) o ho)⟩,
+      storedObserverOk_view (.ofLookup lookup raceLookup fun _ live => by rw [state]; exact live) o
+        (obsv.observers f (member f hf) o ho)⟩,
     fun f hf raceId marker => ?_⟩, services, fun f hf hx hr hm hp ty d =>
       MCodeOk.races (racesKept_of_eq raceLookup) (code f (member f hf) hx hr hm hp ty d), ?_, sourceWF,
       types⟩
@@ -892,8 +893,9 @@ theorem queueOk_emit {root : ProgramSource} {w : World} {m : RState} {commands :
     owners := queue.owners, registration := queue.registration,
     keys := ⟨queue.keys.below, queue.keys.disjoint⟩,
     observer := fun source exit o ho => ⟨(queue.observer source exit o ho).1,
-      observerCommandOk_congr (m := m) (m' := m.emit events)
-        (fun _ => rfl) (fun _ => rfl) rfl o (queue.observer source exit o ho).2⟩,
+      observerCommandOk_move (kept := fun _ => True) (leHost_refl w)
+        (.ofLookup (fun _ => rfl) (fun _ => rfl) fun _ live => live) o (fun _ _ _ => trivial)
+        (queue.observer source exit o ho).2⟩,
     enroll := queue.enroll, noRaceAfterInterrupt := queue.noRaceAfterInterrupt,
     links := queue.links, raceObservers := queue.raceObservers }
 
@@ -1773,7 +1775,7 @@ theorem replayEval_machine_prefix (e : NativeEff) (fuel : Nat) :
         (tape.take k).foldl (fun m d => steppedBy e fuel [] m d) m
   | [], m => ⟨0, by
       letI := evaluatorFor e
-      exact Machine.Lift.replayEval_nil_machine (interpOf e) fuel m⟩
+      exact Machine.replayEval_nil_machine (interpOf e) fuel m⟩
   | d :: tape, m => by
     letI := evaluatorFor e
     simp only [replayEval]

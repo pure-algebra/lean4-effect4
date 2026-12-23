@@ -172,4 +172,13 @@ theorem guardQueue_transport_away (p : NativeEff) (table : RowTable)
   rw [aux commands (fun c hc => commandOwner_transport p table races c (queue.authority c hc))]
   exact queue.owners
 
+/-- The due drain alone is a guarded queue: it owns no fiber and holds no key. -/
+theorem guardQueue_drainDue (p : NativeEff) (table : RowTable) (m : NativeMachine) :
+    GuardQueue p table m [.drainDue] := by
+  constructor
+  · intro c hc; rcases List.mem_singleton.mp hc with rfl; trivial
+  · exact List.nodup_nil
+  · exact ⟨by simp [commandKeys], by simp [commandKeys]⟩
+  · intro c hc; rcases List.mem_singleton.mp hc with rfl; rfl
+
 end Effect4.Program.Guard.RegistrationQueue

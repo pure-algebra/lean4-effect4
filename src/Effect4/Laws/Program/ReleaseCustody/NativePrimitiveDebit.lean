@@ -1,3 +1,4 @@
+import Effect4.Laws.Program.NativeScopeFields
 import Effect4.Laws.Program.ReleaseCustody.NativeActionDebit
 
 /-!
@@ -185,15 +186,6 @@ theorem sync_none (q : List Nat) (root : NativeEff) (table : RowTable) (m : Nati
     Nat.add_zero, fiberCredits, currentCredits]
   omega
 
-/-- Actual asynchronous registration changes deferreds or timers, never scope custody.
-Consumer: the async evaluator debit. -/
-theorem register_scopes (root : NativeEff) (completed) (table : RowTable) (name : EffName)
-    (fiber : FiberId) (token : Nat) (state : Stores) :
-    ((interpAt root completed table).registerAsync name fiber token state).1.scopes = state.scopes := by
-  cases name
-  case store stored => cases stored <;> rfl
-  all_goals rfl
-
 /-- Immediate registration responses are the existing completion programs.
 Consumer: the async evaluator debit. -/
 theorem register_zero (q : List Nat) (root : NativeEff) (completed) (table : RowTable)
@@ -222,7 +214,7 @@ theorem asynchronous (q : List Nat) (root : NativeEff) (table : RowTable) (m : N
     (held : Kept fiber.frame.current fiber.frame.stack) :
     IterDebit q m fiber (evaluatePrim (interpAt root m.completedExits table) m fiber yielding) := by
   have absent := async_noAdd name signal cancel (current ▸ held)
-  have scopes := register_scopes root m.completedExits table name fiber.id m.nextToken m.state
+  have scopes := ScopeFields.register_scopes root m.completedExits table name fiber.id m.nextToken m.state
   cases registered : (interpAt root m.completedExits table).registerAsync name fiber.id m.nextToken m.state with
   | mk state immediate =>
     rw [registered] at scopes

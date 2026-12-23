@@ -114,6 +114,26 @@ def expect {α : Type} (r : TypeRefusal) : Option α → Except TypeRefusal α
   | none => .error r
   | some a => .ok a
 
+/-- The service loop succeeds exactly when the signature declares each key. The checker's inversion
+and its restriction to a smaller signature both read it. -/
+theorem context_keys_eq_ok (sig : Signature Op) (p : List Nat) (keys : List ServiceKey) :
+    keys.foldlM (fun (_ : PUnit) key =>
+      (fun _ => PUnit.unit) <$> expect ⟨p, .serviceUnknown key⟩ (sig.serviceTy key)) PUnit.unit =
+      .ok PUnit.unit ↔ ∀ key ∈ keys, ∃ carrier, sig.serviceTy key = some carrier := by
+  induction keys with
+  | nil => simp only [List.foldlM_nil, pure, Except.pure, List.not_mem_nil, false_implies, implies_true]
+  | cons key keys ih =>
+    rw [List.foldlM_cons]
+    cases hs : sig.serviceTy key with
+    | none => simp only [expect, hs, Functor.map, Except.map, bind, Except.bind,
+        reduceCtorEq, List.mem_cons, forall_eq_or_imp, exists_false, false_and]
+    | some carrier =>
+      change (_ >>= fun result => keys.foldlM _ result) = _ ↔ _
+      simp only [expect, Functor.map, Except.map, bind, Except.bind] at ih ⊢
+      rw [ih]
+      simp only [List.mem_cons, forall_eq_or_imp, hs, Option.some.injEq]
+      exact ⟨fun h => ⟨⟨carrier, rfl⟩, h⟩, fun h => h.2⟩
+
 /-- A term's type at a node, or its refusal there. -/
 def term? (sig : Signature Op) (env : TyEnv) (p : List Nat) (t : Term) : Except TypeRefusal Ty :=
   match termTy sig env t with
@@ -137,7 +157,6 @@ def cause? (sig : Signature Op) (env : TyEnv) (p : List Nat) (cause : CauseTerm)
       | some ⟨path, .tuple why⟩ => .tupleCause ⟨path, why⟩
       | some ⟨path, .fold why⟩ => .foldCause ⟨path, why⟩
       | none => .cause cause⟩
-
 
 /-- The refusal of a check, when it refuses. -/
 def refusal {α : Type} : Except TypeRefusal α → Option TypeRefusal

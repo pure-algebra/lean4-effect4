@@ -1,3 +1,4 @@
+import Effect4.Laws.Program.NativeFrameRows
 import Effect4.Laws.Program.SourceOpportunityNative
 import Effect4.Laws.Program.PlaceFunding.Primitive
 import Effect4.Laws.Program.PlaceFunding.Actions
@@ -94,16 +95,6 @@ theorem frame_primitive_debit (root : NativeEff) (q : List Nat) (fragment : Frag
   same_rows_debit root q m fiber _ (step_frame_table root m.completedExits table m fiber yielding).1
     (step_frame_debit root q fragment clearFin clearLoop m.completedExits table m fiber yielding held)
 
-/-- Finalizer delegation retains the stored row table until actual settlement.
-Consumer: complete primitive evaluation. -/
-theorem finalizer_rows (root : NativeEff) (table : RowTable) (m : NativeMachine)
-    (fiber : SourceFiber) (yielding : Bool) (exit : ExitV) :
-    (evaluatePrim.finalizerOr (interpAt root m.completedExits table) m fiber yielding exit).machine.fibers = m.fibers := by
-  cases exit <;> unfold evaluatePrim.finalizerOr <;> dsimp only
-  all_goals split
-  all_goals repeat' split
-  all_goals aesop (add safe apply [((step_frame_table root m.completedExits table m fiber yielding).1)])
-
 /-- Actual finalizer invocation includes only existing saved opportunities.
 Consumer: complete primitive evaluation. -/
 theorem finalizer_primitive_debit (root : NativeEff) (q : List Nat) (fragment : Fragment root)
@@ -111,7 +102,7 @@ theorem finalizer_primitive_debit (root : NativeEff) (q : List Nat) (fragment : 
     (m : NativeMachine) (fiber : SourceFiber) (yielding : Bool) (exit : ExitV)
     (held : FrameAt root fiber.frame) :
     Debit root q m fiber (evaluatePrim.finalizerOr (interpAt root m.completedExits table) m fiber yielding exit) :=
-  same_rows_debit root q m fiber _ (finalizer_rows root table m fiber yielding exit)
+  same_rows_debit root q m fiber _ (NativeFrameRows.finalizer_rows _ m fiber yielding exit)
     (finalizer_debit root q fragment clearFin clearLoop m.completedExits table m fiber yielding exit held)
 
 /-- Actual immediate asynchronous completions have no source opportunity.
@@ -122,16 +113,6 @@ theorem register_reply_zero (root : NativeEff) (q : List Nat) (table : RowTable)
     current root q code = 0 :=
   terminal_reply_zero root q code
     (register_reply root m.completedExits table callback id token m.state code produced)
-
-/-- A race-free source history contains no runtime race row.
-Consumer: actual race-park and race command exclusion in the application helper. -/
-theorem races_nil (root : NativeEff) (m : NativeMachine) (source : RaceFreeSource root)
-    (held : ConfigurationAt root m) : m.races = [] := by
-  cases rows : m.races with
-  | nil => rfl
-  | cons race rest =>
-    have member : race ∈ m.races := by rw [rows]; exact .head _
-    exact False.elim (source.not_race (held.races race member).2)
 
 /-- Actual native cancellation producers carry no source callback opportunity.
 Consumer: Async cancel-frame installation in the primitive evaluator. -/
@@ -262,7 +243,7 @@ theorem primitive_debit (root : NativeEff) (q : List Nat) (fragment : Fragment r
         .exitsValue false (fun _ => rfl)
       rw [counted] at debit
       exact debit
-    race := fun race _ => asLedger _ (register_race_debit root q m fiber yielding race (races_nil root m raceFree owned)) }
+    race := fun race _ => asLedger _ (register_race_debit root q m fiber yielding race (no_races root raceFree m owned)) }
   exact (source_debit_iff root q m fiber _).mp
     (PlaceFunding.primitive_debit quiet (source_control root q) (source_events root q)
       (interpAt root m.completedExits table) m fiber yielding inputs)
@@ -276,7 +257,7 @@ theorem exit_primitive_rows (root : NativeEff) (table : RowTable)
   cases exit
   all_goals unfold evaluatePrim
   all_goals simp only [selected, Prim.ofExit, interpAt, interpOf]
-  all_goals exact finalizer_rows root table m fiber yielding _
+  all_goals exact NativeFrameRows.finalizer_rows _ m fiber yielding _
 
 /-- Scoped cleanup retains stored rows while it delivers the acting frame's exit.
 Consumer: the actual complete native evaluator debit. -/

@@ -1,5 +1,5 @@
 import Effect4.Laws.Program.Moves
-import Effect4.Laws.Machine.StackLocal
+import Effect4.Laws.Machine.MaskBracket
 
 /-!
 # Laws.Program.StackLocal — an evaluation that goes on is the same over more frames

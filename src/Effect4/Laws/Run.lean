@@ -432,22 +432,23 @@ theorem applyReply_accepted {program : Api.Program} {app : SigApp} (s : Session 
 
 /-! ## The answer law -/
 
-/-- **The answer law.** Three rows, three verdicts. A call the machine is holding, at a key
-the session has no record of, answered with a completion the machine admits: the call is
-bound, the completion is received, and it is applied — or, when the row's fuel ran out, the
-run is left at a frontier with the completion received. No row of it is refused, and in
-particular no row of it is refused for an envelope.
-
-The hypotheses are exactly what the session checks: `Call.at` reports a call (so the machine
-is holding one at that key), the session has no binding and no slot for that key, and the
-completion is one `admit` accepts at that guard — the third part of `Envelope`. -/
-theorem answer_accepted (s : Run) (key : Key) (c : Answer) (call : Call)
+/-- **The three rows of an accepted answer, by phase.** The call is bound, its completion is
+received and stored at the key, and it is applied, or the row's fuel runs out. Consumers:
+`answer_accepted`, which reads the phases, and `Laws/Api/HostDrive.lean`'s `answer_tape`, which reads
+the tape. The hypotheses are `answer_accepted`'s. -/
+theorem answer_steps (s : Run) (key : Key) (c : Answer) (call : Call)
     (hat : Api.HostSession.Call.at s key = some call)
     (hfresh : s.session.active.any (fun b => b.key == key) = false)
     (hslot : s.session.pending.any (fun slot => slot.key == key) = false)
     (hfits : admit s.built.app s.machine (.answerAsync key.fiber key.token c) = none) :
-    (s.answer key c).phases = s.phases ++ [.bound, .preflight, .applied] ∨
-      (s.answer key c).phases = s.phases ++ [.bound, .preflight, .frontier] := by
+    let bound := s.step (.bind call key.token)
+    let received := bound.step (.submit (Rows.reply s call key c))
+    (Api.HostSession.bindCall s.session call key.token).phase = .bound ∧
+      (Api.HostSession.submit bound.session (Rows.reply s call key c)).phase = .preflight ∧
+      Api.HostSession.readReply received.session.pending key = some (Rows.reply s call key c) ∧
+      ((Api.HostSession.applyReply received.session key s.budget.fuel).phase = .applied ∨
+        (Api.HostSession.applyReply received.session key s.budget.fuel).phase = .frontier) := by
+  intro bound received
   obtain ⟨op, request, hr, hshape⟩ := at_eq s key call hat
   have hfib : call.fiber = key.fiber := by
     simp only [hshape, Api.HostSession.Call.claim]
@@ -474,8 +475,6 @@ theorem answer_accepted (s : Run) (key : Key) (c : Answer) (call : Call)
     rw [step_session_bind, hb]
   have hh1 : (s.step (.bind call key.token)).session.header = s.session.header := by
     rw [step_session_bind, hb]
-  have hph1 : (s.step (.bind call key.token)).phases = s.phases ++ [Phase.bound] := by
-    rw [step_phases_bind, hb]
   -- the receipt is accepted
   have hfind : (s.step (.bind call key.token)).session.active.find?
       (fun b => b.key == (Rows.reply s call key c).key) = some ⟨call, key.token⟩ := by
@@ -518,9 +517,6 @@ theorem answer_accepted (s : Run) (key : Key) (c : Answer) (call : Call)
   have hm2 : ((s.step (.bind call key.token)).step (.submit (Rows.reply s call key c))).session.machine
       = (s.step (.bind call key.token)).session.machine := by
     rw [step_session_submit, hsub]
-  have hph2 : ((s.step (.bind call key.token)).step (.submit (Rows.reply s call key c))).phases
-      = s.phases ++ [Phase.bound] ++ [Phase.preflight] := by
-    rw [step_phases_submit, hsub, hph1]
   -- the answer is applied, or the fuel ran out
   have hfind2 : ((s.step (.bind call key.token)).step
       (.submit (Rows.reply s call key c))).session.active.find? (fun b => b.key == key)
@@ -545,12 +541,32 @@ theorem answer_accepted (s : Run) (key : Key) (c : Answer) (call : Call)
   have happly := applyReply_accepted ((s.step (.bind call key.token)).step
     (.submit (Rows.reply s call key c))).session key s.budget.fuel ⟨call, key.token⟩
     (Rows.reply s call key c) (.answerAsync call.fiber key.token c) hfind2 hread2 hpre2 hobs2
+  exact ⟨by rw [hb], by rw [hsub], hread2, happly⟩
+
+/-- **The answer law.** Three rows, three verdicts. A call the machine is holding, at a key
+the session has no record of, answered with a completion the machine admits: the call is
+bound, the completion is received, and it is applied — or, when the row's fuel ran out, the
+run is left at a frontier with the completion received. No row of it is refused, and in
+particular no row of it is refused for an envelope.
+
+The hypotheses are exactly what the session checks: `Call.at` reports a call (so the machine
+is holding one at that key), the session has no binding and no slot for that key, and the
+completion is one `admit` accepts at that guard — the third part of `Envelope`. -/
+theorem answer_accepted (s : Run) (key : Key) (c : Answer) (call : Call)
+    (hat : Api.HostSession.Call.at s key = some call)
+    (hfresh : s.session.active.any (fun b => b.key == key) = false)
+    (hslot : s.session.pending.any (fun slot => slot.key == key) = false)
+    (hfits : admit s.built.app s.machine (.answerAsync key.fiber key.token c) = none) :
+    (s.answer key c).phases = s.phases ++ [.bound, .preflight, .applied] ∨
+      (s.answer key c).phases = s.phases ++ [.bound, .preflight, .frontier] := by
+  obtain ⟨hbound, hreceived, _, happly⟩ := answer_steps s key c call hat hfresh hslot hfits
   have hplay : s.answer key c = ((s.step (.bind call key.token)).step
       (.submit (Rows.reply s call key c))).step (.apply key) := by
     show s.play (Rows.answer s key c) = _
     rw [answer_rows_three s key c call hat]
     rfl
-  rw [hplay, step_phases_apply, step_budget, step_budget, hph2]
+  rw [hplay, step_phases_apply, step_budget, step_budget, step_phases_submit, hreceived,
+    step_phases_bind, hbound]
   rcases happly with h | h
   · left
     rw [h]

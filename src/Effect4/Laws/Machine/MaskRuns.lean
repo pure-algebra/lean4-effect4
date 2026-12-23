@@ -648,19 +648,6 @@ theorem MaskAged.trans {a b c : RunMachine ν σ β ε δ ι α χ St} (h : Mask
     rw [if_neg (Nat.not_lt.mpr lower)]
     exact chain live
 
-/-- A fiber that a lookup finds is in the table. A step of `driveStep_keepsMask`. -/
-@[semantics "scope-lifetime-finalization"]
-theorem RunMachine.mem_of_fiber? {m : RunMachine ν σ β ε δ ι α χ St} {id : FiberId}
-    {f : RunFiber ν σ β ε δ ι α χ} (found : m.fiber? id = some f) : f ∈ m.fibers :=
-  List.mem_of_find?_eq_some found
-
-/-- A fiber that a lookup finds has the lookup's id. A step of `maskRuns_stepKeeps`. -/
-@[semantics "scope-lifetime-finalization"]
-theorem RunMachine.id_of_fiber? {m : RunMachine ν σ β ε δ ι α χ St} {id : FiberId}
-    {f : RunFiber ν σ β ε δ ι α χ} (found : m.fiber? id = some f) : f.id = id := by
-  have matched := List.find?_some found
-  exact of_decide_eq_true matched
-
 /-- An edit of one fiber keeps the allocator. A step of `maskRuns_decisionLift`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem RunMachine.modify_nextId (m : RunMachine ν σ β ε δ ι α χ St) (id : FiberId)

@@ -57,7 +57,7 @@ namespace Effect4.Program
 open Effect4 Effect4.Machine
 
 /-- A successful static projection selects an existing member of its plain tuple frame.
-The key and raw-handle consumers (`tupleAt_keys`, `tupleAt_handles`) use this fact without a
+Its raw-handle consumer (`tupleAt_handles`) uses this fact without a
 typing premise. -/
 theorem Val.tupleAt?_mem {value out : Val} {index : Nat}
     (h : Val.tupleAt? value index = some out) :

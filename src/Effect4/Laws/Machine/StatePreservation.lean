@@ -133,18 +133,6 @@ theorem countdown_plan_state (interp : RunInterp ν σ β ε δ ι α χ St κ)
   simp only [Edits.countdownWord, Edits.run_append, Edits.run_cons, Edits.run_nil, Edit.apply]
   split <;> rfl
 
-/-- Countdown registration interprets only a fiber word after the canonical plan. -/
-theorem countdown_state (interp : RunInterp ν σ β ε δ ι α χ St κ)
-    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (f : RunFiber ν σ β ε δ ι α χ κ φ)
-    (targets : List FiberId) (resume : Resume ν) (failFast : Bool) :
-    (countdownPark interp m f targets resume failFast).1.state = m.state := by
-  unfold countdownPark
-  have shape := RunMachine.applyFiberEdits_shape
-    (countdownParkEdits interp m f targets resume failFast).2.2.2
-    (countdownParkEdits interp m f targets resume failFast).1
-  rw [congrArg RunMachine.state shape.1]
-  exact countdown_plan_state interp m f targets resume failFast
-
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
 /-- The disposition changes no store. Consumer: exact R2 settlement. -/
 theorem settleOutcome_state (id : FiberId) (rest : List (Cmd ν σ β ε δ ι α κ))

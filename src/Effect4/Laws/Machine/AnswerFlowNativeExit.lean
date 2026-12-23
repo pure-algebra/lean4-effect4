@@ -35,15 +35,6 @@ def ResultOf (Post : FrameStep EffName EffThunk Val Err Defect FiberId Ann → P
   | .finished exit => Post (.finished exit)
   | _ => Post (.running result.fiber.frame)
 
-/-- The actual fused continuation pop retains the current primitive. -/
-theorem getCont_current (fiber : FrameFiber EffName EffThunk Val Err Defect FiberId Ann)
-    (demand : Effect4.Arm) (skip : Bool) (cause : Option CauseV) :
-    (fiber.getCont demand skip cause).fiber.current = fiber.current := by
-  unfold FrameFiber.getCont
-  split
-  · rfl
-  · exact SourceScope.pop_current demand skip fiber.stack _ cause
-
 /-- Native completion retains its actual current permission and drained saved suffix. -/
 theorem finished_frame (world : World) (input _output : Kind)
     (fiber : FrameFiber EffName EffThunk Val Err Defect FiberId Ann) (finished : ExitV)
@@ -53,7 +44,7 @@ theorem finished_frame (world : World) (input _output : Kind)
   have empty := Effect4.Machine.step_finished_stack interp.toPrimInterp fiber finished stopped
   have same : (frameExitState fiber).current = fiber.current := by
     unfold frameExitState
-    split <;> exact getCont_current fiber _ _ none
+    split <;> exact PopTrace.getCont_current fiber _ _ none
   refine ⟨input, input, ?_, ?_⟩
   · rw [same]
     exact owned

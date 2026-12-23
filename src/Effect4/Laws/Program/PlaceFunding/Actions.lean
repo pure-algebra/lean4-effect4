@@ -1,3 +1,4 @@
+import Effect4.Laws.Machine.StatePreservation
 import Effect4.Laws.Program.PlaceFunding.Transfer
 import Effect4.Laws.Machine.WriterActions
 import Effect4.Laws.Program.Guard.ReturnCommands
@@ -195,14 +196,6 @@ theorem action_debit {L : Ledger} (quiet : NoQueue L) (events : Events L)
     (WriterWeights.action_bound model interp inputs m fiber yielding action carried)
     (withFiber_administrative interp m fiber yielding action) kept
 
-/-- A countdown registration keeps the store. Consumer: `countdown_debit`. -/
-theorem countdown_state (interp : Moves.NInterp) (m : NativeMachine) (f : Moves.NFiber)
-    (targets : List FiberId) (resume : Resume EffName) (failFast : Bool) :
-    (countdownParkEdits interp m f targets resume failFast).1.state = m.state := by
-  unfold countdownParkEdits
-  dsimp only
-  split <;> rfl
-
 /-- **The primitive countdown arm of a place ledger whose fiber row reads a frame weight
 model**: the frame part is `WriterWeights.countdown_plan_bound`, the trace administrative, the
 store kept. Its observer edits wait for settlement. Placement: concept
@@ -221,6 +214,6 @@ theorem countdown_debit {L : Ledger} (quiet : NoQueue L) (events : Events L)
   bound_debit quiet events model rows m fiber _
     (WriterWeights.countdown_plan_bound model interp inputs m fiber yielding targets resume failFast zero)
     (countdown_administrative interp m fiber targets resume failFast)
-    (Nat.le_of_eq (congrArg L.state (countdown_state interp m fiber targets resume failFast)))
+    (Nat.le_of_eq (congrArg L.state (StatePreservation.countdown_plan_state interp m fiber targets resume failFast)))
 
 end Effect4.Program.PlaceFunding

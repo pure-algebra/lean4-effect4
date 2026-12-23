@@ -227,8 +227,8 @@ def ExtPlainStack (table : RowTable) (K : List NCode) : Prop :=
   ∀ fr ∈ K, ExtPlainFrame table fr = true
 
 theorem ExtPlainName.toContextFree {n : EffName}
-    (h : ExtPlainName n = true) : ContextFreeName n = true := by
-  cases n <;> simp only [ExtPlainName, ContextFreeName, Bool.false_eq_true] at h ⊢
+    (h : ExtPlainName n = true) : PlainNameIn false n = true := by
+  cases n <;> simp only [ExtPlainName, PlainNameIn, Bool.false_eq_true] at h ⊢
 
 theorem ExtCall.toIsCall {table : RowTable} {c : NCode} (h : ExtCall table c = true) :
     IsCall c = true := by
@@ -246,7 +246,7 @@ theorem ExtPlainCode.toContextFree {table : RowTable} :
   | Prim.success _, _ | Prim.failure _, _ | Prim.yieldableError _, _
   | Prim.sync (EffThunk.pure _), _ | Prim.suspend (EffThunk.body _), _ => rfl
   | Prim.onSuccess b n, h | Prim.onFailure b n, h => by
-    simp only [ExtPlainCode, ContextFreeCode, Bool.and_eq_true] at h ⊢
+    simp only [ExtPlainCode, PlainCodeIn, Bool.and_eq_true] at h ⊢
     exact ⟨ExtPlainCode.toContextFree h.1, ExtPlainName.toContextFree h.2⟩
   | Prim.async n w c, h => ExtCall.toIsCall h
   | Prim.sync (EffThunk.op _), h | Prim.sync (EffThunk.store _), h
@@ -274,7 +274,7 @@ theorem ExtPlainCode.extCall_of_isCall {table : RowTable} {c : NCode}
 theorem ExtPlainFrame.toContextFree {table : RowTable} {fr : NCode}
     (h : ExtPlainFrame table fr = true) :
     ContextFreeFrame fr = true := by
-  cases fr <;> simp only [ExtPlainFrame, ContextFreeFrame, Bool.and_eq_true, Bool.false_eq_true] at h ⊢
+  cases fr <;> simp only [ExtPlainFrame, PlainFrameIn, Bool.and_eq_true, Bool.false_eq_true] at h ⊢
   · exact ⟨ExtPlainCode.toContextFree h.1, ExtPlainName.toContextFree h.2⟩
   · exact ⟨ExtPlainCode.toContextFree h.1, ExtPlainName.toContextFree h.2⟩
 

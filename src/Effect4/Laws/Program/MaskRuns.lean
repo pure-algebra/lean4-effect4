@@ -157,7 +157,7 @@ theorem replayCheckedFrom_maskRuns (program : NativeEff) (fuel : Nat) (table : R
     refine ⟨fun result same => ?_, fun _ _ _ _ same => nomatch same⟩
     cases same
     refine ⟨bases, List.prefix_refl _, ?_⟩
-    rw [Lift.replayEval_nil_machine]
+    rw [replayEval_nil_machine]
     exact kept
   | decision :: rest, position, m, bases, kept => by
     rw [replayCheckedFrom]

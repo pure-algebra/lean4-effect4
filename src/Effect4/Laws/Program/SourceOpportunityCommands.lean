@@ -84,7 +84,7 @@ theorem source_inputs (root : NativeEff) (q : List Nat) (m : NativeMachine)
     exact terminal_reply_zero root q code head.2
   entrant := by
     intro id race code rest selected found programs
-    have empty := races_nil root m raceFree owned
+    have empty := no_races root raceFree m owned
     unfold RunMachine.race? at found
     rw [empty] at found
     cases found

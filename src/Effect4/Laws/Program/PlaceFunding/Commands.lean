@@ -45,8 +45,8 @@ theorem exit_balance_at (control : Control L Free) (events : Events L)
     split
     · have stored : ((m.update (fiber.publish exit)).emit [.exited fiber.id exit]).fiber? fiber.id = some (fiber.publish exit) := by
         change (m.update (fiber.publish exit)).fiber? fiber.id = some (fiber.publish exit)
-        apply RunMachine.fiber?_update_self
-        exact ⟨old, RunMachine.mem_of_fiber? found, key.symm⟩
+        exact RunMachine.fiber?_update_self (f := old)
+          (by rw [show fiber.id = old.id from key]; exact found) _ rfl
       exact before.trans L (control.update _ (fiber.publish exit) ((fiber.publish exit).cleared interp)
         (emit_ok (update_ok ok (fiber.publish exit)) _) stored rfl
         (control.clear_changed (fiber.publish exit) ((fiber.publish exit).cleared interp) rfl rfl rfl (Nat.le_refl _)))

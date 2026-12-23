@@ -161,4 +161,13 @@ theorem configuration_map_fibers (root : NativeEff) (m : NativeMachine) (edit : 
     ConfigurationAt root {m with fibers := m.fibers.map edit} :=
   CodeClosure.Configuration.configuration_map_fibers (configurationModel root) m edit owned keeps
 
+/-- A source without race actions has no owned runtime race.
+Consumer: native command sequencing excludes race launch and settlement cases. -/
+theorem no_races (root : NativeEff) (source : RaceFreeSource root) (m : NativeMachine)
+    (owned : ConfigurationAt root m) : m.races = [] := by
+  cases found : m.races with
+  | nil => rfl
+  | cons race rest =>
+    exact False.elim (source.not_race (owned.races race (by rw [found]; exact .head _)).2)
+
 end Effect4.Program.SourceScope

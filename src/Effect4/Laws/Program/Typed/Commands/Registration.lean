@@ -23,8 +23,7 @@ open Contracts
 
 /-! ## 1. A park at a key no observer holds
 
-`ObsView` demands `PendingWeaker`: no pending lookup finds a new park. A park adds one at the
-park's own key, so the edit gives the view only away from that key; the countdown correlations
+A park adds a pending record at its own key, so the edit keeps every other key (`ViewAt`); the countdown correlations
 read a pending record only at their observer's key, and decisions row 134 (d)
 (`SchedulerState.raceObservers`, `QueueOk.raceObservers`) excludes the race key from every
 stored and queued observer. -/
@@ -41,155 +40,17 @@ theorem pendingWeakerOff_single (p : RPending) : PendingWeakerOff p.token [] [p]
   rw [List.find?_cons, miss] at h
   cases h
 
-/-- `ObsView` away from one key: lookups keep ids, races, scopes and every fiber, and a pending
-lookup finds no new park except at `key`. -/
-structure ObsViewOff (key : Guard.GuardKey) (m m' : RState) : Prop where
-  fibers : ∀ id f', m'.fiber? id = some f' → ∃ f, m.fiber? id = some f ∧ f'.id = f.id ∧
-    ∀ token p, (id, token) ≠ key → f'.pending.find? (fun q => q.token = token) = some p →
-      f.pending.find? (fun q => q.token = token) = some p
-  exists_ : ∀ id, (m.fiber? id).isSome = true → (m'.fiber? id).isSome = true
-  races : ∀ race, m'.race? race = m.race? race
-  scopes : ∀ sc, m.state.ScopeLive sc → m'.state.ScopeLive sc
+/-- An observer that does not hold a key counts down at another one. -/
+theorem countdown_off {key : Guard.GuardKey} {o : Observer} (off : key ∉ Guard.observerKeys o) :
+    ∀ waiter token, o = .countdown waiter token → (waiter, token) ≠ key := by
+  rintro waiter token rfl rfl
+  exact off (List.mem_singleton_self _)
 
-/-- `countdownAt_view` away from one key. -/
-theorem countdownAt_off {w : World} {m m' : RState} {key : Guard.GuardKey}
-    (view : ObsViewOff key m m') {waiter : FiberId} {token : Nat}
-    (off : (waiter, token) ≠ key) (h : CountdownAt w m waiter token) :
-    CountdownAt w m' waiter token :=
-  countdownAt_transport (leHost_refl w) (fun f' p hf hp => by
-    obtain ⟨f, h0, _, weak⟩ := view.fibers waiter f' hf
-    exact ⟨f, h0, weak token p off hp⟩) h
-
-theorem storedObserverOk_off {root : ProgramSource} {w : World} {m m' : RState}
-    {key : Guard.GuardKey} (view : ObsViewOff key m m') {source : FiberId} (o : Observer)
-    (off : key ∉ Guard.observerKeys o) (h : StoredObserverOk root w m source o) :
-    StoredObserverOk root w m' source o := by
-  cases o with
-  | resumeAwait waiter token mode => exact h
-  | countdown waiter token =>
-    refine countdownAt_off view (fun same => off ?_) h
-    rw [← same]
-    exact List.mem_singleton_self _
-  | raceCallback raceId =>
-    unfold StoredObserverOk at h ⊢
-    dsimp only at h ⊢
-    rw [view.races]
-    exact h
-  | dropScopeFinalizer scope k => exact view.scopes scope h
-  | untrackChild parent => trivial
-  | callback k => trivial
-
-theorem observerCommandOk_off {root : ProgramSource} {w : World} {m m' : RState}
-    {key : Guard.GuardKey} (view : ObsViewOff key m m') {source : FiberId} {exit : ExitV}
-    (o : Observer) (off : key ∉ Guard.observerKeys o)
-    (h : ObserverCommandOk root w m source exit o) : ObserverCommandOk root w m' source exit o := by
-  cases o with
-  | resumeAwait waiter token mode => exact h
-  | countdown waiter token =>
-    refine ⟨countdownAt_off view (fun same => off ?_) h.1, h.2⟩
-    rw [← same]
-    exact List.mem_singleton_self _
-  | raceCallback raceId =>
-    unfold ObserverCommandOk at h ⊢
-    dsimp only at h ⊢
-    rw [view.races]
-    exact h
-  | dropScopeFinalizer scope k => exact view.scopes scope h
-  | untrackChild parent => trivial
-  | callback k => trivial
-
-theorem enrollRaceOk_off {root : ProgramSource} {w : World} {m m' : RState}
-    {key : Guard.GuardKey} (view : ObsViewOff key m m') (ids : m.nextId ≤ m'.nextId)
-    {raceId : Nat} {child : FiberId}
-    (h : EnrollRaceOk root w m raceId child) : EnrollRaceOk root w m' raceId child := by
-  unfold EnrollRaceOk at h ⊢
-  obtain ⟨below, h⟩ := h
-  refine ⟨Nat.lt_of_lt_of_le below ids, ?_⟩
-  rw [view.races]
-  cases hr : m.race? raceId with
-  | none => trivial
-  | some race =>
-    cases h' : m'.fiber? child with
-    | none => trivial
-    | some c' =>
-      obtain ⟨c, h0, hid, _⟩ := view.fibers child c' h'
-      rw [hr, h0] at h
-      dsimp only at h ⊢
-      rw [hid]
-      exact h
-
-/-- `fiberTyped_transport` away from one key: the fiber's stored observers do not hold it. -/
-theorem fiberTyped_transport_off {root : ProgramSource} {w : World} {m m' : RState} {x : RFiber}
-    {key : Guard.GuardKey} (h : FiberTyped root w m x) (view : ObsViewOff key m m')
-    (off : ∀ o ∈ x.observers, key ∉ Guard.observerKeys o) (nextId : m.nextId ≤ m'.nextId)
-    (nextToken : m.nextToken ≤ m'.nextToken) : FiberTyped root w m' x := by
-  refine ⟨h.ok, h.delivery_races (racesKept_of_eq view.races), Nat.lt_of_lt_of_le h.below nextId,
-    h.pendingShape, h.parkedIdle,
-    fun token hp => Nat.lt_of_lt_of_le (h.parkedBelow token hp) nextToken, h.exited,
-    h.exitedStack, h.deferredCause, h.pendingOwner,
-    fun o ho => storedObserverOk_off view o (off o ho) (h.observers o ho),
-    fun raceId marker => ?_, h.code_races (racesKept_of_eq view.races), h.tokens,
-    fun r race hr o ho => h.raceObservers r race ((view.races r).symm.trans hr) o ho,
-    fun p hp id hid => Nat.lt_of_lt_of_le (h.targetsBelow p hp id hid) nextId,
-    fun o ho k hk => Nat.lt_of_lt_of_le (h.observersBelow o ho k hk) nextId, h.children⟩
-  obtain ⟨race, resultTy, found, host, token, reply⟩ := h.registration raceId marker
-  exact ⟨race, resultTy, (view.races raceId).trans found, host, token,
-    reply.races (racesKept_of_eq view.races)⟩
-
-/-- `queueOk_transport` away from one key: no queued observer holds it, and the fiber-id
-supply does not shrink. -/
-theorem queueOk_transport_off {root : ProgramSource} {w : World} {m m' : RState} {q : List RCmd}
-    {key : Guard.GuardKey} (queue : QueueOk root w m q) (view : ObsViewOff key m m')
-    (ids : m.nextId ≤ m'.nextId)
-    (off : ∀ s e o, .observe s e o ∈ q → key ∉ Guard.observerKeys o)
-    (authority : ∀ c ∈ q, CommandAuthorityR m c → CommandAuthorityR m' c)
-    (delivery : ∀ c ∈ q, CommandDeliveryOk root w m c → CommandDeliveryOk root w m' c)
-    (requests : ∀ fiber token r, requestOfR m' fiber token = some r → requestOfR m fiber token = some r)
-    (tokens : m.nextToken ≤ m'.nextToken) : QueueOk root w m' q := by
-  have same : Guard.commandOwner (Code := RProgram) m' = Guard.commandOwner m := by
-    funext c
-    cases c with
-    | registrationDone raceId yielding =>
-      simp only [Guard.commandOwner, view.races]
-    | _ => rfl
-  have owners : q.filterMap (Guard.commandOwner m') = q.filterMap (Guard.commandOwner m) := by
-    rw [same]
-  refine ⟨queue.payload, fun c hc => authority c hc (queue.authority c hc),
-    fun c hc => delivery c hc (queue.delivery c hc), owners ▸ queue.owners, queue.registration,
-    ⟨fun k hk => Nat.lt_of_lt_of_le (queue.keys.below k hk) tokens,
-      fun fiber token r hr hk => queue.keys.disjoint fiber token r (requests fiber token r hr) hk⟩,
-    fun s e o ho => ⟨Nat.lt_of_lt_of_le (queue.observer s e o ho).1 ids,
-      observerCommandOk_off view o (off s e o ho) (queue.observer s e o ho).2⟩,
-    fun r c hc => enrollRaceOk_off view ids (queue.enroll r c hc), queue.noRaceAfterInterrupt,
-    fun md sc tg ir ex hl => ?_,
-    fun s e o ho r race hr => queue.raceObservers s e o ho r race ((view.races r).symm.trans hr)⟩
-  obtain ⟨live, present⟩ := queue.links md sc tg ir ex hl
-  exact ⟨view.scopes sc live, view.exists_ tg present⟩
-
-/-- `obsView_rupdate` for an edit that adds a park at one token of the edited fiber. -/
-theorem obsViewOff_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f)
+/-- A park at one token of the edited fiber keeps every other key. -/
+theorem viewAt_park {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f)
     (hid : g.id = f.id) {token₀ : Nat} (pending : PendingWeakerOff token₀ f.pending g.pending) :
-    ObsViewOff (g.id, token₀) m (m.update g) := by
-  refine ⟨fun id f' h' => ?_, fun id h => ?_, fun _ => rfl, fun _ h => h⟩
-  · rw [rfiber?_update] at h'
-    cases h0 : m.fiber? id with
-    | none =>
-      rw [h0] at h'
-      cases h'
-    | some x =>
-      rw [h0, Option.map_some] at h'
-      cases h'
-      by_cases hx : x.id = g.id
-      · rw [if_pos hx]
-        have same : x = f := rfiber?_same hf h0 (hx.trans hid)
-        subst same
-        refine ⟨x, rfl, hid, fun token p off found => pending token p (fun t => off ?_) found⟩
-        have idEq : id = g.id := (rfiber?_id h0).symm.trans hx
-        rw [idEq, t]
-      · rw [if_neg hx]
-        exact ⟨x, rfl, rfl, fun _ _ _ found => found⟩
-  · rw [rfiber?_update, Option.isSome_map]
-    exact h
+    ViewAt (· ≠ (g.id, token₀)) m (m.update g) :=
+  viewAt_rupdate hf hid fun token p off => pending token p fun same => off (by rw [same])
 
 /-- **A park edit by an owner-free fiber keeps `I`**: `configTyped_rupdate_owner` with the pending
 lookup weakened only at the park's key `(g.id, token₀)`, which no stored and no queued observer
@@ -204,20 +65,24 @@ theorem configTyped_rupdate_park {root : ProgramSource} {rootTy : EffTy} {w : Wo
     (keys : ∀ k ∈ Guard.fiberKeys g, k ∈ Guard.internalKeys m ∨
       (k.2 < m.nextToken ∧ requestOfR m k.1 k.2 = none))
     (request : ∀ token r, requestOfR (m.update g) g.id token = some r →
-      requestOfR m f.id token = some r)
+      requestOfR m f.id token = some r ∨ (token < m.nextToken ∧
+        (g.id, token) ∉ Guard.internalKeys (m.update g) ∧ (g.id, token) ∉ q.flatMap Guard.commandKeys))
     (auth : ∀ c ∈ q, CommandAuthorityR m c → CommandAuthorityR (m.update g) c)
     (readG : g.running = true → ReadsCode g.id q → raceRegistrationR g.frame.current = none →
       ∀ ty, w.Γ g.id = some ty → MCodeOk root w (m.update g) g ty)
     (fresh : FiberTyped root w (m.update g) g) : ConfigTyped root rootTy w (m.update g) q := by
-  have view : ObsViewOff (g.id, token₀) m (m.update g) := obsViewOff_rupdate hf hid pending
+  have view := viewAt_park hf hid pending
   obtain ⟨machine, code, queue⟩ := typed
-  refine ⟨machineTyped_of (machineWide_rupdate machine.wide hid keys request) (fun x hx => ?_),
-    ?_, queueOk_transport_off queue view (Nat.le_refl _) queuedOff auth
+  refine ⟨machineTyped_of (machineWide_rupdate_request machine.wide hid keys fun token r h =>
+      (request token r h).imp_right fun fresh => ⟨fresh.1, fresh.2.1⟩) (fun x hx => ?_), ?_, queueOk_view queue view (Nat.le_refl _)
+      (fun s e o ho => observerCommandOk_move (leHost_refl w) view o (countdown_off (queuedOff s e o ho))
+        (queue.observer s e o ho).2) auth
       (fun c hc h => commandDelivery_owner hid free c hc h) ?_ (Nat.le_refl _)⟩
   · rcases mem_rupdate hx with rfl | ⟨hold, _⟩
     · exact fresh
-    · exact fiberTyped_transport_off (machine.fiber hold) view (storedOff _ hold) (Nat.le_refl _)
-        (Nat.le_refl _)
+    · exact fiberTyped_view (machine.fiber hold) view (Nat.le_refl _) (Nat.le_refl _) fun o ho =>
+        storedObserverOk_move (leHost_refl w) view o (countdown_off (storedOff _ hold o ho))
+          ((machine.fiber hold).observers o ho)
   · intro x hx hrun reads marker ty declared
     rcases mem_rupdate hx with rfl | ⟨hold, _⟩
     · exact Or.inl (readG hrun reads marker ty declared)
@@ -226,9 +91,9 @@ theorem configTyped_rupdate_park {root : ProgramSource} {rootTy : EffTy} {w : Wo
     by_cases same : fiber = g.id
     · subst same
       rw [hid]
-      exact request token r hr
+      exact (request token r hr).imp_right fun fresh => hid ▸ fresh.2.2
     · rw [requestOfR_congr (rfiber?_update_other same)] at hr
-      exact hr
+      exact .inl hr
 
 /-- A race registration marker is no external request: a host parked on it has none. -/
 theorem externalRequestR_of_marker {p : RProgram} {raceId : Nat}
@@ -321,13 +186,7 @@ theorem registrationDone_preserves (root : ProgramSource) (rootTy : EffTy) (race
   have hf : m.fiber? f.id = some f := by rw [fid]; exact hfound
   have hmem : f ∈ m.fibers := rfiber?_mem hf
   have old : FiberTyped root w m f := typed.machine.fiber hmem
-  have live : f.exit = none := by
-    cases hx : f.exit with
-    | none => rfl
-    | some _ =>
-      have idle := (old.exited (by rw [hx]; rfl)).2
-      rw [running] at idle
-      cases idle
+  have live : f.exit = none := old.live running
   obtain ⟨race₀, resultTy, found₀, _, declared, row, ⟨final, flag, hfinal, covered, stackOk, prov⟩,
     entrants⟩ := old.registration raceId marker
   have e₀ : race = race₀ := Option.some.inj (hr.symm.trans found₀)
@@ -533,7 +392,7 @@ theorem registrationDone_preserves (root : ProgramSource) (rootTy : EffTy) (race
         have weakOff : PendingWeakerOff race.token f.pending g.pending := by
           rw [hpOf, hpend]
           exact pendingWeakerOff_single pend
-        have view : ObsViewOff (g.id, race.token) m (m.update g) := obsViewOff_rupdate (g := g) hf rfl weakOff
+        have view : ViewAt (· ≠ (g.id, race.token)) m (m.update g) := viewAt_park (g := g) hf rfl weakOff
         have provG : InterruptProvenance g.frame := ⟨prov.recorded, prov.deferred⟩
         have markerG : raceRegistrationR g.frame.current = some raceId := marker
         have tokenOf : ∀ token, g.parked = .withGuard token → token = race.token := by
@@ -591,7 +450,7 @@ theorem registrationDone_preserves (root : ProgramSource) (rootTy : EffTy) (race
             exact absurd hid List.not_mem_nil
         have observersG : ∀ o ∈ g.observers, StoredObserverOk root w (m.update g) g.id o := by
           intro o ho
-          refine storedObserverOk_off view o ?_ (old.observers o ho)
+          refine storedObserverOk_move (leHost_refl w) view o (countdown_off ?_) (old.observers o ho)
           rw [keyEq]
           exact old.raceObservers raceId race hr o ho
         have fresh : FiberTyped root w (m.update g) g :=
@@ -642,7 +501,7 @@ theorem registrationDone_preserves (root : ProgramSource) (rootTy : EffTy) (race
           (fun s e o ho => by
             rw [keyEq]
             exact typed.queue.raceObservers s e o (List.mem_cons_of_mem _ ho) raceId race hr)
-          freeF (fun k hk => Or.inl (fiberKeys_internal hmem hk)) noRequest
+          freeF (fun k hk => Or.inl (fiberKeys_internal hmem hk)) (fun t r h => .inl (noRequest t r h))
           (fun c hc h => commandAuthority_unowned (g := g) hf rfl live freeF tail.queue.registration c hc h)
           (fun h => Bool.noConfusion h) fresh
         have hrU : (m.update g).race? race.id = some race := hr'

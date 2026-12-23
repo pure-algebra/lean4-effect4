@@ -28,14 +28,6 @@ theorem guardState_prepareAsyncAnswer (p : NativeEff) (table : RowTable) (m : Na
   · simp only [storeKeys, timers, deferreds]
     exact List.Subset.refl _
 
-theorem guardQueue_drainDue (p : NativeEff) (table : RowTable) (m : NativeMachine) :
-    GuardQueue p table m [.drainDue] := by
-  constructor
-  · intro c hc; rcases List.mem_singleton.mp hc with rfl; trivial
-  · exact List.nodup_nil
-  · exact ⟨by simp [commandKeys], by simp [commandKeys]⟩
-  · intro c hc; rcases List.mem_singleton.mp hc with rfl; rfl
-
 theorem guardQueue_resume_from_tail (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (target : FiberId) (token : Nat) (answer : NCode)
     (rest : List NCmd) (state : GuardState m)

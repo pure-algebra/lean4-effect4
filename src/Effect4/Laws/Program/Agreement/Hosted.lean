@@ -295,7 +295,7 @@ theorem flush_Myield_receipt (root : NativeEff) (hroot : PlainHooks root) :
           List.append_assoc, List.cons_append, List.nil_append, Bool.or_self,
           driveState, settled] at hfire
       | succ n =>
-        obtain ⟨tr₁, hraw⟩ := fire_Myield_answer_context (table := table) root (fiberOf cur K i) s k tr t ctx
+        obtain ⟨tr₁, hraw⟩ := fire_Myield_answer (table := table) root (fiberOf cur K i) s k tr t ctx
         have hraw' := hraw n
         change fireState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1 + 1)
           (Myield (fiberOf cur K i) s k tr t ctx) Api.root =

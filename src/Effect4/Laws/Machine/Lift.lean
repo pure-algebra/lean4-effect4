@@ -899,15 +899,6 @@ def AdmittedReplay (J : W → RunMachine ν σ β ε δ ι α χ St κ φ η →
       ((stepDecisionState interp fuel m d).2 = true →
         AdmittedReplay J A interp fuel (stepDecisionState interp fuel m d).1 tape)
 
-theorem replayEval_nil_machine (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) : (replayEval interp fuel [] m).machine = m := by
-  simp only [replayEval]
-  split
-  · rfl
-  · split
-    · rfl
-    · rfl
-
 /-- **Lift 3, replay** (the reference `replayR`, `Laws/Program/RuntimeR.lean:51-54`). -/
 theorem replayEval_lift (o : WorldOrder W) (J : W → RunMachine ν σ β ε δ ι α χ St κ φ η → Prop)
     (A : W → RunMachine ν σ β ε δ ι α χ St κ φ η → RunDecision ν σ β ε δ ι α → Prop)

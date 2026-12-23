@@ -861,8 +861,8 @@ theorem frontier_le {why : Exhaustion} {m : RunMachine ν σ β ε δ ι α χ S
 end ReplayResult
 
 /-- The empty tape classifies the machine and keeps it. -/
-theorem replayEval_nil_machine (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) : (replayEval interp fuel [] m).machine = m := by
+theorem replayEval_nil_machine (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) : (replayEval interp fuel [] m).machine = m := by
   unfold replayEval
   (repeat' split) <;> rfl
 

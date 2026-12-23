@@ -23,7 +23,7 @@ theorem entry_held (root : NativeEff) (table : RowTable) {bases : List Bool}
   · rw [← Guard.fiber_id_of_lookup found]
     exact entry.state.fibersBelow fiber (List.mem_of_find?_eq_some found)
   · intro other member selected live
-    have lookup := fiber_lookup_of_mem_nodup machine entry.state.fiberIds other member
+    have lookup := RunMachine.fiber?_of_mem entry.state.fiberIds member
     rw [selected] at lookup
     have same : other = fiber := Option.some.inj (lookup.symm.trans found)
     subst other

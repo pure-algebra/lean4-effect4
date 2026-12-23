@@ -74,9 +74,9 @@ theorem loop (q : List Nat) (root : NativeEff) (table : RowTable) (m : NativeMac
   have controls := NativeStateLinks.iteration_links root table m fiber yielding
   obtain ⟨old, afterFound, _, _, _⟩ := controls.controls.active fiber.id fiber lookup running active
   have returned := NativeSequencing.iteration_returned root table m fiber yielding active kept.sequence owned
-  have same := Interruption.iteration_id root table m fiber yielding
+  have same := Moves.iteration_id root table m fiber yielding
   have debit := NativeIterationDebit.iteration q root table m fiber yielding kept.sequence fragment owned
-    sequential guard.fiberIds scopes.1 scopes.2.2 (ReplySequencing.no_races root raceFree m source)
+    sequential guard.fiberIds scopes.1 scopes.2.2 (SourceScope.no_races root raceFree m source)
   have charged : Funded q m rest := by
     simpa only [Funded, List.map_cons, commandCredits, List.sum_cons, Nat.zero_add] using funded
   have accounting := settle_funded q m fiber _ rest guard.fiberIds lookup state.state.fiberIds
@@ -124,7 +124,7 @@ theorem deliver (q : List Nat) (root : NativeEff) (table : RowTable) (m : Native
   have returned := NativeSequencing.native_returned root table m fiber yielding active kept.sequence owned
   have same := Interruption.evaluateNative_id root table m fiber yielding
   have debit := NativeScopeDebit.native q root table m fiber yielding kept.sequence fragment owned
-    sequential guard.fiberIds scopes.1 scopes.2.2 (ReplySequencing.no_races root raceFree m source)
+    sequential guard.fiberIds scopes.1 scopes.2.2 (SourceScope.no_races root raceFree m source)
   have charged : Funded q m rest := by
     simpa only [Funded, List.map_cons, commandCredits, List.sum_cons, Nat.zero_add] using funded
   have accounting := settle_funded q m fiber _ rest guard.fiberIds lookup state.state.fiberIds

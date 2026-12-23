@@ -142,74 +142,22 @@ theorem syncOp (q : List Nat) {s next : Stores} {op : SyncOp} {value : Val}
     (unique : (s.scopes.entries.map ScopeEntry.key).Nodup) (fresh : s.ScopeKeysFresh)
     (step : syncOpStep op s = some (next, value)) :
     storedCredits q next.scopes ≤ storedCredits q s.scopes + opCredits q op := by
-  cases op with
-  | deferredMake | deferredCompleteWith _ _ | deferredInterruptWith _ _
-  | deferredAwaitCleanup _ _ _ | clockNow | sleepCancel _ _ | memoFork _ =>
-    have states := Prod.mk.inj (Option.some.inj step)
-    rw [← states.1]
-    exact Nat.le_refl _
-  | deferredIsDone _ | deferredPoll _ | scopeIsClosed _ =>
-    simp only [syncOpStep, Option.map_eq_some_iff] at step
-    obtain ⟨_, _, result⟩ := step
-    rw [← (Prod.mk.inj result).1]
-    exact Nat.le_refl _
-  | scopeMake strategy =>
-    have states := Prod.mk.inj (Option.some.inj step)
-    rw [← states.1]
-    exact Nat.le_of_eq (make q s.scopes s.nextName strategy)
-  | scopeAdd scope fin =>
+  cases syncOpStep_scopeWrite step with
+  | kept scopes _ => rw [scopes]; exact Nat.le_add_right _ _
+  | make strategy scopes _ =>
+    rw [scopes, make q s.scopes s.nextName strategy]
+    exact Nat.le_add_right _ _
+  | add scope entry fin _ _ _ _ =>
     have transferred := add q s next scope fin value unique fresh step
     change storedCredits q next.scopes ≤ storedCredits q s.scopes + credit q fin
     omega
-  | scopeRemove scope key =>
-    have states := Prod.mk.inj (Option.some.inj step)
-    rw [← states.1]
-    exact remove q s.scopes scope key unique
-  | scopeFork parent strategy =>
-    cases found : s.scopes.entryAt parent with
-    | none => rw [syncOpStep_scopeFork_none s parent strategy found] at step; cases step
-    | some entry =>
-      rw [syncOpStep_scopeFork_some s parent strategy found] at step
-      rw [← (Prod.mk.inj (Option.some.inj step)).1]
-      exact Nat.le_of_eq (fork q s.scopes parent s.nextName (s.nextName + 1) s.nextName
-        strategy unique fresh (Nat.le_succ _))
-  | memoGet layer memoMap =>
-    obtain ⟨_, _, scopes, _, _⟩ := syncOpStep_memoGet_families s next layer memoMap value step
+  | remove scope key scopes _ =>
     rw [scopes]
-    exact Nat.le_refl _
-  | memoBuild layer memoMap =>
-    have states := Prod.mk.inj (Option.some.inj step)
-    rw [← states.1]
-    exact Nat.le_of_eq (make q s.scopes s.nextName .sequential)
-  | memoComplete layer memoMap exit =>
-    cases found : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoComplete_none s layer memoMap exit found] at step
-      rw [← (Prod.mk.inj (Option.some.inj step)).1]
-      exact Nat.le_refl _
-    | some entry =>
-      rw [syncOpStep_memoComplete_some s layer memoMap exit found] at step
-      rw [← (Prod.mk.inj (Option.some.inj step)).1]
-      exact Nat.le_refl _
-  | memoRelease layer memoMap =>
-    cases found : s.memo.entryAt memoMap layer with
-    | none =>
-      rw [syncOpStep_memoRelease_none s layer memoMap found] at step
-      rw [← (Prod.mk.inj (Option.some.inj step)).1]
-      exact Nat.le_refl _
-    | some entry =>
-      by_cases last : entry.observers ≤ 1
-      · rw [syncOpStep_memoRelease_last s layer memoMap found last] at step
-        rw [← (Prod.mk.inj (Option.some.inj step)).1]
-        exact Nat.le_refl _
-      · rw [syncOpStep_memoRelease_dec s layer memoMap found last] at step
-        rw [← (Prod.mk.inj (Option.some.inj step)).1]
-        exact Nat.le_refl _
-  | _ =>
-    simp only [syncOpStep, Option.map_eq_some_iff] at step
-    obtain ⟨_, _, result⟩ := step
-    rw [← (Prod.mk.inj result).1]
-    exact Nat.le_refl _
+    exact Nat.le_trans (remove q s.scopes scope key unique) (Nat.le_add_right _ _)
+  | fork parent entry strategy _ scopes _ =>
+    rw [scopes, fork q s.scopes parent s.nextName (s.nextName + 1) s.nextName strategy unique fresh
+      (Nat.le_succ _)]
+    exact Nat.le_add_right _ _
 
 /-- Adding an administrative finalizer retains the total foreign cleanup credit. -/
 theorem add_admin (q : List Nat) (s : ScopeStore) (scope key : Nat) (fin : FinName)

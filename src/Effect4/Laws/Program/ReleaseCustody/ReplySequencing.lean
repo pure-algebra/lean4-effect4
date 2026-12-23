@@ -14,15 +14,6 @@ open Effect4 Effect4.Machine Effect4.Program
 open Effect4.Program.ReleaseCustody.Sequencing
 open Effect4.Program.SourceScope
 
-/-- A source without race actions has no owned runtime race.
-Consumer: native command sequencing excludes race launch and settlement cases. -/
-theorem no_races (root : NativeEff) (source : RaceFreeSource root) (m : NativeMachine)
-    (owned : ConfigurationAt root m) : m.races = [] := by
-  cases found : m.races with
-  | nil => rfl
-  | cons race rest =>
-    exact False.elim (source.not_race (owned.races race (by rw [found]; exact .head _)).2)
-
 /-- Every native reply available to this source retains its saved callback sequence.
 Consumer: the actual token-matched resume command. -/
 @[semantics "scope-lifetime-finalization" (requirement := R11)]

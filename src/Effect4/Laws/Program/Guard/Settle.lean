@@ -289,14 +289,14 @@ theorem iteration_returnedFiber_valid_at (p : NativeEff) (table : RowTable)
   have pending : f.pending = [] := by
     simpa only [PendingShape, park] using state.pendingShape f mem
   constructor
-  · rw [Effect4.Program.Guard.Interruption.iteration_id]
+  · rw [Moves.iteration_id]
     exact Nat.lt_of_lt_of_le (state.fibersBelow f mem) nextId
   · exact iteration_pending p table m f yielding park pending
   · intro different
     exact False.elim (different rfl)
   · exact fun token hp => (iteration_freshPark p table m f yielding park token hp).2
   · intro exited
-    rw [Effect4.Program.Guard.Interruption.iteration_exit, active_noExit state lookup running] at exited
+    rw [Moves.iteration_exit, active_noExit state lookup running] at exited
     cases exited
   · exact Effect4.Program.Guard.DeferredCause.iteration_deferredCause p table m f yielding
       (state.deferredCause f mem)

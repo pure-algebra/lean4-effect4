@@ -47,7 +47,7 @@ theorem step_frame (world : World) (input output : Kind)
       have empty := Effect4.Machine.step_finished_stack interp.toPrimInterp fiber.frame exit (congrArg Prod.fst actual)
       have same : (frameExitState fiber.frame).current = fiber.frame.current := by
         unfold frameExitState
-        split <;> exact getCont_current fiber.frame _ _ none
+        split <;> exact PopTrace.getCont_current fiber.frame _ _ none
       refine ⟨input, input, ?_, ?_⟩
       · change model.code world input (frameExitState fiber.frame).current
         rw [same]

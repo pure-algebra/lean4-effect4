@@ -335,29 +335,14 @@ theorem ensure_current (frame : NCode) (fiber : FrameFiber EffName EffThunk Val 
     (frame.ensure fiber).1.current = fiber.current :=
   PopTrace.ensure_current frame fiber
 
-/-- The single pushed hook retains the current primitive. -/
-theorem pushed_current (demand : Effect4.Arm) (skip : Bool)
-    (fiber : FrameFiber EffName EffThunk Val Err Defect FiberId Ann) (cause : Option CauseV) :
-    (FrameFiber.passPushed demand skip fiber cause).fiber.current = fiber.current :=
-  PopTrace.pushed_current demand skip fiber cause
-
-/-- The fused pop retains the current primitive throughout hook and tail processing. -/
-theorem pop_current (demand : Effect4.Arm) (skip : Bool) (frames : List NCode)
-    (fiber : FrameFiber EffName EffThunk Val Err Defect FiberId Ann) (cause : Option CauseV) :
-    (FrameFiber.popFrom demand skip frames fiber cause).fiber.current = fiber.current :=
-  PopTrace.pop_current demand skip frames fiber cause
-
 /-- The actual pop retains both the current primitive and saved source scopes. -/
 theorem getCont_frame_at (root : NativeEff)
     (fiber : FrameFiber EffName EffThunk Val Err Defect FiberId Ann)
     (demand : Effect4.Arm) (skip : Bool) (cause : Option CauseV) (owned : FrameAt root fiber) :
     FrameAt root (fiber.getCont demand skip cause).fiber := by
   refine ⟨?_, (getCont_at root fiber demand skip cause owned.2).1⟩
-  have same : (fiber.getCont demand skip cause).fiber.current = fiber.current := by
-    unfold FrameFiber.getCont
-    split
-    · rfl
-    · exact pop_current demand skip fiber.stack _ cause
+  have same : (fiber.getCont demand skip cause).fiber.current = fiber.current :=
+    PopTrace.getCont_current fiber demand skip cause
   rw [same]
   exact owned.1
 

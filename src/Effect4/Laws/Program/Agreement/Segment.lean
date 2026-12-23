@@ -279,7 +279,10 @@ theorem ContextFreeCode.not_withFiber {cur : NCode} (h : ContextFreeCode cur = t
     ∀ t, cur ≠ Prim.withFiber t := by
   intro t heq
   subst heq
-  cases h
+  cases t
+  case provideMasked _ region _ => cases region <;> cases h
+  case restoreRegion region _ => cases region <;> cases h
+  all_goals cases h
 
 /-- The context-free completed run agrees with the hosted run at every initial context.
 Placement: translation-simulation, run-eq-meaning/R8. Consumer: replay_Mexit_of_localRun.
@@ -397,36 +400,9 @@ theorem registerAsync_call (root : NativeEff) (completed : List (FiberId × Exit
     (interpAt root completed table).registerAsync (EffName.external (.external j) v w) f t s =
       (s, none) := rfl
 
-/-- **The loop parks the root on a host call**: one command, the token taken, nothing armed. -/
-theorem drive_loop_call (root : NativeEff) (cur : NCode) (K : List NCode) (i : Bool)
-    (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd)
-    (hc : IsCall cur = true) (hk : k + 1 < defaultBudget) :
-    ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1)
-        (M (fiberOf cur K i) s k tr nt) (Cmd.loop Api.root false :: rest) =
-      driveState (evaluator := evaluatorFor root table) (interpOf root table) n
-        (Mcall (fiberOf cur K i) s (k + 1) tr' nt) rest := by
-  obtain ⟨j, v, w, rfl⟩ := eq_call_of_isCall hc
-  refine ⟨tr ++ [RunEvent.parkedOn Api.root nt], fun n => ?_⟩
-  have hit : iteration (evaluator := evaluatorFor root table) (interpOf root table)
-      (M (fiberOf (Prim.async (EffName.external (.external j) v w) false none) K i) s k tr nt)
-      (fiberAt (fiberOf (Prim.async (EffName.external (.external j) v w) false none) K i) k) false =
-      ⟨{ M (fiberOf (Prim.async (EffName.external (.external j) v w) false none) K i) s k
-          (tr ++ [RunEvent.parkedOn Api.root nt]) nt with nextToken := nt + 1 },
-        (fiberAt (fiberOf (Prim.async (EffName.external (.external j) v w) false none) K i) (k + 1)).park
-          ⟨nt, none, [], [], Resume.void, false⟩,
-        false, Outcome.parked, [], []⟩ := by
-    rw [iteration_M root _ _ _ _ _ _ _ hk]
-    simp only [evaluateNative, fiberAt_frame, fiberOf]
-    simp only [evaluatePrim, fiberAt_frame, M_state, registerAsync_call root _ j v w _ _ s]
-    rfl
-  rw [driveState_succ_cons (evaluator := evaluatorFor root table)]
-  simp only [M_stuck, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, driveStep, M_fiber?, hit,
-    settle]
-  rfl
-
 /-- Context-aware host parking, a step of rows-block-host/R6. Consumer: drive_seg_receipt. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem drive_loop_call_context (root : NativeEff) (cur : NCode) (K : List NCode) (i : Bool)
+theorem drive_loop_call (root : NativeEff) (cur : NCode) (K : List NCode) (i : Bool)
     (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (ctx : Ctx)
     (hc : IsCall cur = true) (hk : (stores.budgetOf ctx).2 = true ∨ k + 1 < (stores.budgetOf ctx).1) :
     ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1)
@@ -443,7 +419,7 @@ theorem drive_loop_call_context (root : NativeEff) (cur : NCode) (K : List NCode
         (fiberAt (fiberOf (Prim.async (EffName.external (.external j) v w) false none) K i) (k + 1) ctx).park
           ⟨nt, none, [], [], Resume.void, false⟩,
         false, Outcome.parked, [], []⟩ := by
-    rw [iteration_M_context root _ _ _ _ _ _ _ ctx hk]
+    rw [iteration_M root _ _ _ _ _ _ _ ctx hk]
     simp only [evaluateNative, fiberAt_frame, fiberOf]
     simp only [evaluatePrim, fiberAt_frame, M_state, registerAsync_call root _ j v w _ _ s]
     rfl
@@ -577,9 +553,17 @@ theorem SegOwes.yield (root : NativeEff) {n : Nat} {cur : NCode} {K : List NCode
     {s : Stores} {k : Nat} {tr : NTrace} {nt : Nat} {rest : List NCmd}
     (hk : defaultBudget ≤ k + 1) (hpl : ContextFreeCode cur = true) (hK : ContextFreeStack K) (hq : Quiet s) :
     SegOwes root table n cur K i s k tr nt rest false := by
-  obtain ⟨tr', h⟩ := drive_loop_yield (table := table) root cur K i s k tr nt rest hk
+  obtain ⟨tr', h⟩ := drive_loop_yield (table := table) root cur K i s k tr nt rest emptyCtx rfl hk
   exact ⟨2, by omega, Or.inr (Or.inr ⟨cur, K, i, s, k + 2, tr', 0, by omega, by omega, hpl, hK,
     hq, ReachesQ.refl (table := table) root _ s, h⟩)⟩
+
+/-- Context-free code steps the same at every context. A step of `drive_seg`, which runs it by the
+context lane's commands at the empty context. -/
+theorem ContextFreeCode.contextStep {root : NativeEff} {cur : NCode} {K : List NCode} {i : Bool}
+    {s : Stores} {step : LocalStep} (hpl : ContextFreeCode cur = true) (ctx : Ctx)
+    (h : localStep root (fiberOf cur K i) s = step) :
+    contextStep root (fiberOf cur K i) s ctx = (step, ctx) := by
+  rw [contextStep_fallback root _ s ctx (ContextFreeCode.not_withFiber hpl), h]
 
 /-- **One evaluation segment** (H8, the machine layer). From the running root over a plain
 fiber, quiet stores, and a measure `n` of what is left of the op
@@ -617,8 +601,9 @@ theorem drive_seg (root : NativeEff) (hroot : ContextFreeHooks root) :
         obtain ⟨cur₁, K₁, i₁, rfl, hpl₁, hK₁⟩ :=
           localStep_plain hroot cur K i s fr₁ s hpl hK hstep
         obtain ⟨tr₁, hdrv⟩ :=
-          drive_deliver_running (table := table) root cur K i s k tr nt rest cur₁ K₁ i₁ hpl hK hns
-            hnc hstep
+          drive_deliver_running (table := table) root emptyCtx hroot.toPlain emptyCtx cur K i s k tr nt
+            rest cur₁ K₁ i₁ (PlainCodeIn.toPlain hpl) hK.toPlain hns hnc
+            (ContextFreeCode.contextStep hpl emptyCtx hstep)
         exact SegOwes.step false 1 (by omega) (by omega) hreach hdrv
           (drive_seg root hroot n cur₁ K₁ i₁ s k tr₁ nt rest false
             (by simp only [Bool.toNat_false, Nat.add_zero]; omega) hpl₁ hK₁ hq
@@ -626,7 +611,9 @@ theorem drive_seg (root : NativeEff) (hroot : ContextFreeHooks root) :
       · have hs₁ := localStep_finished_stores hstep
         subst hs₁
         obtain ⟨tr₁, hdrv⟩ :=
-          drive_deliver_finish (table := table) root cur K i s k tr nt rest ex₁ hpl hns hstep
+          drive_deliver_finish (table := table) root emptyCtx hroot.toPlain emptyCtx cur K i s k tr nt
+            rest ex₁ (PlainCodeIn.toPlain hpl) hK.toPlain hns
+            (ContextFreeCode.contextStep hpl emptyCtx hstep)
         exact SegOwes.finish hq (fun _ r => localRunC_finish hstep hnc (ContextFreeCode.not_withFiber hpl) r) hdrv
     | false =>
       simp only [Bool.toNat_false, Nat.add_zero] at hm
@@ -642,15 +629,16 @@ theorem drive_seg (root : NativeEff) (hroot : ContextFreeHooks root) :
               obtain ⟨cur₁, K₁, i₁, rfl, hpl₁, hK₁⟩ :=
                 localStep_plain hroot cur K i s fr₁ s hpl hK hstep
               obtain ⟨tr₁, hdrv⟩ :=
-                drive_loop_running (table := table) root cur K i s k tr nt rest cur₁ K₁ i₁ hpl hK
-                  hns hcall hk hstep
+                drive_loop_running (table := table) root emptyCtx hroot.toPlain emptyCtx cur K i s k tr nt
+                  rest cur₁ K₁ i₁ (PlainCodeIn.toPlain hpl) hK.toPlain hns hcall (.inr hk)
+                  (ContextFreeCode.contextStep hpl emptyCtx hstep)
               exact SegOwes.step false 1 (by omega) (by omega) hreach hdrv
                 (drive_seg root hroot n cur₁ K₁ i₁ s (k + 1) tr₁ nt rest false
                   (by simp only [Bool.toNat_false, Nat.add_zero]; omega) hpl₁ hK₁ hq
                   (fun h => by cases h))
             · -- a `sync`: answered at the loop, delivered next
               obtain ⟨t, rfl⟩ := eq_sync_of_isSync hsy
-              cases t <;> simp only [ContextFreeCode, Bool.false_eq_true] at hpl
+              cases t <;> simp only [PlainCodeIn, Bool.false_eq_true] at hpl
               · -- pure
                 rename_i p
                 rw [step_sync_pure] at hstep
@@ -659,7 +647,7 @@ theorem drive_seg (root : NativeEff) (hroot : ContextFreeHooks root) :
                 subst hfr
                 subst hs
                 obtain ⟨tr₁, hdrv⟩ :=
-                  drive_loop_sync_pure (table := table) root p K i s k tr nt rest hk
+                  drive_loop_sync_pure (table := table) root emptyCtx p K i s k tr nt rest (.inr hk)
                 exact SegOwes.step true 1 (by omega) (by omega) hreach hdrv
                   (drive_seg root hroot n _ K i s (k + 1) tr₁ nt rest true
                     (by simp only [Bool.toNat_true]; omega) rfl hK hq
@@ -671,14 +659,14 @@ theorem drive_seg (root : NativeEff) (hroot : ContextFreeHooks root) :
                   simp only [LocalStep.running.injEq] at hstep <;> obtain ⟨hfr, hs⟩ := hstep <;>
                   subst hfr <;> subst hs
                 · obtain ⟨tr₁, hdrv⟩ :=
-                    drive_loop_sync_op_none (table := table) root o K i s k tr nt rest hk hso
+                    drive_loop_sync_op_none (table := table) root emptyCtx o K i s k tr nt rest (.inr hk) hso
                   exact SegOwes.step true 1 (by omega) (by omega) hreach hdrv
                     (drive_seg root hroot n _ K i s (k + 1) tr₁ nt rest true
                       (by simp only [Bool.toNat_true]; omega) rfl hK hq
                       (fun _ => ⟨fun _ h => (by cases h), rfl⟩))
                 · have hq₂ : Quiet s₂ := syncOpStep_quiet hso hq
                   obtain ⟨tr₁, hdrv⟩ :=
-                    drive_loop_sync_op (table := table) root o K i s k tr nt rest s₂ v hk hso
+                    drive_loop_sync_op (table := table) root emptyCtx o K i s k tr nt rest s₂ v (.inr hk) hso
                   have hdrain := drive_drainDue (table := table) root
                     (m := M (fiberOf (Prim.success v) K i) s₂ (k + 1) tr₁ nt)
                     (rest := Cmd.deliver Api.root false :: rest) (hs := rfl) (hq := hq₂)
@@ -694,18 +682,20 @@ theorem drive_seg (root : NativeEff) (hroot : ContextFreeHooks root) :
             cases hsy : isSync cur
             · have hns := not_sync_of_isSync_false hsy
               obtain ⟨tr₁, hdrv⟩ :=
-                drive_loop_finish (table := table) root cur K i s k tr nt rest ex₁ hpl hns hk hstep
+                drive_loop_finish (table := table) root emptyCtx hroot.toPlain emptyCtx cur K i s k tr nt
+                  rest ex₁ (PlainCodeIn.toPlain hpl) hK.toPlain hns (.inr hk)
+                  (ContextFreeCode.contextStep hpl emptyCtx hstep)
               exact SegOwes.finish hq (fun _ r => localRunC_finish hstep hcall (ContextFreeCode.not_withFiber hpl) r) hdrv
             · -- a `sync` never finishes the fiber
               obtain ⟨t, rfl⟩ := eq_sync_of_isSync hsy
-              cases t <;> simp only [ContextFreeCode, Bool.false_eq_true] at hpl
+              cases t <;> simp only [PlainCodeIn, Bool.false_eq_true] at hpl
               · rw [step_sync_pure] at hstep
                 cases hstep
               · rename_i o
                 rw [step_sync_op] at hstep
                 rcases hso : syncOpStep o s with _ | ⟨s₂, v⟩ <;> rw [hso] at hstep <;> cases hstep
         · -- a host call: the root parks on it
-          obtain ⟨tr₁, hdrv⟩ := drive_loop_call (table := table) root cur K i s k tr nt rest hcall hk
+          obtain ⟨tr₁, hdrv⟩ := drive_loop_call (table := table) root cur K i s k tr nt rest emptyCtx hcall (.inr hk)
           exact SegOwes.call hcall hK hq hdrv
       · -- the count is at the budget: the loop yields before anything else
         exact SegOwes.yield root hk hpl hK hq
@@ -748,7 +738,7 @@ theorem flushAll_Myield (root : NativeEff) (hroot : ContextFreeHooks root) :
       have heq := localRunC_agree (hl (silentHost table) ()).2 hrun
       cases heq
       obtain ⟨f₄, rfl⟩ : ∃ f₄, f₂ = f₄ + 1 + 1 + 1 + c := ⟨f₂ - 3 - c, by omega⟩
-      obtain ⟨tr'', hfin⟩ := drive_finish_M (table := table) root ex fr s' k' tr' (nt + 1)
+      obtain ⟨tr'', hfin⟩ := drive_finish_M (table := table) root emptyCtx ex fr s' k' tr' (nt + 1)
         [Cmd.drainDue]
       rw [hrec, hfin, drive_drainDue root _ _ _ rfl hq', drive_drainDue root _ _ _ rfl hq',
         drive_nil]
@@ -799,11 +789,11 @@ theorem replay_Mexit_of_localRun (e : NativeEff) (fuel N : Nat) (hl : Looped e =
   have hB : defaultBudget = 2048 := rfl
   have hrows := LoopedRows.of_looped e hl
   have hroot := ContextFreeHooks.of_loopedRows hrows
-  have hrunC := localRunC_of_localRun (table := table) (ctx := emptyCtx) hroot (plainCode_compileEff e _ hrows) ContextFreeStack.nil hrun (silentHost table) ()
+  have hrunC := localRunC_of_localRun (table := table) (ctx := emptyCtx) hroot (plainCode_compileEff e _ hrows) PlainStackIn.nil hrun (silentHost table) ()
   obtain ⟨c, -, h⟩ := drive_seg (table := table) e hroot (2 * defaultBudget) (compile e fuel) []
     true Stores.empty 0 [RunEvent.started Api.root] 0 [Cmd.drainDue] false
     (by simp only [Bool.toNat_false, Nat.add_zero]; omega) (plainCode_compileEff e _ hrows)
-    ContextFreeStack.nil Quiet.empty (fun h => by cases h)
+    PlainStackIn.nil Quiet.empty (fun h => by cases h)
   simp only [cmdOf] at h
   rcases h with ⟨ex₁, s₁, fr, k', tr', l, hc, hq', hl₁, hsim⟩ |
     ⟨cur₁, K₁, i₁, s₁, k₁, tr', l, -, hc₁, -, -, hreach, -⟩ |
@@ -812,7 +802,7 @@ theorem replay_Mexit_of_localRun (e : NativeEff) (fuel N : Nat) (hl : Looped e =
     have hlt := localRunC_lt (hl₁ (silentHost table) ()).1 hrunC
     have heq := localRunC_agree (hl₁ (silentHost table) ()).2 hrunC
     cases heq
-    obtain ⟨tr'', hfin⟩ := drive_finish_M e ex fr s' k' tr' 0 [Cmd.drainDue]
+    obtain ⟨tr'', hfin⟩ := drive_finish_M e emptyCtx ex fr s' k' tr' 0 [Cmd.drainDue]
     have hchain : ∀ F, c + 4 ≤ F →
         driveState (evaluator := evaluatorFor e table) (interpOf e table) F (Api.load e fuel)
           [Cmd.evaluate Api.root, Cmd.drainDue] = (Mexit e ex fr s' k' tr'' 0, []) := by
@@ -830,7 +820,7 @@ theorem replay_Mexit_of_localRun (e : NativeEff) (fuel N : Nat) (hl : Looped e =
     rw [replayEval_cons (evaluator := evaluatorFor e table) _ _ _ _ _ rfl (by rw [heval]), heval]
     have hflush : stepDecisionState (evaluator := evaluatorFor e table) (interpOf e table) fuel
         (Mexit e ex fr s' k' tr'' 0) Api.flush = (Mexit e ex fr s' k' tr'' 0, true) :=
-      flushAll_Mexit _ _ _ _ _ _ _ _ _
+      flushAll_Mexit _ _ _ _ _ _ _ _ _ _
     rw [replayEval_cons (evaluator := evaluatorFor e table) _ _ _ _ _ rfl (by rw [hflush]), hflush]
     exact replayEval_nil_finished (evaluator := evaluatorFor e table) _ _ _ rfl
       (Mexit_finished _ _ _ _ _ _ _)

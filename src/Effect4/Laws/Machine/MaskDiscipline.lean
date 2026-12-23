@@ -1,3 +1,4 @@
+import Effect4.Laws.Machine.PopTrace
 import Effect4.Machine.Fibers
 import Effect4.Laws.Auto.RuleSets
 import Effect4.Laws.Auto.Semantics
@@ -205,12 +206,7 @@ theorem passPushed_ensure_stack_nil (demand : Arm) (skip : Bool) (frame : Prim �
     (scratchEmpty : fiber.stack = []) :
     (passPushed demand skip (frame.ensure fiber).fst cause).fiber.stack = [] := by
   rw [passPushed_fiber_cause]
-  rcases ensure_stack_cases frame fiber with same | ⟨pushed, -, -⟩
-  · rw [passPushed_nil demand skip _ (same.trans scratchEmpty)]
-    exact same.trans scratchEmpty
-  · rw [passPushed_fiber demand skip _ (Prim.setInterruptible true) fiber.stack pushed,
-      Prim.ensure_setInterruptible_stack]
-    exact scratchEmpty
+  exact Machine.PopTrace.drain_empty demand skip frame fiber scratchEmpty
 
 /-- **The pop keeps the chain.** From an empty scratch stack, with the chain over the fiber's
 flag and the frames, the result has the chain at the same base over its flag and its stack.

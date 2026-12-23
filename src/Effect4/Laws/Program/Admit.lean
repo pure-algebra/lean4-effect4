@@ -976,20 +976,6 @@ theorem causeOf_both (env : List Val) (left right : CauseTerm) :
     causeOf env (.both left right) =
       (causeOf env left).bind fun l => (causeOf env right).bind fun r => some (Cause.combine l r) := rfl
 
-/-- A value of a type is a value of the type's join with any other, on either side:
-`join` is the normalized union, and normalization keeps membership (`hasTy_normalize`). -/
-theorem hasTy_join_left (a b : Ty) (v : Val) (h : Val.hasTy v a = true) :
-    Val.hasTy v (a.join b) = true := by
-  show Val.hasTy v (Ty.normalize (.union a b)) [] = true
-  rw [hasTy_normalize]
-  simp [Val.hasTy, h]
-
-theorem hasTy_join_right (a b : Ty) (v : Val) (h : Val.hasTy v b = true) :
-    Val.hasTy v (a.join b) = true := by
-  show Val.hasTy v (Ty.normalize (.union a b)) [] = true
-  rw [hasTy_normalize]
-  simp [Val.hasTy, h]
-
 /-- A well-typed supported error value never converts to the wrong-shape defect: its image
 inverts (`valOfErr_errOf_supported`), so it is not `boom`. -/
 theorem ofError_errOf_ne_badName (ty : Ty) (v : Val) (hs : supportedErrTy ty = true)
@@ -1089,9 +1075,9 @@ theorem causeOf_admits (tys : TyEnv) (env : List Val) (hfit : Fits env tys)
     apply List.all_eq_true.mpr
     intro reason hmem
     rcases (Cause.mem_combine reason cl cr).mp hmem with hm | hm
-    · exact reasonAdmits_mono_sub (fun w hw => hasTy_join_left lt rt w hw) reason
+    · exact reasonAdmits_mono_sub (fun w hw => Ty.hasTy_join_left lt rt w _ hw) reason
         (List.all_eq_true.mp hal reason hm)
-    · exact reasonAdmits_mono_sub (fun w hw => hasTy_join_right lt rt w hw) reason
+    · exact reasonAdmits_mono_sub (fun w hw => Ty.hasTy_join_right lt rt w _ hw) reason
         (List.all_eq_true.mp har reason hm)
 
 /-- A `die` the checker admits evaluates to the defect image of its value, and that image is

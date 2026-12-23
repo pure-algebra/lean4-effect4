@@ -49,7 +49,7 @@ theorem rowCheck_eq_ok (row : Row) (r : Ty) (use : Option TermUse) (p : List Nat
   cases rowCheck row r use p <;> simp only [Except.toOption, reduceCtorEq, Except.ok.injEq,
     Option.some.injEq]
 
-attribute [aesop norm simp (rule_sets := [Effect4.Checker])] rowTy_eq_some_iff expect_eq_ok term?_eq_ok cause?_eq_ok check checkStmt
+attribute [aesop norm simp (rule_sets := [Effect4.Checker])] rowTy_eq_some_iff expect_eq_ok term?_eq_ok cause?_eq_ok context_keys_eq_ok check checkStmt
   rowCheck_eq_ok
   checkStmts checkEffs checkAction checkLayer checkLayers StmtTy.fold GenTy.mergeT GenTy.seqT
   GenTy.joinAnswerT EffTy.joinAnswer_eq GenTy.merge_eq GenTy.seq_eq
@@ -452,27 +452,6 @@ theorem inv_action_raceAllFirst (sig : Signature Op) (env : TyEnv) (p : List Nat
     ∀ t, checkAction sig env p (.raceAllFirst entrants) = .ok t →
       checkEffs sig env (p ++ [0]) [] entrants = .ok t := by
   aesop (rule_sets := [Effect4.Checker])
-
-/-- The reader's existing list loop succeeds exactly when each service is declared.
-It serves `inv_action_context` and `checkAction_complete`. -/
-@[aesop norm simp (rule_sets := [Effect4.Checker])]
-theorem context_keys_eq_ok (sig : Signature Op) (p : List Nat) (keys : List ServiceKey) :
-    keys.foldlM (fun (_ : PUnit) key =>
-      (fun _ => PUnit.unit) <$> expect ⟨p, .serviceUnknown key⟩ (sig.serviceTy key)) PUnit.unit =
-      .ok PUnit.unit ↔ ∀ key ∈ keys, ∃ carrier, sig.serviceTy key = some carrier := by
-  induction keys with
-  | nil => simp only [List.foldlM_nil, pure, Except.pure, List.not_mem_nil, false_implies, implies_true]
-  | cons key keys ih =>
-    rw [List.foldlM_cons]
-    cases hs : sig.serviceTy key with
-    | none => simp only [expect, hs, Functor.map, Except.map, bind, Except.bind,
-        reduceCtorEq, List.mem_cons, forall_eq_or_imp, exists_false, false_and]
-    | some carrier =>
-      change (_ >>= fun result => keys.foldlM _ result) = _ ↔ _
-      simp only [expect, Functor.map, Except.map, bind, Except.bind] at ih ⊢
-      rw [ih]
-      simp only [List.mem_cons, forall_eq_or_imp, hs, Option.some.injEq]
-      exact ⟨fun h => ⟨⟨carrier, rfl⟩, h⟩, fun h => h.2⟩
 
 theorem inv_action_context (sig : Signature Op) (env : TyEnv) (p : List Nat)
     (keys : Requirement) :

@@ -197,35 +197,6 @@ theorem taskMeans_resume (id : FiberId) (token : Nat) {c₁ : NCode} {c₂ : RPr
     TaskMeans (CodeMeans root) (Task.resume id token c₁ : FTask) (Task.resume id token c₂ : RTask) :=
   ⟨rfl, rfl, hc⟩
 
-theorem listRel_insert (priority : Nat) {t₁ : FTask} {t₂ : RTask}
-    (ht : TaskMeans (CodeMeans root) t₁ t₂) :
-    ∀ {l₁ : List (Bucket EffName EffThunk Val Err Defect FiberId Ann)}
-      {l₂ : List (Bucket EffName EffThunk Val Err Defect FiberId Ann RProgram)},
-      ListRel (BucketMeans (CodeMeans root)) l₁ l₂ →
-      ListRel (BucketMeans (CodeMeans root)) (Dispatcher.insert priority t₁ l₁)
-        (Dispatcher.insert priority t₂ l₂) := by
-  intro l₁ l₂ h
-  induction h with
-  | nil => exact ListRel.cons ⟨rfl, ListRel.cons ht ListRel.nil⟩ ListRel.nil
-  | @cons b₁ b₂ l₁ l₂ hb hl ih =>
-    show ListRel _
-      (if b₁.priority = priority then ⟨b₁.priority, b₁.tasks ++ [t₁]⟩ :: l₁
-        else if priority < b₁.priority then ⟨priority, [t₁]⟩ :: b₁ :: l₁
-        else b₁ :: Dispatcher.insert priority t₁ l₁)
-      (if b₂.priority = priority then ⟨b₂.priority, b₂.tasks ++ [t₂]⟩ :: l₂
-        else if priority < b₂.priority then ⟨priority, [t₂]⟩ :: b₂ :: l₂
-        else b₂ :: Dispatcher.insert priority t₂ l₂)
-    rw [← hb.1]
-    by_cases hp : b₁.priority = priority
-    · rw [if_pos hp, if_pos hp]
-      exact ListRel.cons ⟨rfl, ListRel.append hb.2 (ListRel.cons ht ListRel.nil)⟩ hl
-    · rw [if_neg hp, if_neg hp]
-      by_cases hlt : priority < b₁.priority
-      · rw [if_pos hlt, if_pos hlt]
-        exact ListRel.cons ⟨rfl, ListRel.cons ht ListRel.nil⟩ (ListRel.cons hb hl)
-      · rw [if_neg hlt, if_neg hlt]
-        exact ListRel.cons hb ih
-
 theorem dispatcherMeans_enqueue {d₁ : Dispatcher EffName EffThunk Val Err Defect FiberId Ann}
     {d₂ : Dispatcher EffName EffThunk Val Err Defect FiberId Ann RProgram}
     (hd : DispatcherMeans (CodeMeans root) d₁ d₂) (priority : Nat) {t₁ : FTask} {t₂ : RTask}

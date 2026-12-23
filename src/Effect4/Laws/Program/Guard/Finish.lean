@@ -4,23 +4,23 @@ import Effect4.Laws.Program.Guard.Interruption
 set_option autoImplicit false
 set_option maxRecDepth 4096
 set_option maxHeartbeats 800000
-namespace Effect4.Program.Guard.Finish
-open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Guard
+namespace Effect4.Program.Guard
+open Effect4 Effect4.Machine Effect4.Program
 
-/-- Both sides are unparked, so replacing the executing fiber preserves all requests. -/
+/-- Both fibers are unparked, so replacing the executing fiber preserves all requests. -/
 theorem requestOf_update_unparked_eq {m : NativeMachine} {f : NFiber}
-    (hf : m.fiber? f.id = some f) (g : NFiber) (hid : g.id = f.id)
-    (oldPark : f.parked = .notParked) (newPark : g.parked = .notParked)
+    (lookup : m.fiber? f.id = some f) (park : f.parked = .notParked)
+    (g : NFiber) (id : g.id = f.id) (nextPark : g.parked = .notParked)
     (fiber : FiberId) (token : Nat) :
     requestOf (m.update g) fiber token = requestOf m fiber token := by
-  by_cases he : g.id = fiber
-  · have hold : m.fiber? fiber = some f := by simpa only [← he, hid] using hf
-    have hnew := fiber_lookup_update_self hold g he
-    simp only [requestOf, hnew, hold]
-    dsimp only [bind, Option.bind]
-    simp [guard, newPark, oldPark]
+  by_cases same : g.id = fiber
+  · have old : m.fiber? fiber = some f := by simpa only [← id, same] using lookup
+    have new := fiber_lookup_update_self old g same
+    simp [requestOf, new, old, nextPark, park, guard]
     rfl
-  · exact requestOf_update_other m g fiber token he
+  · exact requestOf_update_other m g fiber token same
+
+namespace Finish
 
 theorem fiberGuardState_publish {m : NativeMachine} {f : NFiber}
     (valid : FiberGuardState m f) (exit : ExitV) : FiberGuardState m (f.publish exit) := by
@@ -99,8 +99,8 @@ theorem requestOf_exitFiber (p : NativeEff) (table : RowTable)
       requestOf m fiber token := by
   unfold exitFiber
   split
-  · exact requestOf_update_unparked_eq hf (childExitFiber p table f exit) rfl park park fiber token
-  · have base := requestOf_update_unparked_eq hf (f.publish exit) rfl park rfl fiber token
+  · exact requestOf_update_unparked_eq hf park (childExitFiber p table f exit) rfl park fiber token
+  · have base := requestOf_update_unparked_eq hf park (f.publish exit) rfl rfl fiber token
     cases ho : f.observers with
     | nil =>
       have lookup : ((m.update (f.publish exit)).emit [RunEvent.exited f.id exit]).fiber?
@@ -175,4 +175,6 @@ theorem reservedKeys_driveStep_finish (p : NativeEff) (table : RowTable)
   simpa only [driveStep, hf] using reservedKeys_exitFiber p table
     (by simpa only [fiber_id_of_lookup hf] using hf) park exit reserved
 
-end Effect4.Program.Guard.Finish
+end Finish
+
+end Effect4.Program.Guard

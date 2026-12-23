@@ -66,15 +66,6 @@ theorem step_running (q : List Nat) (root : NativeEff) (completed : List (FiberI
   simp only [fiberCredits]
   omega
 
-/-- The actual continuation getter retains the active code while changing saved frames.
-Consumer: finished native frame debit below. -/
-theorem getCont_current (fiber : Pop.Frame) (demand : Effect4.Arm) (skip : Bool) (cause : Option CauseV) :
-    (fiber.getCont demand skip cause).fiber.current = fiber.current := by
-  unfold FrameFiber.getCont
-  split
-  · rfl
-  · exact SourceScope.pop_current demand skip fiber.stack _ cause
-
 /-- Finished primitive steps start and register no release callback.
 Consumer: the complete frame evaluator debit. -/
 theorem finished_counts (q : List Nat) (root : NativeEff) (completed : List (FiberId × ExitV))
@@ -117,7 +108,7 @@ theorem step_finished (q : List Nat) (root : NativeEff) (completed : List (Fiber
     fiber.frame exit (congrArg Prod.fst step)
   have same : (frameExitState fiber.frame).current = fiber.frame.current := by
     unfold frameExitState
-    split <;> exact getCont_current fiber.frame _ _ _
+    split <;> exact PopTrace.getCont_current fiber.frame _ _ _
   have counts := frame_counts q fiber.id events
   unfold evaluatePrim.stepFrame
   rw [step]

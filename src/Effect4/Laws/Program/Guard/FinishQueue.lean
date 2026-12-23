@@ -128,16 +128,6 @@ theorem exitFiber_noOwners (p : NativeEff) (table : RowTable)
         observeList_noOwners, List.nil_append]
       rfl
 
-theorem guardQueue_drainDue_single (p : NativeEff) (table : RowTable) (m : NativeMachine) :
-    GuardQueue p table m [.drainDue] := by
-  refine ⟨?_, List.nodup_nil, reservedKeys_nil m, ?_⟩
-  · intro c hc
-    cases List.mem_singleton.mp hc
-    trivial
-  · intro c hc
-    cases List.mem_singleton.mp hc
-    rfl
-
 theorem guardQueue_exitFiber_nested (p : NativeEff) (table : RowTable)
     (m : NativeMachine) (f : NFiber) (exit : ExitV)
     (state : GuardState m) (lookup : m.fiber? f.id = some f) :
@@ -147,7 +137,7 @@ theorem guardQueue_exitFiber_nested (p : NativeEff) (table : RowTable)
   split
   · exact guardQueue_cons_evaluate p table f.id (guardQueue_nil p table _)
   · cases ho : f.observers with
-    | nil => simpa only [exitFiber.exitStore, RunFiber.publish, ho] using guardQueue_drainDue_single p table _
+    | nil => simpa only [exitFiber.exitStore, RunFiber.publish, ho] using guardQueue_drainDue p table _
     | cons o os =>
       let n := (m.update (f.publish exit)).emit [RunEvent.exited f.id exit]
       have after : GuardState n := guardState_emit (guardState_publish state lookup exit) _

@@ -41,19 +41,8 @@ theorem drive_receipt_stable (root : NativeEff) (fuel : Nat) (m : Api.Machine)
     (h : settled (driveState (evaluator := evaluatorFor root table)
       (interpOf root table) fuel m cmds) = true) (k : Nat) :
     driveState (evaluator := evaluatorFor root table) (interpOf root table) (fuel + k) m cmds =
-      driveState (evaluator := evaluatorFor root table) (interpOf root table) fuel m cmds := by
-  simp only [settled, Bool.or_eq_true] at h
-  rcases h with h | h
-  · have he : (driveState (evaluator := evaluatorFor root table)
-        (interpOf root table) fuel m cmds).2 = [] := by
-      cases hc : (driveState (evaluator := evaluatorFor root table)
-          (interpOf root table) fuel m cmds).2 with
-      | nil => rfl
-      | cons head tail => simp only [hc, List.isEmpty_cons, Bool.false_eq_true] at h
-    rw [driveState_done_add (evaluator := evaluatorFor root table) _ _ _ _ he]
-    exact Prod.ext rfl he.symm
-  · rw [driveState_add (evaluator := evaluatorFor root table),
-      driveState_stuck (evaluator := evaluatorFor root table) _ _ _ _ h]
+      driveState (evaluator := evaluatorFor root table) (interpOf root table) fuel m cmds :=
+  driveState_settled_add (evaluator := evaluatorFor root table) _ _ _ _ h k
 
 @[semantics "translation-simulation" (requirement := R6)]
 theorem drive_receipt_prefix (root : NativeEff) (fuel a : Nat) (m m' : Api.Machine)
@@ -136,7 +125,7 @@ theorem context_receipt_finish (root : NativeEff) (fuel : Nat) (cur : NCode) (K 
     ∃ result, driveState (evaluator := evaluatorFor root table) (interpOf root table)
       fuel (M (fiberOf cur K i) s k tr nt ctx) [cmdOf d, Cmd.drainDue] = (result, []) ∧
       ContextSegOwes root table (fiberOf cur K i) s ctx result := by
-  obtain ⟨tr'', hfin⟩ := drive_finish_M_context (table := table) root ctx' ex fr' s k' tr' nt [Cmd.drainDue]
+  obtain ⟨tr'', hfin⟩ := drive_finish_M (table := table) root ctx' ex fr' s k' tr' nt [Cmd.drainDue]
   refine ⟨Mexit root ex fr' s k' tr'' nt ctx', ?_, ?_⟩
   · apply drive_receipt_result root fuel 4 _ _ _ hreceipt
     intro n
@@ -204,11 +193,11 @@ theorem drive_seg_receipt (root : NativeEff) (hroot : PlainHooks root)
               (M (fiberOf cur₁ K₁ i₁) s k₁ tr₁ nt ctx') [cmdOf false, Cmd.drainDue] := by
           cases d with
           | false =>
-            obtain ⟨tr₁, hdrv⟩ := drive_loop_running_context (table := table) root ctx hroot ctx' cur K i s k tr nt
+            obtain ⟨tr₁, hdrv⟩ := drive_loop_running (table := table) root ctx hroot ctx' cur K i s k tr nt
               [Cmd.drainDue] cur₁ K₁ i₁ hpl hK hns hnc (hk rfl) hstep
             exact ⟨k + 1, tr₁, hdrv⟩
           | true =>
-            obtain ⟨tr₁, hdrv⟩ := drive_deliver_running_context (table := table) root ctx hroot ctx' cur K i s k tr nt
+            obtain ⟨tr₁, hdrv⟩ := drive_deliver_running (table := table) root ctx hroot ctx' cur K i s k tr nt
               [Cmd.drainDue] cur₁ K₁ i₁ hpl hK hns hnc hstep
             exact ⟨k, tr₁, hdrv⟩
         exact recurse 1 (by decide) cur₁ K₁ i₁ s k₁ tr₁ ctx' false hpl₁ hK₁ hq
@@ -224,11 +213,11 @@ theorem drive_seg_receipt (root : NativeEff) (hroot : PlainHooks root)
               [Cmd.finish Api.root ex, Cmd.drainDue] := by
           cases d with
           | false =>
-            obtain ⟨tr₁, hdrv⟩ := drive_loop_finish_context (table := table) root ctx hroot ctx' cur K i s k tr nt
+            obtain ⟨tr₁, hdrv⟩ := drive_loop_finish (table := table) root ctx hroot ctx' cur K i s k tr nt
               [Cmd.drainDue] ex hpl hK hns (hk rfl) hstep
             exact ⟨k + 1, tr₁, hdrv⟩
           | true =>
-            obtain ⟨tr₁, hdrv⟩ := drive_deliver_finish_context (table := table) root ctx hroot ctx' cur K i s k tr nt
+            obtain ⟨tr₁, hdrv⟩ := drive_deliver_finish (table := table) root ctx hroot ctx' cur K i s k tr nt
               [Cmd.drainDue] ex hpl hK hns hstep
             exact ⟨k, tr₁, hdrv⟩
         exact context_receipt_finish root fuel cur K i s k tr nt ctx d ex ctx'
@@ -239,7 +228,7 @@ theorem drive_seg_receipt (root : NativeEff) (hroot : PlainHooks root)
       by_cases hk : (stores.budgetOf ctx).2 = true ∨ k + 1 < (stores.budgetOf ctx).1
       · cases hc : IsCall cur with
         | true =>
-          obtain ⟨tr₁, hdrv⟩ := drive_loop_call_context (table := table) root cur K i s k tr nt [Cmd.drainDue] ctx hc hk
+          obtain ⟨tr₁, hdrv⟩ := drive_loop_call (table := table) root cur K i s k tr nt [Cmd.drainDue] ctx hc hk
           refine ⟨Mcall (fiberOf cur K i) s (k + 1) tr₁ nt ctx, ?_, ?_⟩
           · apply drive_receipt_result root fuel 2 _ _ _ hreceipt
             intro n
@@ -253,16 +242,16 @@ theorem drive_seg_receipt (root : NativeEff) (hroot : PlainHooks root)
           | false => exact advance (not_sync_of_isSync_false hsync) hc (fun _ => hk)
           | true =>
             obtain ⟨t, rfl⟩ := eq_sync_of_isSync hsync
-            cases t <;> simp only [PlainCode, Bool.false_eq_true] at hpl
+            cases t <;> simp only [PlainCodeIn, Bool.false_eq_true] at hpl
             · rename_i p
-              obtain ⟨tr₁, hdrv⟩ := drive_loop_sync_pure_context (table := table) root ctx p K i s k tr nt [Cmd.drainDue] hk
+              obtain ⟨tr₁, hdrv⟩ := drive_loop_sync_pure (table := table) root ctx p K i s k tr nt [Cmd.drainDue] hk
               exact recurse 1 (by decide) _ K i s (k + 1) tr₁ ctx true rfl hK hq
                 (fun _ => ⟨(fun _ h => by cases h), rfl⟩)
                 (ReachesQ.step (step_sync_pure root p K i s) rfl (fun _ h => by cases h)) hdrv
             · rename_i o
               cases hso : syncOpStep o s with
               | none =>
-                obtain ⟨tr₁, hdrv⟩ := drive_loop_sync_op_none_context (table := table) root ctx o K i s k tr nt [Cmd.drainDue] hk hso
+                obtain ⟨tr₁, hdrv⟩ := drive_loop_sync_op_none (table := table) root ctx o K i s k tr nt [Cmd.drainDue] hk hso
                 have hstep : localStep root (fiberOf (Prim.sync (.op o)) K i) s =
                     .running (fiberOf (Prim.success Val.unit) K i) s := by rw [step_sync_op, hso]
                 exact recurse 1 (by decide) _ K i s (k + 1) tr₁ ctx true rfl hK hq
@@ -271,7 +260,7 @@ theorem drive_seg_receipt (root : NativeEff) (hroot : PlainHooks root)
               | some answer =>
                 rcases answer with ⟨s₁, v⟩
                 have hq₁ := syncOpStep_quiet hso hq
-                obtain ⟨tr₁, hdrv⟩ := drive_loop_sync_op_context (table := table) root ctx o K i s k tr nt [Cmd.drainDue] s₁ v hk hso
+                obtain ⟨tr₁, hdrv⟩ := drive_loop_sync_op (table := table) root ctx o K i s k tr nt [Cmd.drainDue] s₁ v hk hso
                 have hstep : localStep root (fiberOf (Prim.sync (.op o)) K i) s =
                     .running (fiberOf (Prim.success v) K i) s₁ := by rw [step_sync_op, hso]
                 apply recurse 2 (by decide) _ K i s₁ (k + 1) tr₁ ctx true rfl hK hq₁
@@ -286,7 +275,7 @@ theorem drive_seg_receipt (root : NativeEff) (hroot : PlainHooks root)
           · rfl
           · exact (hk (Or.inl h)).elim
         have hbudget : (stores.budgetOf ctx).1 ≤ k + 1 := by omega
-        obtain ⟨tr₁, hdrv⟩ := drive_loop_yield_context (table := table) root cur K i s k tr nt [Cmd.drainDue] ctx hp hbudget
+        obtain ⟨tr₁, hdrv⟩ := drive_loop_yield (table := table) root cur K i s k tr nt [Cmd.drainDue] ctx hp hbudget
         refine ⟨Myield (fiberOf cur K i) s (k + 2) tr₁ nt ctx, ?_, ?_⟩
         · apply drive_receipt_result root fuel 3 _ _ _ hreceipt
           intro n

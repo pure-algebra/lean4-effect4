@@ -925,116 +925,18 @@ theorem normal_ofMembers {ms : List Ty} (normal : ∀ m ∈ ms, Ty.Normal m)
   rw [Ty.normalizeRow_fixed ms ascending maximal] at h
   exact h
 
-/-- **Uniqueness, at the carrier `Ty`.** Take a member rule that answers a type, and a map `f`
-from types to answers with four properties. It reads the normal form. It answers `never` at
-`never`. At a normal union member it is the member rule, up to the answer's normal form. At a
-normal union of a union member `m` and a rest `r`, it is the join of its answers at `m` and at
-`r`, and a refusal on either side refuses. Then `f` is the lifted rule. The lifted rule has the
-four properties (`lift_congr`, `lift_never`, `lift_member`, and `lift_union_eq` for a monotone
-member rule), so it is the one map that has them. A part of the claim `union-rule-lift`. Its
-consumer is each rule that reads a union by its own recursion: `Tuple.typeAt`
-(`src/Effect4/Program/Tuple.lean`) is one (`Test/Program/UnionRule.lean`), and each later
-conversion states one equation with no induction of its own. It asks the join at normal unions
-only, so it needs no monotone member rule. At another carrier it is not stated: it would need
-the carrier's joins to be associative as an equation. -/
+/-- **Uniqueness, at a carrier whose joins normalize.** `norm` is the answer's normal form: the join
+with the least answer computes it, and a fold of joins from a normal start is the join of the start
+with the fold from the least answer. Then a map with the four properties that `lift_unique` names is
+the lifted rule. A part of the claim `union-rule-lift`. Consumers: `lift_unique`, at `Ty`, and
+`lift_unique_pair`, at a pair of types. -/
 @[semantics "subtyping-algebra" (requirement := R14)]
-theorem lift_unique {rule f : Ty → Option Ty}
-    (normal : ∀ t, f t = f t.normalize)
-    (never : f .never = some .never)
-    (member : ∀ {m : Ty}, Ty.Normal m → m.isMember = true → f m = (rule m).map Ty.normalize)
-    (union : ∀ {m r : Ty}, Ty.Normal m → m.isMember = true → Ty.Normal r →
-      Ty.Normal (.union m r) → f (.union m r) = (f m).bind fun a => (f r).map (Ty.join a))
-    (t : Ty) : f t = lift rule t := by
-  have row : ∀ (ms : List Ty), (∀ m ∈ ms, Ty.Normal m) → (∀ m ∈ ms, m.isMember = true) →
-      Effect4.Ascending ms →
-      (∀ x ∈ ms, ∀ y ∈ ms, Ty.sub x y = true → Ty.sub y x = true) →
-      f (Ty.ofMembers ms) = (ms.mapM rule).map joinAll := by
-    intro ms
-    induction ms with
-    | nil => intro _ _ _ _; exact never
-    | cons m rest ih =>
-      intro hn ha hs hm
-      have hnm := hn m List.mem_cons_self
-      have ham := ha m List.mem_cons_self
-      cases rest with
-      | nil =>
-        show f m = Option.map joinAll (rule m >>= fun a => List.mapM.loop rule [] [a])
-        rw [member hnm ham]
-        cases rule m with
-        | none => rfl
-        | some x =>
-          show some x.normalize = some (Ty.join .never x)
-          rw [Ty.join_never]
-      | cons m' rest' =>
-        have hnTail := fun x hx => hn x (List.mem_cons_of_mem m hx)
-        have haTail := fun x hx => ha x (List.mem_cons_of_mem m hx)
-        have hmTail := fun x hx y hy =>
-          hm x (List.mem_cons_of_mem m hx) y (List.mem_cons_of_mem m hy)
-        have tail := ih hnTail haTail (List.Pairwise.tail hs) hmTail
-        show f (.union m (Ty.ofMembers (m' :: rest'))) = _
-        rw [union hnm ham (normal_ofMembers hnTail haTail (List.Pairwise.tail hs) hmTail)
-          (normal_ofMembers hn ha hs hm), member hnm ham, tail]
-        cases hrule : rule m with
-        | none =>
-          have refused : (m :: m' :: rest').mapM rule = none := by
-            cases hall : (m :: m' :: rest').mapM rule with
-            | none => rfl
-            | some ys =>
-              obtain ⟨y, _, hy, -, -⟩ := mapM_cons_eq_some.mp hall
-              rw [hrule] at hy
-              exact nomatch hy
-          rw [refused]
-          rfl
-        | some x =>
-          cases hrest : (m' :: rest').mapM rule with
-          | none =>
-            have refused : (m :: m' :: rest').mapM rule = none := by
-              cases hall : (m :: m' :: rest').mapM rule with
-              | none => rfl
-              | some ys =>
-                obtain ⟨_, zs, -, hzs, -⟩ := mapM_cons_eq_some.mp hall
-                rw [hrest] at hzs
-                exact nomatch hzs
-            rw [refused]
-            rfl
-          | some xs =>
-            rw [mapM_cons_eq_some.mpr ⟨x, xs, hrule, hrest, rfl⟩]
-            show some (Ty.join x.normalize (xs.foldl Ty.join .never)) =
-              some (xs.foldl Ty.join (Ty.join .never x))
-            rw [foldl_join_start xs (Ty.join .never x) (Ty.normalize_join .never x), Ty.join_never]
-  have hN := Ty.normal_normalize t
-  rw [normal t, lift_congr rule (Ty.normalize_idem t).symm]
-  have hrow := row t.normalize.members (fun m hm => hN.members hm)
-    (fun m hm => Ty.members_isMember hm) hN.members_ascending hN.members_maximal
-  rw [hN.ofMembers_members] at hrow
-  rw [hrow]
-  unfold lift
-  rw [Ty.normalize_idem]
-
-/-- A fold of pair joins from a normal start is the join of the start with the fold from the
-least answer: `foldl_join_start` in each part. A step of `lift_unique_pair`, its one consumer. -/
-@[semantics "subtyping-algebra" (requirement := R14)]
-theorem foldl_join_pair_start (types : List (Ty × Ty)) (acc : Ty × Ty)
-    (hacc1 : acc.1.normalize = acc.1) (hacc2 : acc.2.normalize = acc.2) :
-    types.foldl Answer.join acc = Answer.join acc (types.foldl Answer.join Answer.bot) := by
-  apply Prod.ext
-  · rw [foldl_join_pair, foldl_join_pair]
-    dsimp only [Answer.join, Answer.bot]
-    exact foldl_join_start (types.map Prod.fst) acc.1 hacc1
-  · rw [foldl_join_pair, foldl_join_pair]
-    dsimp only [Answer.join, Answer.bot]
-    exact foldl_join_start (types.map Prod.snd) acc.2 hacc2
-
-/-- **Uniqueness, at a pair of types.** A map from types to pairs of types with the four
-properties of the lifted rule is the lifted rule: `lift_unique` at the carrier of a rule that
-answers two columns (decisions row 293, point 4). A part of the claim `union-rule-lift`. Its
-proof follows `lift_unique` step for step, with each join read part by part. -/
-@[semantics "subtyping-algebra" (requirement := R14)]
-theorem lift_unique_pair {rule f : Ty → Option (Ty × Ty)}
-    (normal : ∀ t, f t = f t.normalize)
-    (never : f .never = some Answer.bot)
-    (member : ∀ {m : Ty}, Ty.Normal m → m.isMember = true →
-      f m = (rule m).map fun p => (p.1.normalize, p.2.normalize))
+theorem lift_unique_at {α : Type} [Answer α] (norm : α → α)
+    (least : ∀ x, Answer.join Answer.bot x = norm x)
+    (start : ∀ (xs : List α) (x : α),
+      xs.foldl Answer.join (norm x) = Answer.join (norm x) (xs.foldl Answer.join Answer.bot))
+    {rule f : Ty → Option α} (normal : ∀ t, f t = f t.normalize) (never : f .never = some Answer.bot)
+    (member : ∀ {m : Ty}, Ty.Normal m → m.isMember = true → f m = (rule m).map norm)
     (union : ∀ {m r : Ty}, Ty.Normal m → m.isMember = true → Ty.Normal r →
       Ty.Normal (.union m r) → f (.union m r) = (f m).bind fun a => (f r).map (Answer.join a))
     (t : Ty) : f t = lift rule t := by
@@ -1056,9 +958,7 @@ theorem lift_unique_pair {rule f : Ty → Option (Ty × Ty)}
         cases rule m with
         | none => rfl
         | some x =>
-          show some (x.1.normalize, x.2.normalize) = some (Answer.join Answer.bot x)
-          dsimp only [Answer.join, Answer.bot]
-          rw [Ty.join_never, Ty.join_never]
+          exact congrArg some (least x).symm
       | cons m' rest' =>
         have hnTail := fun x hx => hn x (List.mem_cons_of_mem m hx)
         have haTail := fun x hx => ha x (List.mem_cons_of_mem m hx)
@@ -1093,17 +993,9 @@ theorem lift_unique_pair {rule f : Ty → Option (Ty × Ty)}
             rfl
           | some xs =>
             rw [mapM_cons_eq_some.mpr ⟨x, xs, hrule, hrest, rfl⟩]
-            show some (Answer.join (x.1.normalize, x.2.normalize) (xs.foldl Answer.join Answer.bot)) =
+            show some (Answer.join (norm x) (xs.foldl Answer.join Answer.bot)) =
               some (xs.foldl Answer.join (Answer.join Answer.bot x))
-            rw [foldl_join_pair_start xs (Answer.join Answer.bot x)]
-            · dsimp only [Answer.join, Answer.bot]
-              rw [Ty.join_never, Ty.join_never]
-            · dsimp only [Answer.join, Answer.bot]
-              rw [Ty.join_never]
-              exact (Ty.normal_normalize x.1).fixed
-            · dsimp only [Answer.join, Answer.bot]
-              rw [Ty.join_never]
-              exact (Ty.normal_normalize x.2).fixed
+            rw [least, start]
   have hN := Ty.normal_normalize t
   rw [normal t, lift_congr rule (Ty.normalize_idem t).symm]
   have hrow := row t.normalize.members (fun m hm => hN.members hm)
@@ -1112,6 +1004,62 @@ theorem lift_unique_pair {rule f : Ty → Option (Ty × Ty)}
   rw [hrow]
   unfold lift
   rw [Ty.normalize_idem]
+
+/-- **Uniqueness, at the carrier `Ty`.** Take a member rule that answers a type, and a map `f`
+from types to answers with four properties. It reads the normal form. It answers `never` at
+`never`. At a normal union member it is the member rule, up to the answer's normal form. At a
+normal union of a union member `m` and a rest `r`, it is the join of its answers at `m` and at
+`r`, and a refusal on either side refuses. Then `f` is the lifted rule. The lifted rule has the
+four properties (`lift_congr`, `lift_never`, `lift_member`, and `lift_union_eq` for a monotone
+member rule), so it is the one map that has them. A part of the claim `union-rule-lift`. Its
+consumer is each rule that reads a union by its own recursion: `Tuple.typeAt`
+(`src/Effect4/Program/Tuple.lean`) is one (`Test/Program/UnionRule.lean`), and each later
+conversion states one equation with no induction of its own. It asks the join at normal unions
+only, so it needs no monotone member rule. At another carrier it is not stated: it would need
+the carrier's joins to be associative as an equation. -/
+@[semantics "subtyping-algebra" (requirement := R14)]
+theorem lift_unique {rule f : Ty → Option Ty}
+    (normal : ∀ t, f t = f t.normalize)
+    (never : f .never = some .never)
+    (member : ∀ {m : Ty}, Ty.Normal m → m.isMember = true → f m = (rule m).map Ty.normalize)
+    (union : ∀ {m r : Ty}, Ty.Normal m → m.isMember = true → Ty.Normal r →
+      Ty.Normal (.union m r) → f (.union m r) = (f m).bind fun a => (f r).map (Ty.join a))
+    (t : Ty) : f t = lift rule t :=
+  lift_unique_at Ty.normalize Ty.join_never
+    (fun xs x => foldl_join_start xs x.normalize (Ty.normal_normalize x).fixed) normal never member union t
+
+/-- A fold of pair joins from a normal start is the join of the start with the fold from the
+least answer: `foldl_join_start` in each part. A step of `lift_unique_pair`, its one consumer. -/
+@[semantics "subtyping-algebra" (requirement := R14)]
+theorem foldl_join_pair_start (types : List (Ty × Ty)) (acc : Ty × Ty)
+    (hacc1 : acc.1.normalize = acc.1) (hacc2 : acc.2.normalize = acc.2) :
+    types.foldl Answer.join acc = Answer.join acc (types.foldl Answer.join Answer.bot) := by
+  apply Prod.ext
+  · rw [foldl_join_pair, foldl_join_pair]
+    dsimp only [Answer.join, Answer.bot]
+    exact foldl_join_start (types.map Prod.fst) acc.1 hacc1
+  · rw [foldl_join_pair, foldl_join_pair]
+    dsimp only [Answer.join, Answer.bot]
+    exact foldl_join_start (types.map Prod.snd) acc.2 hacc2
+
+/-- **Uniqueness, at a pair of types.** A map from types to pairs of types with the four
+properties of the lifted rule is the lifted rule: `lift_unique` at the carrier of a rule that
+answers two columns (decisions row 293, point 4). A part of the claim `union-rule-lift`:
+`lift_unique_at`, with each join read part by part. -/
+@[semantics "subtyping-algebra" (requirement := R14)]
+theorem lift_unique_pair {rule f : Ty → Option (Ty × Ty)}
+    (normal : ∀ t, f t = f t.normalize)
+    (never : f .never = some Answer.bot)
+    (member : ∀ {m : Ty}, Ty.Normal m → m.isMember = true →
+      f m = (rule m).map fun p => (p.1.normalize, p.2.normalize))
+    (union : ∀ {m r : Ty}, Ty.Normal m → m.isMember = true → Ty.Normal r →
+      Ty.Normal (.union m r) → f (.union m r) = (f m).bind fun a => (f r).map (Answer.join a))
+    (t : Ty) : f t = lift rule t :=
+  lift_unique_at (fun p => (p.1.normalize, p.2.normalize))
+    (fun p => Prod.ext (Ty.join_never p.1) (Ty.join_never p.2))
+    (fun xs p => foldl_join_pair_start xs (p.1.normalize, p.2.normalize)
+      (Ty.normal_normalize p.1).fixed (Ty.normal_normalize p.2).fixed)
+    normal never member union t
 
 /-! ## The guard: the lifted rule at one union member or none
 

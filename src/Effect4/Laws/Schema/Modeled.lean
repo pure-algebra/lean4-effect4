@@ -37,12 +37,6 @@ open Effect4.Program Effect4.Store
 
 namespace Model
 
-/-- A helper of `member`: an `or` of two options is `none` only when both are. -/
-theorem or_none {a b : Option String} (h : a.or b = none) : a = none ∧ b = none := by
-  cases a with
-  | none => exact ⟨rfl, h⟩
-  | some _ => nomatch h
-
 /-- A helper of `member`: the field checks keep the record's names. -/
 theorem checkers_names (alloc : List String) : ∀ fs : List (String × Bool × Ty),
     (Val.fieldCheckers fs alloc).map (·.1) = fs.map (·.1)
@@ -94,7 +88,7 @@ theorem member : (t : Ty) → refusal t = none → ∀ (x : Carrier t) (alloc : 
     obtain ⟨a, _, rfl⟩ := List.mem_map.mp hv
     exact member inner h a alloc
   | .prod a b, h, x, alloc => by
-    have hab := or_none h
+    have hab := or_eq_none h
     show (Val.hasTy ((image a).toVal x.1) a alloc &&
       Val.hasTy ((image b).toVal x.2) b alloc) = true
     rw [member a hab.1 x.1 alloc, member b hab.2 x.2 alloc]
@@ -125,7 +119,7 @@ theorem member : (t : Ty) → refusal t = none → ∀ (x : Carrier t) (alloc : 
     show (s == s) = true
     exact decide_eq_true rfl
   | .union a b, h, x, alloc => by
-    have hab := or_none h
+    have hab := or_eq_none h
     obtain ⟨s, _⟩ := x
     cases s with
     | inl y =>
@@ -161,7 +155,7 @@ theorem member_fields : (fs : List (String × Bool × Ty)) →
         ((columnsOf (cata_pos_list_prod_string_prod_bool_ty alg fs)).2.toVals x) = true
   | [], _, _, _ => rfl
   | (n, false, t) :: rest, h, x, alloc => by
-    have ht := or_none h
+    have ht := or_eq_none h
     show (if n = n then Val.hasTy ((image t).toVal x.1) t alloc &&
         namedHasTy (Val.fieldCheckers rest alloc) ((rest.map (·.1)).map .str)
           ((columnsOf (cata_pos_list_prod_string_prod_bool_ty alg rest)).2.toVals x.2)

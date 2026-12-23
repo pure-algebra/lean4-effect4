@@ -325,7 +325,7 @@ fiber over `below` is the pop of the fiber, with `below` under the result's stac
 a deferred interrupt answers too, and it keeps the whole stack. It is the field `answered` of
 `saved_mask_region_bracket`.
 
-Its consumers are `resumeValue_under` and `resumeCause_under`, and each exit that the fiber
+Its consumers are `resumeValue_under_pair` and `resumeCause_under_pair`, and each exit that the fiber
 machine delivers through `getCont` (`evaluatePrim.finalizerOr`, `Program.exitScoped`). -/
 @[semantics "scope-lifetime-finalization"]
 theorem getCont_under_answered (f : FrameFiber ν σ β ε δ ι α)
@@ -549,15 +549,14 @@ theorem regionEnds_of_base (base : Bool) (entry g : FrameFiber ν σ β ε δ ι
 
 /-! ### Between the cuts -/
 
-/-- `resumeValue` that goes on is the same over more frames: its pop is answered, and the
-answering frame's arm pushes over the same stack. A step of `step_under`. -/
+/-- A value resumption that goes on is the same over more frames, events included. -/
 @[semantics "scope-lifetime-finalization"]
-theorem resumeValue_under (interp : PrimInterp ν σ β ε δ ι α) (f : FrameFiber ν σ β ε δ ι α)
+theorem resumeValue_under_pair (interp : PrimInterp ν σ β ε δ ι α) (f : FrameFiber ν σ β ε δ ι α)
     (below : List (Prim ν σ β ε δ ι α)) (value : β) (provided : Option (Exit β ε δ ι α))
-    (next : FrameFiber ν σ β ε δ ι α)
-    (running : (f.resumeValue interp value provided).fst = FrameStep.running next) :
-    ((f.under below).resumeValue interp value provided).fst =
-      FrameStep.running (next.under below) := by
+    (next : FrameFiber ν σ β ε δ ι α) (events : List (FrameEvent ν σ β ε δ ι α))
+    (running : f.resumeValue interp value provided = (FrameStep.running next, events)) :
+    (f.under below).resumeValue interp value provided =
+      (FrameStep.running (next.under below), events) := by
   cases answered : (f.getCont Arm.contA false).answer with
   | empty =>
     rw [resumeValue_empty interp f value provided answered] at running
@@ -593,14 +592,15 @@ theorem resumeValue_under (interp : PrimInterp ν σ β ε δ ι α) (f : FrameF
         (by rw [kept]; exact answered) arm, kept]
       simp only [under, List.append_assoc]
 
-/-- `resumeCause` that goes on is the same over more frames. A step of `step_under`. -/
+/-- A cause resumption that goes on is the same over more frames, events included. -/
 @[semantics "scope-lifetime-finalization"]
-theorem resumeCause_under (interp : PrimInterp ν σ β ε δ ι α) (f : FrameFiber ν σ β ε δ ι α)
+theorem resumeCause_under_pair (interp : PrimInterp ν σ β ε δ ι α) (f : FrameFiber ν σ β ε δ ι α)
     (below : List (Prim ν σ β ε δ ι α)) (cause : Cause ε δ ι α)
     (provided : Option (Exit β ε δ ι α)) (next : FrameFiber ν σ β ε δ ι α)
-    (running : (f.resumeCause interp cause provided).fst = FrameStep.running next) :
-    ((f.under below).resumeCause interp cause provided).fst =
-      FrameStep.running (next.under below) := by
+    (events : List (FrameEvent ν σ β ε δ ι α))
+    (running : f.resumeCause interp cause provided = (FrameStep.running next, events)) :
+    (f.under below).resumeCause interp cause provided =
+      (FrameStep.running (next.under below), events) := by
   cases answered : (f.getCont Arm.contE true (some cause)).answer with
   | empty =>
     rw [resumeCause_empty interp f cause provided answered] at running
@@ -636,34 +636,31 @@ theorem resumeCause_under (interp : PrimInterp ν σ β ε δ ι α) (f : FrameF
       cases running
       rw [resumeCause_frame interp (f.under below) cause provided answering code pushed
         (by rw [kept]; exact answered) (by rw [kept]; exact arm), kept]
-      simp only [under, List.append_assoc]
+      simp only [under, List.append_assoc, FramePop.deliveredExit]
 
-/-- **Between the cuts: a step that goes on keeps the frames under the region.** The step of
-the fiber over `below` is the step of the fiber, with `below` under the next stack. The frames
-`below` are not read and not written. It is the field `between` of
-`saved_mask_region_bracket`.
-
-It states nothing of a finished step: there the pop of the own frames answers nothing, and the
-region has ended (`getCont_regionEnd`). It is the frame machine's own step. The fiber machine
-writes a stack at other places too, and no theorem states this law there. -/
+/-- **A step that goes on is the same step over more frames, events included**: the frame rule of
+the frame machine, as a pair. A step's events reach the fiber machine's trace, so the native
+evaluation's frame rule (`Laws/Program/StackLocal.lean`) needs them. `step_under` is its first
+component. -/
 @[semantics "scope-lifetime-finalization"]
-theorem step_under (interp : PrimInterp ν σ β ε δ ι α) (f : FrameFiber ν σ β ε δ ι α)
+theorem step_under_pair (interp : PrimInterp ν σ β ε δ ι α) (f : FrameFiber ν σ β ε δ ι α)
     (below : List (Prim ν σ β ε δ ι α)) (next : FrameFiber ν σ β ε δ ι α)
-    (running : (f.step interp).fst = FrameStep.running next) :
-    ((f.under below).step interp).fst = FrameStep.running (next.under below) := by
+    (events : List (FrameEvent ν σ β ε δ ι α))
+    (running : f.step interp = (FrameStep.running next, events)) :
+    (f.under below).step interp = (FrameStep.running (next.under below), events) := by
   cases current : f.current with
   | success value =>
     simp only [step, current] at running
     simp only [step, under_current, current]
-    exact resumeValue_under interp f below _ _ next running
+    exact resumeValue_under_pair interp f below _ _ next events running
   | failure cause =>
     simp only [step, current] at running
     simp only [step, under_current, current]
-    exact resumeCause_under interp f below _ _ next running
+    exact resumeCause_under_pair interp f below _ _ next events running
   | sync thunk =>
     simp only [step, current] at running
     simp only [step, under_current, current]
-    exact resumeValue_under interp f below _ _ next running
+    exact resumeValue_under_pair interp f below _ _ next events running
   | iterator generator cursor =>
     simp only [step, current] at running
     simp only [step, under_current, current]
@@ -693,6 +690,21 @@ theorem step_under (interp : PrimInterp ν σ β ε δ ι α) (f : FrameFiber ν
     simp only [step, under_current, current]
     cases running
     rfl
+
+/-- **Between the cuts: a step that goes on keeps the frames under the region.** The step of
+the fiber over `below` is the step of the fiber, with `below` under the next stack. The frames
+`below` are not read and not written. It is the field `between` of
+`saved_mask_region_bracket`.
+
+It states nothing of a finished step: there the pop of the own frames answers nothing, and the
+region has ended (`getCont_regionEnd`). It is the frame machine's own step. The fiber machine
+writes a stack at other places too, and no theorem states this law there. -/
+@[semantics "scope-lifetime-finalization"]
+theorem step_under (interp : PrimInterp ν σ β ε δ ι α) (f : FrameFiber ν σ β ε δ ι α)
+    (below : List (Prim ν σ β ε δ ι α)) (next : FrameFiber ν σ β ε δ ι α)
+    (running : (f.step interp).fst = FrameStep.running next) :
+    ((f.under below).step interp).fst = FrameStep.running (next.under below) := by
+  rw [step_under_pair interp f below next (f.step interp).2 (Prod.ext running rfl)]
 
 end Effect4.FrameFiber
 

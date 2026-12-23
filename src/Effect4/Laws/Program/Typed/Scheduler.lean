@@ -243,45 +243,159 @@ theorem countdownAt_congr {w : World} {m m' : RState} {waiter : FiberId} {token 
     (h : CountdownAt w m waiter token) : CountdownAt w m' waiter token :=
   countdownAt_transport (leHost_refl w) (fun f' _ hf hp => ⟨f', by rw [← fibers]; exact hf, hp⟩) h
 
-theorem storedObserverOk_congr {root : ProgramSource} {w : World} {m m' : RState}
-    {source : FiberId} (fibers : ∀ id, m'.fiber? id = m.fiber? id)
-    (races : ∀ race, m'.race? race = m.race? race) (state : m'.state = m.state) (o : Observer)
-    (h : StoredObserverOk root w m source o) : StoredObserverOk root w m' source o := by
+/-! ### What an edit keeps
+
+A correlation reads the machine through its lookups and the world through its declarations. An edit
+moves both, so each correlation has one law, over two relations. `ViewAt kept` says that the edited
+machine finds no pending record the old one did not, at the keys `kept` marks. `World.leHost` says
+that the world keeps its declarations; every read here is of that positive kind. A step that edits
+one key instantiates `kept` with the other keys, and a step that edits none with every key. -/
+
+/-- **What an edit of the machine keeps.** A fiber the edited machine finds is one the old machine
+found, with no new pending record at a kept key, or a fresh one with no pending record. The races
+agree, and every fiber and every live scope stays. -/
+structure ViewAt (kept : Guard.GuardKey → Prop) (m m' : RState) : Prop where
+  fibers : ∀ id f', m'.fiber? id = some f' →
+    (∃ f, m.fiber? id = some f ∧ f'.id = f.id ∧ ∀ token p, kept (id, token) →
+      f'.pending.find? (fun q => q.token = token) = some p →
+        f.pending.find? (fun q => q.token = token) = some p) ∨
+      (m.nextId ≤ id.value ∧ f'.pending = [])
+  exists_ : ∀ id, (m.fiber? id).isSome = true → (m'.fiber? id).isSome = true
+  races : ∀ race, m'.race? race = m.race? race
+  scopes : ∀ sc, m.state.ScopeLive sc → m'.state.ScopeLive sc
+
+/-- Machines with the same lookups keep every key. -/
+theorem ViewAt.ofLookup {kept : Guard.GuardKey → Prop} {m m' : RState}
+    (lookup : ∀ id, m'.fiber? id = m.fiber? id) (races : ∀ r, m'.race? r = m.race? r)
+    (scopes : ∀ sc, m.state.ScopeLive sc → m'.state.ScopeLive sc) : ViewAt kept m m' :=
+  ⟨fun id f' h' => .inl ⟨f', (lookup id).symm.trans h', rfl, fun _ _ _ h => h⟩,
+    fun id h => by rw [lookup]; exact h, races, scopes⟩
+
+theorem ViewAt.refl {kept : Guard.GuardKey → Prop} (m : RState) : ViewAt kept m m :=
+  .ofLookup (fun _ => rfl) (fun _ => rfl) (fun _ h => h)
+
+/-- The edit keeps every key. -/
+abbrev ObsView (m m' : RState) : Prop := ViewAt (fun _ => True) m m'
+
+section Moves
+variable {w w' : World} (ord : w.leHost w') {root : ProgramSource} {m m' : RState}
+  {kept : Guard.GuardKey → Prop}
+include ord
+
+/-- A declared token stays declared. -/
+theorem theta_of {id : FiberId} {t : Nat} {ty : EffTy} (h : w.Θ id t = some ty) :
+    w'.Θ id t = some ty :=
+  ord.1.2.2.2.2.2.1 id t ty h
+
+theorem theta_isSome {id : FiberId} {t : Nat} (h : (w.Θ id t).isSome = true) :
+    (w'.Θ id t).isSome = true := by
+  obtain ⟨ty, hty⟩ := Option.isSome_iff_exists.mp h
+  rw [theta_of ord hty]
+  rfl
+
+theorem gamma_isSome {id : FiberId} (h : (w.Γ id).isSome = true) : (w'.Γ id).isSome = true := by
+  obtain ⟨ty, hty⟩ := Option.isSome_iff_exists.mp h
+  rw [ord.1.2.1 _ _ hty]
+  rfl
+
+theorem fiberColumnsBelow_mono {id : FiberId} {a e : Ty} (h : FiberColumnsBelow w id a e) :
+    FiberColumnsBelow w' id a e := by
+  obtain ⟨t, declared, ha, he⟩ := h
+  exact ⟨t, ord.1.2.1 _ _ declared, ha, he⟩
+
+/-- A race's payload moves along the host order. -/
+theorem racePayload_mono {race : RRace} {ty : EffTy}
+    (h : RacePayload root w race ty) : RacePayload root w' race ty :=
+  ⟨theta_of ord h.token, strongExit_mono _ _ _ _ ord h.failures,
+    fun pair hp => fits_mono ord (h.winner pair hp),
+    fun ex hx => strongExit_mono _ _ _ _ ord (h.accepted ex hx),
+    fun wait hw => strongExit_mono _ _ _ _ ord (h.cleanup wait hw),
+    fun id hid => fiberColumnsBelow_mono ord (h.live id hid)⟩
+
+/-- A countdown correlation at a kept key survives the edit. -/
+theorem countdownAt_move (view : ViewAt kept m m') {waiter : FiberId} {token : Nat}
+    (at_ : kept (waiter, token)) (h : CountdownAt w m waiter token) :
+    CountdownAt w' m' waiter token :=
+  countdownAt_transport ord (fun f' p hf hp => by
+    rcases view.fibers waiter f' hf with ⟨f, h0, _, keeps⟩ | ⟨_, empty⟩
+    · exact ⟨f, h0, keeps token p at_ hp⟩
+    · rw [empty, List.find?_nil] at hp
+      cases hp) h
+
+/-- **A stored observer's correlation survives the edit**, given that a countdown's key is kept. -/
+theorem storedObserverOk_move (view : ViewAt kept m m') {source : FiberId} (o : Observer)
+    (at_ : ∀ waiter token, o = .countdown waiter token → kept (waiter, token))
+    (h : StoredObserverOk root w m source o) : StoredObserverOk root w' m' source o := by
   cases o with
-  | resumeAwait waiter token mode => exact h
-  | countdown waiter token => exact countdownAt_congr fibers h
+  | resumeAwait waiter token mode =>
+    obtain ⟨sourceTy, declared, token'⟩ := h
+    exact ⟨sourceTy, ord.1.2.1 _ _ declared, theta_of ord token'⟩
+  | countdown waiter token => exact countdownAt_move ord view (at_ _ _ rfl) h
   | raceCallback raceId =>
     unfold StoredObserverOk at h ⊢
     dsimp only at h ⊢
-    rw [races]
-    exact h
-  | dropScopeFinalizer scope key =>
-    unfold StoredObserverOk at h ⊢
-    dsimp only at h ⊢
-    rw [state]
-    exact h
+    rw [view.races]
+    split at h
+    · trivial
+    · obtain ⟨resultTy, payload, live⟩ := h
+      exact ⟨resultTy, racePayload_mono ord payload, fun hl => fiberColumnsBelow_mono ord (live hl)⟩
+  | dropScopeFinalizer scope key => exact view.scopes scope h
   | untrackChild parent => trivial
   | callback key => trivial
 
-theorem observerCommandOk_congr {root : ProgramSource} {w : World} {m m' : RState}
-    {source : FiberId} {exit : ExitV} (fibers : ∀ id, m'.fiber? id = m.fiber? id)
-    (races : ∀ race, m'.race? race = m.race? race) (state : m'.state = m.state) (o : Observer)
-    (h : ObserverCommandOk root w m source exit o) : ObserverCommandOk root w m' source exit o := by
+/-- `storedObserverOk_move`, of a queued observer with the exit it delivers. -/
+theorem observerCommandOk_move (view : ViewAt kept m m') {source : FiberId} {exit : ExitV}
+    (o : Observer) (at_ : ∀ waiter token, o = .countdown waiter token → kept (waiter, token))
+    (h : ObserverCommandOk root w m source exit o) : ObserverCommandOk root w' m' source exit o := by
   cases o with
-  | resumeAwait waiter token mode => exact h
-  | countdown waiter token => exact ⟨countdownAt_congr fibers h.1, h.2⟩
+  | resumeAwait waiter token mode =>
+    obtain ⟨sourceTy, declared, token', typed⟩ := h
+    exact ⟨sourceTy, ord.1.2.1 _ _ declared, theta_of ord token', strongExit_mono _ _ _ _ ord typed⟩
+  | countdown waiter token =>
+    obtain ⟨found, sourceTy, declared, typed⟩ := h
+    exact ⟨countdownAt_move ord view (at_ _ _ rfl) found, sourceTy, ord.1.2.1 _ _ declared,
+      strongExit_mono _ _ _ _ ord typed⟩
   | raceCallback raceId =>
     unfold ObserverCommandOk at h ⊢
     dsimp only at h ⊢
-    rw [races]
-    exact h
-  | dropScopeFinalizer scope key =>
-    unfold ObserverCommandOk at h ⊢
-    dsimp only at h ⊢
-    rw [state]
-    exact h
+    rw [view.races]
+    split at h
+    · trivial
+    · obtain ⟨resultTy, payload, live⟩ := h
+      exact ⟨resultTy, racePayload_mono ord payload, fun hl => strongExit_mono _ _ _ _ ord (live hl)⟩
+  | dropScopeFinalizer scope key => exact view.scopes scope h
   | untrackChild parent => trivial
   | callback key => trivial
+
+/-- An enrollment survives the edit: its child is below `nextId`, so it is no fresh fiber. -/
+theorem enrollRaceOk_move (view : ViewAt kept m m') (ids : m.nextId ≤ m'.nextId) {raceId : Nat}
+    {child : FiberId} (h : EnrollRaceOk root w m raceId child) :
+    EnrollRaceOk root w' m' raceId child := by
+  unfold EnrollRaceOk at h ⊢
+  obtain ⟨below, h⟩ := h
+  refine ⟨Nat.lt_of_lt_of_le below ids, ?_⟩
+  rw [view.races]
+  cases hr : m.race? raceId with
+  | none => trivial
+  | some race =>
+    cases h' : m'.fiber? child with
+    | none => trivial
+    | some c' =>
+      rcases view.fibers child c' h' with ⟨c, h0, hid, _⟩ | ⟨fresh, _⟩
+      · rw [hr, h0] at h
+        dsimp only at h ⊢
+        obtain ⟨resultTy, payload, cols⟩ := h
+        rw [hid]
+        exact ⟨resultTy, racePayload_mono ord payload, fiberColumnsBelow_mono ord cols⟩
+      · exact absurd below (Nat.not_lt.mpr fresh)
+
+end Moves
+
+/-- `storedObserverOk_move` at one world, for an edit that keeps every key. -/
+theorem storedObserverOk_view {root : ProgramSource} {w : World} {m m' : RState}
+    (view : ObsView m m') {source : FiberId} (o : Observer)
+    (h : StoredObserverOk root w m source o) : StoredObserverOk root w m' source o :=
+  storedObserverOk_move (leHost_refl w) view o (fun _ _ _ => trivial) h
 
 /-- Settled guard state clauses on the shared machine. No reference code-site condition
 is claimed here: frameCodes/internalCodes remain H1-RCODE-SITES. -/
@@ -449,7 +563,7 @@ theorem hostStack_of_stackAccepts {root : ProgramSource} {w : World} {m : RState
     {host : FiberId} {tin final : EffTy} {stack : List ScopeFrame}
     (h : Contracts.StackAccepts (TypedProg root) ExitOk (frameProtocols root) w tin final stack) :
     HostStack root w m host tin final stack :=
-  (Contracts.framePath_of_stackAccepts h).map fun _ _ _ e => .inl e
+  Effect4.Contracts.Path.map (fun _ _ _ e => .inl e) h
 
 /-- World growth retains the full correlated host path without changing its entry positions.
 Consumer: unit and ambient current-code world transport. -/

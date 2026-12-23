@@ -18,13 +18,6 @@ theorem evaluateNative_running (p : NativeEff) (table : RowTable)
       f.running :=
   (Moves.evaluateNative_footprint p table m f yielding).running
 
-theorem iteration_running (p : NativeEff) (table : RowTable)
-    (m : NativeMachine) (f : NFiber) (yielding : Bool) :
-    letI := evaluatorFor p table
-    (iteration (interpOf p table) m f yielding).fiber.running =
-      f.running :=
-  (Moves.iteration_footprint p table (interpOf p table) m f yielding).running
-
 /-- The shared classification retains the existing guard pending judgment.
 Consumer: every evaluator-level pending chain below. -/
 theorem parking_pending {m : NativeMachine} {f : NFiber} {it : Moves.ParkIter}

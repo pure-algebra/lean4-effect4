@@ -20,32 +20,32 @@ open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote
 /-- Step of rows-block-host (R6), consumed by `plainCode_compileEff_bodyRows`.
 This inversion reads only the fragment. -/
 private theorem bodyRows_bind {table : RowTable} {a b : NativeEff}
-    (h : BodyRows table (.bind a b) = true) : BodyRows table a = true ∧ BodyRows table b = true := by
-  simpa only [BodyRows, cata_eff, bodyRowsAlg, Bool.and_eq_true] using h
+    (h : BodyRows table (.bind a b) = true) : BodyRows table a = true ∧ BodyRows table b = true :=
+  Bool.and_eq_true_iff.mp h
 
 /-- Step of rows-block-host (R6), consumed by `plainCode_compileEff_bodyRows`.
 This inversion reads only the fragment. -/
 private theorem bodyRows_catchCause {table : RowTable} {a b : NativeEff}
-    (h : BodyRows table (.catchCause a b) = true) : BodyRows table a = true ∧ BodyRows table b = true := by
-  simpa only [BodyRows, cata_eff, bodyRowsAlg, Bool.and_eq_true] using h
+    (h : BodyRows table (.catchCause a b) = true) : BodyRows table a = true ∧ BodyRows table b = true :=
+  Bool.and_eq_true_iff.mp h
 
 /-- Step of rows-block-host (R6), consumed by `plainCode_compileEff_bodyRows`.
 This inversion reads only the fragment. -/
 private theorem bodyRows_catchIf {table : RowTable} {t : Term} {a b : NativeEff}
-    (h : BodyRows table (.catchIf t a b) = true) : BodyRows table a = true ∧ BodyRows table b = true := by
-  simpa only [BodyRows, cata_eff, bodyRowsAlg, Bool.and_eq_true] using h
+    (h : BodyRows table (.catchIf t a b) = true) : BodyRows table a = true ∧ BodyRows table b = true :=
+  Bool.and_eq_true_iff.mp h
 
 /-- Step of rows-block-host (R6), consumed by `plainCode_compileEff_bodyRows`.
 This inversion reads only the fragment. -/
 private theorem bodyRows_matchCause {table : RowTable} {a b c : NativeEff}
-    (h : BodyRows table (.matchCause a b c) = true) : BodyRows table a = true ∧ BodyRows table b = true ∧ BodyRows table c = true := by
-  simpa only [BodyRows, cata_eff, bodyRowsAlg, Bool.and_eq_true, and_assoc] using h
+    (h : BodyRows table (.matchCause a b c) = true) : BodyRows table a = true ∧ BodyRows table b = true ∧ BodyRows table c = true :=
+  and_assoc.mp ((Bool.and_eq_true_iff.mp h).imp_left Bool.and_eq_true_iff.mp)
 
 /-- Step of rows-block-host (R6), consumed by `plainCode_compileEff_bodyRows`.
 This inversion reads only the fragment. -/
 private theorem bodyRows_onExit {table : RowTable} {a b : NativeEff}
-    (h : BodyRows table (.onExit a b) = true) : BodyRows table a = true ∧ BodyRows table b = true := by
-  simpa only [BodyRows, cata_eff, bodyRowsAlg, Bool.and_eq_true] using h
+    (h : BodyRows table (.onExit a b) = true) : BodyRows table a = true ∧ BodyRows table b = true :=
+  Bool.and_eq_true_iff.mp h
 
 /-- Step of rows-block-host (R6), consumed by `PlainHooks.of_blockRows`.
 Compilation of an admitted body produces plain code at every point. -/
@@ -99,7 +99,7 @@ theorem plainCode_compileEff_bodyRows {table : RowTable} : ∀ (e : NativeEff) (
     rcases hf : p.fuel with _ | k
     · rw [compileEff_at_zero _ hf]; rfl
     · rw [compileEff_bind a b hf]
-      simp only [PlainCode, PlainName, Bool.and_true]
+      refine Bool.and_eq_true_iff.mpr ⟨?_, rfl⟩
       exact plainCode_compileEff_bodyRows a (p.child 0) (bodyRows_bind hpl).1
   | .select s d a b, p, _ => by
     rcases hf : p.fuel with _ | k
@@ -116,19 +116,19 @@ theorem plainCode_compileEff_bodyRows {table : RowTable} : ∀ (e : NativeEff) (
     rcases hf : p.fuel with _ | k
     · rw [compileEff_at_zero _ hf]; rfl
     · rw [compileEff_catchCause b h hf]
-      simp only [PlainCode, PlainName, Bool.and_true]
+      refine Bool.and_eq_true_iff.mpr ⟨?_, rfl⟩
       exact plainCode_compileEff_bodyRows b (p.child 0) (bodyRows_catchCause hpl).1
   | .catchIf t b h, p, hpl => by
     rcases hf : p.fuel with _ | k
     · rw [compileEff_at_zero _ hf]; rfl
     · rw [compileEff_catchIf t b h hf]
-      simp only [PlainCode, PlainName, Bool.and_true]
+      refine Bool.and_eq_true_iff.mpr ⟨?_, rfl⟩
       exact plainCode_compileEff_bodyRows b (p.child 0) (bodyRows_catchIf hpl).1
   | .matchCause b v c, p, hpl => by
     rcases hf : p.fuel with _ | k
     · rw [compileEff_at_zero _ hf]; rfl
     · rw [compileEff_matchCause b v c hf]
-      simp only [PlainCode, PlainName, Bool.and_true]
+      refine Bool.and_eq_true_iff.mpr ⟨?_, rfl⟩
       exact plainCode_compileEff_bodyRows b (p.child 0) (bodyRows_matchCause hpl).1
   | .onExit b f, p, hpl => by
     rcases hf : p.fuel with _ | k
@@ -317,14 +317,22 @@ private theorem block_plain_suspend {table : RowTable} {root : NativeEff}
           cases evalTerm q.env i <;> rfl
         | invoke j r args =>
           rw [suspendBodyAt_invoke hf h]
-          cases evalTerm q.env r <;> cases defBodyPath root j <;>
-            simp only [block_plain_resolve hroot, PlainCode, badShape]
+          cases evalTerm q.env r with
+          | none => cases defBodyPath root j <;> rfl
+          | some value =>
+            cases defBodyPath root j with
+            | none => rfl
+            | some path => exact block_plain_resolve hroot _
         | perform op r =>
           cases op with
           | call j =>
             rw [suspendBodyAt_call hf h]
-            cases evalTerm q.env r <;> cases defBodyPath root j <;>
-              simp only [block_plain_resolve hroot, PlainCode, badShape]
+            cases evalTerm q.env r with
+            | none => cases defBodyPath root j <;> rfl
+            | some value =>
+              cases defBodyPath root j with
+              | none => rfl
+              | some path => exact block_plain_resolve hroot _
           | param j =>
             rw [suspendBodyAt_param hf h]
             cases evalTerm q.env r with
@@ -341,9 +349,9 @@ private theorem block_plain_suspend {table : RowTable} {root : NativeEff}
             rw [suspendBodyAt_of_at hf h rfl]
             exact block_plain_compile he q
         | gen _ =>
-          simp only [BodyRows, BlockRows, cata_eff, bodyRowsAlg, Bool.false_eq_true, or_self] at he
+          rcases he with he | he <;> cases he
         | provideLayer _ _ _ =>
-          simp only [BodyRows, BlockRows, cata_eff, bodyRowsAlg, Bool.false_eq_true, or_self] at he
+          rcases he with he | he <;> cases he
         | _ =>
           rw [suspendBodyAt_of_at hf h rfl]
           exact block_plain_compile he q

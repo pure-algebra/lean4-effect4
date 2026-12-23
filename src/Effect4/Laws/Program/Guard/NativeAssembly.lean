@@ -127,7 +127,7 @@ theorem guardState_settle_iteration (p : NativeEff) (table : RowTable)
   obtain ⟨saved, found, _, _, _⟩ := links.controls.active f.id f lookup running park
   have lookup' : (iteration (interpOf p table) m f yielding).machine.fiber?
       (iteration (interpOf p table) m f yielding).fiber.id = some saved := by
-    rw [Effect4.Program.Guard.Interruption.iteration_id]
+    rw [Moves.iteration_id]
     exact found
   apply guardState_settle_messages id rest _ machine.state.state saved lookup'
     (before := m)
@@ -135,7 +135,7 @@ theorem guardState_settle_iteration (p : NativeEff) (table : RowTable)
       (Effect4.Program.Guard.NativeStateMotion.iteration_nextId p table m f yielding)
       (Effect4.Program.Guard.ReturnTasks.iteration_taskRaceSites p table m f yielding
         (state.internalCodes.1 f member))
-  · exact (Effect4.Program.Guard.ReturnFields.iteration_running p table m f yielding).trans running
+  · exact (Moves.iteration_running p table m f yielding).trans running
   · exact iteration_ready p table m f yielding park
   · exact returnedFiber_reserved m f _ state member machine.state.tokens fresh machine.state.requests
       (Effect4.Program.Guard.ReturnTasks.iteration_fiberKeys_refined p table m f yielding)
@@ -227,7 +227,7 @@ theorem requestOrInterrupted_settle_iteration (p : NativeEff) (table : RowTable)
       InterruptedAt (settle id rest (iteration (interpOf p table) m f yielding)).1 fiber := by
   letI := evaluatorFor p table
   have other : (iteration (interpOf p table) m f yielding).fiber.id ≠ fiber := by
-    simpa only [Effect4.Program.Guard.Interruption.iteration_id] using request_other_unparked lookup park before
+    simpa only [Moves.iteration_id] using request_other_unparked lookup park before
   have links := Effect4.Program.Guard.NativeStateLinks.iteration_links p table m f yielding
   rcases links.requests fiber token request before with retained | interrupted
   · exact requestOrInterrupted_settle_other id rest _ fiber token request other retained

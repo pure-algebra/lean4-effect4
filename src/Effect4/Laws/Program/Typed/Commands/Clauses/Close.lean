@@ -407,13 +407,7 @@ theorem clause_closeIter_parallel (root : ProgramSource) (rootTy : EffTy) (order
     .cons (.inl answer) stack'
   have hmem : f ∈ (M.update f).fibers := rfiber?_mem ev'.look
   have old := ev'.typed.machine.fiber hmem
-  have notParked : f.parked = .notParked := by
-    cases hp : f.parked with
-    | notParked => rfl
-    | withGuard _ =>
-      have idle := old.parkedIdle (by rw [hp]; exact fun h => nomatch h)
-      rw [ev'.running] at idle
-      cases idle
+  have notParked : f.parked = .notParked := old.notParked ev'.running
   have same : ∀ ty'', w'.Γ f.id = some ty'' → ty'' = ty' :=
     fun _ h => Option.some.inj (h.symm.trans declared')
   have fresh : FiberTyped root w' ((M.update f).update { f with frame := (saveAnswerR f next).frame })

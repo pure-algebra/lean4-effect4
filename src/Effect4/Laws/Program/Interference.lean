@@ -282,9 +282,8 @@ theorem LookupEdits.update {m : NativeMachine} {target : FiberId} {fiber next : 
     subst old
     refine ⟨next, ?_, edits⟩
     rw [same]
-    exact RunMachine.fiber?_update_self next m
-      ⟨fiber, List.mem_of_find?_eq_some found, edits.id.symm⟩
-  · exact ⟨old, (RunMachine.fiber?_update_other next m id same).trans seen, .refl _⟩
+    exact RunMachine.fiber?_update_self (by rw [edits.id, key]; exact found) next rfl
+  · exact ⟨old, (RunMachine.fiber?_update_other same).trans seen, .refl _⟩
 
 theorem LookupEdits.append (m : NativeMachine) (rows : List NFiber) :
     LookupEdits m {m with fibers := m.fibers ++ rows} := by

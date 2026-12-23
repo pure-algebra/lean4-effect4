@@ -30,7 +30,7 @@ Three invariants carry the simulation, all decidable:
   (`LoopedRows`) compiles to and the hooks of `interpAt root []` answer with — no `withFiber`
   and no park but a host call's (`IsCall`), so off a host call the loop's fiber-level arms
   (`Fibers.lean:771-853`) never fire and `evaluatePrim` is the local step
-  (`evaluatePrim_localStep`), the `onExit` frame's finalizer program included. A host call
+  (`evaluatePrim_contextStep`), the `onExit` frame's finalizer program included. A host call
   parks the root (`drive_loop_call`, `Agreement/Segment.lean`);
 * `Quiet`: the stores owe no resume, so `Cmd.drainDue` changes nothing — a straight-line
   program never registers a waiter, and a completion with no waiter owes nothing;
@@ -141,11 +141,18 @@ theorem LoopedRows.suspendDecided_iff {e : NativeEff} (hl : LoopedRows e = true)
 
 /-! ## Plain code: what a straight-line program compiles to -/
 
-/-- The continuation names a straight-line program's frames carry: the four compiled
-continuations, `catchIf`'s handler, the finalizer name, and the two continuations a finalizer
-runs under. -/
-def ContextFreeName : EffName → Bool
+/-! One family of predicates, with a flag. `context` admits the operations of a context bracket:
+its continuation names, its finalizer, its fiber thunks, the mask frame of either flag and the
+yield wrapper. The context-free lane reads the family at `false` (`ContextFreeCode`), where the
+progress theorem lives; the hosted lane reads it at `true` (`PlainCode`). A closure lemma holds at
+either flag, so it is stated once. -/
+
+/-- The continuation names of plain code: the four compiled continuations, `catchIf`'s handler, the
+finalizer name, the two continuations a finalizer runs under, and a context bracket's names. -/
+def PlainNameIn (context : Bool) : EffName → Bool
   | .cont _ | .caught _ | .caughtError _ | .onValue _ | .onCause _ | .fin _ | .restore _ | .merge _ => true
+  | .provideMask _ (.program _) | .updateThen _ (.program _) _
+  | .bodyThen (.program _) _ _ | .serviceLookup _ => context
   | _ => false
 
 /-- **A host call** as the compile writes it: `asyncRoute`'s external arm, an external
@@ -155,71 +162,104 @@ def IsCall : NCode → Bool
   | _ => false
 
 /-- The primitives a program of the fragment compiles to, and the hooks answer with: a host
-call among them. -/
-def ContextFreeCode : NCode → Bool
-  | Prim.success _ => true
-  | Prim.failure _ => true
-  | Prim.yieldableError _ => true
-  | Prim.sync (EffThunk.pure _) => true
-  | Prim.sync (EffThunk.op _) => true
-  | Prim.suspend (EffThunk.body _) => true
-  | Prim.onSuccess b n => ContextFreeCode b && ContextFreeName n
-  | Prim.onFailure b n => ContextFreeCode b && ContextFreeName n
-  | Prim.onSuccessAndFailure b n₁ n₂ => ContextFreeCode b && (ContextFreeName n₁ && ContextFreeName n₂)
-  | Prim.exitFrame b => ContextFreeCode b
-  | Prim.onExit b (EffName.fin _) false => ContextFreeCode b
-  | Prim.whileLoop (EffName.loop _) _ => true
-  | Prim.async n w c => IsCall (Prim.async n w c)
+call among them. Regions are source programs. -/
+def PlainCodeIn (context : Bool) : NCode → Bool
+  | .success _ | .failure _ | .yieldableError _ => true
+  | .sync (.pure _) | .sync (.op _) | .suspend (.body _) => true
+  | .onSuccess b n | .onFailure b n => PlainCodeIn context b && PlainNameIn context n
+  | .onSuccessAndFailure b n m => PlainCodeIn context b && (PlainNameIn context n && PlainNameIn context m)
+  | .exitFrame b => PlainCodeIn context b
+  | .onExit b (.fin _) false => PlainCodeIn context b
+  | .onExit b (.restoreCtx _) false => context && PlainCodeIn context b
+  | .whileLoop (.loop _) _ => true
+  | .async n w c => IsCall (.async n w c)
+  | .withFiber (.act _) | .withFiber .getCtx | .withFiber .captureMask
+  | .withFiber (.provideMasked _ (.program _) _)
+  | .withFiber (.restoreRegion (.program _) _) | .withFiber (.setCtx _) => context
   | _ => false
 
-/-- The frames a straight-line program pushes, and the restoring frame a mask leaves. -/
-def ContextFreeFrame : NCode → Bool
-  | Prim.onSuccess b n => ContextFreeCode b && ContextFreeName n
-  | Prim.onFailure b n => ContextFreeCode b && ContextFreeName n
-  | Prim.onSuccessAndFailure b n₁ n₂ => ContextFreeCode b && (ContextFreeName n₁ && ContextFreeName n₂)
-  | Prim.exitFrame b => ContextFreeCode b
-  | Prim.onExit b (EffName.fin _) false => ContextFreeCode b
-  | Prim.setInterruptible true => true
-  | Prim.whileLoop (EffName.loop _) _ => true
+/-- The frames plain code pushes, and the restoring frame a mask leaves; with `context`, either
+mask flag and the yield wrapper. -/
+def PlainFrameIn (context : Bool) : NCode → Bool
+  | .onSuccess b n | .onFailure b n => PlainCodeIn context b && PlainNameIn context n
+  | .onSuccessAndFailure b n m => PlainCodeIn context b && (PlainNameIn context n && PlainNameIn context m)
+  | .exitFrame b => PlainCodeIn context b
+  | .onExit b (.fin _) false => PlainCodeIn context b
+  | .onExit b (.restoreCtx _) false => context && PlainCodeIn context b
+  | .setInterruptible flag => flag || context
+  | .whileLoop (.loop _) _ => true
+  | .onSuccessConst (.yieldNowWith 0) saved => context && PlainCodeIn context saved
   | _ => false
-
-/-- A plain finalizer frame has the compiled finalizer name and is uninterruptible. -/
-theorem plainFrame_onExit {b : NCode} {n : EffName} {flag : Bool}
-    (h : ContextFreeFrame (Prim.onExit b n flag) = true) :
-    ∃ p, n = .fin p ∧ flag = false ∧ ContextFreeCode b = true := by
-  cases n <;> cases flag <;> simp only [ContextFreeFrame, Bool.false_eq_true] at h
-  exact ⟨_, rfl, rfl, h⟩
-
-theorem plainCode_onExit {b : NCode} {n : EffName} {flag : Bool}
-    (h : ContextFreeCode (Prim.onExit b n flag) = true) :
-    ∃ p, n = .fin p ∧ flag = false ∧ ContextFreeCode b = true := by
-  cases n <;> cases flag <;> simp only [ContextFreeCode, Bool.false_eq_true] at h
-  exact ⟨_, rfl, rfl, h⟩
 
 /-- A stack of plain frames. -/
-def ContextFreeStack (K : List NCode) : Prop := ∀ f ∈ K, ContextFreeFrame f = true
+def PlainStackIn (context : Bool) (K : List NCode) : Prop := ∀ f ∈ K, PlainFrameIn context f = true
 
-theorem ContextFreeStack.nil : ContextFreeStack [] := fun _ h => by simp only [List.not_mem_nil] at h
+/-- The root's resolver and suspended-body hook always produce plain code, its actions read the
+context at most, and it holds no native scoped interception. -/
+structure PlainHooksIn (context : Bool) (root : NativeEff) : Prop where
+  resolve : ∀ q, PlainCodeIn context (resolve root q) = true
+  suspend : ∀ q, PlainCodeIn context (suspendBodyAt root (EffThunk.body q)) = true
+  action : ∀ p, actionAt root p = none ∨ actionAt root p = some WithFiberAction.getContext
+  noScoped : ∀ (p : Point) (body : NativeEff), Node.at_ (.eff root) p.path ≠ some (.eff (.scoped body))
 
-theorem ContextFreeStack.cons {f : NCode} {K : List NCode} (hf : ContextFreeFrame f = true)
-    (hK : ContextFreeStack K) : ContextFreeStack (f :: K) := by
+/-- Plain code without a context operation: the fragment of the progress theorem. -/
+abbrev ContextFreeCode (code : NCode) : Bool := PlainCodeIn false code
+/-- `ContextFreeCode`, of a frame. -/
+abbrev ContextFreeFrame (frame : NCode) : Bool := PlainFrameIn false frame
+/-- `ContextFreeCode`, of a stack. -/
+abbrev ContextFreeStack (K : List NCode) : Prop := PlainStackIn false K
+/-- `ContextFreeCode`, of the root's hooks. -/
+abbrev ContextFreeHooks (root : NativeEff) : Prop := PlainHooksIn false root
+/-- Plain code of the hosted context lane. It restricts no value, service key or budget. -/
+abbrev PlainCode (code : NCode) : Bool := PlainCodeIn true code
+/-- `PlainCode`, of a frame. -/
+abbrev PlainFrame (frame : NCode) : Bool := PlainFrameIn true frame
+/-- `PlainCode`, of a stack. -/
+abbrev PlainStack (K : List NCode) : Prop := PlainStackIn true K
+/-- `PlainCode`, of the root's hooks. -/
+abbrev PlainHooks (root : NativeEff) : Prop := PlainHooksIn true root
+
+variable {context : Bool}
+
+theorem PlainStackIn.nil : PlainStackIn context [] := fun _ h => by simp only [List.not_mem_nil] at h
+
+theorem PlainStackIn.cons {f : NCode} {K : List NCode} (hf : PlainFrameIn context f = true)
+    (hK : PlainStackIn context K) : PlainStackIn context (f :: K) := by
   intro g hg
   rcases List.mem_cons.mp hg with rfl | hg
   · exact hf
   · exact hK g hg
 
-theorem ContextFreeStack.head {f : NCode} {K : List NCode} (h : ContextFreeStack (f :: K)) :
-    ContextFreeFrame f = true :=
-  by aesop
+theorem PlainStackIn.head {f : NCode} {K : List NCode} (h : PlainStackIn context (f :: K)) :
+    PlainFrameIn context f = true := h f List.mem_cons_self
 
-theorem ContextFreeStack.tail {f : NCode} {K : List NCode} (h : ContextFreeStack (f :: K)) :
-    ContextFreeStack K := fun g hg => h g (List.mem_cons_of_mem _ hg)
+theorem PlainStackIn.tail {f : NCode} {K : List NCode} (h : PlainStackIn context (f :: K)) :
+    PlainStackIn context K := fun g hg => h g (List.mem_cons_of_mem _ hg)
 
-theorem ContextFreeStack.mask {K : List NCode} (i : Bool) (hK : ContextFreeStack K) :
-    ContextFreeStack (maskStack i K) := by
+theorem PlainStackIn.mask {K : List NCode} (i : Bool) (hK : PlainStackIn context K) :
+    PlainStackIn context (maskStack i K) := by
   cases i
   · exact hK
   · exact hK.cons rfl
+
+/-- A plain finalizer frame has the compiled finalizer name, or a context bracket's, and is
+uninterruptible. Consumer: the finalizer closure. -/
+theorem plainFrame_onExit {b : NCode} {n : EffName} {flag : Bool}
+    (h : PlainFrameIn context (.onExit b n flag) = true) :
+    ((∃ p, n = .fin p) ∨ (context = true ∧ ∃ previous, n = .restoreCtx previous)) ∧ flag = false ∧
+      PlainCodeIn context b = true := by
+  cases n <;> cases flag <;> simp only [PlainFrameIn, Bool.and_eq_true, Bool.false_eq_true] at h
+  · exact ⟨.inl ⟨_, rfl⟩, rfl, h⟩
+  · exact ⟨.inr ⟨h.1, _, rfl⟩, rfl, h.2⟩
+
+/-- `plainFrame_onExit`, of the code that pushes the frame. -/
+theorem plainCode_onExit {b : NCode} {n : EffName} {flag : Bool}
+    (h : PlainCodeIn context (.onExit b n flag) = true) :
+    ((∃ p, n = .fin p) ∨ (context = true ∧ ∃ previous, n = .restoreCtx previous)) ∧ flag = false ∧
+      PlainCodeIn context b = true := by
+  cases n <;> cases flag <;> simp only [PlainCodeIn, Bool.and_eq_true, Bool.false_eq_true] at h
+  · exact ⟨.inl ⟨_, rfl⟩, rfl, h⟩
+  · exact ⟨.inr ⟨h.1, _, rfl⟩, rfl, h.2⟩
 
 /-- Whether a primitive is a `sync`: the one plain shape the loop answers in two commands. -/
 def isSync : NCode → Bool
@@ -279,7 +319,7 @@ theorem plainCode_compileEff : ∀ (e : NativeEff) (p : Point), LoopedRows e = t
     rcases hf : p.fuel with _ | k
     · rw [compileEff_at_zero _ hf]; rfl
     · rw [compileEff_bind a b hf]
-      simp only [ContextFreeCode, ContextFreeName, Bool.and_true]
+      simp only [PlainCodeIn, PlainNameIn, Bool.and_true]
       exact plainCode_compileEff a (p.child 0) (LoopedRows.bind hpl).1
   | .select s d a b, p, _ => by
     rcases hf : p.fuel with _ | k
@@ -296,19 +336,19 @@ theorem plainCode_compileEff : ∀ (e : NativeEff) (p : Point), LoopedRows e = t
     rcases hf : p.fuel with _ | k
     · rw [compileEff_at_zero _ hf]; rfl
     · rw [compileEff_catchCause b h hf]
-      simp only [ContextFreeCode, ContextFreeName, Bool.and_true]
+      simp only [PlainCodeIn, PlainNameIn, Bool.and_true]
       exact plainCode_compileEff b (p.child 0) (LoopedRows.catchCause hpl).1
   | .catchIf t b h, p, hpl => by
     rcases hf : p.fuel with _ | k
     · rw [compileEff_at_zero _ hf]; rfl
     · rw [compileEff_catchIf t b h hf]
-      simp only [ContextFreeCode, ContextFreeName, Bool.and_true]
+      simp only [PlainCodeIn, PlainNameIn, Bool.and_true]
       exact plainCode_compileEff b (p.child 0) (LoopedRows.catchIf hpl).1
   | .matchCause b v c, p, hpl => by
     rcases hf : p.fuel with _ | k
     · rw [compileEff_at_zero _ hf]; rfl
     · rw [compileEff_matchCause b v c hf]
-      simp only [ContextFreeCode, ContextFreeName, Bool.and_true]
+      simp only [PlainCodeIn, PlainNameIn, Bool.and_true]
       exact plainCode_compileEff b (p.child 0) (LoopedRows.matchCause hpl).1
   | .onExit b f, p, hpl => by
     rcases hf : p.fuel with _ | k
@@ -364,13 +404,6 @@ theorem plain_at : ∀ (path : List Nat) (n : Node NativeOp) (e : NativeEff), No
         · exact child_plain hn hc
         all_goals simp [NodePlain] at hn
       exact plain_at rest m e hm h
-
-/-- The root's resolver and suspended-body hook always produce plain code. -/
-structure ContextFreeHooks (root : NativeEff) : Prop where
-  resolve : ∀ q, ContextFreeCode (resolve root q) = true
-  suspend : ∀ q, ContextFreeCode (suspendBodyAt root (EffThunk.body q)) = true
-  action : ∀ p, actionAt root p = none ∨ actionAt root p = some WithFiberAction.getContext
-  noScoped : ∀ (p : Point) (body : NativeEff), Node.at_ (.eff root) p.path ≠ some (.eff (.scoped body))
 
 private theorem loopedRows_plainCode_resolve {root : NativeEff} (hroot : LoopedRows root = true) (q : Point) :
     ContextFreeCode (resolve root q) = true := by
@@ -470,83 +503,42 @@ theorem ContextFreeHooks.of_loopedRows {root : NativeEff} (hroot : LoopedRows ro
     have he := plain_at p.path (.eff root) (.scoped body) hroot h
     exact Bool.noConfusion he
 
-/-! ### Plain code for the context-aware receipt lane
+/-- A name plain at either flag is plain in the context lane. A step of `PlainHooksIn.toPlain`. -/
+theorem PlainNameIn.toPlain {n : EffName} (h : PlainNameIn context n = true) : PlainNameIn true n = true := by
+  cases context with
+  | true => exact h
+  | false =>
+    unfold PlainNameIn at h ⊢
+    split at h <;> cases h <;> rfl
 
-The context-free predicates above retain the old progress lane. These predicates
-admit the context family without restricting values, service keys or budgets.
--/
-
-/-- The continuation names admitted by the hosted context lane. -/
-def PlainName : EffName → Bool
-  | .cont _ | .caught _ | .caughtError _ | .onValue _ | .onCause _ | .fin _ | .restore _ | .merge _ => true
-  | .provideMask _ (.program _) | .updateThen _ (.program _) _
-  | .bodyThen (.program _) _ _ | .serviceLookup _ => true
-  | _ => false
-
-/-- The local code of the hosted context lane. Regions are source programs. -/
-def PlainCode : NCode → Bool
-  | .success _ | .failure _ | .yieldableError _ => true
-  | .sync (.pure _) | .sync (.op _) | .suspend (.body _) => true
-  | .onSuccess b n | .onFailure b n => PlainCode b && PlainName n
-  | .onSuccessAndFailure b n m => PlainCode b && (PlainName n && PlainName m)
-  | .exitFrame b => PlainCode b
-  | .onExit b (.fin _) false => PlainCode b
-  | .onExit b (.restoreCtx _) false => PlainCode b
-  | .whileLoop (.loop _) _ => true
-  | .async n w c => IsCall (.async n w c)
-  | .withFiber (.act _) | .withFiber .getCtx | .withFiber .captureMask
-  | .withFiber (.provideMasked _ (.program _) _)
-  | .withFiber (.restoreRegion (.program _) _) | .withFiber (.setCtx _) => true
-  | _ => false
-
-/-- Frames of the context lane, including both physical mask flags and yield wrappers. -/
-def PlainFrame : NCode → Bool
-  | .onSuccess b n | .onFailure b n => PlainCode b && PlainName n
-  | .onSuccessAndFailure b n m => PlainCode b && (PlainName n && PlainName m)
-  | .exitFrame b => PlainCode b
-  | .onExit b (.fin _) false => PlainCode b
-  | .onExit b (.restoreCtx _) false => PlainCode b
-  | .setInterruptible _ | .whileLoop (.loop _) _ => true
-  | .onSuccessConst (.yieldNowWith 0) saved => PlainCode saved
-  | _ => false
-
-/-- Every frame in the context-aware stack is plain. -/
-def PlainStack (K : List NCode) : Prop := ∀ f ∈ K, PlainFrame f = true
-
-/-- Root hooks of the context lane. The native scoped interception stays excluded. -/
-structure PlainHooks (root : NativeEff) : Prop where
-  resolve : ∀ q, PlainCode (resolve root q) = true
-  suspend : ∀ q, PlainCode (suspendBodyAt root (.body q)) = true
-  action : ∀ p, actionAt root p = none ∨ actionAt root p = some WithFiberAction.getContext
-  noScoped : ∀ (p : Point) (body : NativeEff),
-    Node.at_ (.eff root) p.path ≠ some (.eff (.scoped body))
-
-/-- Step of rows-block-host/R6; consumer: the code and frame adapters. -/
-theorem ContextFreeName.toPlain {n : EffName} (h : ContextFreeName n = true) :
-    PlainName n = true := by
-  cases n <;> simp only [ContextFreeName, PlainName, Bool.false_eq_true] at h ⊢
-
-/-- Step of rows-block-host/R6; consumer: the legacy-to-context adapters. -/
+/-- Code plain at either flag is plain in the context lane. Consumers: `PlainHooksIn.toPlain`, and
+`drive_seg`, which runs context-free code by the context lane's commands. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem ContextFreeCode.toPlain {cur : NCode} (h : ContextFreeCode cur = true) :
-    PlainCode cur = true := by
-  fun_induction ContextFreeCode cur
-  all_goals simp only [PlainCode, Bool.and_eq_true, Bool.false_eq_true] at *
-  all_goals aesop (add safe forward [ContextFreeName.toPlain])
+theorem PlainCodeIn.toPlain {cur : NCode} (h : PlainCodeIn context cur = true) : PlainCode cur = true := by
+  cases context with
+  | true => exact h
+  | false =>
+    fun_induction PlainCodeIn false cur
+    all_goals simp only [PlainCodeIn, Bool.and_eq_true, Bool.false_eq_true] at *
+    all_goals aesop (add safe forward [PlainNameIn.toPlain])
 
-/-- Step of rows-block-host/R6; consumer: the legacy-to-context adapters. -/
+/-- `PlainCodeIn.toPlain`, of a stack. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem ContextFreeFrame.toPlain {fr : NCode} (h : ContextFreeFrame fr = true) :
-    PlainFrame fr = true := by
-  cases fr
-  all_goals simp only [ContextFreeFrame, PlainFrame, Bool.and_eq_true, Bool.false_eq_true] at *
-  all_goals aesop (add safe forward [ContextFreeName.toPlain, ContextFreeCode.toPlain])
+theorem PlainStackIn.toPlain {K : List NCode} (hK : PlainStackIn context K) : PlainStack K := by
+  cases context with
+  | true => exact hK
+  | false =>
+    intro fr hfr
+    have h := hK fr hfr
+    cases fr
+    all_goals simp only [PlainFrameIn, Bool.and_eq_true, Bool.false_eq_true] at *
+    all_goals aesop (add safe forward [PlainNameIn.toPlain, PlainCodeIn.toPlain])
 
-/-- Step of rows-block-host/R6; consumer: the context-aware looped-row adapter. -/
+/-- `PlainCodeIn.toPlain`, of the root's hooks. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem ContextFreeHooks.toPlain {root : NativeEff} (h : ContextFreeHooks root) : PlainHooks root where
-  resolve q := ContextFreeCode.toPlain (h.resolve q)
-  suspend q := ContextFreeCode.toPlain (h.suspend q)
+theorem PlainHooksIn.toPlain {root : NativeEff} (h : PlainHooksIn context root) : PlainHooks root where
+  resolve q := PlainCodeIn.toPlain (h.resolve q)
+  suspend q := PlainCodeIn.toPlain (h.suspend q)
   action := h.action
   noScoped := h.noScoped
 
@@ -554,53 +546,6 @@ theorem ContextFreeHooks.toPlain {root : NativeEff} (h : ContextFreeHooks root) 
 @[semantics "translation-simulation" (requirement := R6)]
 theorem PlainHooks.of_loopedRows {root : NativeEff} (h : LoopedRows root = true) : PlainHooks root :=
   (ContextFreeHooks.of_loopedRows h).toPlain
-
-/-- The resolver hook answers plain code. Consumer: the hosted step closure. -/
-theorem plainCode_resolve {root : NativeEff} (hroot : ContextFreeHooks root) (q : Point) :
-    ContextFreeCode (resolve root q) = true := hroot.resolve q
-
-/-- The suspension hook answers plain code. Consumer: the hosted step closure. -/
-theorem plainCode_suspendBodyAt {root : NativeEff} (hroot : ContextFreeHooks root) (q : Point) :
-    ContextFreeCode (suspendBodyAt root (EffThunk.body q)) = true := hroot.suspend q
-
-theorem plainCode_ofExit (ex : ExitV) : ContextFreeCode (Prim.ofExit ex) = true := by
-  cases ex <;> rfl
-
-/-- `catchIf`'s handler answers its compiled handler at a represented, selected failure, and
-the failure itself otherwise. -/
-theorem plainCode_contEOf_caughtError {root : NativeEff} (hroot : ContextFreeHooks root)
-    (p : Point) (c : CauseV) : ContextFreeCode (contEOf root (EffName.caughtError p) c) = true := by
-  simp only [contEOf]
-  split
-  · split
-    · exact plainCode_resolve hroot _
-    · rfl
-  · rfl
-
-/-- Fresh source callbacks still answer plain code at any captured point. -/
-theorem plainCode_contAAt {root : NativeEff} (hroot : ContextFreeHooks root) {n : EffName}
-    (hn : ContextFreeName n = true) (v : Val) : ContextFreeCode ((interpAt root []).contA n v) = true := by
-  cases n <;> simp only [ContextFreeName, Bool.false_eq_true] at hn
-  case cont p => exact plainCode_resolve hroot _
-  case caught p => rfl
-  case caughtError p => rfl
-  case onValue p => exact plainCode_resolve hroot _
-  case onCause p => rfl
-  case fin p => rfl
-  case restore ex => exact plainCode_ofExit _
-  case merge ex => exact plainCode_ofExit _
-
-theorem plainCode_contEAt {root : NativeEff} (hroot : ContextFreeHooks root) {n : EffName}
-    (hn : ContextFreeName n = true) (c : CauseV) : ContextFreeCode ((interpAt root []).contE n c) = true := by
-  cases n <;> simp only [ContextFreeName, Bool.false_eq_true] at hn
-  case cont p => rfl
-  case caught p => exact plainCode_resolve hroot _
-  case caughtError p => exact plainCode_contEOf_caughtError hroot _ _
-  case onValue p => rfl
-  case onCause p => exact plainCode_resolve hroot _
-  case fin p => rfl
-  case restore ex => exact plainCode_ofExit _
-  case merge ex => exact plainCode_ofExit _
 
 /-! ### The local step, by the shape of the current primitive -/
 
@@ -653,222 +598,12 @@ theorem eq_async_of_isCall {cur : NCode} (h : IsCall cur = true) :
   | async n w c => exact ⟨n, w, c, rfl⟩
   | _ => simp only [IsCall, Bool.false_eq_true] at h
 
-/-- A fiber whose local step finishes is at no host call. -/
-theorem isCall_false_of_finished {root : NativeEff} {cur : NCode} {K : List NCode} {i : Bool}
-    {s : Stores} {ex : ExitV} {s' : Stores}
-    (h : localStep root (fiberOf cur K i) s = .finished ex s') : IsCall cur = false := by
-  cases hc : IsCall cur
-  · rfl
-  · obtain ⟨n', w, c, rfl⟩ := eq_async_of_isCall hc
-    rw [localStep_async] at h
-    cases h
-
 /-! ### A loop's decisions are plain -/
-
-theorem plainCode_loopFinishAt (root : NativeEff) (q : Point) (c : Val) :
-    ContextFreeCode (loopFinishAt root q c) = true := by
-  unfold loopFinishAt
-  split
-  · split <;> rfl
-  · rfl
-
-/-- What a loop does next is plain code either way: the body resolved at the loop's child, or
-a finishing exit. -/
-theorem plainCode_loopNextAt {root : NativeEff} (hroot : ContextFreeHooks root) (q : Point)
-    (c : Val) : ContextFreeCode (loopNextAt root q c).code = true := by
-  unfold loopNextAt
-  split
-  · split
-    · exact plainCode_resolve hroot _
-    · exact plainCode_loopFinishAt root q c
-    · rfl
-  · rfl
-
-theorem plainCode_loopResumeAt {root : NativeEff} (hroot : ContextFreeHooks root) (q : Point)
-    (c v : Val) : ContextFreeCode (loopResumeAt root q c v).code = true := by
-  unfold loopResumeAt
-  split
-  · split
-    · exact plainCode_loopNextAt hroot q _
-    · rfl
-  · rfl
-
-/-- Where a loop's decision leaves the fiber is a plain fiber over a plain stack. -/
-theorem enter_plain (q : Point) (K : List NCode) (i : Bool)
-    (ln : LoopNext Val NCode) (hcode : ContextFreeCode ln.code = true) (hK : ContextFreeStack K) :
-    ∃ cur' K' i', enter q K i ln = fiberOf cur' K' i' ∧ ContextFreeCode cur' = true ∧ ContextFreeStack K' := by
-  cases ln with
-  | «continue» next body => exact ⟨_, _, _, rfl, hcode, hK.cons rfl⟩
-  | finish code => exact ⟨_, _, _, rfl, hcode, hK⟩
 
 /-! ### The local step keeps the fiber plain -/
 
-set_option linter.unusedSimpArgs false in
-theorem localStep_success_plain {root : NativeEff} (hroot : ContextFreeHooks root)
-    (v : Val) (K : List NCode) (i : Bool) (s : Stores) (fr' : NFiber) (s' : Stores)
-    (hK : ContextFreeStack K)
-    (h : localStep root (fiberOf (Prim.success v) K i) s = .running fr' s') :
-      ∃ cur' K' i', fr' = fiberOf cur' K' i' ∧ ContextFreeCode cur' = true ∧ ContextFreeStack K' := by
-  induction K generalizing i with
-  | nil =>
-    have he := step_exit_empty root (Exit.success v) i s
-    simp only [Prim.ofExit] at he
-    rw [he] at h
-    cases h
-  | cons f K ih =>
-    have hf := hK.head
-    have hK' := hK.tail
-    cases f <;> simp only [ContextFreeFrame, Bool.and_eq_true, Bool.false_eq_true] at hf
-    · rw [step_success_onSuccess] at h
-      cases h
-      exact ⟨_, _, _, rfl, plainCode_contAAt hroot hf.2 v, hK'⟩
-    · rw [step_success_pass_onFailure] at h
-      exact ih i hK' h
-    · rw [step_success_onSuccessAndFailure] at h
-      cases h
-      exact ⟨_, _, _, rfl, plainCode_contAAt hroot hf.2.1 v, hK'⟩
-    · rw [step_success_exitFrame] at h
-      cases h
-      exact ⟨_, _, _, rfl, rfl, hK'⟩
-    · next b n flag =>
-      obtain ⟨p, rfl, rfl, _⟩ := plainFrame_onExit hf
-      have hm := step_ofExit_onExit root (Exit.success v) b p K i s
-      simp only [Prim.ofExit] at hm
-      rw [hm] at h
-      cases h
-      refine ⟨_, _, _, rfl, ?_, hK'.mask i⟩
-      simp only [finalizerCode, ContextFreeCode, ContextFreeName, plainCode_resolve hroot, interpAt, interpOf,
-        Bool.true_and, Bool.and_true]
-    · next flag =>
-      cases flag <;> simp only [ContextFreeFrame, Bool.false_eq_true] at hf
-      rw [step_success_pass_setInterruptible (flag := true)] at h
-      exact ih true hK' h
-    · next loop cursor =>
-      cases loop <;> simp only [ContextFreeFrame, Bool.false_eq_true] at hf
-      next q =>
-      rw [step_success_enter_at root q cursor v K i s] at h
-      cases h
-      exact enter_plain q K i _ (plainCode_loopResumeAt hroot _ cursor v) hK'
-
-set_option linter.unusedSimpArgs false in
-theorem localStep_failure_plain {root : NativeEff} (hroot : ContextFreeHooks root)
-    (c : CauseV) (K : List NCode) (i : Bool) (s : Stores) (fr' : NFiber) (s' : Stores)
-    (hK : ContextFreeStack K)
-    (h : localStep root (fiberOf (Prim.failure c) K i) s = .running fr' s') :
-      ∃ cur' K' i', fr' = fiberOf cur' K' i' ∧ ContextFreeCode cur' = true ∧ ContextFreeStack K' := by
-  induction K generalizing i with
-  | nil =>
-    have he := step_exit_empty root (Exit.failure c) i s
-    simp only [Prim.ofExit] at he
-    rw [he] at h
-    cases h
-  | cons f K ih =>
-    have hf := hK.head
-    have hK' := hK.tail
-    cases f <;> simp only [ContextFreeFrame, Bool.and_eq_true, Bool.false_eq_true] at hf
-    · rw [step_failure_pass_onSuccess] at h
-      exact ih i hK' h
-    · rw [step_failure_onFailure] at h
-      cases h
-      exact ⟨_, _, _, rfl, plainCode_contEAt hroot hf.2 c, hK'⟩
-    · rw [step_failure_onSuccessAndFailure] at h
-      cases h
-      exact ⟨_, _, _, rfl, plainCode_contEAt hroot hf.2.2 c, hK'⟩
-    · rw [step_failure_exitFrame] at h
-      cases h
-      exact ⟨_, _, _, rfl, rfl, hK'⟩
-    · next b n flag =>
-      obtain ⟨p, rfl, rfl, _⟩ := plainFrame_onExit hf
-      have hm := step_ofExit_onExit root (Exit.failure c) b p K i s
-      simp only [Prim.ofExit] at hm
-      rw [hm] at h
-      cases h
-      refine ⟨_, _, _, rfl, ?_, hK'.mask i⟩
-      simp only [finalizerCode, ContextFreeCode, ContextFreeName, plainCode_resolve hroot, interpAt, interpOf,
-        Bool.true_and, Bool.and_true]
-    · next flag =>
-      cases flag <;> simp only [ContextFreeFrame, Bool.false_eq_true] at hf
-      rw [step_failure_pass_setInterruptible (flag := true)] at h
-      exact ih true hK' h
-    · next loop cursor =>
-      cases loop <;> simp only [ContextFreeFrame, Bool.false_eq_true] at hf
-      next q =>
-      rw [step_failure_pass_whileLoop] at h
-      exact ih i hK' h
-
 -- The `ContextFreeFrame` argument is spent in some branches of the frame case split and not in
 -- others; the linter reports the latter.
-set_option linter.unusedSimpArgs false in
-theorem localStep_plain {root : NativeEff} (hroot : ContextFreeHooks root) :
-    ∀ (cur : NCode) (K : List NCode) (i : Bool) (s : Stores) (fr' : NFiber) (s' : Stores),
-      ContextFreeCode cur = true → ContextFreeStack K →
-      localStep root (fiberOf cur K i) s = .running fr' s' →
-      ∃ cur' K' i', fr' = fiberOf cur' K' i' ∧ ContextFreeCode cur' = true ∧ ContextFreeStack K' := by
-  intro cur K i s fr' s' hpl hK h
-  cases cur with
-  | success v =>
-    exact localStep_success_plain hroot v K i s fr' s' hK h
-  | failure c =>
-    exact localStep_failure_plain hroot c K i s fr' s' hK h
-  | yieldableError e =>
-    rw [step_yieldableError] at h
-    cases h
-    exact ⟨_, _, _, rfl, rfl, hK⟩
-  | sync thunk =>
-    cases thunk <;> simp only [ContextFreeCode, Bool.false_eq_true] at hpl
-    · rw [step_sync_pure] at h
-      cases h
-      exact ⟨_, _, _, rfl, rfl, hK⟩
-    · rw [step_sync_op] at h
-      rcases hso : syncOpStep _ s with _ | ⟨s₁, v⟩ <;> rw [hso] at h
-      · cases h
-        exact ⟨_, _, _, rfl, rfl, hK⟩
-      · cases h
-        exact ⟨_, _, _, rfl, rfl, hK⟩
-  | suspend thunk =>
-    cases thunk <;> simp only [ContextFreeCode, Bool.false_eq_true] at hpl
-    rw [step_suspend] at h
-    cases h
-    exact ⟨_, _, _, rfl, plainCode_suspendBodyAt hroot _, hK⟩
-  | onSuccess b n =>
-    rw [step_push_onSuccess] at h
-    cases h
-    simp only [ContextFreeCode, Bool.and_eq_true] at hpl
-    exact ⟨_, _, _, rfl, hpl.1, hK.cons (by simp only [ContextFreeFrame, hpl.1, hpl.2, Bool.and_self])⟩
-  | onFailure b n =>
-    rw [step_push_onFailure] at h
-    cases h
-    simp only [ContextFreeCode, Bool.and_eq_true] at hpl
-    exact ⟨_, _, _, rfl, hpl.1, hK.cons (by simp only [ContextFreeFrame, hpl.1, hpl.2, Bool.and_self])⟩
-  | onSuccessAndFailure b n₁ n₂ =>
-    rw [step_push_onSuccessAndFailure] at h
-    cases h
-    simp only [ContextFreeCode, Bool.and_eq_true] at hpl
-    exact ⟨_, _, _, rfl, hpl.1, hK.cons (by simp only [ContextFreeFrame, hpl.1, hpl.2.1, hpl.2.2, Bool.and_self])⟩
-  | exitFrame b =>
-    rw [step_push_exitFrame] at h
-    cases h
-    exact ⟨_, _, _, rfl, hpl, hK.cons hpl⟩
-  | onExit b n flag =>
-    obtain ⟨p, rfl, rfl, hb⟩ := plainCode_onExit hpl
-    rw [step_push_onExit] at h
-    cases h
-    exact ⟨_, _, _, rfl, hb, hK.cons hb⟩
-  | whileLoop loop cursor =>
-    cases loop <;> simp only [ContextFreeCode, Bool.false_eq_true] at hpl
-    next q =>
-    rw [step_whileLoop_enter_at root q cursor K i s] at h
-    cases h
-    exact enter_plain q K i _ (plainCode_loopNextAt hroot _ cursor) hK
-  | async n w c =>
-    -- a host call: the self-loop
-    rw [localStep_async] at h
-    cases h
-    exact ⟨_, _, _, rfl, hpl, hK⟩
-  | withFiber _ | iterator _ _ | setInterruptible _
-  | yieldNowWith _ | asyncFinalizer _ | onSuccessConst _ _ =>
-    simp only [ContextFreeCode, Bool.false_eq_true] at hpl
-
 /-! ### The live context of the hosted local step
 
 Concept: translation-simulation. Claim: rows-block-host/R6.
@@ -1313,11 +1048,11 @@ theorem parkOf_sync (root : NativeEff) (thunk : EffThunk) :
     (interpAt root []).parkOf (Prim.sync thunk) = none :=
   by aesop
 
-theorem parkOf_plain (root : NativeEff) {cur : NCode} (h : ContextFreeCode cur = true) :
+theorem parkOf_plain (root : NativeEff) {cur : NCode} (h : PlainCodeIn context cur = true) :
     (interpAt root []).parkOf cur = none := by
   cases cur with
   | suspend thunk =>
-    cases thunk <;> simp only [ContextFreeCode, Bool.false_eq_true] at h
+    cases thunk <;> simp only [PlainCodeIn, Bool.false_eq_true] at h
     rfl
   | _ => rfl
 
@@ -1341,13 +1076,13 @@ theorem evaluatePrim_success (root : NativeEff) (m : Api.Machine) (f : NRunFiber
     (hcur : f.frame.current = Prim.success v) :
     evaluatePrim (interpAt root []) m f false =
       evaluatePrim.finalizerOr (interpAt root []) m f false (Exit.success v) := by
-  simp only [evaluatePrim, hcur, parkOf_plain root (cur := Prim.success v) rfl]
+  simp only [evaluatePrim, hcur, parkOf_plain (context := true) root (cur := Prim.success v) rfl]
 
 theorem evaluatePrim_failure (root : NativeEff) (m : Api.Machine) (f : NRunFiber) (c : CauseV)
     (hcur : f.frame.current = Prim.failure c) :
     evaluatePrim (interpAt root []) m f false =
       evaluatePrim.finalizerOr (interpAt root []) m f false (Exit.failure c) := by
-  simp only [evaluatePrim, hcur, parkOf_plain root (cur := Prim.failure c) rfl]
+  simp only [evaluatePrim, hcur, parkOf_plain (context := true) root (cur := Prim.failure c) rfl]
 
 theorem evaluatePrim_sync_op (root : NativeEff) (m : Api.Machine) (f : NRunFiber) (o : SyncOp)
     (s₁ : Stores) (v : Val) (hcur : f.frame.current = Prim.sync (EffThunk.op o))
@@ -1442,11 +1177,12 @@ def iterOfC (m : Api.Machine) (f : NRunFiber) (ev : NTrace)
 /-- On a plain fiber whose current primitive is not a `sync`, `evaluatePrim` is the local
 step: the frame machine's step, or — for an exit meeting an `onExit` frame — the finalizer
 program under the mask, exactly as `exitFrom` spells it. -/
-theorem evaluatePrim_localStep (root : NativeEff) (m : Api.Machine) (cur : NCode)
-    (K : List NCode) (i : Bool) (k : Nat) (hpl : ContextFreeCode cur = true)
-    (hns : ∀ t, cur ≠ Prim.sync t) (hnc : IsCall cur = false) :
-    ∃ ev, evaluatePrim (interpAt root []) m (fiberAt (fiberOf cur K i) k) false =
-      iterOf m (fiberAt (fiberOf cur K i) k) ev (localStep root (fiberOf cur K i) m.state) := by
+theorem evaluatePrim_step (root : NativeEff) (m : Api.Machine) (cur : NCode)
+    (K : List NCode) (i : Bool) (k : Nat) (ctx : Ctx) (hpl : PlainCode cur = true)
+    (hnw : ∀ thunk, cur ≠ Prim.withFiber thunk) (hns : ∀ t, cur ≠ Prim.sync t)
+    (hnc : IsCall cur = false) :
+    ∃ ev, evaluatePrim (interpAt root []) m (fiberAt (fiberOf cur K i) k ctx) false =
+      iterOf m (fiberAt (fiberOf cur K i) k ctx) ev (localStep root (fiberOf cur K i) m.state) := by
   cases cur with
   | success v =>
     rw [evaluatePrim_success root m _ v rfl, localStep_success]
@@ -1505,69 +1241,10 @@ theorem evaluatePrim_localStep (root : NativeEff) (m : Api.Machine) (cur : NCode
         (fun _ h => by cases h) (fun _ h => by cases h)]
     rcases ((fiberOf _ K i).step (primOf root)).1 with _ | _ <;> exact ⟨_, rfl⟩
   | async n w c => cases hpl.symm.trans hnc
-  | _ => simp only [ContextFreeCode, Bool.false_eq_true] at hpl
+  | withFiber thunk => exact absurd rfl (hnw thunk)
+  | _ => simp only [PlainCodeIn, Bool.false_eq_true] at hpl
 
 /-! ### The native scope protocol does not intercept the plain run -/
-
-/-- A plain stack cannot answer with the scoped callback name. Restoring mask
-frames are passed using the same pop equations as the local run. -/
-theorem popOf_plain_not_scoped (cur : NCode) (K : List NCode) (i : Bool)
-    (hK : ContextFreeStack K) (ex : ExitV) (body : NCode) (previous : Ctx) (scope : Nat)
-    (flag : Bool) :
-    (popOf (fiberOf cur K i) ex).answer ≠
-      ContAnswer.frame (Prim.onExit body (EffName.scopedExit previous scope) flag) := by
-  induction K generalizing i with
-  | nil => cases ex <;> simp only [popOf, FrameFiber.getCont, fiberOf, Bool.not_false, Bool.and_true, ↓reduceIte, FrameFiber.popFrom, ne_eq, reduceCtorEq, not_false_eq_true, Bool.not_true, Bool.and_self]
-  | cons frame K ih =>
-    have hf := hK.head
-    have hK' := hK.tail
-    cases frame <;> simp only [ContextFreeFrame, Bool.and_eq_true, Bool.false_eq_true] at hf
-    · next b n =>
-      cases ex with
-      | success v =>
-        simp only [popOf, FrameFiber.getCont, fiberOf, Bool.not_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte, FrameFiber.popFrom, Prim.answerOf, Prim.ensure, Prim.hasArm, Prim.arms, List.contains_eq_mem, List.mem_cons, List.not_mem_nil, or_false, decide_true, Bool.false_and, List.nil_append, ne_eq, ContAnswer.frame.injEq, reduceCtorEq, not_false_eq_true]
-      | failure c =>
-        change (FrameFiber.popFrom Effect4.Arm.contE true (Prim.onSuccess b n :: K)
-          (fiberOf cur [] i)).answer ≠ _
-        rw [(popFrom_pass Effect4.Arm.contE true _ K cur i rfl rfl).1]
-        exact ih i hK'
-    · next b n =>
-      cases ex with
-      | success v =>
-        change (FrameFiber.popFrom Effect4.Arm.contA false (Prim.onFailure b n :: K)
-          (fiberOf cur [] i)).answer ≠ _
-        rw [(popFrom_pass Effect4.Arm.contA false _ K cur i rfl rfl).1]
-        exact ih i hK'
-      | failure c =>
-        simp only [popOf, FrameFiber.getCont, fiberOf, Bool.not_true, Bool.and_self, ↓reduceIte, FrameFiber.popFrom, Prim.answerOf, Prim.ensure, Prim.hasArm, Prim.arms, List.contains_eq_mem, List.mem_cons, List.not_mem_nil, or_false, decide_true, FrameFiber.interrupted, Option.isSome_none, Bool.and_false, List.nil_append, ne_eq, ContAnswer.frame.injEq, reduceCtorEq, not_false_eq_true]
-    · cases ex <;>
-        simp only [popOf, FrameFiber.getCont, fiberOf, Bool.not_false, Bool.and_true, ↓reduceIte, FrameFiber.popFrom, Prim.answerOf, Prim.ensure, Prim.hasArm, Prim.arms, List.contains_eq_mem, List.mem_cons, reduceCtorEq, List.not_mem_nil, or_self, or_false, decide_true, FrameFiber.interrupted, Option.isSome_none, Bool.and_false, Bool.and_self, List.nil_append, ne_eq, ContAnswer.frame.injEq, not_false_eq_true, Bool.not_true, or_true]
-    · cases ex <;>
-        simp only [popOf, FrameFiber.getCont, fiberOf, Bool.not_false, Bool.and_true, ↓reduceIte, FrameFiber.popFrom, Prim.answerOf, Prim.ensure, Prim.hasArm, Prim.arms, List.contains_eq_mem, List.mem_cons, reduceCtorEq, List.not_mem_nil, or_self, or_false, decide_true, FrameFiber.interrupted, Option.isSome_none, Bool.and_false, Bool.and_self, List.nil_append, ne_eq, ContAnswer.frame.injEq, not_false_eq_true, Bool.not_true, or_true]
-    · next b n finalizerFlag =>
-      cases n <;> cases finalizerFlag <;> simp only [Bool.false_eq_true] at hf
-      cases ex <;> cases i <;>
-        simp only [popOf, FrameFiber.getCont, fiberOf, Bool.not_false, Bool.and_true, ↓reduceIte, FrameFiber.popFrom, Prim.answerOf, Prim.ensure, Prim.hasArm, Prim.arms, List.contains_eq_mem, List.mem_cons, reduceCtorEq, List.not_mem_nil, or_self, or_false, decide_true, FrameFiber.interrupted, Option.isSome_none, Bool.and_self, List.nil_append, ne_eq, ContAnswer.frame.injEq, Prim.onExit.injEq, Bool.false_eq, false_and, and_false, not_false_eq_true, List.cons_append, Bool.not_true, or_true, Bool.and_false]
-    · next restoreFlag =>
-      cases restoreFlag <;> simp only [Bool.false_eq_true] at hf
-      cases ex
-      · change (FrameFiber.popFrom Effect4.Arm.contA false (Prim.setInterruptible true :: K)
-          (fiberOf cur [] i)).answer ≠ _
-        rw [(popFrom_pass_setInterruptible Effect4.Arm.contA false K cur i rfl).1]
-        exact ih true hK'
-      · change (FrameFiber.popFrom Effect4.Arm.contE true (Prim.setInterruptible true :: K)
-          (fiberOf cur [] i)).answer ≠ _
-        rw [(popFrom_pass_setInterruptible Effect4.Arm.contE true K cur i rfl).1]
-        exact ih true hK'
-    · next loop cursor =>
-      cases ex with
-      | success v =>
-        simp only [popOf, FrameFiber.getCont, fiberOf, Bool.not_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte, FrameFiber.popFrom, Prim.answerOf, Prim.ensure, Prim.hasArm, Prim.arms, List.contains_eq_mem, List.mem_cons, List.not_mem_nil, or_false, decide_true, Bool.false_and, List.nil_append, ne_eq, ContAnswer.frame.injEq, reduceCtorEq, not_false_eq_true]
-      | failure c =>
-        change (FrameFiber.popFrom Effect4.Arm.contE true (Prim.whileLoop loop cursor :: K)
-          (fiberOf cur [] i)).answer ≠ _
-        rw [(popFrom_pass Effect4.Arm.contE true _ K cur i rfl rfl).1]
-        exact ih i hK'
 
 /-- The native exit adapter is the ordinary evaluator when the actual pop does
 not answer the scoped callback. -/
@@ -1585,73 +1262,7 @@ theorem exitScoped_eq_evaluatePrim (root : NativeEff) (m : Api.Machine)
     exact False.elim (h body previous scope flag hpop)
   · rfl
 
-/-- Plain code and a plain stack exclude both native scoped entry and exit.
-The construction view remains the machine's actual completed-exit view. -/
-theorem evaluateNative_plain (root : NativeEff) (m : Api.Machine) (cur : NCode)
-    (K : List NCode) (i : Bool) (k : Nat) (hpl : ContextFreeCode cur = true) (hK : ContextFreeStack K)
-    (hnc : IsCall cur = false) :
-    evaluateNative root m (fiberAt (fiberOf cur K i) k) false table =
-      evaluatePrim (interpAt root m.completedExits) m (fiberAt (fiberOf cur K i) k) false := by
-  cases cur with
-  | success v =>
-    change exitScoped root m _ false (Exit.success v) = _
-    apply exitScoped_eq_evaluatePrim
-    exact popOf_plain_not_scoped _ K i hK _
-  | failure c =>
-    change exitScoped root m _ false (Exit.failure c) = _
-    apply exitScoped_eq_evaluatePrim
-    exact popOf_plain_not_scoped _ K i hK _
-  | async n w c => cases hpl.symm.trans hnc
-  | withFiber _ => simp only [ContextFreeCode, Bool.false_eq_true] at hpl
-  | _ => rfl
-
-/-- The finished local-step hypothesis itself excludes an answering scoped
-callback; the older stack need not be plain for this equation. -/
-theorem evaluateNative_of_finished (root : NativeEff) (m : Api.Machine) (cur : NCode)
-    (K : List NCode) (i : Bool) (k : Nat) (hpl : ContextFreeCode cur = true)
-    (ex : ExitV) (s' : Stores)
-    (hstep : localStep root (fiberOf cur K i) m.state = .finished ex s') :
-    evaluateNative root m (fiberAt (fiberOf cur K i) k) false table =
-      evaluatePrim (interpAt root m.completedExits) m (fiberAt (fiberOf cur K i) k) false := by
-  cases cur with
-  | success v =>
-    change exitScoped root m _ false (Exit.success v) = _
-    apply exitScoped_eq_evaluatePrim
-    intro body previous scope flag
-    exact exitFrom_finished_not_onExit root _ _ _ ex s' hstep body
-      (EffName.scopedExit previous scope) flag
-  | failure c =>
-    change exitScoped root m _ false (Exit.failure c) = _
-    apply exitScoped_eq_evaluatePrim
-    intro body previous scope flag
-    exact exitFrom_finished_not_onExit root _ _ _ ex s' hstep body
-      (EffName.scopedExit previous scope) flag
-  | async n w c =>
-    rw [localStep_async] at hstep
-    cases hstep
-  | withFiber _ => simp only [ContextFreeCode, Bool.false_eq_true] at hpl
-  | _ => rfl
-
 /-! ### One iteration under the budget: no yield, the primitive evaluated at count `k + 1` -/
-
-theorem iteration_M (root : NativeEff) (cur : NCode) (K : List NCode) (i : Bool) (s : Stores)
-    (k : Nat) (tr : NTrace) (nt : Nat) (hk : k + 1 < defaultBudget) :
-    iteration (evaluator := evaluatorFor root table) (interpOf root table) (M (fiberOf cur K i) s k tr nt) (fiberAt (fiberOf cur K i) k) false =
-      evaluateNative root (M (fiberOf cur K i) s k tr nt)
-        (fiberAt (fiberOf cur K i) (k + 1)) false table := by
-  have hidle : runloopTop (fiberAt (fiberOf cur K i) k) = fiberAt (fiberOf cur K i) k :=
-    runloopTop_idle _ rfl
-  have hcount : countOp (fiberAt (fiberOf cur K i) k) = fiberAt (fiberOf cur K i) (k + 1) := rfl
-  have hno : injectYield (M (fiberOf cur K i) s k tr nt)
-      (countOp (runloopTop (fiberAt (fiberOf cur K i) k))) false = none := by
-    rw [hidle, hcount]
-    apply injectYield_no_verdict
-    rw [yieldVerdict_default _ rfl]
-    exact decide_eq_false (by show ¬ (k + 1 ≥ defaultBudget); omega)
-  unfold iteration
-  dsimp only
-  rw [hno]
-  simp only [FiberEvaluator.evaluate, hidle, hcount]
 
 /-! ### The commands, one local step each -/
 
@@ -1671,186 +1282,6 @@ theorem drive_loop_finished [evaluator : FiberEvaluator EffName EffThunk Val Err
   simp only [hs, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
     driveStep, hf, settle, noEdits, settleOutcome, h]
 
-/-- A store `sync` the store answers: the loop command answers it, then a drain and the
-delivery are owed (`Fibers.lean:836-838`). -/
-theorem drive_loop_sync_op (root : NativeEff) (o : SyncOp) (K : List NCode) (i : Bool)
-    (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (s₁ : Stores) (v : Val)
-    (hk : k + 1 < defaultBudget) (hs : syncOpStep o s = some (s₁, v)) :
-    ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1)
-        (M (fiberOf (Prim.sync (EffThunk.op o)) K i) s k tr nt) (Cmd.loop Api.root false :: rest) =
-      driveState (evaluator := evaluatorFor root table) (interpOf root table) n (M (fiberOf (Prim.success v) K i) s₁ (k + 1) tr' nt)
-        (Cmd.drainDue :: Cmd.deliver Api.root false :: rest) := by
-  refine ⟨tr, fun n => ?_⟩
-  have hit : iteration (evaluator := evaluatorFor root table) (interpOf root table) (M (fiberOf (Prim.sync (EffThunk.op o)) K i) s k tr nt)
-      (fiberAt (fiberOf (Prim.sync (EffThunk.op o)) K i) k) false =
-      ⟨M (fiberOf (Prim.sync (EffThunk.op o)) K i) s₁ k tr nt,
-        fiberAt (fiberOf (Prim.success v) K i) (k + 1), false, Outcome.answered,
-        [Cmd.drainDue], []⟩ := by
-    rw [iteration_M root _ _ _ _ _ _ _ hk]
-    simp only [evaluateNative, fiberAt_frame, fiberOf, M_completedExits]
-    exact evaluatePrim_sync_op root (M (fiberOf (Prim.sync (EffThunk.op o)) K i) s k tr nt)
-      (fiberAt (fiberOf (Prim.sync (EffThunk.op o)) K i) (k + 1)) o s₁ v rfl hs
-  rw [driveState_succ_cons (evaluator := evaluatorFor root table)]
-  simp only [M_stuck, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, driveStep, M_fiber?, hit, settle, settleOutcome]
-  rw [M_update]
-  rfl
-
-/-- A store `sync` the store does not answer: the machine's `unit`, no drain owed. -/
-theorem drive_loop_sync_op_none (root : NativeEff) (o : SyncOp) (K : List NCode) (i : Bool)
-    (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd)
-    (hk : k + 1 < defaultBudget) (hs : syncOpStep o s = none) :
-    ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1)
-        (M (fiberOf (Prim.sync (EffThunk.op o)) K i) s k tr nt) (Cmd.loop Api.root false :: rest) =
-      driveState (evaluator := evaluatorFor root table) (interpOf root table) n (M (fiberOf (Prim.success Val.unit) K i) s (k + 1) tr' nt)
-        (Cmd.deliver Api.root false :: rest) := by
-  refine ⟨tr, fun n => ?_⟩
-  have hit : iteration (evaluator := evaluatorFor root table) (interpOf root table) (M (fiberOf (Prim.sync (EffThunk.op o)) K i) s k tr nt)
-      (fiberAt (fiberOf (Prim.sync (EffThunk.op o)) K i) k) false =
-      ⟨M (fiberOf (Prim.sync (EffThunk.op o)) K i) s k tr nt,
-        fiberAt (fiberOf (Prim.success Val.unit) K i) (k + 1), false, Outcome.answered, [], []⟩ := by
-    rw [iteration_M root _ _ _ _ _ _ _ hk]
-    simp only [evaluateNative, fiberAt_frame, fiberOf, M_completedExits]
-    exact evaluatePrim_sync_op_none root (M (fiberOf (Prim.sync (EffThunk.op o)) K i) s k tr nt)
-      (fiberAt (fiberOf (Prim.sync (EffThunk.op o)) K i) (k + 1)) o rfl hs
-  rw [driveState_succ_cons (evaluator := evaluatorFor root table)]
-  simp only [M_stuck, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, driveStep, M_fiber?, hit, settle, settleOutcome]
-  rw [M_update]
-  rfl
-
-/-- A pure `sync`: the term's value, no drain owed. -/
-theorem drive_loop_sync_pure (root : NativeEff) (p : Point) (K : List NCode) (i : Bool)
-    (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd)
-    (hk : k + 1 < defaultBudget) :
-    ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1)
-        (M (fiberOf (Prim.sync (EffThunk.pure p)) K i) s k tr nt) (Cmd.loop Api.root false :: rest) =
-      driveState (evaluator := evaluatorFor root table) (interpOf root table) n
-        (M (fiberOf (Prim.success (syncValueAt root (EffThunk.pure p))) K i) s (k + 1) tr' nt)
-        (Cmd.deliver Api.root false :: rest) := by
-  refine ⟨tr, fun n => ?_⟩
-  have hit : iteration (evaluator := evaluatorFor root table) (interpOf root table) (M (fiberOf (Prim.sync (EffThunk.pure p)) K i) s k tr nt)
-      (fiberAt (fiberOf (Prim.sync (EffThunk.pure p)) K i) k) false =
-      ⟨M (fiberOf (Prim.sync (EffThunk.pure p)) K i) s k tr nt,
-        fiberAt (fiberOf (Prim.success (syncValueAt root (EffThunk.pure p))) K i) (k + 1), false,
-        Outcome.answered, [], []⟩ := by
-    rw [iteration_M root _ _ _ _ _ _ _ hk]
-    simp only [evaluateNative, fiberAt_frame, fiberOf, M_completedExits]
-    exact evaluatePrim_sync_pure root (M (fiberOf (Prim.sync (EffThunk.pure p)) K i) s k tr nt)
-      (fiberAt (fiberOf (Prim.sync (EffThunk.pure p)) K i) (k + 1)) p rfl
-  rw [driveState_succ_cons (evaluator := evaluatorFor root table)]
-  simp only [M_stuck, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, driveStep, M_fiber?, hit, settle, settleOutcome]
-  rw [M_update]
-  rfl
-
-/-- The local step at the loop, running on: the fiber moves on, the count goes up. -/
-theorem drive_loop_running (root : NativeEff) (cur : NCode) (K : List NCode) (i : Bool)
-    (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (cur₁ : NCode)
-    (K₁ : List NCode) (i₁ : Bool) (hpl : ContextFreeCode cur = true) (hK : ContextFreeStack K)
-    (hns : ∀ t, cur ≠ Prim.sync t) (hnc : IsCall cur = false)
-    (hk : k + 1 < defaultBudget)
-    (hstep : localStep root (fiberOf cur K i) s = .running (fiberOf cur₁ K₁ i₁) s) :
-    ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1) (M (fiberOf cur K i) s k tr nt)
-        (Cmd.loop Api.root false :: rest) =
-      driveState (evaluator := evaluatorFor root table) (interpOf root table) n (M (fiberOf cur₁ K₁ i₁) s (k + 1) tr' nt)
-        (Cmd.loop Api.root false :: rest) := by
-  obtain ⟨ev, hev⟩ :=
-    evaluatePrim_localStep root (M (fiberOf cur K i) s k tr nt) cur K i (k + 1) hpl hns hnc
-  rw [M_state, hstep] at hev
-  have hraw := evaluateNative_plain (table := table) root (M (fiberOf cur K i) s k tr nt)
-    cur K i (k + 1) hpl hK hnc
-  rw [M_completedExits] at hraw
-  have hit : iteration (evaluator := evaluatorFor root table) (interpOf root table) (M (fiberOf cur K i) s k tr nt)
-      (fiberAt (fiberOf cur K i) k) false =
-      ⟨M (fiberOf cur K i) s k (tr ++ ev) nt, fiberAt (fiberOf cur₁ K₁ i₁) (k + 1), false,
-        Outcome.continue_, [], []⟩ := by
-    rw [iteration_M root _ _ _ _ _ _ _ hk, hraw, hev]
-    simp only [iterOf, M_emit]
-    rfl
-  refine ⟨tr ++ ev, fun n => ?_⟩
-  rw [driveState_succ_cons (evaluator := evaluatorFor root table)]
-  simp only [M_stuck, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, driveStep, M_fiber?, hit, settle, settleOutcome]
-  rw [M_update]
-  rfl
-
-/-- The local step at the loop, finishing: the exit path is owed. -/
-theorem drive_loop_finish (root : NativeEff) (cur : NCode) (K : List NCode) (i : Bool)
-    (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (ex : ExitV)
-    (hpl : ContextFreeCode cur = true) (hns : ∀ t, cur ≠ Prim.sync t) (hk : k + 1 < defaultBudget)
-    (hstep : localStep root (fiberOf cur K i) s = .finished ex s) :
-    ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1) (M (fiberOf cur K i) s k tr nt)
-        (Cmd.loop Api.root false :: rest) =
-      driveState (evaluator := evaluatorFor root table) (interpOf root table) n (M (frameExitState (fiberOf cur K i)) s (k + 1) tr' nt)
-        (Cmd.finish Api.root ex :: rest) := by
-  obtain ⟨ev, hev⟩ :=
-    evaluatePrim_localStep root (M (fiberOf cur K i) s k tr nt) cur K i (k + 1) hpl hns
-      (isCall_false_of_finished hstep)
-  rw [M_state, hstep] at hev
-  have hraw := evaluateNative_of_finished (table := table) root (M (fiberOf cur K i) s k tr nt)
-    cur K i (k + 1) hpl ex s hstep
-  rw [M_completedExits] at hraw
-  have hit : iteration (evaluator := evaluatorFor root table) (interpOf root table) (M (fiberOf cur K i) s k tr nt)
-      (fiberAt (fiberOf cur K i) k) false =
-      ⟨M (fiberOf cur K i) s k (tr ++ ev) nt, fiberAt (frameExitState (fiberOf cur K i)) (k + 1), false,
-        Outcome.finished ex, [], []⟩ := by
-    rw [iteration_M root _ _ _ _ _ _ _ hk, hraw, hev]
-    simp only [iterOf, M_emit]
-    rfl
-  refine ⟨tr ++ ev, fun n => ?_⟩
-  rw [drive_loop_finished (evaluator := evaluatorFor root table) _ _ _ _ _ _ rest ex rfl
-    (M_fiber? _ _ _ _ _) (by rw [hit]) (by rw [hit]), hit]
-  rw [M_update]
-  rfl
-
-/-- The delivery of an answered `sync` (`Cmd.deliver`, R2-1): the local step with no loop
-top and no op count. -/
-theorem drive_deliver_running (root : NativeEff) (cur : NCode) (K : List NCode) (i : Bool)
-    (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (cur₁ : NCode)
-    (K₁ : List NCode) (i₁ : Bool) (hpl : ContextFreeCode cur = true) (hK : ContextFreeStack K)
-    (hns : ∀ t, cur ≠ Prim.sync t) (hnc : IsCall cur = false)
-    (hstep : localStep root (fiberOf cur K i) s = .running (fiberOf cur₁ K₁ i₁) s) :
-    ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1) (M (fiberOf cur K i) s k tr nt)
-        (Cmd.deliver Api.root false :: rest) =
-      driveState (evaluator := evaluatorFor root table) (interpOf root table) n (M (fiberOf cur₁ K₁ i₁) s k tr' nt)
-        (Cmd.loop Api.root false :: rest) := by
-  obtain ⟨ev, hev⟩ :=
-    evaluatePrim_localStep root (M (fiberOf cur K i) s k tr nt) cur K i k hpl hns hnc
-  rw [M_state, hstep] at hev
-  have hraw := evaluateNative_plain (table := table) root (M (fiberOf cur K i) s k tr nt)
-    cur K i k hpl hK hnc
-  rw [M_completedExits] at hraw
-  refine ⟨tr ++ ev, fun n => ?_⟩
-  rw [driveState_succ_cons (evaluator := evaluatorFor root table)]
-  simp only [M_stuck, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, driveStep, M_fiber?,
-    FiberEvaluator.evaluate, hraw, hev, iterOf, M_emit]
-  show driveState (evaluator := evaluatorFor root table) _ n
-    ((M (fiberOf cur K i) s k (tr ++ ev) nt).update (fiberAt (fiberOf cur₁ K₁ i₁) k))
-    ([] ++ [Cmd.loop Api.root false] ++ rest) = _
-  rw [M_update]
-  rfl
-
-theorem drive_deliver_finish (root : NativeEff) (cur : NCode) (K : List NCode) (i : Bool)
-    (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (ex : ExitV)
-    (hpl : ContextFreeCode cur = true) (hns : ∀ t, cur ≠ Prim.sync t)
-    (hstep : localStep root (fiberOf cur K i) s = .finished ex s) :
-    ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1) (M (fiberOf cur K i) s k tr nt)
-        (Cmd.deliver Api.root false :: rest) =
-      driveState (evaluator := evaluatorFor root table) (interpOf root table) n (M (frameExitState (fiberOf cur K i)) s k tr' nt)
-        (Cmd.finish Api.root ex :: rest) := by
-  obtain ⟨ev, hev⟩ :=
-    evaluatePrim_localStep root (M (fiberOf cur K i) s k tr nt) cur K i k hpl hns
-      (isCall_false_of_finished hstep)
-  rw [M_state, hstep] at hev
-  have hraw := evaluateNative_of_finished (table := table) root (M (fiberOf cur K i) s k tr nt)
-    cur K i k hpl ex s hstep
-  rw [M_completedExits] at hraw
-  refine ⟨tr ++ ev, fun n => ?_⟩
-  rw [driveState_succ_cons (evaluator := evaluatorFor root table)]
-  simp only [M_stuck, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, driveStep, M_fiber?,
-    FiberEvaluator.evaluate, hraw, hev, iterOf, M_emit]
-  show driveState (evaluator := evaluatorFor root table) _ n ((M (fiberOf cur K i) s k (tr ++ ev) nt).update (fiberAt (frameExitState (fiberOf cur K i)) k))
-    ([] ++ [Cmd.finish Api.root ex] ++ rest) = _
-  rw [M_update]
-  rfl
-
 /-- The drain of a quiet store is a command that does nothing. -/
 theorem drive_drainDue (root : NativeEff) (n : Nat) (m : Api.Machine) (rest : List NCmd)
     (hs : m.stuck = none) (hq : Quiet m.state) :
@@ -1861,14 +1292,6 @@ theorem drive_drainDue (root : NativeEff) (n : Nat) (m : Api.Machine) (rest : Li
   subst hs
   simp only [driveState, driveStep, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
     dueResumes_quiet root hq, drainOwed, List.nil_append]
-
-/-- The exit path of the root: no middleware, no children, no observer — the exit is stored,
-the drain is owed. -/
-theorem drive_finish_M (root : NativeEff) (ex : ExitV) (fr : NFiber) (s : Stores) (k : Nat)
-    (tr : NTrace) (nt : Nat) (rest : List NCmd) :
-    ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1) (M fr s k tr nt) (Cmd.finish Api.root ex :: rest) =
-      driveState (evaluator := evaluatorFor root table) (interpOf root table) n (Mexit root ex fr s k tr' nt) (Cmd.drainDue :: rest) :=
-  by aesop
 
 /-- `Cmd.evaluate` on the loaded root: the fiber starts running at count zero. -/
 theorem drive_evaluate_load (e : NativeEff) (fuel : Nat) (rest : List NCmd) :
@@ -1882,124 +1305,7 @@ theorem drive_nil (root : NativeEff) (m : Api.Machine) :
   | 0 => rfl
   | _ + 1 => rfl
 
-theorem flushAll_Mexit (root : NativeEff) (fuel : Nat) (ex : ExitV) (fr : NFiber) (s : Stores)
-    (k : Nat) (tr : NTrace) (nt : Nat) :
-    ∀ rounds, flushAllState (evaluator := evaluatorFor root table) (interpOf root table) fuel rounds (Mexit root ex fr s k tr nt) =
-      (Mexit root ex fr s k tr nt, true)
-  | 0 => rfl
-  | _ + 1 => rfl
-
 /-! ### The yield: the count reaches the budget, the root parks, `flush` resumes it -/
-
-/-- At the loop with the count about to reach `defaultBudget`, one iteration
-enters the injected OnSuccess and the next evaluates Yield. Both checkpoints
-are charged before the root parks (`effect.ts:647-655,982-990`). -/
-theorem drive_loop_yield (root : NativeEff) (cur : NCode) (K : List NCode) (i : Bool)
-    (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd)
-    (hk : defaultBudget ≤ k + 1) :
-    ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 2) (M (fiberOf cur K i) s k tr nt)
-        (Cmd.loop Api.root false :: rest) =
-      driveState (evaluator := evaluatorFor root table) (interpOf root table) n
-        (Myield (fiberOf cur K i) s (k + 2) tr' nt)
-        rest := by
-  let saved : NCode := Prim.onSuccessConst (Prim.yieldNowWith 0) cur
-  let waiting := fiberOf (Prim.yieldNowWith 0) (saved :: K) i
-  let tr₁ := tr ++ [RunEvent.yieldInjected Api.root (k + 1)] ++
-    [RunEvent.frame Api.root (FrameEvent.pushed saved)]
-  refine ⟨tr₁ ++ [RunEvent.parkedOn Api.root nt], fun n => ?_⟩
-  have hidle : runloopTop (fiberAt (fiberOf cur K i) k) = fiberAt (fiberOf cur K i) k :=
-    runloopTop_idle _ rfl
-  have hcount : countOp (fiberAt (fiberOf cur K i) k) = fiberAt (fiberOf cur K i) (k + 1) := rfl
-  have hv : yieldVerdict (fiberAt (fiberOf cur K i) (k + 1)) = true := by
-    rw [yieldVerdict_default _ rfl]
-    exact decide_eq_true (by show k + 1 ≥ defaultBudget; omega)
-  have hit : iteration (evaluator := evaluatorFor root table) (interpOf root table) (M (fiberOf cur K i) s k tr nt)
-      (fiberAt (fiberOf cur K i) k) false =
-      ⟨M (fiberOf cur K i) s k tr₁ nt, fiberAt waiting (k + 1),
-        true, Outcome.continue_, [], []⟩ := by
-    unfold iteration
-    rw [hidle, hcount]
-    unfold injectYield
-    dsimp only
-    rw [if_pos (by simp only [hv, Bool.not_false, Bool.true_and]; rfl)]
-    rfl
-  rw [show n + 2 = (n + 1) + 1 by omega]
-  rw [driveState_succ_cons (evaluator := evaluatorFor root table)]
-  simp only [M_stuck, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, driveStep, M_fiber?, hit, settle, settleOutcome]
-  rw [M_update]
-  simp only [List.nil_append, List.cons_append]
-  have hpark : (iteration (evaluator := evaluatorFor root table) (interpOf root table) (M waiting s (k + 1) tr₁ nt)
-      (fiberAt waiting (k + 1)) true).outcome = Outcome.parked := by
-    simp only [iteration, injectYield_latched]
-    rfl
-  rw [driveState_succ_cons (evaluator := evaluatorFor root table)]
-  simp only [M_stuck, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, driveStep, M_fiber?, settle, hpark]
-  rfl
-
-/-- The dispatcher answers Yield with success unit and enters at count zero.
-The saved constant continuation is still on the stack (`effect.ts:982-990`). -/
-theorem fire_Myield_answer (root : NativeEff) (fr : NFiber) (s : Stores) (k : Nat)
-    (tr : NTrace) (t : Nat) :
-    ∃ tr', ∀ n, fireState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1 + 1) (Myield fr s k tr t) Api.root =
-      stepDecisionState.loop (driveState (evaluator := evaluatorFor root table) (interpOf root table) n
-        (M { fr with
-          current := Prim.success Val.unit
-          stack := Prim.onSuccessConst (Prim.yieldNowWith 0) fr.current :: fr.stack } s 0 tr' (t + 1))
-        [Cmd.loop Api.root false, Cmd.drainDue]) := by
-  refine ⟨tr ++ [RunEvent.ranTask Api.root (Task.resume Api.root t (Prim.success Val.unit))] ++
-    [RunEvent.resumedWith Api.root t (Prim.success Val.unit)] ++ [RunEvent.started Api.root], fun n => ?_⟩
-  have hdrain : (parkedAt fr k t).dispatcher.drain =
-      ([Task.resume Api.root t (Prim.success Val.unit)], Dispatcher.empty) := rfl
-  unfold fireState
-  simp only [Myield_fiber?, hdrain]
-  dsimp only [List.foldl, fireStep, taskCmds, stepDecisionState.loop]
-  simp only [↓reduceIte, RunMachine.emit, RunMachine.disarm, RunMachine.update, parkedAt, fiberAt, RunFiber.make, Dispatcher.empty, Myield, RunMachine.empty, List.map_cons, List.map_nil, ne_eq, decide_not, decide_true, Bool.not_true, Bool.false_eq_true, not_false_eq_true, List.filter_cons_of_neg, List.filter_nil, List.isEmpty_cons, driveState_succ_cons, Option.isSome_none, driveStep, RunMachine.fiber?, List.find?_cons_of_pos, List.append_assoc, List.cons_append, List.nil_append, Bool.or_self, bne_self_eq_false, M]
-
-/-- `flush` fires the root's dispatcher, enters at count zero and delivers its
-success answer through the injected frame at count one (`effect.ts:629-655`). -/
-theorem fire_Myield (root : NativeEff) (cur : NCode) (K : List NCode) (i : Bool)
-    (s : Stores) (k : Nat) (tr : NTrace)
-    (t : Nat) :
-    ∃ tr', ∀ n, fireState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1 + 1 + 1)
-        (Myield (fiberOf cur K i) s k tr t) Api.root =
-      stepDecisionState.loop
-        (driveState (evaluator := evaluatorFor root table) (interpOf root table) n (M (fiberOf cur K i) s 1 tr' (t + 1))
-          [Cmd.loop Api.root false, Cmd.drainDue]) := by
-  let saved : NCode := Prim.onSuccessConst (Prim.yieldNowWith 0) cur
-  let answered := fiberOf (Prim.success Val.unit) (saved :: K) i
-  obtain ⟨tr₀, hstart⟩ := fire_Myield_answer root (fiberOf cur K i) s k tr t
-  let popEvents : NTrace := [RunEvent.frame Api.root (FrameEvent.popped saved)]
-  refine ⟨tr₀ ++ popEvents, fun n => ?_⟩
-  rw [hstart]
-  change stepDecisionState.loop (driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1)
-    (M answered s 0 tr₀ (t + 1)) [Cmd.loop Api.root false, Cmd.drainDue]) = _
-  have hit : iteration (evaluator := evaluatorFor root table) (interpOf root table) (M answered s 0 tr₀ (t + 1)) (fiberAt answered 0) false =
-      ⟨M answered s 0 (tr₀ ++ popEvents) (t + 1), fiberAt (fiberOf cur K i) 1,
-        false, Outcome.continue_, [], []⟩ := by
-    rw [iteration_M root _ _ _ _ _ _ _ (by decide)]
-    change exitScoped root (M answered s 0 tr₀ (t + 1)) (fiberAt answered 1) false
-      (Exit.success Val.unit) = _
-    rw [exitScoped_eq_evaluatePrim root _ _ _ _ (by
-      intro body previous scope flag
-      change ContAnswer.frame saved ≠
-        ContAnswer.frame (Prim.onExit body (EffName.scopedExit previous scope) flag)
-      intro h
-      simp only [ContAnswer.frame.injEq, reduceCtorEq, saved] at h), M_completedExits]
-    rw [evaluatePrim_success root _ _ Val.unit rfl]
-    simp only [evaluatePrim.finalizerOr]
-    rw [stepFrame_eq]
-    have hstep : answered.step (primOf root) =
-        (FrameStep.running (fiberOf cur K i), [FrameEvent.popped saved]) :=
-      FrameFiber.step_success_onSuccessConst (primOf root) (fiberOf cur K i)
-        (Prim.yieldNowWith 0) cur Val.unit rfl
-    change evaluatePrim.finishFrame _ _ false (answered.step (primOf root)).1
-      (answered.step (primOf root)).2 [] = _
-    rw [hstep]
-    rfl
-  rw [driveState_succ_cons (evaluator := evaluatorFor root table)]
-  simp only [M_stuck, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, driveStep, M_fiber?, hit, settle, settleOutcome]
-  rw [M_update]
-  rfl
 
 /-! ## Stage 4 obligations for the hosted context lane
 
@@ -2009,65 +1315,26 @@ Consumers: the context-aware segments and the receipt-conditioned H9Blocks.
 No theorem here establishes scheduler progress or admits a host reply.
 -/
 
-theorem PlainStack.nil : PlainStack [] := fun _ h => by simp only [List.not_mem_nil] at h
-
-theorem PlainStack.cons {f : NCode} {K : List NCode} (hf : PlainFrame f = true)
-    (hK : PlainStack K) : PlainStack (f :: K) := by
-  intro g hg
-  rcases List.mem_cons.mp hg with rfl | hg
-  · exact hf
-  · exact hK g hg
-
-theorem PlainStack.head {f : NCode} {K : List NCode} (h : PlainStack (f :: K)) :
-    PlainFrame f = true :=
-  by aesop
-
-theorem PlainStack.tail {f : NCode} {K : List NCode} (h : PlainStack (f :: K)) :
-    PlainStack K := fun g hg => h g (List.mem_cons_of_mem _ hg)
-
-theorem PlainStack.mask {K : List NCode} (i : Bool) (hK : PlainStack K) :
-    PlainStack (maskStack i K) := by
-  cases i
-  · exact hK
-  · exact hK.cons rfl
-
 /-- Step of rows-block-host/R6; consumer: the context-aware continuation closure. -/
-theorem plainContext_resolve {root : NativeEff} (h : PlainHooks root) (q : Point) :
-    PlainCode (resolve root q) = true := h.resolve q
+theorem plainCode_resolve {root : NativeEff} (h : PlainHooksIn context root) (q : Point) :
+    PlainCodeIn context (resolve root q) = true := h.resolve q
 
 /-- Step of rows-block-host/R6; consumer: the context-aware suspension closure. -/
-theorem plainContext_suspendBodyAt {root : NativeEff} (h : PlainHooks root) (q : Point) :
-    PlainCode (suspendBodyAt root (.body q)) = true := h.suspend q
+theorem plainCode_suspendBodyAt {root : NativeEff} (h : PlainHooksIn context root) (q : Point) :
+    PlainCodeIn context (suspendBodyAt root (.body q)) = true := h.suspend q
 
 /-- Step of rows-block-host/R6; consumer: the context-aware exit closure. -/
-theorem plainContext_ofExit (ex : ExitV) : PlainCode (Prim.ofExit ex) = true := by
+theorem plainCode_ofExit (ex : ExitV) : PlainCodeIn context (Prim.ofExit ex) = true := by
   cases ex <;> rfl
 
-/-- Step of rows-block-host/R6; consumer: the context-aware finalizer closure.
-Source context brackets use a restoreRegion body; any already plain body is administrative closure. -/
-theorem plainFrame_onExit_context {b : NCode} {n : EffName} {flag : Bool}
-    (h : PlainFrame (.onExit b n flag) = true) :
-    ((∃ p, n = .fin p) ∨ (∃ ctx, n = .restoreCtx ctx)) ∧ flag = false ∧ PlainCode b = true := by
-  cases n <;> cases flag <;> simp only [PlainFrame, Bool.false_eq_true] at h
-  · exact ⟨Or.inl ⟨_, rfl⟩, rfl, h⟩
-  · exact ⟨Or.inr ⟨_, rfl⟩, rfl, h⟩
-
-/-- Step of rows-block-host/R6; consumer: pushing the two admitted finalizer kinds. -/
-theorem plainCode_onExit_context {b : NCode} {n : EffName} {flag : Bool}
-    (h : PlainCode (.onExit b n flag) = true) :
-    ((∃ p, n = .fin p) ∨ (∃ ctx, n = .restoreCtx ctx)) ∧ flag = false ∧ PlainCode b = true := by
-  cases n <;> cases flag <;> simp only [PlainCode, Bool.false_eq_true] at h
-  · exact ⟨Or.inl ⟨_, rfl⟩, rfl, h⟩
-  · exact ⟨Or.inr ⟨_, rfl⟩, rfl, h⟩
-
 /-- Step of rows-block-host/R6; consumer: the context-aware finalizer closure. -/
-theorem plainContext_finalizerCode (root : NativeEff) (ex : ExitV) (program : NCode)
-    (h : PlainCode program = true) : PlainCode (finalizerCode (interpAt root []) ex program) = true := by
+theorem plainCode_finalizerCode (root : NativeEff) (ex : ExitV) (program : NCode)
+    (h : PlainCodeIn context program = true) : PlainCodeIn context (finalizerCode (interpAt root []) ex program) = true := by
   cases ex
-  · change PlainCode program && true = true
+  · change PlainCodeIn context program && true = true
     rw [h]
     rfl
-  · change (PlainCode program && true) && true = true
+  · change (PlainCodeIn context program && true) && true = true
     rw [h]
     rfl
 
@@ -2095,34 +1362,36 @@ theorem step_failure_yieldWrapper (root : NativeEff) (c : CauseV) (cur : NCode) 
 
 /-- `catchIf`'s handler answers its compiled handler at a represented, selected failure, and
 the failure itself otherwise. -/
-theorem plainContext_contEOf_caughtError {root : NativeEff} (hroot : PlainHooks root)
-    (p : Point) (c : CauseV) : PlainCode (contEOf root (EffName.caughtError p) c) = true := by
+theorem plainCode_contEOf_caughtError {root : NativeEff} (hroot : PlainHooksIn context root)
+    (p : Point) (c : CauseV) : PlainCodeIn context (contEOf root (EffName.caughtError p) c) = true := by
   simp only [contEOf]
   split
   · split
-    · exact plainContext_resolve hroot _
+    · exact plainCode_resolve hroot _
     · rfl
   · rfl
 
-theorem plainContext_contAOf {root : NativeEff} (hroot : PlainHooks root) {n : EffName}
-    (hn : PlainName n = true) (v : Val) : PlainCode (contAOf root n v) = true := by
-  cases n <;> simp only [PlainName, Bool.false_eq_true] at hn
-  case cont p => exact plainContext_resolve hroot _
+theorem plainCode_contAOf {root : NativeEff} (hroot : PlainHooksIn context root) {n : EffName}
+    (hn : PlainNameIn context n = true) (v : Val) : PlainCodeIn context (contAOf root n v) = true := by
+  cases n <;> simp only [PlainNameIn, Bool.false_eq_true] at hn
+  case cont p => exact plainCode_resolve hroot _
   case caught p => rfl
   case caughtError p => rfl
-  case onValue p => exact plainContext_resolve hroot _
+  case onValue p => exact plainCode_resolve hroot _
   case onCause p => rfl
   case fin p => rfl
-  case restore ex => exact plainContext_ofExit _
-  case merge ex => exact plainContext_ofExit _
+  case restore ex => exact plainCode_ofExit _
+  case merge ex => exact plainCode_ofExit _
   case provideMask u region =>
     cases region <;> simp only [Bool.false_eq_true] at hn
     case program q =>
+      subst hn
       simp only [contAOf]
       split <;> rfl
   case updateThen u region flag =>
     cases region <;> simp only [Bool.false_eq_true] at hn
     case program q =>
+      subst hn
       rw [contAOf_updateThen]
       unfold updateThenK
       split
@@ -2130,8 +1399,10 @@ theorem plainContext_contAOf {root : NativeEff} (hroot : PlainHooks root) {n : E
       · rfl
   case bodyThen region previous flag =>
     cases region <;> simp only [Bool.false_eq_true] at hn
+    subst hn
     rfl
   case serviceLookup key =>
+    subst hn
     rw [contAOf_serviceLookup]
     unfold serviceLookupK
     split
@@ -2139,33 +1410,33 @@ theorem plainContext_contAOf {root : NativeEff} (hroot : PlainHooks root) {n : E
     · rfl
 
 /-- Fresh source callbacks still answer plain code at any captured point. -/
-theorem plainContext_contAAt {root : NativeEff} (hroot : PlainHooks root) {n : EffName}
-    (hn : PlainName n = true) (v : Val) : PlainCode ((interpAt root []).contA n v) = true := by
-  cases n <;> simp only [PlainName, Bool.false_eq_true] at hn
-  case cont p => exact plainContext_resolve hroot _
+theorem plainCode_contAAt {root : NativeEff} (hroot : PlainHooksIn context root) {n : EffName}
+    (hn : PlainNameIn context n = true) (v : Val) : PlainCodeIn context ((interpAt root []).contA n v) = true := by
+  cases n <;> simp only [PlainNameIn, Bool.false_eq_true] at hn
+  case cont p => exact plainCode_resolve hroot _
   case caught p => rfl
   case caughtError p => rfl
-  case onValue p => exact plainContext_resolve hroot _
+  case onValue p => exact plainCode_resolve hroot _
   case onCause p => rfl
   case fin p => rfl
-  case restore ex => exact plainContext_ofExit _
-  case merge ex => exact plainContext_ofExit _
-  case provideMask u region => exact plainContext_contAOf hroot hn v
-  case updateThen u region flag => exact plainContext_contAOf hroot hn v
-  case bodyThen region previous flag => exact plainContext_contAOf hroot hn v
-  case serviceLookup key => exact plainContext_contAOf hroot (n := .serviceLookup key) rfl v
+  case restore ex => exact plainCode_ofExit _
+  case merge ex => exact plainCode_ofExit _
+  case provideMask u region => exact plainCode_contAOf hroot hn v
+  case updateThen u region flag => exact plainCode_contAOf hroot hn v
+  case bodyThen region previous flag => exact plainCode_contAOf hroot hn v
+  case serviceLookup key => exact plainCode_contAOf hroot (n := .serviceLookup key) hn v
 
-theorem plainContext_contEAt {root : NativeEff} (hroot : PlainHooks root) {n : EffName}
-    (hn : PlainName n = true) (c : CauseV) : PlainCode ((interpAt root []).contE n c) = true := by
-  cases n <;> simp only [PlainName, Bool.false_eq_true] at hn
+theorem plainCode_contEAt {root : NativeEff} (hroot : PlainHooksIn context root) {n : EffName}
+    (hn : PlainNameIn context n = true) (c : CauseV) : PlainCodeIn context ((interpAt root []).contE n c) = true := by
+  cases n <;> simp only [PlainNameIn, Bool.false_eq_true] at hn
   case cont p => rfl
-  case caught p => exact plainContext_resolve hroot _
-  case caughtError p => exact plainContext_contEOf_caughtError hroot _ _
+  case caught p => exact plainCode_resolve hroot _
+  case caughtError p => exact plainCode_contEOf_caughtError hroot _ _
   case onValue p => rfl
-  case onCause p => exact plainContext_resolve hroot _
+  case onCause p => exact plainCode_resolve hroot _
   case fin p => rfl
-  case restore ex => exact plainContext_ofExit _
-  case merge ex => exact plainContext_ofExit _
+  case restore ex => exact plainCode_ofExit _
+  case merge ex => exact plainCode_ofExit _
 
   case provideMask u region => rfl
   case updateThen u region flag => rfl
@@ -2173,8 +1444,8 @@ theorem plainContext_contEAt {root : NativeEff} (hroot : PlainHooks root) {n : E
   case serviceLookup key => rfl
 /-! ### A loop's decisions are plain -/
 
-theorem plainContext_loopFinishAt (root : NativeEff) (q : Point) (c : Val) :
-    PlainCode (loopFinishAt root q c) = true := by
+theorem plainCode_loopFinishAt (root : NativeEff) (q : Point) (c : Val) :
+    PlainCodeIn context (loopFinishAt root q c) = true := by
   unfold loopFinishAt
   split
   · split <;> rfl
@@ -2182,29 +1453,29 @@ theorem plainContext_loopFinishAt (root : NativeEff) (q : Point) (c : Val) :
 
 /-- What a loop does next is plain code either way: the body resolved at the loop's child, or
 a finishing exit. -/
-theorem plainContext_loopNextAt {root : NativeEff} (hroot : PlainHooks root) (q : Point)
-    (c : Val) : PlainCode (loopNextAt root q c).code = true := by
+theorem plainCode_loopNextAt {root : NativeEff} (hroot : PlainHooksIn context root) (q : Point)
+    (c : Val) : PlainCodeIn context (loopNextAt root q c).code = true := by
   unfold loopNextAt
   split
   · split
-    · exact plainContext_resolve hroot _
-    · exact plainContext_loopFinishAt root q c
+    · exact plainCode_resolve hroot _
+    · exact plainCode_loopFinishAt root q c
     · rfl
   · rfl
 
-theorem plainContext_loopResumeAt {root : NativeEff} (hroot : PlainHooks root) (q : Point)
-    (c v : Val) : PlainCode (loopResumeAt root q c v).code = true := by
+theorem plainCode_loopResumeAt {root : NativeEff} (hroot : PlainHooksIn context root) (q : Point)
+    (c v : Val) : PlainCodeIn context (loopResumeAt root q c v).code = true := by
   unfold loopResumeAt
   split
   · split
-    · exact plainContext_loopNextAt hroot q _
+    · exact plainCode_loopNextAt hroot q _
     · rfl
   · rfl
 
 /-- Where a loop's decision leaves the fiber is a plain fiber over a plain stack. -/
-theorem context_enter_plain (q : Point) (K : List NCode) (i : Bool)
-    (ln : LoopNext Val NCode) (hcode : PlainCode ln.code = true) (hK : PlainStack K) :
-    ∃ cur' K' i', enter q K i ln = fiberOf cur' K' i' ∧ PlainCode cur' = true ∧ PlainStack K' := by
+theorem enter_plain (q : Point) (K : List NCode) (i : Bool)
+    (ln : LoopNext Val NCode) (hcode : PlainCodeIn context ln.code = true) (hK : PlainStackIn context K) :
+    ∃ cur' K' i', enter q K i ln = fiberOf cur' K' i' ∧ PlainCodeIn context cur' = true ∧ PlainStackIn context K' := by
   cases ln with
   | «continue» next body => exact ⟨_, _, _, rfl, hcode, hK.cons rfl⟩
   | finish code => exact ⟨_, _, _, rfl, hcode, hK⟩
@@ -2212,11 +1483,11 @@ theorem context_enter_plain (q : Point) (K : List NCode) (i : Bool)
 /-! ### The local step keeps the fiber plain -/
 
 set_option linter.unusedSimpArgs false in
-theorem context_localStep_success_plain {root : NativeEff} (hroot : PlainHooks root)
+theorem localStep_success_plain {root : NativeEff} (hroot : PlainHooksIn context root)
     (v : Val) (K : List NCode) (i : Bool) (s : Stores) (fr' : NFiber) (s' : Stores)
-    (hK : PlainStack K)
+    (hK : PlainStackIn context K)
     (h : localStep root (fiberOf (Prim.success v) K i) s = .running fr' s') :
-      ∃ cur' K' i', fr' = fiberOf cur' K' i' ∧ PlainCode cur' = true ∧ PlainStack K' := by
+      ∃ cur' K' i', fr' = fiberOf cur' K' i' ∧ PlainCodeIn context cur' = true ∧ PlainStackIn context K' := by
   induction K generalizing i with
   | nil =>
     have he := step_exit_empty root (Exit.success v) i s
@@ -2226,10 +1497,10 @@ theorem context_localStep_success_plain {root : NativeEff} (hroot : PlainHooks r
   | cons f K ih =>
     have hf := hK.head
     have hK' := hK.tail
-    cases f <;> simp only [PlainFrame, Bool.and_eq_true, Bool.false_eq_true] at hf
+    cases f <;> simp only [PlainFrameIn, Bool.and_eq_true, Bool.false_eq_true] at hf
     · rw [step_success_onSuccess] at h
       cases h
-      exact ⟨_, _, _, rfl, plainContext_contAAt hroot hf.2 v, hK'⟩
+      exact ⟨_, _, _, rfl, plainCode_contAAt hroot hf.2 v, hK'⟩
     · next body saved =>
       cases body with
       | yieldNowWith priority =>
@@ -2237,46 +1508,46 @@ theorem context_localStep_success_plain {root : NativeEff} (hroot : PlainHooks r
         | zero =>
           rw [step_success_yieldWrapper] at h
           cases h
-          exact ⟨_, _, _, rfl, hf, hK'⟩
+          exact ⟨_, _, _, rfl, (Bool.and_eq_true_iff.mp hf).2, hK'⟩
         | succ _ => exact Bool.noConfusion hf
       | _ => exact Bool.noConfusion hf
     · rw [step_success_pass_onFailure] at h
       exact ih i hK' h
     · rw [step_success_onSuccessAndFailure] at h
       cases h
-      exact ⟨_, _, _, rfl, plainContext_contAAt hroot hf.2.1 v, hK'⟩
+      exact ⟨_, _, _, rfl, plainCode_contAAt hroot hf.2.1 v, hK'⟩
     · rw [step_success_exitFrame] at h
       cases h
       exact ⟨_, _, _, rfl, rfl, hK'⟩
     · next b n flag =>
-      obtain ⟨kind, rfl, _⟩ := plainFrame_onExit_context hf
-      rcases kind with ⟨p, rfl⟩ | ⟨previous, rfl⟩
+      obtain ⟨kind, rfl, _⟩ := plainFrame_onExit hf
+      rcases kind with ⟨p, rfl⟩ | ⟨rfl, previous, rfl⟩
       · have hm := step_ofExit_onExit root (Exit.success v) b p K i s
         simp only [Prim.ofExit] at hm
         rw [hm] at h
         cases h
-        exact ⟨_, _, _, rfl, plainContext_finalizerCode root _ _ (hroot.resolve _), hK'.mask i⟩
+        exact ⟨_, _, _, rfl, plainCode_finalizerCode root _ _ (hroot.resolve _), hK'.mask i⟩
       · have hm := step_ofExit_restoreCtx root (Exit.success v) b previous K i s
         simp only [Prim.ofExit] at hm
         rw [hm] at h
         cases h
-        exact ⟨_, _, _, rfl, plainContext_finalizerCode root _ _ rfl, hK'.mask i⟩
+        exact ⟨_, _, _, rfl, plainCode_finalizerCode root _ _ rfl, hK'.mask i⟩
     · next flag =>
       rw [step_success_pass_setInterruptible (flag := flag)] at h
       exact ih flag hK' h
     · next loop cursor =>
-      cases loop <;> simp only [PlainFrame, Bool.false_eq_true] at hf
+      cases loop <;> simp only [PlainFrameIn, Bool.false_eq_true] at hf
       next q =>
       rw [step_success_enter_at root q cursor v K i s] at h
       cases h
-      exact context_enter_plain q K i _ (plainContext_loopResumeAt hroot _ cursor v) hK'
+      exact enter_plain q K i _ (plainCode_loopResumeAt hroot _ cursor v) hK'
 
 set_option linter.unusedSimpArgs false in
-theorem context_localStep_failure_plain {root : NativeEff} (hroot : PlainHooks root)
+theorem localStep_failure_plain {root : NativeEff} (hroot : PlainHooksIn context root)
     (c : CauseV) (K : List NCode) (i : Bool) (s : Stores) (fr' : NFiber) (s' : Stores)
-    (hK : PlainStack K)
+    (hK : PlainStackIn context K)
     (h : localStep root (fiberOf (Prim.failure c) K i) s = .running fr' s') :
-      ∃ cur' K' i', fr' = fiberOf cur' K' i' ∧ PlainCode cur' = true ∧ PlainStack K' := by
+      ∃ cur' K' i', fr' = fiberOf cur' K' i' ∧ PlainCodeIn context cur' = true ∧ PlainStackIn context K' := by
   induction K generalizing i with
   | nil =>
     have he := step_exit_empty root (Exit.failure c) i s
@@ -2286,7 +1557,7 @@ theorem context_localStep_failure_plain {root : NativeEff} (hroot : PlainHooks r
   | cons f K ih =>
     have hf := hK.head
     have hK' := hK.tail
-    cases f <;> simp only [PlainFrame, Bool.and_eq_true, Bool.false_eq_true] at hf
+    cases f <;> simp only [PlainFrameIn, Bool.and_eq_true, Bool.false_eq_true] at hf
     · rw [step_failure_pass_onSuccess] at h
       exact ih i hK' h
     · next body saved =>
@@ -2300,55 +1571,55 @@ theorem context_localStep_failure_plain {root : NativeEff} (hroot : PlainHooks r
       | _ => exact Bool.noConfusion hf
     · rw [step_failure_onFailure] at h
       cases h
-      exact ⟨_, _, _, rfl, plainContext_contEAt hroot hf.2 c, hK'⟩
+      exact ⟨_, _, _, rfl, plainCode_contEAt hroot hf.2 c, hK'⟩
     · rw [step_failure_onSuccessAndFailure] at h
       cases h
-      exact ⟨_, _, _, rfl, plainContext_contEAt hroot hf.2.2 c, hK'⟩
+      exact ⟨_, _, _, rfl, plainCode_contEAt hroot hf.2.2 c, hK'⟩
     · rw [step_failure_exitFrame] at h
       cases h
       exact ⟨_, _, _, rfl, rfl, hK'⟩
     · next b n flag =>
-      obtain ⟨kind, rfl, _⟩ := plainFrame_onExit_context hf
-      rcases kind with ⟨p, rfl⟩ | ⟨previous, rfl⟩
+      obtain ⟨kind, rfl, _⟩ := plainFrame_onExit hf
+      rcases kind with ⟨p, rfl⟩ | ⟨rfl, previous, rfl⟩
       · have hm := step_ofExit_onExit root (Exit.failure c) b p K i s
         simp only [Prim.ofExit] at hm
         rw [hm] at h
         cases h
-        exact ⟨_, _, _, rfl, plainContext_finalizerCode root _ _ (hroot.resolve _), hK'.mask i⟩
+        exact ⟨_, _, _, rfl, plainCode_finalizerCode root _ _ (hroot.resolve _), hK'.mask i⟩
       · have hm := step_ofExit_restoreCtx root (Exit.failure c) b previous K i s
         simp only [Prim.ofExit] at hm
         rw [hm] at h
         cases h
-        exact ⟨_, _, _, rfl, plainContext_finalizerCode root _ _ rfl, hK'.mask i⟩
+        exact ⟨_, _, _, rfl, plainCode_finalizerCode root _ _ rfl, hK'.mask i⟩
     · next flag =>
       rw [step_failure_pass_setInterruptible (flag := flag)] at h
       exact ih flag hK' h
     · next loop cursor =>
-      cases loop <;> simp only [PlainFrame, Bool.false_eq_true] at hf
+      cases loop <;> simp only [PlainFrameIn, Bool.false_eq_true] at hf
       next q =>
       rw [step_failure_pass_whileLoop] at h
       exact ih i hK' h
 
--- The `PlainFrame` argument is spent in some branches of the frame case split and not in
+-- The `PlainFrameIn context` argument is spent in some branches of the frame case split and not in
 -- others; the linter reports the latter.
 set_option linter.unusedSimpArgs false in
-theorem context_localStep_plain {root : NativeEff} (hroot : PlainHooks root) :
+theorem localStep_plain {root : NativeEff} (hroot : PlainHooksIn context root) :
     ∀ (cur : NCode) (K : List NCode) (i : Bool) (s : Stores) (fr' : NFiber) (s' : Stores),
-      PlainCode cur = true → PlainStack K →
+      PlainCodeIn context cur = true → PlainStackIn context K →
       localStep root (fiberOf cur K i) s = .running fr' s' →
-      ∃ cur' K' i', fr' = fiberOf cur' K' i' ∧ PlainCode cur' = true ∧ PlainStack K' := by
+      ∃ cur' K' i', fr' = fiberOf cur' K' i' ∧ PlainCodeIn context cur' = true ∧ PlainStackIn context K' := by
   intro cur K i s fr' s' hpl hK h
   cases cur with
   | success v =>
-    exact context_localStep_success_plain hroot v K i s fr' s' hK h
+    exact localStep_success_plain hroot v K i s fr' s' hK h
   | failure c =>
-    exact context_localStep_failure_plain hroot c K i s fr' s' hK h
+    exact localStep_failure_plain hroot c K i s fr' s' hK h
   | yieldableError e =>
     rw [step_yieldableError] at h
     cases h
     exact ⟨_, _, _, rfl, rfl, hK⟩
   | sync thunk =>
-    cases thunk <;> simp only [PlainCode, Bool.false_eq_true] at hpl
+    cases thunk <;> simp only [PlainCodeIn, Bool.false_eq_true] at hpl
     · rw [step_sync_pure] at h
       cases h
       exact ⟨_, _, _, rfl, rfl, hK⟩
@@ -2359,42 +1630,42 @@ theorem context_localStep_plain {root : NativeEff} (hroot : PlainHooks root) :
       · cases h
         exact ⟨_, _, _, rfl, rfl, hK⟩
   | suspend thunk =>
-    cases thunk <;> simp only [PlainCode, Bool.false_eq_true] at hpl
+    cases thunk <;> simp only [PlainCodeIn, Bool.false_eq_true] at hpl
     rw [step_suspend] at h
     cases h
-    exact ⟨_, _, _, rfl, plainContext_suspendBodyAt hroot _, hK⟩
+    exact ⟨_, _, _, rfl, plainCode_suspendBodyAt hroot _, hK⟩
   | onSuccess b n =>
     rw [step_push_onSuccess] at h
     cases h
-    simp only [PlainCode, Bool.and_eq_true] at hpl
-    exact ⟨_, _, _, rfl, hpl.1, hK.cons (by simp only [PlainFrame, hpl.1, hpl.2, Bool.and_self])⟩
+    simp only [PlainCodeIn, Bool.and_eq_true] at hpl
+    exact ⟨_, _, _, rfl, hpl.1, hK.cons (by simp only [PlainFrameIn, hpl.1, hpl.2, Bool.and_self])⟩
   | onFailure b n =>
     rw [step_push_onFailure] at h
     cases h
-    simp only [PlainCode, Bool.and_eq_true] at hpl
-    exact ⟨_, _, _, rfl, hpl.1, hK.cons (by simp only [PlainFrame, hpl.1, hpl.2, Bool.and_self])⟩
+    simp only [PlainCodeIn, Bool.and_eq_true] at hpl
+    exact ⟨_, _, _, rfl, hpl.1, hK.cons (by simp only [PlainFrameIn, hpl.1, hpl.2, Bool.and_self])⟩
   | onSuccessAndFailure b n₁ n₂ =>
     rw [step_push_onSuccessAndFailure] at h
     cases h
-    simp only [PlainCode, Bool.and_eq_true] at hpl
-    exact ⟨_, _, _, rfl, hpl.1, hK.cons (by simp only [PlainFrame, hpl.1, hpl.2.1, hpl.2.2, Bool.and_self])⟩
+    simp only [PlainCodeIn, Bool.and_eq_true] at hpl
+    exact ⟨_, _, _, rfl, hpl.1, hK.cons (by simp only [PlainFrameIn, hpl.1, hpl.2.1, hpl.2.2, Bool.and_self])⟩
   | exitFrame b =>
     rw [step_push_exitFrame] at h
     cases h
     exact ⟨_, _, _, rfl, hpl, hK.cons hpl⟩
   | onExit b n flag =>
-    obtain ⟨kind, rfl, hb⟩ := plainCode_onExit_context hpl
+    obtain ⟨kind, rfl, hb⟩ := plainCode_onExit hpl
     rw [step_push_onExit] at h
     cases h
-    rcases kind with ⟨p, rfl⟩ | ⟨previous, rfl⟩
+    rcases kind with ⟨p, rfl⟩ | ⟨rfl, previous, rfl⟩
     · exact ⟨_, _, _, rfl, hb, hK.cons hb⟩
     · exact ⟨_, _, _, rfl, hb, hK.cons hb⟩
   | whileLoop loop cursor =>
-    cases loop <;> simp only [PlainCode, Bool.false_eq_true] at hpl
+    cases loop <;> simp only [PlainCodeIn, Bool.false_eq_true] at hpl
     next q =>
     rw [step_whileLoop_enter_at root q cursor K i s] at h
     cases h
-    exact context_enter_plain q K i _ (plainContext_loopNextAt hroot _ cursor) hK
+    exact enter_plain q K i _ (plainCode_loopNextAt hroot _ cursor) hK
   | async n w c =>
     -- a host call: the self-loop
     rw [localStep_async] at h
@@ -2405,12 +1676,12 @@ theorem context_localStep_plain {root : NativeEff} (hroot : PlainHooks root) :
         .running (fiberOf (.failure (Cause.die Defect.notImplemented)) K i) s := by
       cases thunk with
       | act _ | getCtx | captureMask | setCtx _ | provideMasked _ _ _ | restoreRegion _ _ => rfl
-      | _ => simp only [PlainCode, Bool.false_eq_true] at hpl
+      | _ => simp only [PlainCodeIn, Bool.false_eq_true] at hpl
     rw [hl] at h
     cases h
     exact ⟨_, _, _, rfl, rfl, hK⟩
   | iterator _ _ | setInterruptible _ | yieldNowWith _ | asyncFinalizer _ | onSuccessConst _ _ =>
-    simp only [PlainCode, Bool.false_eq_true] at hpl
+    simp only [PlainCodeIn, Bool.false_eq_true] at hpl
 
 /-- Placement: rows-block-host/R6; consumer: the hosted store invariant.
 Reach: a running non-sync local step; no scheduler or host-reply claim. -/
@@ -2503,13 +1774,13 @@ theorem contextStep_plain {root : NativeEff} (hroot : PlainHooks root)
       cases h
       exact ⟨_, _, _, rfl, rfl, hK⟩
     | provideMasked u region flag =>
-      cases region <;> simp only [PlainCode, Bool.false_eq_true] at hpl
+      cases region <;> simp only [PlainCodeIn, Bool.false_eq_true] at hpl
       case program q =>
         rw [contextStep_provideMasked] at h
         cases h
         exact ⟨_, _, _, rfl, rfl, hK.mask i⟩
     | restoreRegion region flag =>
-      cases region <;> simp only [PlainCode, Bool.false_eq_true] at hpl
+      cases region <;> simp only [PlainCodeIn, Bool.false_eq_true] at hpl
       case program q =>
         cases flag with
         | false =>
@@ -2523,19 +1794,10 @@ theorem contextStep_plain {root : NativeEff} (hroot : PlainHooks root)
           cases i
           · exact hK.cons rfl
           · exact hK
-    | _ => simp only [PlainCode, Bool.false_eq_true] at hpl
+    | _ => simp only [PlainCodeIn, Bool.false_eq_true] at hpl
   | _ =>
     rw [contextStep_fallback root _ _ _ (fun _ h => by cases h)] at h
-    exact context_localStep_plain hroot _ K i s fr' s' hpl hK (congrArg Prod.fst h)
-
-/-- Step of rows-block-host/R6; consumer: the context-aware primitive bridge. -/
-theorem parkOf_plain_context (root : NativeEff) {cur : NCode} (h : PlainCode cur = true) :
-    (interpAt root []).parkOf cur = none := by
-  cases cur with
-  | suspend thunk =>
-    cases thunk <;> simp only [PlainCode, Bool.false_eq_true] at h
-    rfl
-  | _ => rfl
+    exact localStep_plain hroot _ K i s fr' s' hpl hK (congrArg Prod.fst h)
 
 /-- Step of rows-block-host/R6; consumer: the context-aware primitive bridge. -/
 theorem iterOfC_sameCtx (m : Api.Machine) (fr : NFiber) (k : Nat) (ctx : Ctx)
@@ -2589,7 +1851,7 @@ theorem evaluatePrim_table_context (root : NativeEff) (hroot : PlainHooks root)
           rhs
           simp only [evaluatePrim, hc]
         rfl
-    | _ => rw [hc] at hp; simp only [PlainCode, Bool.false_eq_true] at hp
+    | _ => rw [hc] at hp; simp only [PlainCodeIn, Bool.false_eq_true] at hp
   | _ => unfold evaluatePrim; rw [hc]; rfl
 
 /-- Step of rows-block-host/R6; consumer: the store-sync command transitions. -/
@@ -2609,7 +1871,7 @@ theorem not_async_plain_context {cur : NCode} (hpl : PlainCode cur = true)
   exact Bool.noConfusion (hpl.symm.trans hnc)
 
 /-- Step of rows-block-host/R6; consumer: excluding native scoped callbacks. -/
-theorem popFrom_pass_setInterruptible_context (demand : Effect4.Arm) (skip : Bool)
+theorem popFrom_pass_setInterruptible (demand : Effect4.Arm) (skip : Bool)
     (K : List NCode) (cur : NCode) (i flag : Bool)
     (hno : (Prim.setInterruptible flag : NCode).hasArm demand = false) :
     (FrameFiber.popFrom demand skip (.setInterruptible flag :: K) (fiberOf cur [] i)).answer =
@@ -2625,8 +1887,8 @@ theorem popFrom_pass_setInterruptible_context (demand : Effect4.Arm) (skip : Boo
   rw [he] at hp
   rw [FrameFiber.popFrom_continue_answer demand skip _ K _ (Or.inl hn), hp]
 
-theorem popOf_plain_not_scoped_context (cur : NCode) (K : List NCode) (i : Bool)
-    (hK : PlainStack K) (ex : ExitV) (body : NCode) (previous : Ctx) (scope : Nat)
+theorem popOf_plain_not_scoped (cur : NCode) (K : List NCode) (i : Bool)
+    (hK : PlainStackIn context K) (ex : ExitV) (body : NCode) (previous : Ctx) (scope : Nat)
     (flag : Bool) :
     (popOf (fiberOf cur K i) ex).answer ≠
       ContAnswer.frame (Prim.onExit body (EffName.scopedExit previous scope) flag) := by
@@ -2635,7 +1897,7 @@ theorem popOf_plain_not_scoped_context (cur : NCode) (K : List NCode) (i : Bool)
   | cons frame K ih =>
     have hf := hK.head
     have hK' := hK.tail
-    cases frame <;> simp only [PlainFrame, Bool.and_eq_true, Bool.false_eq_true] at hf
+    cases frame <;> simp only [PlainFrameIn, Bool.and_eq_true, Bool.false_eq_true] at hf
     · next b n =>
       cases ex with
       | success v =>
@@ -2678,11 +1940,11 @@ theorem popOf_plain_not_scoped_context (cur : NCode) (K : List NCode) (i : Bool)
       cases ex
       · change (FrameFiber.popFrom Effect4.Arm.contA false (.setInterruptible restoreFlag :: K)
           (fiberOf cur [] i)).answer ≠ _
-        rw [popFrom_pass_setInterruptible_context Effect4.Arm.contA false K cur i restoreFlag rfl]
+        rw [popFrom_pass_setInterruptible Effect4.Arm.contA false K cur i restoreFlag rfl]
         exact ih restoreFlag hK'
       · change (FrameFiber.popFrom Effect4.Arm.contE true (.setInterruptible restoreFlag :: K)
           (fiberOf cur [] i)).answer ≠ _
-        rw [popFrom_pass_setInterruptible_context Effect4.Arm.contE true K cur i restoreFlag rfl]
+        rw [popFrom_pass_setInterruptible Effect4.Arm.contE true K cur i restoreFlag rfl]
         exact ih restoreFlag hK'
     · next loop cursor =>
       cases ex with
@@ -2697,7 +1959,7 @@ theorem popOf_plain_not_scoped_context (cur : NCode) (K : List NCode) (i : Bool)
 /-- Placement: rows-block-host/R6; consumer: the generalized command transitions.
 Reach: plain stacks and the no-scoped root hook, at every live context. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem evaluateNative_plain_context (root : NativeEff) (hroot : PlainHooks root)
+theorem evaluateNative_plain (root : NativeEff) (hroot : PlainHooks root)
     (m : Api.Machine) (cur : NCode) (K : List NCode) (i : Bool) (k : Nat) (ctx : Ctx)
     (hK : PlainStack K) :
     evaluateNative root m (fiberAt (fiberOf cur K i) k ctx) false table =
@@ -2707,11 +1969,11 @@ theorem evaluateNative_plain_context (root : NativeEff) (hroot : PlainHooks root
   | success v =>
     change exitScoped root m _ false (.success v) = _
     apply exitScoped_eq_evaluatePrim
-    exact popOf_plain_not_scoped_context _ K i hK _
+    exact popOf_plain_not_scoped _ K i hK _
   | failure c =>
     change exitScoped root m _ false (.failure c) = _
     apply exitScoped_eq_evaluatePrim
-    exact popOf_plain_not_scoped_context _ K i hK _
+    exact popOf_plain_not_scoped _ K i hK _
   | withFiber thunk =>
     cases thunk with
     | act p =>
@@ -2734,69 +1996,6 @@ theorem evaluatePrim_contextStep (root : NativeEff) (hroot : PlainHooks root)
         (contextStep root (fiberOf cur K i) m.state ctx)
  := by
   cases cur with
-  | success v =>
-    rw [contextStep_fallback root _ _ _ (fun _ h => by cases h)]
-    simp only [iterOfC_sameCtx]
-    rw [evaluatePrim_success root m _ v rfl, localStep_success]
-    unfold evaluatePrim.finalizerOr exitFrom popOf
-    simp only [stepFrame_eq, fiberAt_frame, step_fst_success]
-    simp only [FramePop.deliveredExit]
-    unfold iterOf evaluatePrim.finishFrame
-    have hcur : (fiberOf (Prim.success v) K i).current = Prim.success v := rfl
-    simp only [fiberAt_frame, frameExitState, hcur]
-    generalize (fiberOf (Prim.success v) K i).getCont Effect4.Arm.contA false = pop
-    rcases pop with ⟨ans, _, _, fib, carried⟩
-    cases ans
-    · exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
-    · rename_i fr
-      dsimp only [resumeOf]
-      generalize Prim.armA (primOf root) fr v (some (Exit.success v)) = arm
-      cases fr with
-      | onExit body fin flag =>
-        dsimp only
-        rcases (interpAt root []).finalizerProgram fin (Exit.success v) with _ | program
-        · rcases arm with _ | ⟨_, _⟩ <;> exact ⟨_, rfl⟩
-        · exact ⟨_, rfl⟩
-      | _ => rcases arm with _ | ⟨_, _⟩ <;> exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
-  | failure c =>
-    rw [contextStep_fallback root _ _ _ (fun _ h => by cases h)]
-    simp only [iterOfC_sameCtx]
-    rw [evaluatePrim_failure root m _ c rfl, localStep_failure]
-    unfold evaluatePrim.finalizerOr exitFrom popOf
-    simp only [stepFrame_eq, fiberAt_frame, step_fst_failure]
-    rw [FrameFiber.getCont_no_pending _ _ _ (some c) rfl]
-    simp only [FramePop.deliveredExit, Option.getD_some]
-    unfold iterOf evaluatePrim.finishFrame
-    have hcur : (fiberOf (Prim.failure c) K i).current = Prim.failure c := rfl
-    simp only [fiberAt_frame, frameExitState, hcur]
-    generalize (fiberOf (Prim.failure c) K i).getCont Effect4.Arm.contE true = pop
-    rcases pop with ⟨ans, _, _, fib, carried⟩
-    cases ans
-    · exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
-    · rename_i fr
-      dsimp only [resumeOf]
-      generalize Prim.armE (primOf root) fr c (some (Exit.failure c)) = arm
-      cases fr with
-      | onExit body fin flag =>
-        dsimp only
-        rcases (interpAt root []).finalizerProgram fin (Exit.failure c) with _ | program
-        · rcases arm with _ | ⟨_, _⟩ <;> exact ⟨_, rfl⟩
-        · exact ⟨_, rfl⟩
-      | _ => rcases arm with _ | ⟨_, _⟩ <;> exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
-  | sync t => exact absurd rfl (hns t)
-  | yieldableError _ | suspend _ | onSuccess _ _ | onFailure _ _
-  | onSuccessAndFailure _ _ _ | exitFrame _ | onExit _ _ _ | whileLoop _ _ =>
-    rw [contextStep_fallback root _ _ _ (fun _ h => by cases h)]
-    simp only [iterOfC_sameCtx]
-    rw [evaluatePrim_stepShape root m _ _ rfl (parkOf_plain_context root hpl) rfl, stepFrame_eq,
-      fiberAt_frame, localStep_other root _ K i m.state (fun _ h => by cases h)
-        (fun _ h => by cases h) (fun _ h => by cases h)]
-    rcases ((fiberOf _ K i).step (primOf root)).1 with _ | _ <;> exact ⟨_, rfl⟩
-  | async n w c => cases hpl.symm.trans hnc
   | withFiber thunk =>
     cases thunk with
     | act p =>
@@ -2809,13 +2008,16 @@ theorem evaluatePrim_contextStep (root : NativeEff) (hroot : PlainHooks root)
     | captureMask => cases i <;> exact ⟨[], rfl⟩
     | setCtx next => exact ⟨[RunEvent.contextSet Api.root next], rfl⟩
     | provideMasked update region flag =>
-      cases region <;> simp only [PlainCode, Bool.false_eq_true] at hpl
+      cases region <;> simp only [PlainCodeIn, Bool.false_eq_true] at hpl
       case program q => cases i <;> exact ⟨[], rfl⟩
     | restoreRegion region flag =>
-      cases region <;> simp only [PlainCode, Bool.false_eq_true] at hpl
+      cases region <;> simp only [PlainCodeIn, Bool.false_eq_true] at hpl
       case program q => cases flag <;> cases i <;> exact ⟨[], rfl⟩
-    | _ => simp only [PlainCode, Bool.false_eq_true] at hpl
-  | _ => simp only [PlainCode, Bool.false_eq_true] at hpl
+    | _ => simp only [PlainCodeIn, Bool.false_eq_true] at hpl
+  | _ =>
+    rw [contextStep_fallback root _ _ _ (fun _ h => by cases h)]
+    simp only [iterOfC_sameCtx]
+    exact evaluatePrim_step root m _ K i k ctx hpl (fun _ h => by cases h) hns hnc
 
 /-- Step of rows-block-host/R6; consumer: the generalized finish transitions. -/
 theorem isCall_false_of_context_finished {root : NativeEff} {cur : NCode} {K : List NCode}
@@ -2832,7 +2034,7 @@ theorem isCall_false_of_context_finished {root : NativeEff} {cur : NCode} {K : L
 Placement: rows-block-host/R6; consumer: generalized hosted segments.
 Reach: every context; prevented yielding supplies no termination claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem iteration_M_context (root : NativeEff) (cur : NCode) (K : List NCode)
+theorem iteration_M (root : NativeEff) (cur : NCode) (K : List NCode)
     (i : Bool) (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (ctx : Ctx)
     (hk : (stores.budgetOf ctx).2 = true ∨ k + 1 < (stores.budgetOf ctx).1) :
     iteration (evaluator := evaluatorFor root table) (interpOf root table)
@@ -2870,7 +2072,7 @@ theorem iteration_M_context (root : NativeEff) (cur : NCode) (K : List NCode)
 Placement: rows-block-host/R6; consumer: generalized hosted segments.
 Reach: two actual commands, including budgets zero and one; no local progress. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem drive_loop_yield_context (root : NativeEff) (cur : NCode) (K : List NCode)
+theorem drive_loop_yield (root : NativeEff) (cur : NCode) (K : List NCode)
     (i : Bool) (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (ctx : Ctx)
     (hp : (stores.budgetOf ctx).2 = false) (hk : (stores.budgetOf ctx).1 ≤ k + 1) :
     ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table)
@@ -2916,7 +2118,7 @@ theorem drive_loop_yield_context (root : NativeEff) (cur : NCode) (K : List NCod
 Placement: rows-block-host/R6; consumer: the receipt-conditioned finite-round proof.
 Reach: the dispatcher answer only; subsequent checkpoints may yield again. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem fire_Myield_answer_context (root : NativeEff) (fr : NFiber) (s : Stores)
+theorem fire_Myield_answer (root : NativeEff) (fr : NFiber) (s : Stores)
     (k : Nat) (tr : NTrace) (t : Nat) (ctx : Ctx) :
     ∃ tr', ∀ n, fireState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1 + 1)
       (Myield fr s k tr t ctx) Api.root =
@@ -2942,7 +2144,7 @@ theorem fire_Myield_answer_context (root : NativeEff) (fr : NFiber) (s : Stores)
 /-- Placement: rows-block-host/R6; consumer: the receipt-conditioned hosted driver.
 Reach: one actual command at the stated context; no uniform progress claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem drive_loop_sync_op_context (root : NativeEff) (ctx : Ctx) (o : SyncOp) (K : List NCode) (i : Bool)
+theorem drive_loop_sync_op (root : NativeEff) (ctx : Ctx) (o : SyncOp) (K : List NCode) (i : Bool)
     (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (s₁ : Stores) (v : Val)
     (hk : (stores.budgetOf ctx).2 = true ∨ k + 1 < (stores.budgetOf ctx).1) (hs : syncOpStep o s = some (s₁, v)) :
     ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1)
@@ -2955,7 +2157,7 @@ theorem drive_loop_sync_op_context (root : NativeEff) (ctx : Ctx) (o : SyncOp) (
       ⟨M (fiberOf (Prim.sync (EffThunk.op o)) K i) s₁ k tr nt ctx,
         fiberAt (fiberOf (Prim.success v) K i) (k + 1) ctx, false, Outcome.answered,
         [Cmd.drainDue], []⟩ := by
-    rw [iteration_M_context root _ _ _ _ _ _ _ ctx hk]
+    rw [iteration_M root _ _ _ _ _ _ _ ctx hk]
     simp only [evaluateNative, fiberAt_frame, fiberOf, M_completedExits]
     rw [evaluatePrim_table_sync root [] _ _ _ rfl]
     exact evaluatePrim_sync_op root (M (fiberOf (Prim.sync (EffThunk.op o)) K i) s k tr nt ctx)
@@ -2968,7 +2170,7 @@ theorem drive_loop_sync_op_context (root : NativeEff) (ctx : Ctx) (o : SyncOp) (
 /-- Placement: rows-block-host/R6; consumer: the receipt-conditioned hosted driver.
 Reach: one actual command at the stated context; no uniform progress claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem drive_loop_sync_op_none_context (root : NativeEff) (ctx : Ctx) (o : SyncOp) (K : List NCode) (i : Bool)
+theorem drive_loop_sync_op_none (root : NativeEff) (ctx : Ctx) (o : SyncOp) (K : List NCode) (i : Bool)
     (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd)
     (hk : (stores.budgetOf ctx).2 = true ∨ k + 1 < (stores.budgetOf ctx).1) (hs : syncOpStep o s = none) :
     ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1)
@@ -2980,7 +2182,7 @@ theorem drive_loop_sync_op_none_context (root : NativeEff) (ctx : Ctx) (o : Sync
       (fiberAt (fiberOf (Prim.sync (EffThunk.op o)) K i) k ctx) false =
       ⟨M (fiberOf (Prim.sync (EffThunk.op o)) K i) s k tr nt ctx,
         fiberAt (fiberOf (Prim.success Val.unit) K i) (k + 1) ctx, false, Outcome.answered, [], []⟩ := by
-    rw [iteration_M_context root _ _ _ _ _ _ _ ctx hk]
+    rw [iteration_M root _ _ _ _ _ _ _ ctx hk]
     simp only [evaluateNative, fiberAt_frame, fiberOf, M_completedExits]
     rw [evaluatePrim_table_sync root [] _ _ _ rfl]
     exact evaluatePrim_sync_op_none root (M (fiberOf (Prim.sync (EffThunk.op o)) K i) s k tr nt ctx)
@@ -2993,7 +2195,7 @@ theorem drive_loop_sync_op_none_context (root : NativeEff) (ctx : Ctx) (o : Sync
 /-- Placement: rows-block-host/R6; consumer: the receipt-conditioned hosted driver.
 Reach: one actual command at the stated context; no uniform progress claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem drive_loop_sync_pure_context (root : NativeEff) (ctx : Ctx) (p : Point) (K : List NCode) (i : Bool)
+theorem drive_loop_sync_pure (root : NativeEff) (ctx : Ctx) (p : Point) (K : List NCode) (i : Bool)
     (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd)
     (hk : (stores.budgetOf ctx).2 = true ∨ k + 1 < (stores.budgetOf ctx).1) :
     ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1)
@@ -3007,7 +2209,7 @@ theorem drive_loop_sync_pure_context (root : NativeEff) (ctx : Ctx) (p : Point) 
       ⟨M (fiberOf (Prim.sync (EffThunk.pure p)) K i) s k tr nt ctx,
         fiberAt (fiberOf (Prim.success (syncValueAt root (EffThunk.pure p))) K i) (k + 1) ctx, false,
         Outcome.answered, [], []⟩ := by
-    rw [iteration_M_context root _ _ _ _ _ _ _ ctx hk]
+    rw [iteration_M root _ _ _ _ _ _ _ ctx hk]
     simp only [evaluateNative, fiberAt_frame, fiberOf, M_completedExits]
     rw [evaluatePrim_table_sync root [] _ _ _ rfl]
     exact evaluatePrim_sync_pure root (M (fiberOf (Prim.sync (EffThunk.pure p)) K i) s k tr nt ctx)
@@ -3020,7 +2222,7 @@ theorem drive_loop_sync_pure_context (root : NativeEff) (ctx : Ctx) (p : Point) 
 /-- Placement: rows-block-host/R6; consumer: the receipt-conditioned hosted driver.
 Reach: one actual command at the stated context; no uniform progress claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem drive_loop_running_context (root : NativeEff) (ctx : Ctx) (hroot : PlainHooks root) (ctx' : Ctx) (cur : NCode) (K : List NCode) (i : Bool)
+theorem drive_loop_running (root : NativeEff) (ctx : Ctx) (hroot : PlainHooks root) (ctx' : Ctx) (cur : NCode) (K : List NCode) (i : Bool)
     (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (cur₁ : NCode)
     (K₁ : List NCode) (i₁ : Bool) (hpl : PlainCode cur = true) (hK : PlainStack K)
     (hns : ∀ t, cur ≠ Prim.sync t) (hnc : IsCall cur = false)
@@ -3033,7 +2235,7 @@ theorem drive_loop_running_context (root : NativeEff) (ctx : Ctx) (hroot : Plain
   obtain ⟨ev, hev⟩ :=
     evaluatePrim_contextStep root hroot (M (fiberOf cur K i) s k tr nt ctx) cur K i (k + 1) ctx hpl hns hnc
   rw [M_state, hstep] at hev
-  have hraw := evaluateNative_plain_context (table := table) root hroot (M (fiberOf cur K i) s k tr nt ctx)
+  have hraw := evaluateNative_plain (table := table) root hroot (M (fiberOf cur K i) s k tr nt ctx)
     cur K i (k + 1) ctx hK
   rw [M_completedExits] at hraw
   rw [evaluatePrim_table_context root hroot [] _ _ hpl (not_async_plain_context hpl hnc)] at hraw
@@ -3041,7 +2243,7 @@ theorem drive_loop_running_context (root : NativeEff) (ctx : Ctx) (hroot : Plain
       (fiberAt (fiberOf cur K i) k ctx) false =
       ⟨M (fiberOf cur K i) s k (tr ++ ev) nt ctx, fiberAt (fiberOf cur₁ K₁ i₁) (k + 1) ctx', false,
         Outcome.continue_, [], []⟩ := by
-    rw [iteration_M_context root _ _ _ _ _ _ _ ctx hk, hraw, hev]
+    rw [iteration_M root _ _ _ _ _ _ _ ctx hk, hraw, hev]
     simp only [iterOfC, M_emit]
     rfl
   refine ⟨tr ++ ev, fun n => ?_⟩
@@ -3053,7 +2255,7 @@ theorem drive_loop_running_context (root : NativeEff) (ctx : Ctx) (hroot : Plain
 /-- Placement: rows-block-host/R6; consumer: the receipt-conditioned hosted driver.
 Reach: one actual command at the stated context; no uniform progress claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem drive_loop_finish_context (root : NativeEff) (ctx : Ctx) (hroot : PlainHooks root) (ctx' : Ctx) (cur : NCode) (K : List NCode) (i : Bool)
+theorem drive_loop_finish (root : NativeEff) (ctx : Ctx) (hroot : PlainHooks root) (ctx' : Ctx) (cur : NCode) (K : List NCode) (i : Bool)
     (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (ex : ExitV)
     (hpl : PlainCode cur = true) (hK : PlainStack K) (hns : ∀ t, cur ≠ Prim.sync t) (hk : (stores.budgetOf ctx).2 = true ∨ k + 1 < (stores.budgetOf ctx).1)
     (hstep : contextStep root (fiberOf cur K i) s ctx = (.finished ex s, ctx')) :
@@ -3065,7 +2267,7 @@ theorem drive_loop_finish_context (root : NativeEff) (ctx : Ctx) (hroot : PlainH
     evaluatePrim_contextStep root hroot (M (fiberOf cur K i) s k tr nt ctx) cur K i (k + 1) ctx hpl hns
       (isCall_false_of_context_finished hstep)
   rw [M_state, hstep] at hev
-  have hraw := evaluateNative_plain_context (table := table) root hroot (M (fiberOf cur K i) s k tr nt ctx)
+  have hraw := evaluateNative_plain (table := table) root hroot (M (fiberOf cur K i) s k tr nt ctx)
     cur K i (k + 1) ctx hK
   rw [M_completedExits] at hraw
   rw [evaluatePrim_table_context root hroot [] _ _ hpl (not_async_plain_context hpl (isCall_false_of_context_finished hstep))] at hraw
@@ -3073,7 +2275,7 @@ theorem drive_loop_finish_context (root : NativeEff) (ctx : Ctx) (hroot : PlainH
       (fiberAt (fiberOf cur K i) k ctx) false =
       ⟨M (fiberOf cur K i) s k (tr ++ ev) nt ctx, fiberAt (frameExitState (fiberOf cur K i)) (k + 1) ctx', false,
         Outcome.finished ex, [], []⟩ := by
-    rw [iteration_M_context root _ _ _ _ _ _ _ ctx hk, hraw, hev]
+    rw [iteration_M root _ _ _ _ _ _ _ ctx hk, hraw, hev]
     simp only [iterOfC, M_emit]
     rfl
   refine ⟨tr ++ ev, fun n => ?_⟩
@@ -3085,7 +2287,7 @@ theorem drive_loop_finish_context (root : NativeEff) (ctx : Ctx) (hroot : PlainH
 /-- Placement: rows-block-host/R6; consumer: the receipt-conditioned hosted driver.
 Reach: one actual command at the stated context; no uniform progress claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem drive_deliver_running_context (root : NativeEff) (ctx : Ctx) (hroot : PlainHooks root) (ctx' : Ctx) (cur : NCode) (K : List NCode) (i : Bool)
+theorem drive_deliver_running (root : NativeEff) (ctx : Ctx) (hroot : PlainHooks root) (ctx' : Ctx) (cur : NCode) (K : List NCode) (i : Bool)
     (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (cur₁ : NCode)
     (K₁ : List NCode) (i₁ : Bool) (hpl : PlainCode cur = true) (hK : PlainStack K)
     (hns : ∀ t, cur ≠ Prim.sync t) (hnc : IsCall cur = false)
@@ -3097,7 +2299,7 @@ theorem drive_deliver_running_context (root : NativeEff) (ctx : Ctx) (hroot : Pl
   obtain ⟨ev, hev⟩ :=
     evaluatePrim_contextStep root hroot (M (fiberOf cur K i) s k tr nt ctx) cur K i k ctx hpl hns hnc
   rw [M_state, hstep] at hev
-  have hraw := evaluateNative_plain_context (table := table) root hroot (M (fiberOf cur K i) s k tr nt ctx)
+  have hraw := evaluateNative_plain (table := table) root hroot (M (fiberOf cur K i) s k tr nt ctx)
     cur K i k ctx hK
   rw [M_completedExits] at hraw
   rw [evaluatePrim_table_context root hroot [] _ _ hpl (not_async_plain_context hpl hnc)] at hraw
@@ -3114,7 +2316,7 @@ theorem drive_deliver_running_context (root : NativeEff) (ctx : Ctx) (hroot : Pl
 /-- Placement: rows-block-host/R6; consumer: the receipt-conditioned hosted driver.
 Reach: one actual command at the stated context; no uniform progress claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem drive_deliver_finish_context (root : NativeEff) (ctx : Ctx) (hroot : PlainHooks root) (ctx' : Ctx) (cur : NCode) (K : List NCode) (i : Bool)
+theorem drive_deliver_finish (root : NativeEff) (ctx : Ctx) (hroot : PlainHooks root) (ctx' : Ctx) (cur : NCode) (K : List NCode) (i : Bool)
     (s : Stores) (k : Nat) (tr : NTrace) (nt : Nat) (rest : List NCmd) (ex : ExitV)
     (hpl : PlainCode cur = true) (hK : PlainStack K) (hns : ∀ t, cur ≠ Prim.sync t)
     (hstep : contextStep root (fiberOf cur K i) s ctx = (.finished ex s, ctx')) :
@@ -3126,7 +2328,7 @@ theorem drive_deliver_finish_context (root : NativeEff) (ctx : Ctx) (hroot : Pla
     evaluatePrim_contextStep root hroot (M (fiberOf cur K i) s k tr nt ctx) cur K i k ctx hpl hns
       (isCall_false_of_context_finished hstep)
   rw [M_state, hstep] at hev
-  have hraw := evaluateNative_plain_context (table := table) root hroot (M (fiberOf cur K i) s k tr nt ctx)
+  have hraw := evaluateNative_plain (table := table) root hroot (M (fiberOf cur K i) s k tr nt ctx)
     cur K i k ctx hK
   rw [M_completedExits] at hraw
   rw [evaluatePrim_table_context root hroot [] _ _ hpl (not_async_plain_context hpl (isCall_false_of_context_finished hstep))] at hraw
@@ -3142,7 +2344,7 @@ theorem drive_deliver_finish_context (root : NativeEff) (ctx : Ctx) (hroot : Pla
 /-- Placement: rows-block-host/R6; consumer: the receipt-conditioned hosted driver.
 Reach: one actual command at the stated context; no uniform progress claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem drive_finish_M_context (root : NativeEff) (ctx : Ctx) (ex : ExitV) (fr : NFiber) (s : Stores) (k : Nat)
+theorem drive_finish_M (root : NativeEff) (ctx : Ctx) (ex : ExitV) (fr : NFiber) (s : Stores) (k : Nat)
     (tr : NTrace) (nt : Nat) (rest : List NCmd) :
     ∃ tr', ∀ n, driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1) (M fr s k tr nt ctx) (Cmd.finish Api.root ex :: rest) =
       driveState (evaluator := evaluatorFor root table) (interpOf root table) n (Mexit root ex fr s k tr' nt ctx) (Cmd.drainDue :: rest) := by aesop
@@ -3150,11 +2352,57 @@ theorem drive_finish_M_context (root : NativeEff) (ctx : Ctx) (ex : ExitV) (fr :
 /-- Placement: rows-block-host/R6; consumer: the receipt-conditioned hosted driver.
 Reach: one actual command at the stated context; no uniform progress claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem flushAll_Mexit_context (root : NativeEff) (ctx : Ctx) (fuel : Nat) (ex : ExitV) (fr : NFiber) (s : Stores)
+theorem flushAll_Mexit (root : NativeEff) (ctx : Ctx) (fuel : Nat) (ex : ExitV) (fr : NFiber) (s : Stores)
     (k : Nat) (tr : NTrace) (nt : Nat) :
     ∀ rounds, flushAllState (evaluator := evaluatorFor root table) (interpOf root table) fuel rounds (Mexit root ex fr s k tr nt ctx) =
       (Mexit root ex fr s k tr nt ctx, true) := by
   intro rounds
   cases rounds <;> rfl
+
+/-- `flush` fires the root's dispatcher, enters at count zero and delivers its
+success answer through the injected frame at count one (`effect.ts:629-655`). -/
+theorem fire_Myield (root : NativeEff) (cur : NCode) (K : List NCode) (i : Bool)
+    (s : Stores) (k : Nat) (tr : NTrace)
+    (t : Nat) :
+    ∃ tr', ∀ n, fireState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1 + 1 + 1)
+        (Myield (fiberOf cur K i) s k tr t) Api.root =
+      stepDecisionState.loop
+        (driveState (evaluator := evaluatorFor root table) (interpOf root table) n (M (fiberOf cur K i) s 1 tr' (t + 1))
+          [Cmd.loop Api.root false, Cmd.drainDue]) := by
+  let saved : NCode := Prim.onSuccessConst (Prim.yieldNowWith 0) cur
+  let answered := fiberOf (Prim.success Val.unit) (saved :: K) i
+  obtain ⟨tr₀, hstart⟩ := fire_Myield_answer root (fiberOf cur K i) s k tr t emptyCtx
+  let popEvents : NTrace := [RunEvent.frame Api.root (FrameEvent.popped saved)]
+  refine ⟨tr₀ ++ popEvents, fun n => ?_⟩
+  rw [hstart]
+  change stepDecisionState.loop (driveState (evaluator := evaluatorFor root table) (interpOf root table) (n + 1)
+    (M answered s 0 tr₀ (t + 1)) [Cmd.loop Api.root false, Cmd.drainDue]) = _
+  have hit : iteration (evaluator := evaluatorFor root table) (interpOf root table) (M answered s 0 tr₀ (t + 1)) (fiberAt answered 0) false =
+      ⟨M answered s 0 (tr₀ ++ popEvents) (t + 1), fiberAt (fiberOf cur K i) 1,
+        false, Outcome.continue_, [], []⟩ := by
+    rw [iteration_M root _ _ _ _ _ _ _ emptyCtx (.inr (by decide))]
+    change exitScoped root (M answered s 0 tr₀ (t + 1)) (fiberAt answered 1) false
+      (Exit.success Val.unit) = _
+    rw [exitScoped_eq_evaluatePrim root _ _ _ _ (by
+      intro body previous scope flag
+      change ContAnswer.frame saved ≠
+        ContAnswer.frame (Prim.onExit body (EffName.scopedExit previous scope) flag)
+      intro h
+      simp only [ContAnswer.frame.injEq, reduceCtorEq, saved] at h), M_completedExits]
+    rw [evaluatePrim_success root _ _ Val.unit rfl]
+    simp only [evaluatePrim.finalizerOr]
+    rw [stepFrame_eq]
+    have hstep : answered.step (primOf root) =
+        (FrameStep.running (fiberOf cur K i), [FrameEvent.popped saved]) :=
+      FrameFiber.step_success_onSuccessConst (primOf root) (fiberOf cur K i)
+        (Prim.yieldNowWith 0) cur Val.unit rfl
+    change evaluatePrim.finishFrame _ _ false (answered.step (primOf root)).1
+      (answered.step (primOf root)).2 [] = _
+    rw [hstep]
+    rfl
+  rw [driveState_succ_cons (evaluator := evaluatorFor root table)]
+  simp only [M_stuck, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, driveStep, M_fiber?, hit, settle, settleOutcome]
+  rw [M_update]
+  rfl
 
 end Effect4.Program.Agreement

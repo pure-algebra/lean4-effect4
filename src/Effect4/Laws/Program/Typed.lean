@@ -273,27 +273,11 @@ theorem causeAdmits_congr {f g : Val → Ty → Bool} (ty : Ty) (h : ∀ v, f v 
   | cons r rest ih =>
     rw [List.all_cons, List.all_cons, ih, reasonAdmits_congr ty h r]
 
-/-- A pointwise enlargement of membership enlarges reason admission at the selected type. -/
-theorem reasonAdmits_mono {f g : Val → Ty → Bool} (ty : Ty)
-    (h : ∀ v, f v ty = true → g v ty = true) (r : Reason Err Defect FiberId Ann) :
-    reasonAdmits f ty r = true → reasonAdmits g ty r = true := by
-  cases r with
-  | fail e _ =>
-    simp only [reasonAdmits]
-    cases valOfErr e with
-    | none => exact id
-    | some v => exact h v
-  | die _ _ => exact id
-  | interrupt _ _ => exact id
-
 /-- Cause admission is monotone in the pointwise membership predicate. -/
 theorem causeAdmits_mono {f g : Val → Ty → Bool} (ty : Ty)
     (h : ∀ v, f v ty = true → g v ty = true) (c : CauseV) :
-    causeAdmits f ty c = true → causeAdmits g ty c = true := by
-  intro hc
-  apply List.all_eq_true.mpr
-  intro r hr
-  exact reasonAdmits_mono ty h r (List.all_eq_true.mp hc r hr)
+    causeAdmits f ty c = true → causeAdmits g ty c = true :=
+  causeAdmits_mono_sub h c
 
 /-- Row DI-62. Reified-cause membership uses the same allocation-aware cause fold. -/
 theorem hasTy_causeOf_exitErr (c : CauseV) (e : Ty) (allocated : List String) :

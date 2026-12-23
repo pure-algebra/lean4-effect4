@@ -14,8 +14,8 @@ The evaluation refinement retains the op count; the iteration charges it separat
 * **The footprint** (`Footprint`, `Footprint.trans`).
 * **The classification** (`evaluatePrim_footprint`, `exitScoped_footprint`,
   `evaluateNative_footprint`, `iteration_footprint`).
-* **Connectors** to three run-fiber chains of the guard bundle (`iteration_id`, `iteration_exit`,
-  `iteration_running`).
+* **What an iteration keeps** of its fiber: the id, the exit and the running bit (`iteration_id`,
+  `iteration_exit`, `iteration_running`). The guard bundle reads them.
 
 Placement (AGENTS.md, Trust):
 
@@ -466,7 +466,7 @@ theorem iteration_footprint (root : NativeEff) (table : RowTable) (interp : NInt
 
 /-! ## Connectors -/
 
-/-- Connector of `Guard.Interruption.iteration_id`: an iteration keeps the fiber's id. -/
+/-- An iteration keeps the fiber's id. -/
 @[semantics "reactive-scheduling"]
 theorem iteration_id (p : NativeEff) (table : RowTable) (m : NativeMachine) (f : NFiber)
     (yielding : Bool) :
@@ -474,7 +474,7 @@ theorem iteration_id (p : NativeEff) (table : RowTable) (m : NativeMachine) (f :
     (iteration (interpOf p table) m f yielding).fiber.id = f.id :=
   (iteration_footprint p table (interpOf p table) m f yielding).id
 
-/-- Connector of `Guard.Interruption.iteration_exit`: an iteration keeps the fiber's exit. -/
+/-- An iteration keeps the fiber's exit. -/
 @[semantics "reactive-scheduling"]
 theorem iteration_exit (p : NativeEff) (table : RowTable) (m : NativeMachine) (f : NFiber)
     (yielding : Bool) :
@@ -482,7 +482,7 @@ theorem iteration_exit (p : NativeEff) (table : RowTable) (m : NativeMachine) (f
     (iteration (interpOf p table) m f yielding).fiber.exit = f.exit :=
   (iteration_footprint p table (interpOf p table) m f yielding).exit
 
-/-- Connector of `Guard.ReturnFields.iteration_running`: an iteration keeps the running bit. -/
+/-- An iteration keeps the running bit. -/
 @[semantics "reactive-scheduling"]
 theorem iteration_running (p : NativeEff) (table : RowTable) (m : NativeMachine) (f : NFiber)
     (yielding : Bool) :

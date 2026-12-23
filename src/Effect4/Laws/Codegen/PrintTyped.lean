@@ -22,7 +22,7 @@ Target typing and execution remain separate evidence.
 
 set_option autoImplicit false
 
-open Effect4.Laws.Auto (bind_eq_ok)
+open Effect4.Laws.Auto (bind_eq_ok pure_eq_ok)
 
 namespace Effect4.Codegen.Templates
 
@@ -527,7 +527,6 @@ theorem eraseTerm_rawFold (n : Nat) (stored : Option TypeRef) (list init body : 
 
 end Effect4.Codegen.EraseTermTypes
 
-
 /-!
 Proposed typed-print erasure helpers: exact-codecs, R8.
 The consumer is printArgs capture agreement in the erasure theorem.
@@ -535,7 +534,6 @@ Only recursive children advance the source child address.
 Scalar argument positions still determine template hole numbers.
 The helpers retain first-match lookup and the actual source argument positions.
 -/
-
 
 namespace Effect4.Codegen.Templates
 
@@ -648,14 +646,12 @@ theorem atAddress_getElem_child (path : List Nat) (args : List (ArgF Op TCarrier
 
 end Effect4.Codegen.Templates
 
-
 /-!
 Proposed helper of typed-print erasure: exact-codecs, R8.
 A matched capture must identify an actual source argument.
 The printArgs erasure bridge consumes this inverse of the existing lookup law.
 The helper serves the capture reconstruction step of typed-print erasure.
 -/
-
 
 namespace Effect4.Codegen.Templates
 
@@ -909,7 +905,6 @@ end Earlier
 
 end Effect4.Codegen
 
-
 namespace Effect4.Codegen.EraseTermTypes
 
 open TypeScript Effect4.Program
@@ -1156,7 +1151,6 @@ theorem eraseCause_printCause_identity (n : Nat) (c : CauseTerm) :
 
 end Effect4.Codegen.EraseTermTypes
 
-
 namespace Effect4.Codegen.Templates
 
 open Effect4.Program Effect4.Codegen.Template
@@ -1214,7 +1208,6 @@ theorem printArgs_transport {sig : Signature Op} {fam : EffFam} {n : Nat} {out :
 
 end Effect4.Codegen.Templates
 
-
 namespace Effect4.Codegen
 
 open TypeScript Effect4.Program Template Templates
@@ -1248,7 +1241,6 @@ theorem eraseCaptureValue_at (row : Templates.Row) (sorts : List ArgSort) (n : N
   simp only [List.contains_eq_mem, hole, decide_true, ↓reduceIte, capture]
 
 end Effect4.Codegen
-
 
 namespace Effect4.Codegen
 
@@ -1323,7 +1315,6 @@ theorem eraseCapture_printLeaf (sig : Signature Op) (row : Templates.Row)
 
 end Effect4.Codegen
 
-
 /-!
 Placement: exact-codecs, R8, the row-child step of raw typed-print erasure.
 Consumer: eraseRowJoin_printPerformAt after proper request and binder normalization.
@@ -1331,7 +1322,6 @@ Reach: existing row spellings and printRow, under the ordinary term identity hel
 The term premise is a helper dependency, not a new program or spelling restriction.
 This file states no host result and adds no global signature restriction.
 -/
-
 
 namespace Effect4.Codegen
 
@@ -1542,7 +1532,6 @@ theorem eraseRowChildren_printPerformAt (sig : Signature Op) (n : Nat) (op : Op)
 
 end Effect4.Codegen
 
-
 namespace Effect4.Codegen.Template
 
 /-- Mapping an attached substitution keeps its first matching key.
@@ -1711,7 +1700,6 @@ theorem eraseCaptures_printArgs (sig : Signature Op) (row : Templates.Row)
 
 end Effect4.Codegen
 
-
 /-!
 Helper obligations for typed-print erasure, exact-codecs and R8.
 The row inverse must keep every call already accepted by the ordinary reader.
@@ -1874,7 +1862,6 @@ theorem eraseRowJoin_readPerform (hl : LawfulSpelling sig spell)
 
 end Effect4.Codegen
 
-
 /-!
 Template selection for typed-print erasure, exact-codecs and R8.
 The first successful row consumes the generic row reconstruction theorem.
@@ -1928,7 +1915,6 @@ theorem eraseT_of_row {row : Templates.Row}
 
 end Effect4.Codegen
 
-
 namespace Effect4.Codegen
 
 open TypeScript Effect4.Program Template Templates
@@ -1959,7 +1945,6 @@ theorem typedPrintsTo_of_printArg {sig : Signature Op} {ann : List Nat → Optio
 
 end Effect4.Codegen
 
-
 namespace Effect4.Codegen.Templates
 
 open Effect4.Program
@@ -1980,48 +1965,29 @@ theorem countChildArgs_fold {R : EffFam → Type} (alg : EffAlgebra Op R)
 
 /-- A typed source child prints at its actual position among the parent's recursive children.
 The source scalar positions remain template indices (exact-codecs, R8). -/
-theorem atAddress_fold_child (sig : Signature Op) (ann : List Nat → Option (List Ty))
+theorem atAddress_fold_child (alg : EffAlgebra Op TCarrier)
     (path : List Nat) (args : List (ArgF Op (EffSelfCarrier Op))) (i : Nat)
     (fam : EffFam) (source : EffSelfCarrier Op fam)
     (member : args[i]? = some (.child fam source)) :
-    (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0)[i]? =
-      some (.child fam (cataFam (typedAlg sig ann) fam source
-        (path ++ [(args.take i).countP isChildArg]))) := by
-  have folded : (args.map (ArgF.fold (typedAlg sig ann)))[i]? =
-      some (.child fam (cataFam (typedAlg sig ann) fam source)) := by
+    (atAddress path (args.map (ArgF.fold alg)) 0)[i]? =
+      some (.child fam (cataFam alg fam source (path ++ [(args.take i).countP isChildArg]))) := by
+  have folded : (args.map (ArgF.fold alg))[i]? = some (.child fam (cataFam alg fam source)) := by
     simp only [List.getElem?_map, member, Option.map_some, ArgF.fold]
   rw [atAddress_getElem_child path _ 0 i fam _ folded, countChildArgs_fold, Nat.zero_add]
 
 /-- Addressing a scalar leaves the existing ordinary printer's source argument unchanged.
 This is the scalar source-position step of typed-print erasure (exact-codecs, R8). -/
-theorem atAddress_fold_leaf (sig : Signature Op) (ann : List Nat → Option (List Ty))
+theorem atAddress_fold_leaf (alg : EffAlgebra Op TCarrier) (sig : Signature Op)
     (path : List Nat) (args : List (ArgF Op (EffSelfCarrier Op))) (i : Nat)
     (source : ArgF Op (EffSelfCarrier Op))
-    (leaf : ∀ fam value, source ≠ .child fam value)
-    (member : args[i]? = some source) :
-    (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0)[i]? =
-      some (ArgF.fold (printAlg sig) source) := by
+    (leaf : ∀ fam child, source ≠ .child fam child) (member : args[i]? = some source) :
+    (atAddress path (args.map (ArgF.fold alg)) 0)[i]? = some (ArgF.fold (printAlg sig) source) := by
   rw [atAddress_getElem, List.getElem?_map, member, Option.map_some, Option.bind_some]
   cases source with
-  | child fam value => exact False.elim (leaf fam value rfl)
-  | term value => rfl
-  | cause value => rfl
-  | op value => rfl
-  | nat value => rfl
-  | mode value => rfl
-  | bool value => rfl
-  | key value => rfl
-  | decision value => rfl
-  | optTy value => rfl
-  | decls value => rfl
-  | forkOptions value => rfl
-  | optTerm value => rfl
-  | keys value => rfl
-  | lit value => rfl
-  | path value => rfl
+  | child fam child => exact False.elim (leaf fam child rfl)
+  | _ => rfl
 
 end Effect4.Codegen.Templates
-
 
 namespace Effect4.Codegen
 
@@ -2059,7 +2025,6 @@ theorem eraseCaptureValue_printLeaf (sig : Signature Op) (row : Templates.Row)
 
 end Effect4.Codegen
 
-
 /-!
 # Typed row shape support
 
@@ -2070,7 +2035,6 @@ The existing LawfulSpelling premise separates row spellings from reserved progra
 This helper adds no term-helper hygiene premise and proves no target execution.
 The helpers serve row-call separation before inserted arguments erase.
 -/
-
 
 namespace Effect4.Codegen.TypedRowShapeSupport
 
@@ -2275,7 +2239,6 @@ theorem eraseT_action_none_of_printPerformAt (hl : LawfulSpelling sig spell) {n 
 
 end Effect4.Codegen.TypedRowShapeSupport
 
-
 namespace Effect4.Codegen
 
 open TypeScript Effect4.Program Template Templates
@@ -2328,7 +2291,7 @@ theorem source_printArgs_transport (classes : Classes.Classes) (sig : Signature 
         (row.out.levelAt k)) (ArgF.fold (printAlg sig) s) =
         .ok (value.map (eraseCaptureValue row (args.map argSortOf) n σ child children block k)) := by
     intro s hs leaf
-    have typed_at := atAddress_fold_leaf sig ann path args k s leaf hs
+    have typed_at := atAddress_fold_leaf (typedAlg sig ann) sig path args k s leaf hs
     have typed_eq := Option.some.inj (ht.symm.trans typed_at)
     have hprint := hv
     rw [typed_eq, argSortOf_fold] at hprint
@@ -2341,7 +2304,7 @@ theorem source_printArgs_transport (classes : Classes.Classes) (sig : Signature 
     exact hprint
   cases source with
   | child fam source =>
-    have typed_at := atAddress_fold_child sig ann path args k fam source hsource
+    have typed_at := atAddress_fold_child (typedAlg sig ann) path args k fam source hsource
     have typed_eq := Option.some.inj (ht.symm.trans typed_at)
     subst ta
     simp only [ArgF.fold, argSortOf] at hv ⊢
@@ -2369,7 +2332,6 @@ theorem source_printArgs_transport (classes : Classes.Classes) (sig : Signature 
     exact scalar _ hsource (fun fam child eq => by cases eq)
 
 end Effect4.Codegen
-
 
 namespace Effect4.Codegen
 
@@ -2430,7 +2392,6 @@ theorem source_child_hole_stmt {row : Templates.Row} (inTable : row ∈ Template
 
 end Effect4.Codegen
 
-
 namespace Effect4.Codegen
 
 open TypeScript Effect4.Program Template Templates
@@ -2487,7 +2448,6 @@ theorem eraseExprRow_printPerformAt (hl : LawfulSpelling sig spell) {n : Nat} {o
     readPerform_printPerform hl hd hreq hc hu htypes hterm ordinary]
 
 end Effect4.Codegen
-
 
 /-!
 The expression-list step of typed-print erasure, exact-codecs and R8.
@@ -2582,7 +2542,6 @@ theorem eraseSpine_print_step {m : Nat}
 
 end Effect4.Codegen
 
-
 /-!
 Addressing preserves the template classifier and the number of source arguments.
 These helpers serve the expression and statement steps of typed-print erasure,
@@ -2631,7 +2590,6 @@ theorem length_atAddress (path : List Nat) (args : List (ArgF Op TCarrier)) (j :
   simpa only [List.length_map] using h
 
 end Effect4.Codegen.Templates
-
 
 /-!
 The selected statement row reconstructs its ordinary printed syntax after erasure.
@@ -2834,7 +2792,6 @@ theorem eraseStmt_print
 
 end Effect4.Codegen
 
-
 /-!
 The statement-list step of typed-print erasure, exact-codecs and R8.
 The selected row preserves its declared count. The existing reader law checks that count
@@ -2901,7 +2858,6 @@ theorem eraseStmts_print_step (hl : LawfulSpelling sig spell) {m : Nat}
       rfl
 
 end Effect4.Codegen
-
 
 /-!
 The existing table's fixed expression roots are unchanged by node annotation erasure.
@@ -3084,7 +3040,6 @@ theorem eraseNode_of_table_inst {row : Templates.Row} (member : row ∈ Template
     rfl
 end Effect4.Codegen
 
-
 /-!
 The rigid expression row erases through its actual source captures.
 This helper serves the raw typed-print erasure law, exact-codecs and R8.
@@ -3126,7 +3081,7 @@ theorem typed_child_at_hole {fam : EffFam} {n : Nat} {path : List Nat}
     rw [argSortOf_fold, Nat.zero_add] at domain
     cases source with
     | child childFam source =>
-      have addressed := atAddress_fold_child sig ann path args i childFam source sourceAt
+      have addressed := atAddress_fold_child (typedAlg sig ann) path args i childFam source sourceAt
       have hp := (printArgs_lookup _ 0 τ printed).1 i _ addressed
       rw [Nat.zero_add, argSortOf, look] at hp
       exact recursive _ childFam _ source y smaller (readableAt_of_argReadable domain)
@@ -3219,7 +3174,6 @@ theorem eraseExprRow_source_rigid {fam : EffFam} {path : List Nat} {n : Nat}
 
 end Effect4.Codegen
 
-
 /-!
 # Typed action image head
 
@@ -3274,7 +3228,6 @@ theorem typed_action_image_head (ann : List Nat → Option (List Ty))
   · rw [hout] at hshape
     cases hshape
 
-
 theorem typed_action_image_normal (ann : List Nat → Option (List Ty))
     {c : EffSelfCarrier Op .action} {path : List Nat} {d : Nat} {x : Expr}
     (printed : cata_action (typedAlg sig ann) c path d = .ok x) :
@@ -3307,7 +3260,6 @@ theorem typed_action_image_normal (ann : List Nat → Option (List Ty))
   · rw [hout] at hshape
     cases hshape
 end Effect4.Codegen
-
 
 /-!
 The expression node step reconstructs the ordinary print through the existing table.
@@ -3691,7 +3643,6 @@ theorem eraseT_print (lawful : LawfulSpelling sig spell)
 
 end Effect4.Codegen
 
-
 /-!
 The raw successful typed print erases to today's print.
 This closes the proposed typed-print erasure claim, exact-codecs and R8.
@@ -3799,7 +3750,6 @@ theorem readTyped_printTypedAt (lawful : LawfulSpelling sig spell) {n : Nat} {e 
   readTyped_of_print_erasure lawful readable (eraseJoinArgs_printTypedAt lawful readable printed)
 
 end Effect4.Codegen
-
 
 namespace Effect4.Codegen.EraseTermTypes
 
@@ -3925,16 +3875,6 @@ theorem eraseTerm_typedPair (n : Nat) (firstTarget secondTarget : TypeRef) (firs
   have notTuple : ("pair" : String) ≠ "tuple" := by decide
   simp only [eraseTerm_call, eraseTerm_generic, eraseTerm_ident, List.map_cons, List.map_nil,
     callInverse, eraseProductJoin, eraseRecordJoin, eraseFoldJoin, eraseCauseTermJoin, notTuple, ↓reduceIte, ite_self]
-
-theorem pure_eq_ok {α : Type} (a b : α) :
-    (pure a : Except PrintRefusal α) = .ok b ↔ a = b := by
-  constructor
-  · intro h
-    cases h
-    rfl
-  · intro h
-    cases h
-    rfl
 
 def TermErases (v : PrintEliminators.TermCarrier .term) : Prop :=
   ∀ (env : TyEnv) (const : Bool) (x : Expr), v.2 env const = .ok x →
@@ -4443,7 +4383,6 @@ theorem source_child_of_view {fam : EffFam} {source : EffSelfCarrier Op fam}
 
 end Effect4.Codegen
 
-
 set_option autoImplicit false
 
 namespace Effect4.Codegen.PrintEliminators
@@ -4482,7 +4421,6 @@ theorem contextAtTable_annotate_facts
 
 end Effect4.Codegen.PrintEliminators
 
-
 /-!
 The checked source context indexes the full typed-site print relation.
 Placement: exact-codecs R8; consumer: successful Program.printTyped erasure and existing read laws.
@@ -4511,26 +4449,6 @@ theorem printedCaptureAt_of_printArg {sig : Signature Op} {alg : EffAlgebra Op T
   cases fam <;> cases capture <;>
     aesop (add norm simp [PrintedCaptureAt, cataFam, Templates.printArg, bind, Except.bind,
       pure, Except.pure])
-
-theorem atAddress_fold_child_for (alg : EffAlgebra Op TCarrier)
-    (path : List Nat) (args : List (ArgF Op (EffSelfCarrier Op))) (i : Nat)
-    (fam : EffFam) (source : EffSelfCarrier Op fam)
-    (member : args[i]? = some (.child fam source)) :
-    (atAddress path (args.map (ArgF.fold alg)) 0)[i]? =
-      some (.child fam (cataFam alg fam source (path ++ [(args.take i).countP isChildArg]))) := by
-  have folded : (args.map (ArgF.fold alg))[i]? = some (.child fam (cataFam alg fam source)) := by
-    simp only [List.getElem?_map, member, Option.map_some, ArgF.fold]
-  rw [atAddress_getElem_child path _ 0 i fam _ folded, countChildArgs_fold, Nat.zero_add]
-
-theorem atAddress_fold_leaf_for (alg : EffAlgebra Op TCarrier) (sig : Signature Op)
-    (path : List Nat) (args : List (ArgF Op (EffSelfCarrier Op))) (i : Nat)
-    (source : ArgF Op (EffSelfCarrier Op))
-    (leaf : ∀ fam child, source ≠ .child fam child) (member : args[i]? = some source) :
-    (atAddress path (args.map (ArgF.fold alg)) 0)[i]? = some (ArgF.fold (printAlg sig) source) := by
-  rw [atAddress_getElem, List.getElem?_map, member, Option.map_some, Option.bind_some]
-  cases source with
-  | child fam child => exact False.elim (leaf fam child rfl)
-  | _ => rfl
 
 def ClosedSiteLevel (fam : EffFam) (n : Nat) : Prop :=
   match fam with
@@ -4580,7 +4498,6 @@ def SitesEraseUpTo (classes : Classes.Classes) (sig : Signature Op)
 
 end Effect4.Codegen
 
-
 namespace Effect4.Codegen.PrintEliminators
 
 open Effect4.Program TypeScript
@@ -4608,7 +4525,7 @@ theorem printArg_term_erases (sig : Signature Op) (ctx : Context Op)
   | some env =>
     simp only [printArg, henv, need, bind, Except.bind] at printed
     obtain ⟨x, hx, assembled⟩ := Effect4.Laws.Auto.bind_eq_ok.mp printed
-    simp only [EraseTermTypes.pure_eq_ok, Option.some.injEq, Template.Arg.expr.injEq] at assembled
+    simp only [pure_eq_ok, Option.some.injEq, Template.Arg.expr.injEq] at assembled
     subst value
     simpa only [atDepth_length] using
       EraseTermTypes.eraseTerm_printTerm sig t (atDepth env depth) false hx
@@ -4625,7 +4542,7 @@ theorem printArg_optTerm_erases (sig : Signature Op) (ctx : Context Op)
   | some env =>
     simp only [printArg, henv, need, bind, Except.bind] at printed
     obtain ⟨x, hx, assembled⟩ := Effect4.Laws.Auto.bind_eq_ok.mp printed
-    simp only [EraseTermTypes.pure_eq_ok, Option.some.injEq, Template.Arg.expr.injEq] at assembled
+    simp only [pure_eq_ok, Option.some.injEq, Template.Arg.expr.injEq] at assembled
     subst value
     simpa only [atDepth_length] using
       EraseTermTypes.eraseTerm_printTerm sig t (atDepth env depth) false hx
@@ -4637,13 +4554,12 @@ theorem printArg_cause_erases (sig : Signature Op) (ctx : Context Op)
     EraseTermTypes.eraseCause depth value = printCause depth c := by
   simp only [printArg] at printed
   obtain ⟨x, hx, assembled⟩ := Effect4.Laws.Auto.bind_eq_ok.mp printed
-  simp only [EraseTermTypes.pure_eq_ok, Option.some.injEq, Template.Arg.expr.injEq] at assembled
+  simp only [pure_eq_ok, Option.some.injEq, Template.Arg.expr.injEq] at assembled
   subst value
   simpa only [atDepth_length] using
     EraseTermTypes.eraseCause_typedCause sig (atDepth ctx.env depth) c hx
 
 end Effect4.Codegen.PrintEliminators
-
 
 /-!
 Successful typed scalar captures erase at the actual template depth.
@@ -4739,7 +4655,6 @@ theorem siteScalar_printArg (sig : Signature Op) (ctx : PrintEliminators.Context
 
 end Effect4.Codegen
 
-
 /-! Actual typed-site argument lookup, exact-codecs R8.
 Consumer: generalized source capture agreement for successful Program.printTyped erasure. -/
 set_option autoImplicit false
@@ -4777,9 +4692,7 @@ theorem printArgs_lookup {sig : Signature Op} (ctx : Context Op) {fam : EffFam} 
                 simpa only [Nat.add_zero, lookup_cons_self] using hx
       | succ k => rw [hup k, show i + (k + 1) = i + 1 + k by omega]; exact ih k a hk
 
-
 end Effect4.Codegen.PrintEliminators
-
 
 /-!
 Proposed helper of typed-print erasure: exact-codecs, R8.
@@ -4832,7 +4745,6 @@ theorem printArgs_lookup_some {sig : Signature Op} (ctx : Context Op) {fam : Eff
 
 end Effect4.Codegen.PrintEliminators
 
-
 /-!
 Actual source slots supply local scalar and recursive-child erasure certificates.
 Placement: exact-codecs R8; consumer: eraseCaptures_siteArgs at expression and statement rows.
@@ -4873,7 +4785,7 @@ theorem source_site_slot_transport (classes : Classes.Classes) (sig : Signature 
     simp only [List.getElem?_map, sourceAt, Option.map_some]
   cases source with
   | child fam source =>
-    have atTyped := atAddress_fold_child_for alg path args i fam source sourceAt
+    have atTyped := Templates.atAddress_fold_child alg path args i fam source sourceAt
     have typedEq := Option.some.inj (typedAt.symm.trans atTyped)
     subst ta
     have domain := argsReadable_at (args.map (ArgF.fold (readableAlg classes sig)))
@@ -4888,7 +4800,7 @@ theorem source_site_slot_transport (classes : Classes.Classes) (sig : Signature 
       (readableAt_of_argReadable domain) sourcePrint
     exact printArg_child sig _ fam source _ ordinary
   | _ =>
-    have atTyped := atAddress_fold_leaf_for alg sig path args i _
+    have atTyped := Templates.atAddress_fold_leaf alg sig path args i _
       (fun fam child eq => by cases eq) sourceAt
     have typedEq := Option.some.inj (typedAt.symm.trans atTyped)
     subst ta
@@ -4896,7 +4808,6 @@ theorem source_site_slot_transport (classes : Classes.Classes) (sig : Signature 
       i _ (fun fam child eq => by cases eq) slot capture member printed
 
 end Effect4.Codegen
-
 
 /-!
 Pointwise successful typed argument printing supplies erased template captures.
@@ -5091,7 +5002,7 @@ theorem site_child_at_hole (alg : EffAlgebra Op TCarrier) (ctx : PrintEliminator
     rw [argSortOf_fold, Nat.zero_add] at domain
     cases source with
     | child childFam source =>
-      have addressed := atAddress_fold_child_for alg path args i childFam source sourceAt
+      have addressed := Templates.atAddress_fold_child alg path args i childFam source sourceAt
       have hp := (PrintEliminators.printArgs_lookup ctx _ 0 τ printed).1 i _ addressed
       rw [Nat.zero_add, argSortOf, look] at hp
       exact recursive i childFam _ source y sourceAt (by rw [_family, _output]; rfl) smaller (readableAt_of_argReadable domain)
@@ -5099,7 +5010,6 @@ theorem site_child_at_hole (alg : EffAlgebra Op TCarrier) (ctx : PrintEliminator
     | _ => exact absurd child Bool.false_ne_true
 
 end Effect4.Codegen
-
 
 namespace Effect4.Codegen.PrintEliminators
 open Effect4.Program
@@ -5233,7 +5143,6 @@ theorem childEnv_length (s : Signature Op) (parent : NodeEnv) (node : Node Op) (
         body_append_one_map_length])
 
 end Effect4.Codegen.PrintEliminators
-
 
 namespace Effect4.Codegen.PrintEliminators
 open Effect4.Program TypeScript Templates
@@ -5403,7 +5312,6 @@ theorem table_childDepth_at {row : Templates.Row} (member : row ∈ Templates.ta
 
 end Effect4.Codegen.PrintEliminators
 
-
 -- Prelude: checked context-small-laws, ChildEnvLength, SourceDepthMetadata,
 -- plus host's SiteSourceFocus. This section introduces no duplicated source representation.
 namespace Effect4.Codegen.PrintEliminators
@@ -5436,7 +5344,6 @@ theorem childEnv_layer_zero (s : Signature Op) (parent : NodeEnv)
     cases j with
     | zero => simp only [Node.childEnv] at found; cases found <;> rfl
     | succ j => simp only [Node.childEnv] at found; cases found
-
 
 -- No whole-program typing premise enters this equation.
 -- Actual successful childEnv and selected source view fix both sides.
@@ -5505,7 +5412,6 @@ theorem childEnv_template_depth
   · exact childEnv_layer_zero s parent source _ found
 
 end Effect4.Codegen.PrintEliminators
-
 
 set_option autoImplicit false
 namespace Effect4.Codegen
@@ -5576,7 +5482,6 @@ theorem siteFocused_child {sig : Signature Op} {root : Eff Op} {env0 : TyEnv}
 
 end Effect4.Codegen
 
-
 set_option autoImplicit false
 namespace Effect4.Codegen
 open TypeScript Effect4.Program Template Templates
@@ -5641,7 +5546,6 @@ theorem site_template_inv {sig : Signature Op} {ann : List Nat → Option (List 
   exact ⟨ctx, τ, y, found, arguments, instantiated', decorated⟩
 
 end Effect4.Codegen
-
 
 /-!
 Placement: exact-codecs, R8, helper of successful typed-site erasure.
@@ -5845,7 +5749,6 @@ theorem eraseSiteStmt_print
       (fun i hi => erasedAgree i (by rwa [hout]))
 
 end Effect4.Codegen
-
 
 /-!
 Placement: exact-codecs, R8, statement-spine step of typed-site print erasure.
@@ -6180,7 +6083,6 @@ theorem eraseT_normalize_root (classes : Classes.Classes) (sig : Signature Op)
     rw [eraseT]
 
 end Effect4.Codegen
-
 
 set_option autoImplicit false
 namespace Effect4.Codegen
@@ -6862,7 +6764,7 @@ theorem typedArgs_tag_capture (sig : Signature Op) (alg : EffAlgebra Op TCarrier
     (printed : printArgs sig ctx fam n out
       (atAddress path (args.map (ArgF.fold alg)) 0) 0 = .ok τ) :
     lookup τ 1 = some (.str tag) := by
-  have actual := Effect4.Codegen.atAddress_fold_leaf_for alg sig path args 1
+  have actual := Templates.atAddress_fold_leaf alg sig path args 1
     (.decision (.tag tag)) (by intro childFam child eq; cases eq) source
   have atOne := (printArgs_lookup ctx _ 0 τ printed).1 1
     (.decision (.tag tag)) actual
@@ -6876,7 +6778,7 @@ theorem typedArgs_recordTag_capture (sig : Signature Op) (alg : EffAlgebra Op TC
     (printed : printArgs sig ctx fam n out
       (atAddress path (args.map (ArgF.fold alg)) 0) 0 = .ok τ) :
     lookup τ 1 = some (.expr (.str tag)) := by
-  have actual := Effect4.Codegen.atAddress_fold_leaf_for alg sig path args 1
+  have actual := Templates.atAddress_fold_leaf alg sig path args 1
     (.decision (.recordTag tag)) (by intro childFam child eq; cases eq) source
   have atOne := (printArgs_lookup ctx _ 0 τ printed).1 1
     (.decision (.recordTag tag)) actual
@@ -7089,7 +6991,6 @@ theorem decorate_table_inst_erases
     exact unchanged
 
 end Effect4.Codegen.PrintEliminators
-
 
 /-!
 Placement: exact-codecs, R8, helper of the full P2b typed-print erasure connector.
