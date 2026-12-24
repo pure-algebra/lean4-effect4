@@ -99,7 +99,7 @@ The examples do not establish an injectivity theorem.
 #guard Def.qualifiedName "猫" "offer" = "e4$_231__140__171_$offer"
 
 #guard (["", "Numbers", "1", "a.b", "a$b", "_", "_36_", "a b", "λ", "猫",
-    "await", "pipe", "a0", "_%request0", "x\n"] : List String).all fun instanceName =>
+    "await", "pipe", "a0", "_%request%0%0", "x\n"] : List String).all fun instanceName =>
   (["", "take", "1", ".", "$", "_", "_36_", "x y", "λ", "猫", "class"] : List String).all
     fun operation =>
       TypeScript.targetIdentifier (Def.qualifiedName instanceName operation) &&

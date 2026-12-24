@@ -441,7 +441,7 @@ def termUnder (row : Env) (step : TermSrc → TermSrc) : Option Term :=
 /-- The callers' scopes of the binding: a handle and a count alone, between two names, and
 beside two names under the reserved prefix. -/
 def callers : List (List String) :=
-  [["q", "n"], ["x", "q", "n", "y"], ["q", "_%answer3", "n", "_%current5"]]
+  [["q", "n"], ["x", "q", "n", "y"], ["q", "_%answer%3%0", "n", "_%current%5%0"]]
 
 /-- The take step of a statement, at a caller's scope: the caller's count, and the identity and
 the hint under the names that the two `bindWith`s mint. -/
@@ -628,19 +628,19 @@ wrapper mints for the request's identity at that depth. A caller's term that rea
 through `minted` reads the identity inside the operation, and the handle outside it. No author
 can write such a name through `var`, which refuses the reserved prefix. -/
 
--- The caller's scope is one name, at depth 1. The wrapper mints `_%restore1` and then the
+-- The caller's scope is one name, at depth 1. The wrapper mints `_%restore%1%0` and then the
 -- identity's name at depth 2: the name that this scope already holds.
-#guard (masked { names := ["_%answer2"] }).mint "answer" == "_%answer2"
+#guard (masked { names := ["_%answer%2%0"] }).mint "answer" == "_%answer%2%0"
 -- At the caller's scope the term reads level 0. In the take's row it reads level 2, the
 -- identity: the row's request is the identity's variable, and not the caller's.
-#guard (minted "_%answer2" { names := ["_%answer2"] } []).toOption == some (Term.var 0)
-#guard (((treeAt ["_%answer2"] (Semaphore.take (minted "_%answer2") (nat 1))).bind
+#guard (minted "_%answer%2%0" { names := ["_%answer%2%0"] } []).toOption == some (Term.var 0)
+#guard (((treeAt ["_%answer%2%0"] (Semaphore.take (minted "_%answer%2%0") (nat 1))).bind
       maskedBody).bind loopAttempt).map
     (fun attempt => match attempt with
       | .bind (.perform (.refModifyWith _) request) _ => request == Term.var 2
       | _ => false) == some true
 -- A variable read through `var` cannot be that name: the scope reader refuses it.
-#guard (var "_%answer2" { names := ["_%answer2"] } []).toOption.isNone
+#guard (var "_%answer%2%0" { names := ["_%answer%2%0"] } []).toOption.isNone
 -- And an author's variable in the same place reads its own level, 0.
 #guard (((treeAt ["q"] (Semaphore.take (var "q") (nat 1))).bind maskedBody).bind
       loopAttempt).map
@@ -746,7 +746,7 @@ def operationsTyped (names : List String) (types : List Ty) : Bool :=
 -- names under the reserved prefix.
 #guard operationsTyped ["q", "n"] [.refOf Semaphore.cellTy, .nat]
 #guard operationsTyped ["x", "q", "n", "y"] [.bool, .refOf Semaphore.cellTy, .nat, .string]
-#guard operationsTyped ["q", "_%answer1", "n", "_%restore3", "_%current4"]
+#guard operationsTyped ["q", "_%answer%1%0", "n", "_%restore%3%0", "_%current%4%0"]
   [.refOf Semaphore.cellTy, .bool, .nat, .bool, .unit]
 -- A protected body that fails with a number: the checker answers the body's failure type.
 #guard answerAt ["q", "n"] [.refOf Semaphore.cellTy, .nat]

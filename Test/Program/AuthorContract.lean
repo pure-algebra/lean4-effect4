@@ -314,7 +314,7 @@ cannot write one; and it carries the level it is bound at and the closed scopes 
 (`Env.mint`), so two mints on one path of the tree are two names (`mint_inj`). `var_push_minted` (`Laws/Program/Author.lean`) is why that is enough. -/
 
 #guard reservedPrefix = "_%"
-#guard Name.reserved "_%answer1" = true
+#guard Name.reserved "_%answer%1%0" = true
 #guard Name.reserved "_answer1" = false
 #guard Name.reserved "r" = false
 #guard Env.mint { names := ["a", "b"] } "answer" = "_%answer%2%0"
@@ -325,8 +325,8 @@ cannot write one; and it carries the level it is bound at and the closed scopes 
 #guard elaborate (bind "x" (Ref.make (nat 0)) (Ref.get (var "_%x")) : Src NativeOp)
   = .error ⟨[1], .reservedName "_%x"⟩
 #guard elaborate
-    (Forms.tapContinuation "_%answer1" (succeed (nat 1)) (succeed (nat 2)) : Src NativeOp)
-  = .error ⟨[1, 1], .reservedName "_%answer1"⟩
+    (Forms.tapContinuation "_%answer%1%0" (succeed (nat 1)) (succeed (nat 2)) : Src NativeOp)
+  = .error ⟨[1, 1], .reservedName "_%answer%1%0"⟩
 
 -- B-9 in the generated forms (repaired, decisions row 24): `Forms.tapContinuation` bound its
 -- continuation's answer under the constant `"_answer1"`, so an author who named their own
