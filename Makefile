@@ -109,6 +109,22 @@ profile-module: ## @measurements FILE=<src/…/X.lean>: re-elaborate one built m
 	@test -n "$(FILE)" || { echo "usage: make profile-module FILE=src/Effect4/Laws/…/X.lean"; exit 2; }
 	$(PY) scripts/profile-module.py $(FILE)
 
+# Lake's artifact cache, shared through the bucket behind `tools/cache/worker.js`. CI puts what it
+# built of a commit, and a machine gets the newest commit of its history that CI has put: one
+# compressed file for each module, held to its hash. Only a machine of CI's platform finds any.
+CACHE_REPO := pure-algebra/lean4-effect4
+.PHONY: cache-get cache-put cache-sweep
+cache-get: ## @entry what CI built of the newest commit it has built, into Lake's cache; the next build unpacks it
+	LAKE_CONFIG=tools/cache/lake.toml $(LAKE) cache get --repo=$(CACHE_REPO)
+
+cache-put: # CI alone: it holds the bucket's key (LAKE_CACHE_KEY) and its two endpoints
+	@mkdir -p $(GEN)
+	$(LAKE) build Effect4 Effect4Laws -o $(GEN)/outputs.jsonl
+	$(LAKE) cache put $(GEN)/outputs.jsonl --repo=$(CACHE_REPO)
+
+cache-sweep: ## @measurements what no build uses, out of Lake's cache on this machine (ARGS=--dry-run: only say what)
+	$(LAKE) env lean --run tools/Tools/LakeCache.lean $(ARGS)
+
 build-tools: build # the generator and checker roots (Tools, OCaml5, Conform, Effect4Gen and its native guard)
 	$(LAKE) build Tools OCaml5 Conform Effect4Gen Effect4GenNative
 

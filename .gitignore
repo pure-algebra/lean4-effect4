@@ -25,7 +25,8 @@ __pycache__/
 /vendor/papers/**/*.pdf
 
 # Agent skills and local tooling
-.claude/
+.claude/*
+!.claude/settings.json
 .agents/
 .vscode/
 /scratch/

@@ -1,0 +1,8 @@
+// The build cache's Worker. Deploy with `wrangler deploy` here, signed in to the account that holds the bucket.
+{
+  "name": "effect4-build-cache",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "r2_buckets": [{ "binding": "CACHE", "bucket_name": "effect4-build-cache" }]
+}

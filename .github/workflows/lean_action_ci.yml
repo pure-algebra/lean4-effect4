@@ -45,11 +45,23 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 100 # `make cache-get` looks back for the newest commit that was put
       - uses: ./.github/actions/lean
         with:
           save: "true"
-      - name: The core and the law graph (the proofs), then the tool roots
-        run: make build build-tools
+      - name: What was built of the newest commit before this one
+        run: make cache-get || echo "Nothing came, so this builds all of it."
+      - name: The core and the law graph (the proofs)
+        run: make build
+      - name: Share what this commit built (tools/cache)
+        env:
+          LAKE_CACHE_KEY: ${{ secrets.BUILD_CACHE_KEY }}
+          LAKE_CACHE_ARTIFACT_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com/effect4-build-cache/a
+          LAKE_CACHE_REVISION_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com/effect4-build-cache/r
+        run: '[ -z "$LAKE_CACHE_KEY" ] || make cache-put'
+      - name: The tool roots
+        run: make build-tools
 
   lean-gates:
     needs: build

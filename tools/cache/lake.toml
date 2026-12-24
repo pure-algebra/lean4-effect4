@@ -1,0 +1,9 @@
+# Lake's configuration for reading the build cache: `LAKE_CONFIG` names this file (`make cache-get`).
+# From Lean 4.37 a package can declare its cache service in its own lakefile, and this file goes.
+cache.defaultService = "effect4"
+
+[[cache.service]]
+name = "effect4"
+kind = "s3"
+artifactEndpoint = "https://effect4-build-cache.kokokessy.workers.dev/a"
+revisionEndpoint = "https://effect4-build-cache.kokokessy.workers.dev/r"
