@@ -269,7 +269,7 @@ def drainOf : Eff NativeOp → Option (Eff NativeOp)
 /-- The callers' scopes of the binding: a handle alone, between two names, and beside two names
 under the reserved prefix. -/
 def callers : List (List String) :=
-  [["p"], ["x", "p", "y"], ["p", "_%answer3", "_%current5"]]
+  [["p"], ["x", "p", "y"], ["p", "_%answer%3%0", "_%current%5%0"]]
 
 /-- The lease step of a statement, at a caller's scope: the identity and the hint under the
 names that the two `bindWith`s mint. -/
@@ -533,7 +533,7 @@ def programsTyped (names : List String) (types : List Ty) : Bool :=
 -- names under the reserved prefix.
 #guard programsTyped ["p", "n"] [poolTy, .nat]
 #guard programsTyped ["x", "p", "n", "y"] [.bool, poolTy, .nat, .string]
-#guard programsTyped ["p", "_%answer1", "n", "_%restore3", "_%current4"]
+#guard programsTyped ["p", "_%answer%1%0", "n", "_%restore%3%0", "_%current%4%0"]
   [poolTy, .bool, .nat, .bool, .unit]
 -- A body that fails with a number: the checker answers the body's failure type.
 #guard answerAt ["p"] [poolTy] (Pool.use .nat (var "p") fun _ => fail (nat 3)) =

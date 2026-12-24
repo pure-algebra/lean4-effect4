@@ -187,24 +187,13 @@ theorem resolve_unshadowed (before : Names) (x : String) (later : Names)
   rw [split]
   exact resolve_append_free (resolve_last before x) later free
 
-/-- **Two minted names whose stems begin with two bytes are two names**, at any two scopes. A
-minted name is the reserved prefix, the stem and the depth's digits, so the two names differ at
-their third byte. It relates no two stems that begin alike: `mint_depth_inj` has one stem at two
-depths. -/
+/-- **Two minted names whose stems begin with two bytes are two names**, at any two scopes: a
+reading of `mint_ne_of_stem` that decides on the first byte. -/
 theorem mint_ne_of_head {stem other : String} {b c : UInt8}
     (head : stem.toByteArray.data.toList.head? = some b)
     (otherHead : other.toByteArray.data.toList.head? = some c) (ne : b ≠ c) (env outer : Env) :
-    env.mint stem ≠ outer.mint other := by
-  obtain ⟨rest, stemBytes⟩ := List.head?_eq_some_iff.mp head
-  obtain ⟨tail, otherBytes⟩ := List.head?_eq_some_iff.mp otherHead
-  intro same
-  unfold Env.mint reservedPrefix at same
-  have bytes := congrArg (fun s : String => s.toByteArray.data.toList) same
-  simp only [String.toByteArray_append, ByteArray.data_append, Array.toList_append] at bytes
-  have prefixBytes : ("_%" : String).toByteArray.data.toList = [95, 37] := by decide
-  rw [prefixBytes, stemBytes, otherBytes] at bytes
-  simp only [List.cons_append, List.nil_append, List.cons.injEq] at bytes
-  exact ne bytes.2.2.1
+    env.mint stem ≠ outer.mint other :=
+  mint_ne_of_stem (fun same => ne (Option.some.inj (head.symm.trans (same ▸ otherHead)))) env outer
 
 /-- The name of a row's current value is no name that `bindWith` mints, at any two scopes. So a
 row's own binder shadows no identity and no hint. -/
@@ -354,21 +343,9 @@ theorem capturedTy_minted_in_row {Op : Type} {sig : Signature Op} {name : String
   exact held
 
 /-- The name of a row's current value is no name that a loop mints for its cursor, at any two
-scopes. The two stems agree in three bytes and differ at the fourth, so `mint_ne_of_head` does
-not tell them apart. -/
-theorem mint_current_ne_cursor (env outer : Env) : env.mint "current" ≠ outer.mint "cursor" := by
-  intro same
-  unfold Env.mint reservedPrefix at same
-  have bytes := congrArg (fun s : String => s.toByteArray.data.toList) same
-  simp only [String.toByteArray_append, ByteArray.data_append, Array.toList_append] at bytes
-  have h1 : ("_%" : String).toByteArray.data.toList = [95, 37] := by decide
-  have h2 : ("current" : String).toByteArray.data.toList = [99, 117, 114, 114, 101, 110, 116] := by
-    decide
-  have h3 : ("cursor" : String).toByteArray.data.toList = [99, 117, 114, 115, 111, 114] := by
-    decide
-  rw [h1, h2, h3] at bytes
-  simp only [List.cons_append, List.nil_append, List.cons.injEq] at bytes
-  exact absurd bytes.2.2.2.2.2.1 (by decide)
+scopes. The two stems agree in three bytes, so `mint_ne_of_head` does not tell them apart. -/
+theorem mint_current_ne_cursor (env outer : Env) : env.mint "current" ≠ outer.mint "cursor" :=
+  mint_ne_of_stem (by decide) env outer
 
 /-- **A loop's cursor is a caller's term of a row's step**, where the row's scope binds the
 cursor's name and no later binder shadows it. `outer` is the scope of the loop, and `env` the
@@ -435,6 +412,7 @@ statements below are the means. They name no module.
   builder mints at one scope.
 - **A kept term** (`Kept`) types at a scope and at every scope that the surface's binders reach
   from it. A variable that an author wrote is kept (`kept_var`): every minted name is reserved.
+  A variable that an `eff` block binds is kept (`kept_bound`): each later binder is deeper.
   A name that `bindWith` mints is kept (`kept_answer`), and so is the name of a mask's saved
   state (`kept_restore`): no later binder of the surface has either name. A string literal is
   not kept: it has two types, by the literal flag (`Types`,
@@ -635,38 +613,36 @@ theorem kept_var {x : String} {s : TypedScope} {i : Nat} {T : Ty}
     (fun e stem _ => (written_ne_mint written e stem.text).symm) reach
   types_var written along.1 along.2.1
 
+/-- **A variable that an `eff` block binds keeps its type under the surface's binders**, at every
+scope below its binder. `outer` is the scope of the `let`, and `hint` is the variable's name
+(`bindAs`, `src/Effect4/Program/Authoring/Sugar.lean`). Each later binder stands at a deeper level,
+so it has another name, whatever the hint (`mint_ne_of_level`). It is `kept_var` for a variable of
+a block, and it asks nothing of the hint: a block may bind `answer`. -/
+theorem kept_bound {outer : Env} {hint : String} {s : TypedScope} {i : Nat} {T : Ty}
+    (bound : s.env.names.resolve (outer.mint hint) = some i) (held : s.types[i]? = some T)
+    (below : outer.names.length < s.env.names.length) :
+    Kept sig (mintedAs hint (outer.mint hint)) s T := fun _ reach path const => by
+  obtain ⟨read, holds, -⟩ := resolves_along bound held
+    (fun e stem deeper => mint_ne_of_level (Nat.lt_of_lt_of_le below deeper) stem.text hint) reach
+  refine ⟨.var i, ?_, holds⟩
+  unfold mintedAs
+  rw [minted_tree read path]
+  rfl
+
 /-! ## The names that a builder binds -/
 
 /-- A later minted binder has no name that `bindWith` minted at a shallower scope. -/
 theorem apart_answer (outer e : Env) (later : Stem)
     (deeper : outer.names.length < e.names.length) :
-    e.mint later.text ≠ outer.mint "answer" := by
-  cases later with
-  | answer => exact later_mint_ne_answer (b := 97) deeper (by decide) (Or.inl rfl)
-  | cursor => exact later_mint_ne_answer (b := 99) deeper (by decide) (Or.inr (by decide))
-  | payload => exact later_mint_ne_answer (b := 112) deeper (by decide) (Or.inr (by decide))
-  | exit => exact later_mint_ne_answer (b := 101) deeper (by decide) (Or.inr (by decide))
-  | current => exact later_mint_ne_answer (b := 99) deeper (by decide) (Or.inr (by decide))
-  | restore => exact later_mint_ne_answer (b := 114) deeper (by decide) (Or.inr (by decide))
-  | acc => exact mint_acc_ne_answer e outer
-  | item => exact mint_item_ne_answer e outer
+    e.mint later.text ≠ outer.mint "answer" :=
+  mint_ne_of_level deeper _ _
 
 /-- A later minted binder has no name that a mask minted for its saved state at a shallower
 scope. -/
 theorem apart_restore (outer e : Env) (later : Stem)
     (deeper : outer.names.length < e.names.length) :
-    e.mint later.text ≠ outer.mint "restore" := by
-  cases later with
-  | restore => exact fun same => absurd (mint_depth_inj same) (Nat.ne_of_gt deeper)
-  | answer => exact mint_ne_of_head (b := 97) (c := 114) (by decide) (by decide) (by decide) e outer
-  | cursor => exact mint_ne_of_head (b := 99) (c := 114) (by decide) (by decide) (by decide) e outer
-  | payload =>
-    exact mint_ne_of_head (b := 112) (c := 114) (by decide) (by decide) (by decide) e outer
-  | exit => exact mint_ne_of_head (b := 101) (c := 114) (by decide) (by decide) (by decide) e outer
-  | current =>
-    exact mint_ne_of_head (b := 99) (c := 114) (by decide) (by decide) (by decide) e outer
-  | acc => exact mint_ne_of_head (b := 97) (c := 114) (by decide) (by decide) (by decide) e outer
-  | item => exact mint_ne_of_head (b := 105) (c := 114) (by decide) (by decide) (by decide) e outer
+    e.mint later.text ≠ outer.mint "restore" :=
+  mint_ne_of_level deeper _ _
 
 /-- The last name of a scope has the last type. -/
 theorem held_last (s : TypedScope) (X : Ty) :

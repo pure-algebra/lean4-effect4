@@ -30,6 +30,22 @@ theorem bindWith_scoped {Op : Type} [ScopedOp Op] {first : Src Op} {rest : TermS
     (bindWith first rest).Scoped :=
   minting_scoped _ fun x => bind_scoped x h0 (h1 _ (minted_scoped x))
 
+theorem mintedAs_scoped (hint name : String) : (mintedAs hint name).Scoped := by
+  refine ⟨fun env p t read => ?_⟩
+  unfold mintedAs at read
+  cases plain : minted name env p with
+  | error _ => rw [plain] at read; exact nomatch read
+  | ok found =>
+    rw [plain] at read
+    cases read
+    exact (minted_scoped name).holds env p _ plain
+
+theorem bindAs_scoped {Op : Type} [ScopedOp Op]
+    (hint : String) {first : Src Op} {rest : TermSrc → Src Op}
+    (h0 : first.Scoped) (h1 : ∀ r : TermSrc, r.Scoped → (rest r).Scoped) :
+    (bindAs hint first rest).Scoped :=
+  minting_scoped _ fun x => bind_scoped x h0 (h1 _ (mintedAs_scoped hint x))
+
 theorem bindName_scoped {Op : Type} [ScopedOp Op]
     (name : String) {first : Src Op} {rest : TermSrc → Src Op}
     (h0 : first.Scoped) (h1 : ∀ r : TermSrc, r.Scoped → (rest r).Scoped) :

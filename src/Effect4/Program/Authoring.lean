@@ -94,9 +94,10 @@ A binder a convenience introduces has a name like any other, and a name an autho
 the same spelling is read by the same rule — the last binding wins. So a convenience that
 mints a fixed spelling can be handed that spelling as its own argument and bind the wrong
 variable (B-9). Two rules together close it: a minted name begins with `reservedPrefix`,
-which `var` refuses, so an author cannot write one; and it carries the level it is bound at,
-so two mints in one scope are two names. `minted` is the reader the surface uses for its own
-names, the one `var` would be without the check. -/
+which `var` refuses, so an author cannot write one; and it carries the scope it is bound in (its
+level, and the closed scopes around it), so two mints on one path of the tree are two names.
+`minted` is the reader the surface uses for its own names, the one `var` would be without the
+check. -/
 
 /-- The two bytes a minted name begins with: `_` then `%`. A `%` is not part of a TypeScript
 identifier, so a minted name never reaches the printer as a binder an author could have
@@ -127,13 +128,15 @@ abbrev ParamNames := List (String × Nat)
 /-- What a source program reads: the value names in scope, the declared layer names, the
 declared host rows, the declared definitions, and the program parameters in scope. A definition's
 body sees its own program parameters, and so do the programs that its invocations pass on. A main
-program and a module layer see none. -/
+program and a module layer see none. `closures` counts the closed scopes entered on the way here
+(`Env.closed`): a level alone does not tell a closed scope's binder from one outside it. -/
 structure Env where
   names : Names := []
   layers : LayerNames := []
   rows : RowNames := []
   defs : DefNames := []
   programParams : ParamNames := []
+  closures : Nat := 0
 
 /-- A source term. -/
 abbrev TermSrc := Env → List Nat → Except Refusal Term
@@ -156,16 +159,19 @@ def Env.push (env : Env) (xs : List String) : Env := { env with names := env.nam
 /-- The empty value scope, for a layer body (`layerTy` types it in the empty environment) and a
 definition's body. The declared layers, rows and definitions stay: a layer body calls the
 module's rows like any other, and a body invokes the block's definitions. The program parameters
-stay too: a layer inside a body is checked at the body's signature, so it may run them. -/
-def Env.closed (env : Env) : Env := { env with names := [] }
+stay too: a layer inside a body is checked at the body's signature, so it may run them. The levels
+start again, so the scope is counted: a term of the outer scope that is read here finds no binder,
+and is refused, also when it reads a minted name. -/
+def Env.closed (env : Env) : Env := { env with names := [], closures := env.closures + 1 }
 
 /-- A binder name the surface mints for itself in this scope: the reserved prefix, the stem
-that says which convenience minted it, and the level of the construct that binds it; two binders
-of one construct differ by stem. Only one binder sits at a level, so two mints in one scope are
-two names, and no name an author wrote can be bound in a mint's place, because `var` refuses the
-reserved prefix. -/
+that says which convenience minted it or which variable an `eff` block binds, the level of the
+construct that binds it, and the number of closed scopes around it, with `%` between the parts.
+Two binders of one construct differ by stem. The three parts are read back from the name
+(`mint_inj`, `Laws/Step/Reading.lean`), so two mints on one path of the tree are two names. No
+name an author wrote can be bound in a mint's place, because `var` refuses the reserved prefix. -/
 def Env.mint (env : Env) (stem : String) : String :=
-  reservedPrefix ++ stem ++ toString env.names.length
+  reservedPrefix ++ stem ++ "%" ++ Nat.repr env.names.length ++ "%" ++ Nat.repr env.closures
 
 def termsOfList : List Term → Terms
   | [] => .nil

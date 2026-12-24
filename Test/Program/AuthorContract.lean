@@ -310,14 +310,14 @@ is scoped, types and runs: the one silently wrong program the named surface was 
 remove was still reachable.
 
 The rule: a minted name begins with `reservedPrefix`, which `var` refuses, so an author
-cannot write one; and it carries the level it is bound at (`Env.mint`), so two mints in one
-scope are two names. `var_push_minted` (`Laws/Program/Author.lean`) is why that is enough. -/
+cannot write one; and it carries the level it is bound at and the closed scopes around it
+(`Env.mint`), so two mints on one path of the tree are two names (`mint_inj`). `var_push_minted` (`Laws/Program/Author.lean`) is why that is enough. -/
 
 #guard reservedPrefix = "_%"
 #guard Name.reserved "_%answer1" = true
 #guard Name.reserved "_answer1" = false
 #guard Name.reserved "r" = false
-#guard Env.mint { names := ["a", "b"] } "answer" = "_%answer2"
+#guard Env.mint { names := ["a", "b"] } "answer" = "_%answer%2%0"
 #guard Name.reserved (Env.mint { names := ["a", "b"] } "answer") = true
 
 -- An author who writes a reserved name is refused at the site, with the name.

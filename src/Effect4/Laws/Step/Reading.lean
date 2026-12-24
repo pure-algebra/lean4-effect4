@@ -217,18 +217,62 @@ theorem resolve_last (names : Names) (x : String) :
   unfold Names.resolve
   rw [resolve_go_last x names 0 none, Nat.zero_add]
 
-/-- The two names that a fold mints at a scope are two names. -/
-theorem mint_acc_ne_item (env : Env) : env.mint "acc" ≠ env.mint "item" := by
-  intro same
-  unfold Env.mint reservedPrefix at same
+/-- Two lists that end alike after a last mark: where neither tail holds the mark, the tails are
+equal and so are the lists before it. A step of `mint_inj`. -/
+theorem split_last_mark {α : Type} {mark : α} {xs ys d e : List α} (hd : mark ∉ d) (he : mark ∉ e)
+    (same : xs ++ [mark] ++ d = ys ++ [mark] ++ e) : xs = ys ∧ d = e := by
+  rw [List.append_assoc, List.append_assoc] at same
+  rcases List.append_eq_append_iff.mp same with ⟨mid, hy, rest⟩ | ⟨mid, hx, rest⟩
+  · cases mid with
+    | nil => exact ⟨by rw [hy, List.append_nil], (List.cons.inj rest).2⟩
+    | cons m mid =>
+      have after : d = mid ++ ([mark] ++ e) := (List.cons.inj rest).2
+      exact absurd (after ▸ List.mem_append_right mid List.mem_cons_self) hd
+  · cases mid with
+    | nil => exact ⟨by rw [hx, List.append_nil], (List.cons.inj rest).2.symm⟩
+    | cons m mid =>
+      have after : e = mid ++ ([mark] ++ d) := (List.cons.inj rest).2
+      exact absurd (after ▸ List.mem_append_right mid List.mem_cons_self) he
+
+/-- **A minted name is read back**: two mints with one name have one stem, one level and one count
+of closed scopes. The last two marks of the name stand between digits, and no digit is the mark, so
+a stem may hold any character. So no binder that the surface mints takes the place of another one
+around it: the inner one stands at a deeper level, or behind one more closed scope
+(`Env.closed`).
+
+Placement. Concept `translation-simulation`, requirement R10, authoring elaboration: a helper of the
+step statements' use by a wrapper, as the section on minted names below. It establishes nothing of
+what a term reads: that is `captured_minted` and `kept_minted`. Its consumers are the lemmas below
+that tell two mints apart. -/
+theorem mint_inj {env outer : Env} {stem other : String} (same : env.mint stem = outer.mint other) :
+    stem = other ∧ env.names.length = outer.names.length ∧ env.closures = outer.closures := by
+  have digits (n : Nat) : (37 : UInt8) ∉ (Nat.repr n).toByteArray.data.toList :=
+    fun held => Data.NatDecimal.repr_bytes_ne (by decide) n 37 held rfl
+  have text {a b : String} (h : a.toByteArray.data.toList = b.toByteArray.data.toList) : a = b :=
+    String.toByteArray_inj.mp (ByteArray.ext (Array.toList_inj.mp h))
   have bytes := congrArg (fun s : String => s.toByteArray.data.toList) same
-  simp only [String.toByteArray_append, ByteArray.data_append, Array.toList_append] at bytes
-  have h1 : ("_%" : String).toByteArray.data.toList = [95, 37] := by decide
-  have h2 : ("acc" : String).toByteArray.data.toList = [97, 99, 99] := by decide
-  have h3 : ("item" : String).toByteArray.data.toList = [105, 116, 101, 109] := by decide
-  rw [h1, h2, h3] at bytes
-  simp only [List.cons_append, List.nil_append, List.cons.injEq] at bytes
-  exact absurd bytes.2.2.1 (by decide)
+  simp only [Env.mint, String.toByteArray_append, ByteArray.data_append, Array.toList_append]
+    at bytes
+  have mark : ("%" : String).toByteArray.data.toList = [37] := by decide
+  rw [mark] at bytes
+  obtain ⟨front, closures⟩ := split_last_mark (digits _) (digits _) bytes
+  obtain ⟨stems, levels⟩ := split_last_mark (digits _) (digits _) front
+  exact ⟨text (List.append_cancel_left stems), Data.NatDecimal.repr_inj (text levels),
+    Data.NatDecimal.repr_inj (text closures)⟩
+
+/-- Two stems give two names, at any two scopes. -/
+theorem mint_ne_of_stem {stem other : String} (apart : stem ≠ other) (env outer : Env) :
+    env.mint stem ≠ outer.mint other :=
+  fun same => apart (mint_inj same).1
+
+/-- A mint at a deeper level has another name, whatever the two stems. -/
+theorem mint_ne_of_level {env outer : Env} (deeper : outer.names.length < env.names.length)
+    (stem other : String) : env.mint stem ≠ outer.mint other :=
+  fun same => Nat.ne_of_gt deeper (mint_inj same).2.1
+
+/-- The two names that a fold mints at a scope are two names. -/
+theorem mint_acc_ne_item (env : Env) : env.mint "acc" ≠ env.mint "item" :=
+  mint_ne_of_stem (by decide) env env
 
 /-- A name that resolves at a scope is the variable at its level. A step of every lemma that
 reads a name: a fold's binder, an author's variable and a minted name. -/
@@ -294,11 +338,11 @@ theorem reads_minted_item {env : Env} {vals : List Val} (depth : vals.length = e
 
 /-- A name that the surface mints is reserved: an author cannot write it. -/
 theorem mint_reserved (env : Env) (stem : String) : Name.reserved (env.mint stem) = true := by
-  have bytes : (env.mint stem).toUTF8.data.toList =
-      95 :: 37 :: (stem.toByteArray.data.toList ++
-        (toString env.names.length).toByteArray.data.toList) := by
-    show ("_%" ++ stem ++ toString env.names.length : String).toByteArray.data.toList = _
-    simp only [String.toByteArray_append, ByteArray.data_append, Array.toList_append]
+  obtain ⟨rest, bytes⟩ : ∃ rest, (env.mint stem).toUTF8.data.toList = 95 :: 37 :: rest := by
+    refine ⟨_, ?_⟩
+    show (env.mint stem).toByteArray.data.toList = _
+    simp only [Env.mint, reservedPrefix, String.toByteArray_append, ByteArray.data_append,
+      Array.toList_append]
     have prefixBytes : ("_%" : String).toByteArray.data.toList = [95, 37] := by decide
     rw [prefixBytes]
     rfl
@@ -333,12 +377,9 @@ theorem captured_var {x : String} {env : Env} {path : List Nat} {vals : List Val
 
 A wrapper binds a request's identity with `bindWith`, whose name is minted. `var` refuses a
 minted name, so `captured_var` does not cover it. A minted name keeps its level under a fold's
-two binders where it differs from both of the fold's names. The name that `bindWith` mints
-differs from both at every pair of scopes: the stem `answer` is no prefix of `acc` or of
-`item`, and neither is a prefix of it. One stem at two depths gives two names
-(`mint_depth_inj`), and a name that an author wrote is no minted name (`written_ne_mint`). No
-statement here says that two stems and two depths give two names in general: the stems `a` at
-depth 12 and `a1` at depth 2 give one name.
+two binders where it differs from both of the fold's names. Two mints differ where their stems
+differ, or their levels, or the closed scopes around them (`mint_inj`). A name that an author
+wrote is no minted name (`written_ne_mint`).
 
 Placement. Concept `translation-simulation`, requirement R10: a helper of the step statements'
 use by a wrapper, the open parts `queue-expansion-agrees` and `semaphore-expansion-agrees`.
@@ -374,32 +415,12 @@ theorem captured_minted {name : String} {env : Env} {path : List Nat} {vals : Li
   exact held
 
 /-- A fold's accumulator name is no name that `bindWith` mints, at any two scopes. -/
-theorem mint_acc_ne_answer (env outer : Env) : env.mint "acc" ≠ outer.mint "answer" := by
-  intro same
-  unfold Env.mint reservedPrefix at same
-  have bytes := congrArg (fun s : String => s.toByteArray.data.toList) same
-  simp only [String.toByteArray_append, ByteArray.data_append, Array.toList_append] at bytes
-  have h1 : ("_%" : String).toByteArray.data.toList = [95, 37] := by decide
-  have h2 : ("acc" : String).toByteArray.data.toList = [97, 99, 99] := by decide
-  have h3 : ("answer" : String).toByteArray.data.toList = [97, 110, 115, 119, 101, 114] := by
-    decide
-  rw [h1, h2, h3] at bytes
-  simp only [List.cons_append, List.nil_append, List.cons.injEq] at bytes
-  exact absurd bytes.2.2.2.1 (by decide)
+theorem mint_acc_ne_answer (env outer : Env) : env.mint "acc" ≠ outer.mint "answer" :=
+  mint_ne_of_stem (by decide) env outer
 
 /-- A fold's element name is no name that `bindWith` mints, at any two scopes. -/
-theorem mint_item_ne_answer (env outer : Env) : env.mint "item" ≠ outer.mint "answer" := by
-  intro same
-  unfold Env.mint reservedPrefix at same
-  have bytes := congrArg (fun s : String => s.toByteArray.data.toList) same
-  simp only [String.toByteArray_append, ByteArray.data_append, Array.toList_append] at bytes
-  have h1 : ("_%" : String).toByteArray.data.toList = [95, 37] := by decide
-  have h2 : ("item" : String).toByteArray.data.toList = [105, 116, 101, 109] := by decide
-  have h3 : ("answer" : String).toByteArray.data.toList = [97, 110, 115, 119, 101, 114] := by
-    decide
-  rw [h1, h2, h3] at bytes
-  simp only [List.cons_append, List.nil_append, List.cons.injEq] at bytes
-  exact absurd bytes.2.2.1 (by decide)
+theorem mint_item_ne_answer (env outer : Env) : env.mint "item" ≠ outer.mint "answer" :=
+  mint_ne_of_stem (by decide) env outer
 
 /-- A name that an author wrote is no minted name. A step of the resolution premise: a row's
 binder that an author wrote leaves a minted name's level. -/
@@ -409,13 +430,11 @@ theorem written_ne_mint {x : String} (written : Name.reserved x = false) (env : 
   rw [same, mint_reserved] at written
   exact Bool.noConfusion written
 
-/-- **The names that one stem mints at two depths are two names**: a minted name ends in its
-depth's decimal digits (`Data.NatDecimal.repr_inj`, `src/Effect4/Laws/Data/NatDecimal.lean`). It relates no
-two stems. A step of the resolution premise: a second `bindWith` leaves the level of the name
-that a first one minted. -/
+/-- **The names that one stem mints at two depths are two names** (`mint_inj`). A step of the
+resolution premise: a second `bindWith` leaves the level of the name that a first one minted. -/
 theorem mint_depth_inj {env outer : Env} {stem : String}
     (same : env.mint stem = outer.mint stem) : env.names.length = outer.names.length :=
-  Data.NatDecimal.repr_inj (String.append_right_inj _ |>.mp same)
+  (mint_inj same).2.1
 
 /-- **The name that `bindWith` mints is a caller's term under a step's folds**, at every scope
 where it is bound: `outer` is the scope of the `bindWith`, and `env` the scope of the step. -/

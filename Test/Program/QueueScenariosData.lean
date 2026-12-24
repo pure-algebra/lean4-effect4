@@ -31,7 +31,8 @@ def library : Ops := { take := Queue.take, offer := Queue.offer, size := Queue.s
 Each operation writes its step's row with a fixed name for the cell's current value:
 `Ref.modify "s" (step … (var "s")) q`. A row elaborates its whole term under that binder. So a
 caller's variable named `s` would read the cell's value there, and the same holds of `id`,
-`hint`, `r` and `e` at their binders. -/
+`hint`, `r` and `e` at their binders. Each binder is a `bindName`, so its name is an author's: an
+`eff` block's `let x ←` mints its name and captures nothing. -/
 
 namespace Written
 
@@ -61,46 +62,43 @@ def onInterrupt (body cleanup : Src NativeOp) : Src NativeOp :=
 
 /-- `take`, as the fixture writes it, under a mask. -/
 def take (mask : Mask) (A : Ty) (q : TermSrc) : Src NativeOp :=
-  mask fun restore => eff do
-    let id ← Deferred.make .unit .never
-    let got ← iterateWith noneT
-      { cursorTy := some (.option A)
-        while_ := fun c => notT (app "isSome" [c])
-        body := fun _ => eff do
-          let hint ← Deferred.make .unit .never
-          let r ← Ref.modify "s" (Queue.takeStep A id hint (var "s")) q
-          let _ ← postAll (tupleAt r 1) (bool true)
-          let _ ← postAll (tupleAt r 2) unit
-          selectOption "m" (tupleAt r 0)
-            (andThen
-              (onInterrupt (restore (Deferred.await hint))
-                (eff do
-                  let woken ← Ref.modify "s" (Queue.withdrawTake A id (var "s")) q
-                  postAll woken unit))
-              (succeed noneT))
-            (succeed (app "some" [var "m"]))
-        step := fun _ a => a }
-    selectOption "m" got (failCause (Cause.die (str "queue: the loop ended without a message")))
-      (succeed (var "m"))
+  mask fun restore =>
+    bindName "id" (Deferred.make .unit .never) fun id =>
+      bindName "got" (iterateWith noneT
+        { cursorTy := some (.option A)
+          while_ := fun c => notT (app "isSome" [c])
+          body := fun _ =>
+            bindName "hint" (Deferred.make .unit .never) fun hint =>
+              bindName "r" (Ref.modify "s" (Queue.takeStep A id hint (var "s")) q) fun r => eff do
+                let _ ← postAll (tupleAt r 1) (bool true)
+                let _ ← postAll (tupleAt r 2) unit
+                selectOption "m" (tupleAt r 0)
+                  (andThen
+                    (onInterrupt (restore (Deferred.await hint))
+                      (bindName "woken" (Ref.modify "s" (Queue.withdrawTake A id (var "s")) q)
+                        fun woken => postAll woken unit))
+                    (succeed noneT))
+                  (succeed (app "some" [var "m"]))
+          step := fun _ a => a }) fun got =>
+        selectOption "m" got (failCause (Cause.die (str "queue: the loop ended without a message")))
+          (succeed (var "m"))
 
 /-- `offer`, as the fixture writes it, under a mask. -/
 def offer (mask : Mask) (A : Ty) (q a : TermSrc) : Src NativeOp :=
-  mask fun restore => eff do
-    let id ← Deferred.make .unit .never
-    let hint ← Deferred.make .bool .never
-    let r ← Ref.modify "s" (Queue.offerStep A id hint a (var "s")) q
-    let _ ← postAll (tupleAt r 1) unit
-    selectOption "ok" (tupleAt r 0)
-      (onInterrupt (restore (Deferred.await hint))
-        (eff do
-          let woken ← Ref.modify "s" (Queue.withdrawOffer A id (var "s")) q
-          postAll woken unit))
-      (succeed (var "ok"))
+  mask fun restore =>
+    bindName "id" (Deferred.make .unit .never) fun id =>
+      bindName "hint" (Deferred.make .bool .never) fun hint =>
+        bindName "r" (Ref.modify "s" (Queue.offerStep A id hint a (var "s")) q) fun r => eff do
+          let _ ← postAll (tupleAt r 1) unit
+          selectOption "ok" (tupleAt r 0)
+            (onInterrupt (restore (Deferred.await hint))
+              (bindName "woken" (Ref.modify "s" (Queue.withdrawOffer A id (var "s")) q)
+                fun woken => postAll woken unit))
+            (succeed (var "ok"))
 
 /-- `size`, as the fixture writes it. -/
-def size (A : Ty) (q : TermSrc) : Src NativeOp := eff do
-  let s ← Ref.get q
-  return Queue.sizeStep A s
+def size (A : Ty) (q : TermSrc) : Src NativeOp :=
+  bindName "s" (Ref.get q) fun s => succeed (Queue.sizeStep A s)
 
 /-- The written forms under a mask, as the operations of a scenario. -/
 def ops (mask : Mask) : Ops := { take := take mask, offer := offer mask, size := size }

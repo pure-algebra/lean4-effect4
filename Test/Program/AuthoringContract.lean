@@ -209,6 +209,51 @@ def conditionalBranchProg (b : Bool) : Src NativeOp := eff {
 #guard (elaborate (selectOptionWith (app "some" [nat 1]) (succeed (nat 0))
     fun _ => succeed (var (Env.mint {} "payload")) : Src NativeOp)).toOption.isNone
 
+/-! ### The binders of an `eff` block
+
+`let x ← e` binds a Lean variable over a minted name (`bindAs`). So Lean's scoping is the block's:
+a term that reads an outer `x` keeps it under an inner `x`. -/
+
+/-- A helper whose block binds `x`, and that places its caller's term under that binder. -/
+def addHundred (caller : TermSrc) : Src NativeOp := eff do
+  let x ← succeed (nat 100)
+  return app "add" [caller, x]
+
+-- The caller's `x` keeps its reading inside the helper: level 0, beside the helper's level 1.
+#guard elaborate (eff do
+    let x ← succeed (nat 7)
+    addHundred x : Src NativeOp)
+  = .ok (.bind (.succeed (.lit (.nat 7))) (.bind (.succeed (.lit (.nat 100)))
+      (.succeed (.app "add" (.cons (.var 0) (.cons (.var 1) .nil))))))
+-- Red control: under a written name the caller's `x` reads the helper's binder.
+#guard elaborate (bindName "x" (succeed (nat 7)) fun caller =>
+    bindName "x" (succeed (nat 100)) fun x => succeed (app "add" [caller, x]) : Src NativeOp)
+  = .ok (.bind (.succeed (.lit (.nat 7))) (.bind (.succeed (.lit (.nat 100)))
+      (.succeed (.app "add" (.cons (.var 1) (.cons (.var 1) .nil))))))
+-- Two binders of one name in one block: a term built from the first keeps it.
+#guard elaborate (eff do
+    let x ← succeed (nat 7)
+    let outer : TermSrc := x
+    let x ← succeed (nat 100)
+    return app "add" [outer, x] : Src NativeOp)
+  = .ok (.bind (.succeed (.lit (.nat 7))) (.bind (.succeed (.lit (.nat 100)))
+      (.succeed (.app "add" (.cons (.var 0) (.cons (.var 1) .nil))))))
+-- A layer's body starts at level 0 again and reads nothing around it (`E4-AUTHOR-CE-003`). A term of
+-- the outer block is refused there, by its variable's name, although the body binds a variable of
+-- the same name at the same level. The mint counts the closed scope, so the two names differ.
+#guard elaborate (eff do
+    let port ← succeed (nat 1)
+    let outer : TermSrc := port
+    provide (Layer.effect ⟨⟨10⟩, ⟨4⟩⟩ (eff do
+      let port ← succeed (nat 100)
+      return app "add" [outer, port])) (succeed unit) : Src NativeOp)
+  = .error ⟨[1, 0, 0, 1], .unbound "port"⟩
+-- `bindWith` too: before the count, its outer term read the body's own binder here.
+#guard elaborate (bindWith (succeed (nat 1)) fun outer =>
+    provide (Layer.effect ⟨⟨10⟩, ⟨4⟩⟩ (bindWith (succeed (nat 100)) fun own =>
+      succeed (app "add" [outer, own]))) (succeed unit) : Src NativeOp)
+  = .error ⟨[1, 0, 0, 1], .unbound "_%answer%0%0"⟩
+
 -- `map` through an atom.
 #guard elaborate (map "add1" (succeed (nat 1)) : Src NativeOp)
   = .ok (.bind (.succeed (.lit (.nat 1))) (.succeed (.app "add1" (.cons (.var 0) .nil))))

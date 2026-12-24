@@ -50,38 +50,37 @@ def walkWith (visit : TermSrc → TermSrc → TermSrc) (q : TermSrc) : Src Nativ
   iterateWith (app "some" [nat 0])
     { cursorTy := some (.option .nat)
       while_ := fun c => app "isSome" [c]
-      body := fun c => eff do
-        let r ← Ref.modify "s" (visit (app "getOrElse" [c, nat 0]) (var "s")) q
-        selectOption "w" r (succeed noneT)
-          (andThen (Deferred.succeed (field (var "w") "hint") unit)
-            (succeed (app "some" [app "add" [field (var "w") "stamp", nat 1]])))
+      body := fun c =>
+        bindName "r" (Ref.modify "s" (visit (app "getOrElse" [c, nat 0]) (var "s")) q) fun r =>
+          selectOption "w" r (succeed noneT)
+            (andThen (Deferred.succeed (field (var "w") "hint") unit)
+              (succeed (app "some" [app "add" [field (var "w") "stamp", nat 1]])))
       step := fun _ a => a
       result := fun _ => unit }
 
 /-- `release`, over a walk: the release step, then one posted helper where a waiter is
 enrolled. -/
-def releaseWith (walker : TermSrc → Src NativeOp) (count q : TermSrc) : Src NativeOp := eff do
-  let r ← Ref.modify "s" (releaseStep count (var "s")) q
-  let _ ← ifElse (tupleAt r 1)
-    (andThen (withFiber (Action.fork (walker q) posted)) (succeed unit))
-    (succeed unit)
-  return tupleAt r 0
+def releaseWith (walker : TermSrc → Src NativeOp) (count q : TermSrc) : Src NativeOp :=
+  bindName "r" (Ref.modify "s" (releaseStep count (var "s")) q) fun r => eff do
+    let _ ← ifElse (tupleAt r 1)
+      (andThen (withFiber (Action.fork (walker q) posted)) (succeed unit))
+      (succeed unit)
+    return tupleAt r 0
 
 def withdraw (id q : TermSrc) : Src NativeOp :=
   andThen (Ref.modify "s" (withdrawStep id (var "s")) q) (succeed unit)
 
 /-- `take`, as the fixture writes it: the stand-in mask, and a loop whose cursor is a Boolean. -/
 def take (count q : TermSrc) : Src NativeOp :=
-  uninterruptible (eff do
-    let id ← Deferred.make .unit .never
+  uninterruptible (bindName "id" (Deferred.make .unit .never) fun id =>
     iterateWith (bool false)
       { while_ := fun done => notT done
-        body := fun _ => eff do
-          let hint ← Deferred.make .unit .never
-          let took ← Ref.modify "s" (takeStep count id hint (var "s")) q
-          ifElse took (succeed (bool true))
-            (andThen (onInterrupt (interruptible (Deferred.await hint)) (withdraw id q))
-              (succeed (bool false)))
+        body := fun _ =>
+          bindName "hint" (Deferred.make .unit .never) fun hint =>
+            bindName "took" (Ref.modify "s" (takeStep count id hint (var "s")) q) fun took =>
+              ifElse took (succeed (bool true))
+                (andThen (onInterrupt (interruptible (Deferred.await hint)) (withdraw id q))
+                  (succeed (bool false)))
         step := fun _ a => a
         result := fun _ => unit })
 
