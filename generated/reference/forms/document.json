@@ -162,7 +162,22 @@
          "the body, under WithFiberAction.setInterruptible true when the saved bit is true"}],
        [{"link":
          "../../../vendor/effect-4.0.0-rc.112/src/internal/effect.ts#L4340-L4352",
-         "label": "internal/effect.ts:4340-4352"}]]],
+         "label": "internal/effect.ts:4340-4352"}]],
+      [[{"code": "Eff.defs"}],
+       [{"code":
+         "export const name = (request) => body, …; export const main"}],
+       [{"code": "the main program; a body by its address, at a call"}],
+       [{"code": "decisions rows 328 and 341"}]],
+      [[{"code": "Eff.invoke"}],
+       [{"code": "name(request, (request) => program, …)"}],
+       [{"code": "Prim.suspend into the definition's body"}],
+       [{"code": "decisions row 340"}]],
+      [[{"code": "Eff.provideContext"}],
+       [{"code": "Effect.provideContext"}],
+       [{"code": "updateContext region"}],
+       [{"link":
+         "../../../vendor/effect-4.0.0-rc.112/src/internal/effect.ts#L2180-L2199",
+         "label": "internal/effect.ts:2180-2199"}]]],
      "kind": "table",
      "headers": ["constructor", "combinator", "primitive", "cite"]}]},
   {"title": "LayerTerm",

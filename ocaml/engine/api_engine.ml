@@ -14862,7 +14862,7 @@ and list_all_at_program_val__has_ty_in_spec_0 (decls : (string * Ty.t) list) (al
   match handle with
     | fst_1, snd_1 -> (let _x_1 = handle_kind_of_byte_opt fst_1 in
       match _x_1 with
-        | None -> true
+        | None -> false
         | Some val__3 -> (match (val__3 : handle_kind) with
             | HandleKind_fiber -> (match (m : (_, _, _, _, _, _, _, _, _, _, _, _) run_machine) with
                 | { fibers = fibers; _ } -> (let _x_4 = [] in

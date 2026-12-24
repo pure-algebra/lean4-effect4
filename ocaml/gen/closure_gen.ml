@@ -105,6 +105,7 @@ and env = {
   rows : (string * Z.t) list;
   defs : (string * Z.t) list;
   program_params : (string * Z.t) list;
+  closures : Z.t;
 }
 and 'op module_ = {
   rows : row_def list;
@@ -1080,6 +1081,7 @@ and decl_reason =
   | DeclReason_applied
   | DeclReason_handleAtName
   | DeclReason_undeclaredName
+  | DeclReason_internalHandle
 and formation_reason =
   | FormationReason_repeatedField of string * Ty.t
   | FormationReason_mapKey of Ty.t
@@ -17366,7 +17368,7 @@ let program_handle_live (m : (eff_name, eff_thunk, Val.t, Err.t, Defect.t, Z.t, 
   match handle with
     | fst_1, snd_1 -> (let _x_1 = handle_kind_of_byte_opt fst_1 in
       match _x_1 with
-        | None -> true
+        | None -> false
         | Some val__3 -> (match (val__3 : handle_kind) with
             | HandleKind_fiber -> (match (m : (_, _, _, _, _, _, _, _, _, _, _, _) run_machine) with
                 | { fibers = fibers; _ } -> (let _x_4 = [] in
@@ -24785,20 +24787,6 @@ let program_body_requires (sig_ : _ signature) (t : EffTy.t) : ServiceKey.t list
 
 
 
-(* LCNF mono: Effect4.Program.litVal (x.1 : Effect4.Program.Lit) : Option Effect4.Store.Val *)
-
-let program_lit_val (x_1 : Lit.t) : Val.t option =
-  match (x_1 : Lit.t) with
-    | Lit.Unit -> (let _x_2 = Val.Unit in
-      Some _x_2)
-    | Lit.Nat value_4 -> (let _x_5 = Val.Nat value_4 in
-      Some _x_5)
-    | Lit.Bool value_7 -> (let _x_8 = Val.Bool value_7 in
-      Some _x_8)
-    | Lit.Str _ -> None
-
-
-
 (* LCNF mono: Effect4.Program.Lit.ty (x.1 : Effect4.Program.Lit) : Effect4.Program.Ty *)
 
 let program_lit_ty (x_1 : Lit.t) : Ty.t =
@@ -26341,7 +26329,7 @@ and program_checker_check_layer (sig_ : _ signature) (p : Z.t list) (x_1 : _ Lay
   match (x_1 : _ LayerTerm.t) with
     | LayerTerm.Succeed (key_2, value_3) -> (let _x_4 = TypeReason_literalOutsideAlphabet value_3 in
       let _x_5 = ({ Located.site = p; Located.reason = _x_4 } : (_, _) Located.t) in
-      let _x_6 = program_lit_val value_3 in
+      let _x_6 = program_lit_to_val value_3 in
       let _x_7 = program_checker_expect _x_5 _x_6 in
       match _x_7 with
         | Error a_8 -> Error a_8
@@ -28764,12 +28752,15 @@ let program_internal_handle_scan__lam_13 (items : (string list -> string list op
 
 
 
-(* LCNF mono: Effect4.Program.internalHandleScan._lam_14 (name : String) (x.1 : List ((List String) -> (Option (List String)))) (pos : List String) : Option (List String) *)
+(* LCNF mono: Effect4.Program.internalHandleScan._lam_14 (name : String) (args : List ((List String) -> (Option (List String)))) (pos : List String) : Option (List String) *)
 
-let program_internal_handle_scan__lam_14 (name : string) (x_1 : (string list -> string list option) list) (pos : string list) : string list option =
-  let _x_2 = program_internal_handle_targets in
-  let _x_3 = list_elem_at_program_ty_head_members_spec_0 name _x_2 in
-  if _x_3 then Some pos else None
+let program_internal_handle_scan__lam_14 (name : string) (args : (string list -> string list option) list) (pos : string list) : string list option =
+  let _x_1 = program_internal_handle_targets in
+  let _x_2 = list_elem_at_program_ty_head_members_spec_0 name _x_1 in
+  if _x_2 then Some pos else (let _x_3 = None in
+    let _x_4 = Z.of_int 0 in
+    let _x_5 = list_zip_idx_tr args _x_4 in
+    list_foldr_tr_at_program_internal_handle_scan_spec_1 pos _x_3 _x_5)
 
 
 
@@ -29397,126 +29388,6 @@ let program_sig_refusal_opt__lam_2 (app : sig_app) (r : Row.t) : ServiceKey.t op
 
 
 
-(* LCNF mono: Effect4.Program.appliedAlg._lam_0 (m : List String) : List String *)
-
-let program_applied_alg__lam_0 (m : string list) : string list =
-  m
-
-
-
-(* LCNF mono: List.mapTR.loop._at_.Effect4.Program.appliedAlg.spec_1 (a.1 : List (Prod String (Prod Bool (List String)))) (a.2 : List (List String)) : List (List String) *)
-
-let rec list_map_tr_loop_at_program_applied_alg_spec_1 (a_1 : (string * (bool * string list)) list) (a_2 : string list list) : string list list =
-  match a_1 with
-    | [] -> List.rev a_2
-    | head_4 :: tail_5 -> (match head_4 with
-        | _, snd_1 -> (match snd_1 with
-            | _, snd_2 -> (let _x_6 = snd_2 :: a_2 in
-              list_map_tr_loop_at_program_applied_alg_spec_1 tail_5 _x_6)))
-
-
-
-(* LCNF mono: _private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Effect4.Program.appliedAlg.spec_0 (a.1 : List (List String)) (a.2 : Array String) : List String *)
-
-let rec list_flat_map_tr_go_at_program_applied_alg_spec_0 (a_1 : string list list) (a_2 : string Lcnf_array.t) : string list =
-  match a_1 with
-    | [] -> Lcnf_array.to_list a_2
-    | head_4 :: tail_5 -> (let _x_6 = Lcnf_array.append_list a_2 head_4 in
-      list_flat_map_tr_go_at_program_applied_alg_spec_0 tail_5 _x_6)
-
-
-
-(* LCNF mono: Effect4.Program.appliedAlg._lam_1 (fs : List (Prod String (Prod Bool (List String)))) : List String *)
-
-let program_applied_alg__lam_1 (fs : (string * (bool * string list)) list) : string list =
-  let _x_1 = [] in
-  let _x_2 = list_map_tr_loop_at_program_applied_alg_spec_1 fs _x_1 in
-  let _x_3 = Z.of_int 0 in
-  let _x_4 = Lcnf_array.with_capacity 0 in
-  list_flat_map_tr_go_at_program_applied_alg_spec_0 _x_2 _x_4
-
-
-
-(* LCNF mono: Effect4.Program.appliedAlg._lam_2 (ms : List (List String)) : List String *)
-
-let program_applied_alg__lam_2 (ms : string list list) : string list =
-  let _x_1 = Z.of_int 0 in
-  let _x_2 = Lcnf_array.with_capacity 0 in
-  list_flat_map_tr_go_at_program_applied_alg_spec_0 ms _x_2
-
-
-
-(* LCNF mono: Effect4.Program.appliedAlg._lam_3 (_x.1 : List String) (x.2 : String) : List String *)
-
-let program_applied_alg__lam_3 (_x_1 : string list) (x_2 : string) : string list =
-  _x_1
-
-
-
-(* LCNF mono: Effect4.Program.appliedAlg._lam_4 (_x.1 : List String) (x.2 : Nat) : List String *)
-
-let program_applied_alg__lam_4 (_x_1 : string list) (x_2 : Z.t) : string list =
-  _x_1
-
-
-
-(* LCNF mono: Effect4.Program.appliedAlg._lam_5 (_x.1 : List String) (n : String) (args : List (List String)) : List String *)
-
-let program_applied_alg__lam_5 (_x_1 : string list) (n : string) (args : string list list) : string list =
-  let[@local always] _jp_2 = fun _y_3 -> let _x_4 = Z.of_int 0 in
-  let _x_5 = Lcnf_array.with_capacity 0 in
-  let _x_6 = list_flat_map_tr_go_at_program_applied_alg_spec_0 args _x_5 in
-  _y_3 @ _x_6 in
-  let _x_8 = args = [] in
-  if _x_8 then _jp_2 _x_1 else (let _x_9 = n :: _x_1 in
-    _jp_2 _x_9)
-
-
-
-(* LCNF mono: Effect4.Program.appliedAlg._lam_6 (_x.1 : List String) (x.2 : List Effect4.ServiceKey) : List String *)
-
-let program_applied_alg__lam_6 (_x_1 : string list) (x_2 : ServiceKey.t list) : string list =
-  _x_1
-
-
-
-(* LCNF mono: Effect4.Program.appliedAlg : Effect4.Program.TyAlgebra lcAny *)
-
-let program_applied_alg : _ ty_algebra =
-  let _f_1 = program_applied_alg__lam_0 in
-  let _f_2 = fun _b1 _b2 -> _b1 @ _b2 in
-  let _f_3 = program_applied_alg__lam_1 in
-  let _f_4 = program_applied_alg__lam_2 in
-  let _x_5 = [] in
-  let _f_6 = program_applied_alg__lam_3 _x_5 in
-  let _f_7 = program_applied_alg__lam_4 _x_5 in
-  let _f_8 = program_applied_alg__lam_5 _x_5 in
-  let _f_9 = program_applied_alg__lam_6 _x_5 in
-  ({ ty_never = _x_5; ty_unit = _x_5; ty_nat = _x_5; ty_int = _x_5; ty_string = _x_5; ty_bool = _x_5; ty_handle = _f_6; ty_option = _f_1; ty_list = _f_1; ty_prod = _f_2; ty_except = _f_2; ty_exit_of = _f_2; ty_cause_of = _f_1; ty_fiber_of = _f_2; ty_union = _f_2; ty_lit = _f_6; ty_ref_of = _f_1; ty_deferred_of = _f_2; ty_var = _f_7; ty_unknown = _x_5; ty_record = _f_3; ty_map = _f_2; ty_tuple = _f_4; ty_app = _f_8; ty_null = _x_5; ty_undefined = _x_5; ty_number = _x_5; ty_bytes = _x_5; ty_context_of = _f_9 } : _ ty_algebra)
-
-
-
-(* LCNF mono: Effect4.Program.Ty.appliedNames (t : Effect4.Program.Ty) : List String *)
-
-let program_ty_applied_names (t : Ty.t) : string list =
-  let _x_1 = program_applied_alg in
-  program_cata_ty _x_1 t
-
-
-
-(* LCNF mono: List.filterTR.loop._at_.Effect4.Program.declChecks.spec_0 (decls : List (Prod String Effect4.Program.Ty)) (a.1 : List String) (a.2 : List String) : List String *)
-
-let rec list_filter_tr_loop_at_program_decl_checks_spec_0 (decls : (string * Ty.t) list) (a_1 : string list) (a_2 : string list) : string list =
-  match a_1 with
-    | [] -> List.rev a_2
-    | head_4 :: tail_5 -> (let _x_6 = list_lookup_at_program_ty_decls_body_opt_spec_0 head_4 decls in
-      match _x_6 with
-        | None -> list_filter_tr_loop_at_program_decl_checks_spec_0 decls tail_5 a_2
-        | Some _ -> (let _x_9 = head_4 :: a_2 in
-          list_filter_tr_loop_at_program_decl_checks_spec_0 decls tail_5 _x_9))
-
-
-
 (* LCNF mono: Effect4.Program.spelledAlg._lam_0 (m : List (Prod Bool String)) : List (Prod Bool String) *)
 
 let program_spelled_alg__lam_0 (m : (bool * string) list) : (bool * string) list =
@@ -29677,33 +29548,163 @@ let program_name_checks (decls : (string * Ty.t) list) (names : (bool * string) 
 
 
 
+(* LCNF mono: Effect4.Program.appliedAlg._lam_0 (m : List String) : List String *)
+
+let program_applied_alg__lam_0 (m : string list) : string list =
+  m
+
+
+
+(* LCNF mono: List.mapTR.loop._at_.Effect4.Program.appliedAlg.spec_1 (a.1 : List (Prod String (Prod Bool (List String)))) (a.2 : List (List String)) : List (List String) *)
+
+let rec list_map_tr_loop_at_program_applied_alg_spec_1 (a_1 : (string * (bool * string list)) list) (a_2 : string list list) : string list list =
+  match a_1 with
+    | [] -> List.rev a_2
+    | head_4 :: tail_5 -> (match head_4 with
+        | _, snd_1 -> (match snd_1 with
+            | _, snd_2 -> (let _x_6 = snd_2 :: a_2 in
+              list_map_tr_loop_at_program_applied_alg_spec_1 tail_5 _x_6)))
+
+
+
+(* LCNF mono: _private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.Effect4.Program.appliedAlg.spec_0 (a.1 : List (List String)) (a.2 : Array String) : List String *)
+
+let rec list_flat_map_tr_go_at_program_applied_alg_spec_0 (a_1 : string list list) (a_2 : string Lcnf_array.t) : string list =
+  match a_1 with
+    | [] -> Lcnf_array.to_list a_2
+    | head_4 :: tail_5 -> (let _x_6 = Lcnf_array.append_list a_2 head_4 in
+      list_flat_map_tr_go_at_program_applied_alg_spec_0 tail_5 _x_6)
+
+
+
+(* LCNF mono: Effect4.Program.appliedAlg._lam_1 (fs : List (Prod String (Prod Bool (List String)))) : List String *)
+
+let program_applied_alg__lam_1 (fs : (string * (bool * string list)) list) : string list =
+  let _x_1 = [] in
+  let _x_2 = list_map_tr_loop_at_program_applied_alg_spec_1 fs _x_1 in
+  let _x_3 = Z.of_int 0 in
+  let _x_4 = Lcnf_array.with_capacity 0 in
+  list_flat_map_tr_go_at_program_applied_alg_spec_0 _x_2 _x_4
+
+
+
+(* LCNF mono: Effect4.Program.appliedAlg._lam_2 (ms : List (List String)) : List String *)
+
+let program_applied_alg__lam_2 (ms : string list list) : string list =
+  let _x_1 = Z.of_int 0 in
+  let _x_2 = Lcnf_array.with_capacity 0 in
+  list_flat_map_tr_go_at_program_applied_alg_spec_0 ms _x_2
+
+
+
+(* LCNF mono: Effect4.Program.appliedAlg._lam_3 (_x.1 : List String) (x.2 : String) : List String *)
+
+let program_applied_alg__lam_3 (_x_1 : string list) (x_2 : string) : string list =
+  _x_1
+
+
+
+(* LCNF mono: Effect4.Program.appliedAlg._lam_4 (_x.1 : List String) (x.2 : Nat) : List String *)
+
+let program_applied_alg__lam_4 (_x_1 : string list) (x_2 : Z.t) : string list =
+  _x_1
+
+
+
+(* LCNF mono: Effect4.Program.appliedAlg._lam_5 (_x.1 : List String) (n : String) (args : List (List String)) : List String *)
+
+let program_applied_alg__lam_5 (_x_1 : string list) (n : string) (args : string list list) : string list =
+  let[@local always] _jp_2 = fun _y_3 -> let _x_4 = Z.of_int 0 in
+  let _x_5 = Lcnf_array.with_capacity 0 in
+  let _x_6 = list_flat_map_tr_go_at_program_applied_alg_spec_0 args _x_5 in
+  _y_3 @ _x_6 in
+  let _x_8 = args = [] in
+  if _x_8 then _jp_2 _x_1 else (let _x_9 = n :: _x_1 in
+    _jp_2 _x_9)
+
+
+
+(* LCNF mono: Effect4.Program.appliedAlg._lam_6 (_x.1 : List String) (x.2 : List Effect4.ServiceKey) : List String *)
+
+let program_applied_alg__lam_6 (_x_1 : string list) (x_2 : ServiceKey.t list) : string list =
+  _x_1
+
+
+
+(* LCNF mono: Effect4.Program.appliedAlg : Effect4.Program.TyAlgebra lcAny *)
+
+let program_applied_alg : _ ty_algebra =
+  let _f_1 = program_applied_alg__lam_0 in
+  let _f_2 = fun _b1 _b2 -> _b1 @ _b2 in
+  let _f_3 = program_applied_alg__lam_1 in
+  let _f_4 = program_applied_alg__lam_2 in
+  let _x_5 = [] in
+  let _f_6 = program_applied_alg__lam_3 _x_5 in
+  let _f_7 = program_applied_alg__lam_4 _x_5 in
+  let _f_8 = program_applied_alg__lam_5 _x_5 in
+  let _f_9 = program_applied_alg__lam_6 _x_5 in
+  ({ ty_never = _x_5; ty_unit = _x_5; ty_nat = _x_5; ty_int = _x_5; ty_string = _x_5; ty_bool = _x_5; ty_handle = _f_6; ty_option = _f_1; ty_list = _f_1; ty_prod = _f_2; ty_except = _f_2; ty_exit_of = _f_2; ty_cause_of = _f_1; ty_fiber_of = _f_2; ty_union = _f_2; ty_lit = _f_6; ty_ref_of = _f_1; ty_deferred_of = _f_2; ty_var = _f_7; ty_unknown = _x_5; ty_record = _f_3; ty_map = _f_2; ty_tuple = _f_4; ty_app = _f_8; ty_null = _x_5; ty_undefined = _x_5; ty_number = _x_5; ty_bytes = _x_5; ty_context_of = _f_9 } : _ ty_algebra)
+
+
+
+(* LCNF mono: Effect4.Program.Ty.appliedNames (t : Effect4.Program.Ty) : List String *)
+
+let program_ty_applied_names (t : Ty.t) : string list =
+  let _x_1 = program_applied_alg in
+  program_cata_ty _x_1 t
+
+
+
+(* LCNF mono: List.filterTR.loop._at_.Effect4.Program.declChecks.spec_0 (decls : List (Prod String Effect4.Program.Ty)) (a.1 : List String) (a.2 : List String) : List String *)
+
+let rec list_filter_tr_loop_at_program_decl_checks_spec_0 (decls : (string * Ty.t) list) (a_1 : string list) (a_2 : string list) : string list =
+  match a_1 with
+    | [] -> List.rev a_2
+    | head_4 :: tail_5 -> (let _x_6 = list_lookup_at_program_ty_decls_body_opt_spec_0 head_4 decls in
+      match _x_6 with
+        | None -> list_filter_tr_loop_at_program_decl_checks_spec_0 decls tail_5 a_2
+        | Some _ -> (let _x_9 = head_4 :: a_2 in
+          list_filter_tr_loop_at_program_decl_checks_spec_0 decls tail_5 _x_9))
+
+
+
 (* LCNF mono: Effect4.Program.declChecks (decls : List (Prod String Effect4.Program.Ty)) (d : Prod String Effect4.Program.Ty) : List (Prod Bool Effect4.Program.DeclReason) *)
 
 let program_decl_checks (decls : (string * Ty.t) list) (d : string * Ty.t) : (bool * decl_reason) list =
+  let[@local always] _jp_1 = fun _y_2 _y_3 _y_4 _y_5 _y_6 -> let _x_7 = DeclReason_internalHandle in
+  let _x_8 = _y_6, _x_7 in
+  let _x_9 = [] in
+  let _x_10 = _x_8 :: _x_9 in
+  let _x_11 = _y_4 :: _x_10 in
+  let _x_12 = _y_5 :: _x_11 in
+  let _x_13 = _y_3 :: _x_12 in
+  let _x_14 = program_ty_spelled_names _y_2 in
+  let _x_15 = program_name_checks decls _x_14 in
+  _x_13 @ _x_15 in
   match d with
-    | fst_1, snd_1 -> (let[@local always] _jp_1 = fun _y_2 -> let _x_3 = DeclReason_internalSpelling in
-      let _x_4 = _y_2, _x_3 in
-      let _x_5 = program_ty_vars_of snd_1 in
-      let _x_6 = _x_5 = [] in
-      let _x_7 = DeclReason_typeVariable in
-      let _x_8 = _x_6, _x_7 in
-      let _x_9 = program_ty_applied_names snd_1 in
-      let _x_10 = [] in
-      let _x_11 = list_filter_tr_loop_at_program_decl_checks_spec_0 decls _x_9 _x_10 in
-      let _x_12 = _x_11 = [] in
-      let _x_13 = DeclReason_applied in
-      let _x_14 = _x_12, _x_13 in
-      let _x_15 = _x_14 :: _x_10 in
-      let _x_16 = _x_8 :: _x_15 in
-      let _x_17 = _x_4 :: _x_16 in
-      let _x_18 = program_ty_spelled_names snd_1 in
-      let _x_19 = program_name_checks decls _x_18 in
-      _x_17 @ _x_19 in
-      let _x_21 = program_internal_handle_targets in
-      let _x_22 = list_elem_at_program_ty_head_members_spec_0 fst_1 _x_21 in
-      if _x_22 then (let _x_24 = false in
-        _jp_1 _x_24) else (let _x_23 = true in
-        _jp_1 _x_23))
+    | fst_1, snd_1 -> (let[@local always] _jp_17 = fun _y_18 -> let _x_19 = DeclReason_internalSpelling in
+      let _x_20 = _y_18, _x_19 in
+      let _x_21 = program_ty_vars_of snd_1 in
+      let _x_22 = _x_21 = [] in
+      let _x_23 = DeclReason_typeVariable in
+      let _x_24 = _x_22, _x_23 in
+      let _x_25 = program_ty_applied_names snd_1 in
+      let _x_26 = [] in
+      let _x_27 = list_filter_tr_loop_at_program_decl_checks_spec_0 decls _x_25 _x_26 in
+      let _x_28 = _x_27 = [] in
+      let _x_29 = DeclReason_applied in
+      let _x_30 = _x_28, _x_29 in
+      let _x_31 = program_find_internal_handle _x_26 snd_1 in
+      match _x_31 with
+        | None -> (let _x_32 = true in
+          _jp_1 snd_1 _x_20 _x_30 _x_24 _x_32)
+        | Some _ -> (let _x_34 = false in
+          _jp_1 snd_1 _x_20 _x_30 _x_24 _x_34) in
+      let _x_35 = program_internal_handle_targets in
+      let _x_36 = list_elem_at_program_ty_head_members_spec_0 fst_1 _x_35 in
+      if _x_36 then (let _x_38 = false in
+        _jp_17 _x_38) else (let _x_37 = true in
+        _jp_17 _x_37))
 
 
 
@@ -31677,13 +31678,18 @@ let store_refusals_gen_t_95_root_95__46_effect4_46_program_46_decl_reason_c_shap
   let _x_20 = Z.of_int 4 in
   let _x_21 = _x_20, _x_4 in
   let _x_22 = _x_19, _x_21 in
-  let _x_23 = _x_22 :: _x_4 in
-  let _x_24 = _x_18 :: _x_23 in
-  let _x_25 = _x_14 :: _x_24 in
-  let _x_26 = _x_10 :: _x_25 in
-  let _x_27 = _x_6 :: _x_26 in
-  let _x_28 = Shape_sum (_x_1, _x_27) in
-  ({ root = _x_28; defs = _x_4 } : shape_doc)
+  let _x_23 = "internalHandle" in
+  let _x_24 = Z.of_int 5 in
+  let _x_25 = _x_24, _x_4 in
+  let _x_26 = _x_23, _x_25 in
+  let _x_27 = _x_26 :: _x_4 in
+  let _x_28 = _x_22 :: _x_27 in
+  let _x_29 = _x_18 :: _x_28 in
+  let _x_30 = _x_14 :: _x_29 in
+  let _x_31 = _x_10 :: _x_30 in
+  let _x_32 = _x_6 :: _x_31 in
+  let _x_33 = Shape_sum (_x_1, _x_32) in
+  ({ root = _x_33; defs = _x_4 } : shape_doc)
 
 
 
@@ -32519,6 +32525,9 @@ let store_refusals_gen_t_95_root_95__46_effect4_46_program_46_decl_reason_c_to_v
     | DeclReason_undeclaredName -> (let _x_14 = Z.of_int 4 in
       let _x_15 = [] in
       Val.Ctor (_x_14, _x_15))
+    | DeclReason_internalHandle -> (let _x_17 = Z.of_int 5 in
+      let _x_18 = [] in
+      Val.Ctor (_x_17, _x_18))
 
 
 
@@ -36205,8 +36214,8 @@ let program_authoring_suspend (body : env -> Z.t list -> (_ Eff.t, (Z.t list, re
 
 let program_authoring_env_push (env : env) (xs : string list) : env =
   match (env : env) with
-    | { names = names; layers = layers; rows = rows; defs = defs; program_params = program_params } -> (let _x_1 = names @ xs in
-      ({ names = _x_1; layers = layers; rows = rows; defs = defs; program_params = program_params } : env))
+    | { names = names; layers = layers; rows = rows; defs = defs; program_params = program_params; closures = closures } -> (let _x_1 = names @ xs in
+      ({ names = _x_1; layers = layers; rows = rows; defs = defs; program_params = program_params; closures = closures } : env))
 
 
 
@@ -36246,11 +36255,16 @@ let program_authoring_bind_with__red_arg__lam_0 (rest : (env -> Z.t list -> (Ter
 
 let program_authoring_env_mint (env : env) (stem : string) : string =
   match (env : env) with
-    | { names = names; _ } -> (let _x_1 = "_%" in
+    | { names = names; closures = closures; _ } -> (let _x_1 = "_%" in
       let _x_2 = _x_1 ^ stem in
-      let _x_3 = Z.of_int (List.length names) in
-      let _x_4 = nat_repr_fast _x_3 in
-      _x_2 ^ _x_4)
+      let _x_3 = "%" in
+      let _x_4 = _x_2 ^ _x_3 in
+      let _x_5 = Z.of_int (List.length names) in
+      let _x_6 = nat_repr_fast _x_5 in
+      let _x_7 = _x_4 ^ _x_6 in
+      let _x_8 = _x_7 ^ _x_3 in
+      let _x_9 = nat_repr_fast closures in
+      _x_8 ^ _x_9)
 
 
 
@@ -36905,8 +36919,10 @@ let program_authoring_param_names_of (p : Z.t list) (params : ParamDecl.t list) 
 
 let program_authoring_env_closed (env : env) : env =
   match (env : env) with
-    | { layers = layers; rows = rows; defs = defs; program_params = program_params; _ } -> (let _x_1 = [] in
-      ({ names = _x_1; layers = layers; rows = rows; defs = defs; program_params = program_params } : env))
+    | { layers = layers; rows = rows; defs = defs; program_params = program_params; closures = closures; _ } -> (let _x_1 = [] in
+      let _x_2 = Z.of_int 1 in
+      let _x_3 = Z.add closures _x_2 in
+      ({ names = _x_1; layers = layers; rows = rows; defs = defs; program_params = program_params; closures = _x_3 } : env))
 
 
 
@@ -36947,9 +36963,9 @@ let program_authoring_def_src_elaborate (d : _ def_src) (env : env) (p : Z.t lis
           let _x_10 = _x_7 :: _x_9 in
           let _x_11 = program_authoring_env_push _x_5 _x_10 in
           match (_x_11 : env) with
-            | { names = names; layers = layers; rows = rows; defs = defs; _ } -> (let _x_12 = Z.of_int (List.length params) in
+            | { names = names; layers = layers; rows = rows; defs = defs; closures = closures; _ } -> (let _x_12 = Z.of_int (List.length params) in
               let _x_13 = program_authoring_request_parts _x_12 _x_8 in
-              let _x_14 = ({ names = names; layers = layers; rows = rows; defs = defs; program_params = a_4 } : env) in
+              let _x_14 = ({ names = names; layers = layers; rows = rows; defs = defs; program_params = a_4; closures = closures } : env) in
               body _x_13 _x_14 p)))
 
 
@@ -37853,38 +37869,37 @@ let program_authoring_elaborate_module (m : _ module_) : (_ Eff.t, (Z.t list, re
               match _x_10 with
                 | Error a_11 -> Error a_11
                 | Ok a_13 -> (let _x_14 = [] in
-                  let _x_15 = ({ names = _x_14; layers = a_4; rows = a_9; defs = a_13; program_params = _x_14 } : env) in
+                  let _x_15 = Z.of_int 0 in
+                  let _x_16 = ({ names = _x_14; layers = a_4; rows = a_9; defs = a_13; program_params = _x_14; closures = _x_15 } : env) in
                   match defs with
-                    | [] -> (let _x_16 = LayerTerms.Nil in
-                      let _x_17 = program_authoring_elaborate_tree m _x_15 _x_16 in
-                      match _x_17 with
-                        | Error _ -> _x_17
-                        | Ok a_19 -> (let _x_20 = Z.of_int 0 in
-                          let _x_21 = list_zip_idx_tr layers _x_20 in
-                          let _x_22 = list_map_m_loop_at_program_authoring_elaborate_module_spec_0 _x_15 _x_21 _x_14 in
+                    | [] -> (let _x_17 = LayerTerms.Nil in
+                      let _x_18 = program_authoring_elaborate_tree m _x_16 _x_17 in
+                      match _x_18 with
+                        | Error _ -> _x_18
+                        | Ok a_20 -> (let _x_21 = list_zip_idx_tr layers _x_15 in
+                          let _x_22 = list_map_m_loop_at_program_authoring_elaborate_module_spec_0 _x_16 _x_21 _x_14 in
                           match _x_22 with
                             | Error a_23 -> Error a_23
                             | Ok a_25 -> (let _x_26 = Z.of_int (List.length layers) in
                               let _x_27 = Z.of_int 1 in
                               let _x_28 = Z.add _x_26 _x_27 in
-                              let _x_29 = program_authoring_place_rounds a_25 a_4 _x_28 a_19 _x_14 in
+                              let _x_29 = program_authoring_place_rounds a_25 a_4 _x_28 a_20 _x_14 in
                               match _x_29 with
                                 | Error a_30 -> Error a_30
                                 | Ok a_32 -> (match a_32 with
                                     | fst_33, snd_34 -> program_authoring_point_at_placed snd_34 fst_33))))
-                    | _ :: _ -> (let _x_38 = Z.of_int 0 in
-                      let _x_39 = list_zip_idx_tr layers _x_38 in
-                      let _x_40 = list_map_m_loop_at_program_authoring_elaborate_module_spec_1 _x_15 _x_39 _x_14 in
-                      match _x_40 with
-                        | Error a_41 -> Error a_41
-                        | Ok a_43 -> (let _x_44 = program_layer_terms_of_list a_43 in
-                          let _x_45 = program_authoring_elaborate_tree m _x_15 _x_44 in
-                          match _x_45 with
-                            | Error _ -> _x_45
-                            | Ok a_47 -> (let _x_48 = Z.of_int (List.length a_43) in
-                              let _x_49 = list_range _x_48 in
-                              let _x_50 = list_map_tr_loop_at_program_authoring_elaborate_module_spec_2 _x_49 _x_14 in
-                              program_authoring_point_at_placed _x_50 a_47)))))))
+                    | _ :: _ -> (let _x_38 = list_zip_idx_tr layers _x_15 in
+                      let _x_39 = list_map_m_loop_at_program_authoring_elaborate_module_spec_1 _x_16 _x_38 _x_14 in
+                      match _x_39 with
+                        | Error a_40 -> Error a_40
+                        | Ok a_42 -> (let _x_43 = program_layer_terms_of_list a_42 in
+                          let _x_44 = program_authoring_elaborate_tree m _x_16 _x_43 in
+                          match _x_44 with
+                            | Error _ -> _x_44
+                            | Ok a_46 -> (let _x_47 = Z.of_int (List.length a_42) in
+                              let _x_48 = list_range _x_47 in
+                              let _x_49 = list_map_tr_loop_at_program_authoring_elaborate_module_spec_2 _x_48 _x_14 in
+                              program_authoring_point_at_placed _x_49 a_46)))))))
 
 
 
@@ -53766,13 +53781,15 @@ let program_inst_decidable_eq_sig_refusal_dec_eq (x_1 : sig_refusal) (x_2 : sig_
               | DeclReason_typeVariable -> Z.of_int 1
               | DeclReason_applied -> Z.of_int 2
               | DeclReason_handleAtName -> Z.of_int 3
-              | DeclReason_undeclaredName -> Z.of_int 4 in
+              | DeclReason_undeclaredName -> Z.of_int 4
+              | DeclReason_internalHandle -> Z.of_int 5 in
             let _x_42 = match (reason_39 : decl_reason) with
               | DeclReason_internalSpelling -> Z.of_int 0
               | DeclReason_typeVariable -> Z.of_int 1
               | DeclReason_applied -> Z.of_int 2
               | DeclReason_handleAtName -> Z.of_int 3
-              | DeclReason_undeclaredName -> Z.of_int 4 in
+              | DeclReason_undeclaredName -> Z.of_int 4
+              | DeclReason_internalHandle -> Z.of_int 5 in
             Z.equal _x_41 _x_42) else _x_40)
         | _ -> false)
     | SigRefusal_rowName (index_45, reason_46) -> (match (x_2 : sig_refusal) with
@@ -53782,13 +53799,15 @@ let program_inst_decidable_eq_sig_refusal_dec_eq (x_1 : sig_refusal) (x_2 : sig_
               | DeclReason_typeVariable -> Z.of_int 1
               | DeclReason_applied -> Z.of_int 2
               | DeclReason_handleAtName -> Z.of_int 3
-              | DeclReason_undeclaredName -> Z.of_int 4 in
+              | DeclReason_undeclaredName -> Z.of_int 4
+              | DeclReason_internalHandle -> Z.of_int 5 in
             let _x_51 = match (reason_48 : decl_reason) with
               | DeclReason_internalSpelling -> Z.of_int 0
               | DeclReason_typeVariable -> Z.of_int 1
               | DeclReason_applied -> Z.of_int 2
               | DeclReason_handleAtName -> Z.of_int 3
-              | DeclReason_undeclaredName -> Z.of_int 4 in
+              | DeclReason_undeclaredName -> Z.of_int 4
+              | DeclReason_internalHandle -> Z.of_int 5 in
             Z.equal _x_50 _x_51) else _x_49)
         | _ -> false)
     | SigRefusal_conflictingDecl name_54 -> (match (x_2 : sig_refusal) with

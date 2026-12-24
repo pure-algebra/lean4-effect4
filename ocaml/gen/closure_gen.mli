@@ -164,6 +164,7 @@ and env = {
   rows : (string * Z.t) list;
   defs : (string * Z.t) list;
   program_params : (string * Z.t) list;
+  closures : Z.t;
 }
 and 'op module_ = {
   rows : row_def list;
@@ -1386,6 +1387,7 @@ and decl_reason =
   | DeclReason_applied
   | DeclReason_handleAtName
   | DeclReason_undeclaredName
+  | DeclReason_internalHandle
 and formation_reason =
     FormationReason_repeatedField of string * Eff_types.Ty.t
   | FormationReason_mapKey of Eff_types.Ty.t

@@ -188,6 +188,7 @@ and env =
   rows : (string * Z.t) list;
   defs : (string * Z.t) list;
   program_params : (string * Z.t) list;
+  closures : Z.t;
 }
 and 'op module_ =
   'op Closure_gen.module_ = {
@@ -1579,6 +1580,7 @@ and decl_reason =
   | DeclReason_applied
   | DeclReason_handleAtName
   | DeclReason_undeclaredName
+  | DeclReason_internalHandle
 and formation_reason =
   Closure_gen.formation_reason =
     FormationReason_repeatedField of string * Eff_types.Ty.t

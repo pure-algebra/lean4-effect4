@@ -3,7 +3,7 @@ inputs: docs/core/controlled-english.md, the files its anchors name
 -->
 # dictionary
 
-entries: 361 · anchors: 503 · declaration: 477 · word: 8 · file: 18 · missing: 0 · no file: 0
+entries: 362 · anchors: 506 · declaration: 480 · word: 8 · file: 18 · missing: 0 · no file: 0
 
 ## 3.1 Compilers and intermediate representations
 
@@ -450,6 +450,9 @@ entries: 361 · anchors: 503 · declaration: 477 · word: 8 · file: 18 · missi
 | `decision` | `Decision` | `src/Effect4/Api.lean` | declaration |
 |  | `RunDecision` | `src/Effect4/Machine/Fibers.lean` | declaration |
 | `tape (decision tape)` | `Decision` | `src/Effect4/Api.lean` | declaration |
+| `reply tape` | `Reactor.tape` | `src/Effect4/Run/Runner.lean` | declaration |
+|  | `Tree.Host.tape` | `src/Effect4/Run/Tree.lean` | declaration |
+|  | `tapeHost` | `src/Effect4/Laws/Program/HostRuns.lean` | declaration |
 | `journal` | `Command` | `src/Effect4/Api/Runner.lean` | declaration |
 |  | `journal_replays` | `src/Effect4/Laws/Run.lean` | declaration |
 | `run command` | `Command` | `src/Effect4/Api/Runner.lean` | declaration |

@@ -33,6 +33,9 @@ inputs: src/Effect4/Program/Eff.lean, src/Effect4/Codegen/Forms.lean
 | `Eff.select` | `t ? a : b \| Option.match \| caseTag (by the decision)` | `decided by the environment at compile` | `select packet §1` |
 | `Eff.iterate` | `Effect.suspend(() => { let aN: T = initial; return Effect.map(Effect.whileLoop(…), () => result) })` | `Prim.whileLoop, finished by the result term` | [internal/effect.ts:4450-4470](../../../vendor/effect-4.0.0-rc.112/src/internal/effect.ts#L4450-L4470) |
 | `Eff.restore` | `pipe(body, saved)` | `the body, under WithFiberAction.setInterruptible true when the saved bit is true` | [internal/effect.ts:4340-4352](../../../vendor/effect-4.0.0-rc.112/src/internal/effect.ts#L4340-L4352) |
+| `Eff.defs` | `export const name = (request) => body, …; export const main` | `the main program; a body by its address, at a call` | `decisions rows 328 and 341` |
+| `Eff.invoke` | `name(request, (request) => program, …)` | `Prim.suspend into the definition's body` | `decisions row 340` |
+| `Eff.provideContext` | `Effect.provideContext` | `updateContext region` | [internal/effect.ts:2180-2199](../../../vendor/effect-4.0.0-rc.112/src/internal/effect.ts#L2180-L2199) |
 
 ## LayerTerm
 
