@@ -402,7 +402,8 @@ def shapeDoc : ShapeDoc :=
       ("typeVariable", 1, []),
       ("applied", 2, []),
       ("handleAtName", 3, []),
-      ("undeclaredName", 4, [])],
+      ("undeclaredName", 4, []),
+      ("internalHandle", 5, [])],
    []⟩
 
 def toVal : _root_.Effect4.Program.DeclReason → Val
@@ -411,6 +412,7 @@ def toVal : _root_.Effect4.Program.DeclReason → Val
   | .applied => .ctor 2 []
   | .handleAtName => .ctor 3 []
   | .undeclaredName => .ctor 4 []
+  | .internalHandle => .ctor 5 []
 
 def ofVal : Val → Option (_root_.Effect4.Program.DeclReason)
   | .ctor 0 [] => some .internalSpelling
@@ -418,6 +420,7 @@ def ofVal : Val → Option (_root_.Effect4.Program.DeclReason)
   | .ctor 2 [] => some .applied
   | .ctor 3 [] => some .handleAtName
   | .ctor 4 [] => some .undeclaredName
+  | .ctor 5 [] => some .internalHandle
   | _ => none
 
 theorem ofVal_toVal (a : _root_.Effect4.Program.DeclReason) : ofVal (toVal a) = some a := by
@@ -427,6 +430,7 @@ theorem ofVal_toVal (a : _root_.Effect4.Program.DeclReason) : ofVal (toVal a) = 
   | «applied» => rfl
   | «handleAtName» => rfl
   | «undeclaredName» => rfl
+  | «internalHandle» => rfl
 
 theorem fits (a : _root_.Effect4.Program.DeclReason) : shapeDoc.accepts (toVal a) = true := by
   cases a with
@@ -440,6 +444,8 @@ theorem fits (a : _root_.Effect4.Program.DeclReason) : shapeDoc.accepts (toVal a
     exact accepts_sum _ _ _ 3 "handleAtName" [] [] rfl (acceptsFields_nil _)
   | «undeclaredName» =>
     exact accepts_sum _ _ _ 4 "undeclaredName" [] [] rfl (acceptsFields_nil _)
+  | «internalHandle» =>
+    exact accepts_sum _ _ _ 5 "internalHandle" [] [] rfl (acceptsFields_nil _)
 
 instance instCanonical : Canonical (_root_.Effect4.Program.DeclReason) :=
   ⟨shapeDoc, toVal, guarded toVal ofVal,
@@ -3704,8 +3710,9 @@ def rowReasons : List RowReason :=
 
 def serviceReasons : List ServiceReason := [.reservedName, .nonFlatCarrier, .conflictsBuiltin]
 
-/-- Every reason a named type's declaration is refused (decisions row 401 (2)). -/
-def declReasons : List DeclReason := [.internalSpelling, .typeVariable, .applied]
+/-- Every reason a named type's declaration is refused (decisions rows 401 (2) and 406 (1)). -/
+def declReasons : List DeclReason :=
+  [.internalSpelling, .typeVariable, .applied, .handleAtName, .undeclaredName, .internalHandle]
 
 /-- Every fault of a layer reference, in declaration order (decisions row 341). -/
 def refFaults : List RefFault := [.notBefore, .encloses, .noLayer, .toReference, .otherScope]
@@ -3713,7 +3720,9 @@ def refFaults : List RefFault := [.notBefore, .encloses, .noLayer, .toReference,
 def signatures : List SigRefusal :=
   rowReasons.map (SigRefusal.row 0) ++ [.duplicateRow ("Db", [.name "get"])] ++
     serviceReasons.map (SigRefusal.service 1) ++ [.duplicateCode ⟨7⟩, .unservedKey 2 ⟨⟨30⟩, ⟨30⟩⟩] ++
-    declReasons.map (SigRefusal.decl 3) ++ [.conflictingDecl "Todo", .unguardedDecl "Loop"]
+    declReasons.map (SigRefusal.decl 3) ++
+    [.rowName 1 .handleAtName, .rowName 1 .undeclaredName] ++
+    [.conflictingDecl "Todo", .unguardedDecl "Loop"]
 
 def admissions : List AdmitRefusal :=
   [.illTyped ⟨[1], .unboundVariable [] 3 1⟩, .illTyped ⟨[], .unknownAtom [0] "inc"⟩] ++

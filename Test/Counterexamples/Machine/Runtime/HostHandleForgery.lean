@@ -13,6 +13,11 @@ through `unknown`. The original live-session forgery is retained from
 program used a host-returned fiber to finish with `"wrong"`. Its table now fails admission.
 The `unknown` variant below reaches a real bound call before its reply is refused.
 
+E4-HOST-CE-015: the row's own scan reads its columns and follows no declared name. So the same row
+passed admission when its answer named a declared type whose body was the handle. The reply check
+still refused a handle in a value, and it let a delayed read of a cell that holds one pass. A
+declaration's body is scanned now, at the declaration.
+
 All checks here are finite execution controls, not a general host guarantee. Error values
 cannot contain handles in this alphabet; the failure image laws cover that side.
 -/
@@ -74,7 +79,8 @@ def nestedTypes : List (Ty × Path) :=
    (.except (.refOf .nat) .unit, ["error"]),
    (.except .unit (.refOf .nat), ["value"]),
    (.exitOf (.refOf .nat) .never, ["value"]),
-   (.exitOf .unit (.refOf .nat), ["error"])]
+   (.exitOf .unit (.refOf .nat), ["error"]),
+   (.app "Foo" [.nat, .refOf .nat], ["1"])]
 #guard nestedTypes.all fun (ty, path) =>
   findInternalHandle ["answer"] ty = some (["answer"] ++ path)
 #guard nestedTypes.all fun (ty, _) =>
@@ -83,6 +89,23 @@ def nestedTypes : List (Ty × Path) :=
 #guard admitSig ⟨[{ fiberRow with request := .fiberOf .nat .never, answer := .unit }], [], []⟩ = .ok ()
 #guard admitSig ⟨[{ fiberRow with answer := .unit }, fiberRow], [], []⟩ =
   .error (.row 1 (.internalHandle "answer"))
+
+/-- E4-HOST-CE-015: the same types behind a declared name. The row's scan sees the name alone. -/
+def namedRow : Row := { fiberRow with answer := .app "Box" [] }
+#guard findInternalHandle ["answer"] namedRow.answer = none
+#guard internalTypes.all fun ty =>
+  admitSig ⟨[namedRow], [], [("Box", ty)]⟩ = .error (.decl 0 .internalHandle)
+#guard nestedTypes.all fun (ty, _) =>
+  admitSig ⟨[namedRow], [], [("Box", ty)]⟩ = .error (.decl 0 .internalHandle)
+-- A name that reaches the handle through another name is refused where the handle stands.
+#guard admitSig ⟨[namedRow], [], [("Box", .list (.app "Cell" [])), ("Cell", .refOf .nat)]⟩ =
+  .error (.decl 1 .internalHandle)
+-- The original program under that name is refused by its signature.
+#guard match admitProgram program ⟨[namedRow], [], [("Box", .fiberOf .nat .never)]⟩ with
+  | .error (.signature (.decl 0 .internalHandle)) => true
+  | _ => false
+-- Control: the same row at a name for data is admitted.
+#guard admitSig ⟨[namedRow], [], [("Box", .list .nat)]⟩ = .ok ()
 
 /-- An unknown answer is admitted, so value admission must still reject the live handle. -/
 def unknownTable : RowTable := [{ fiberRow with answer := .unknown }]
@@ -121,6 +144,12 @@ def unknownBound : Option (Session unknownProgram unknownTable) :=
   refused.pending = bound.pending ∧ refused.applied = bound.applied ∧
   refused.consumed = bound.consumed ∧
   requestOf refused.machine Api.root 0 = some (.external 0, .unit)
+-- A frame at a kind byte that no handle has is dead on the executable side too, as `KindLive` reads
+-- it (`E4-TYPED-CE-040`). At the type `unknown` the reply is refused already by the handle scan.
+#guard unknownBound.any fun bound => !mintedIn bound.machine (Store.Val.handle 255 7)
+#guard unknownBound.any fun bound =>
+  preflight bound { forged with completion := .ofExit (.success (Store.Val.handle 255 7)) } =
+    .error .envelope
 -- The same live call accepts an ordinary value and finishes with it.
 #guard unknownBound.any fun bound => (submit bound honest).phase = .preflight
 #guard unknownBound.any fun bound =>

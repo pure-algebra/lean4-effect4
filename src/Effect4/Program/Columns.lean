@@ -125,8 +125,11 @@ def internalHandleScan : TyAlgebra (fun _ => Path → Option Path) where
   ty_map key value := fun pos => key (pos ++ ["key"]) <|> value (pos ++ ["value"])
   ty_tuple items := fun pos =>
     items.zipIdx.foldr (fun p acc => p.1 (pos ++ [toString p.2]) <|> acc) none
-  -- a reference at an internal spelling is refused as the handle is: one spelling, one meaning
-  ty_app name _ := fun pos => if internalHandleTargets.contains name then some pos else none
+  -- a reference at an internal spelling is refused as the handle is: one spelling, one meaning.
+  -- An argument stands in the type too, so it is scanned as a tuple's member is.
+  ty_app name args := fun pos =>
+    if internalHandleTargets.contains name then some pos
+    else args.zipIdx.foldr (fun p acc => p.1 (pos ++ [toString p.2]) <|> acc) none
   ty_null := fun _ => none
   ty_undefined := fun _ => none
   ty_number := fun _ => none

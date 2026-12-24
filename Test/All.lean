@@ -412,6 +412,7 @@ import Test.Schema.DocumentJson
 import Test.Dogfood.Scenario.TapeData
 import Test.Dogfood.Scenario.Todo.Scenario
 import Test.Counterexamples.Machine.Runtime.DriveRounds
+import Test.Counterexamples.Machine.Runtime.DelayedRead
 
 /-!
 # Effect4 test battery

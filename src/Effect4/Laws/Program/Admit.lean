@@ -52,29 +52,40 @@ theorem handleLive_eq (m : NativeMachine) (code : UInt8 × Nat) :
     handleLive m code =
       match Handle.ofCode code with
       | some h => h.existsIn m.world
-      | none => true := by
+      | none => false := by
   unfold handleLive Handle.ofCode
   cases hk : HandleKind.ofByte? code.1 with
   | none => rfl
   | some kind =>
     cases kind <;> simp [Handle.existsIn, RunMachine.world] <;> rfl
 
-/-- Every recognized handle in the value is live, in the existing judgment. -/
+/-- Every raw handle frame of the value is registered, and every recognized handle is live in the
+existing judgment. -/
 theorem mintedIn_iff_MintedIn (m : NativeMachine) (v : Val) :
-    mintedIn m v = true ↔ MintedIn m v.keys := by
+    mintedIn m v = true ↔
+      MintedIn m v.keys ∧ ∀ code ∈ v.handles, (Handle.ofCode code).isSome = true := by
   constructor
-  · intro hm handle hh
-    rw [Val.keys_eq_handles] at hh
-    obtain ⟨code, hc, hd⟩ := List.mem_filterMap.mp hh
-    have hv := List.all_eq_true.mp hm code hc
-    rw [handleLive_eq, hd] at hv
-    exact hv
   · intro hm
+    refine ⟨fun handle hh => ?_, fun code hc => ?_⟩
+    · rw [Val.keys_eq_handles] at hh
+      obtain ⟨code, hc, hd⟩ := List.mem_filterMap.mp hh
+      have hv := List.all_eq_true.mp hm code hc
+      rw [handleLive_eq, hd] at hv
+      exact hv
+    · have hv := List.all_eq_true.mp hm code hc
+      rw [handleLive_eq] at hv
+      cases hd : Handle.ofCode code with
+      | none => rw [hd] at hv; cases hv
+      | some handle => rfl
+  · rintro ⟨hm, registered⟩
     apply List.all_eq_true.mpr
     intro code hc
     rw [handleLive_eq]
     cases hd : Handle.ofCode code with
-    | none => rfl
+    | none =>
+      have known := registered code hc
+      rw [hd] at known
+      cases known
     | some handle =>
       apply hm handle
       rw [Val.keys_eq_handles]
@@ -845,7 +856,7 @@ theorem admitAnswer_minted (decls : TyDecls) (row : Row) (m : NativeMachine) (fi
       | some converted =>
         cases hm : mintedIn m value with
         | false => simp [admitAnswer, ht, hm] at h
-        | true => exact (mintedIn_iff_MintedIn m value).mp hm
+        | true => exact ((mintedIn_iff_MintedIn m value).mp hm).1
     | failure cause => simp [Completion.keys, exitKeys, MintedIn, Ok]
   | ofRefGet cell =>
     cases hc : m.state.refs[cell.index]? with

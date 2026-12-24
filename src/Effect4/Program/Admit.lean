@@ -12,8 +12,8 @@ abbrev NativeMachine := RunMachine EffName EffThunk Val Err Defect FiberId Ann C
 abbrev NativeDecision := RunDecision EffName EffThunk Val Err Defect FiberId Ann
 abbrev NativeReplay := ReplayResult EffName EffThunk Val Err Defect FiberId Ann Ctx Stores
 
-/-- The executable counterpart of `Handle.existsIn`. Unknown kind bytes are not
-handles in the machine's `MintedIn` judgment; value typing checks their shape. -/
+/-- The executable counterpart of `Handle.existsIn`, and of `KindLive` at an unregistered kind byte:
+such a frame names no handle of the machine, so it is not live (`E4-TYPED-CE-040`). -/
 def handleLive (m : NativeMachine) (handle : UInt8 × Nat) : Bool :=
   match HandleKind.ofByte? handle.1 with
   | some .fiber => (m.fibers.map RunFiber.id).contains ⟨handle.2⟩
@@ -22,7 +22,7 @@ def handleLive (m : NativeMachine) (handle : UInt8 × Nat) : Bool :=
   | some .scope => (m.state.scopes.entryAt handle.2).isSome
   | some .memoMap => (m.state.memo.mapAt ⟨handle.2⟩).isSome
   | some .external => decide (handle.2 < m.state.externals.allocated.length)
-  | none => true
+  | none => false
 
 def mintedIn (m : NativeMachine) (v : Val) : Bool :=
   (Store.Val.handles v).all (handleLive m)
