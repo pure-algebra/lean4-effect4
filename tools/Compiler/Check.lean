@@ -9,12 +9,12 @@ import Compiler.Code.Module
 # Compiler.Check — an application checked, and its certificate
 
 The compile's first two folds (`docs/research/2026-10-20-compiler-entry/README.md`, §2 and §5):
-the application's service module (`Application.serviceModule`), elaborated and built
-(`Api.Author.build`). The build is formation, the table, typing and admission at the
-application, so the built program carries its certificate (`Api.Built.admitted`).
+the application's service module (`Application.serviceModule`), elaborated and built, are the
+core's `Application.build` (`src/Effect4/Api/Author.lean`). The build is formation, the table,
+typing and admission at the application, so the built program carries its certificate
+(`Api.Built.admitted`).
 
-- **The service** is named for the application (`serviceName`): its name with a capital first
-  letter, then `App`. The printed module exports the service under that name.
+- **The service** is named for the application (`Application.serviceName`).
 - **A refusal** is the build's located refusal (`CheckRefusal`). When the service block refuses an
   entry's open program, the refusal is the same case of the build's alphabet, located in that
   entry's open program, and the entry is named beside it. It prints through the generated encoder
@@ -35,30 +35,21 @@ namespace Compiler
 open Effect4 Effect4.Program Effect4.Program.Authoring Effect4.Store
 open Effect4.Machine.Env (Requirement)
 
-/-- **An application's service**: its name with a capital first letter, then `App` (`todo` gives
-`TodoApp`). -/
-def serviceName (app : Application NativeOp) : String := app.name.capitalize ++ "App"
-
-/-- **Why `check` refuses**: the build's located refusal, and the entry whose open program it is
-located in when the service block refuses that entry before the build. -/
-structure CheckRefusal where
-  entry : Option String
-  why : Api.BuildRefusal
+/-- **Why `check` refuses**: the build's located refusal, and the entry it is located in
+(`Api.ApplicationRefusal`). -/
+abbrev CheckRefusal := Api.ApplicationRefusal
 
 /-- A refusal as JSON: the entry, when there is one, and the refusal's generated print. -/
-def CheckRefusal.json (r : CheckRefusal) : NatJson :=
+def _root_.Effect4.Api.ApplicationRefusal.json (r : CheckRefusal) : NatJson :=
   .obj ((r.entry.map fun e => [("entry", .str e)]).getD [] ++ [("refused", tree r.why)])
 
 /-- A refusal as text: where it is, then its generated print's text. -/
-def CheckRefusal.text (r : CheckRefusal) : String :=
+def _root_.Effect4.Api.ApplicationRefusal.text (r : CheckRefusal) : String :=
   (r.entry.map fun e => s!"the entry {e} is refused: ").getD "refused: " ++ jsonText (tree r.why)
 
-/-- **The application checked**: its service module, elaborated and built; or the refusal, located. -/
-def check (app : Application NativeOp) : Except CheckRefusal Api.Built :=
-  match app.serviceModule (serviceName app) with
-  | .error (.scope e r) => .error ⟨some e, .scope r⟩
-  | .error (.typing e r) => .error ⟨some e, .typing r⟩
-  | .ok m => (Api.Author.build m).mapError (⟨none, ·⟩)
+/-- **The application checked**: `Application.build` (`src/Effect4/Api/Author.lean`), under the
+name that the compiler's commands and its manifest use. -/
+def check (app : Application NativeOp) : Except CheckRefusal Api.Built := app.build
 
 /-- **A program checked at an application**, the empty one by default (`Api.Built.ofProgram`):
 built, or the build's refusal at admission. A program of the wire corpus is one, and so is each

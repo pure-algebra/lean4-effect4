@@ -26,8 +26,8 @@ The half of the application face that crosses to TypeScript, in the namespace `E
   are the module's production receipt, its raw reconstruction and its checked reading. An
   emission's surface (`ModuleEmission.surface`, `Codegen/Surface.lean`) is the second module a
   consumer imports: each data service's Schemas, and its layer that decodes each entry's input.
-* `Typed.print`, `Typed.emit`, `TypedLayer.print` and `Built.print` print the certified values.
-  `Typed.print`, `Typed.emit` and `Built.print` print at the rows' signature, so their application
+* `Typed.print`, `Typed.emit`, `TypedLayer.print`, `Built.print` and `Built.emit` print the
+  certified values. All but `TypedLayer.print` print at the rows' signature, so their application
   passes one decision first, `targetSupport`: no declared service and no named type, until emission
   checks at the whole typing signature. `TypedLayer.print` prints at its layer's own signature.
 * The Schema half: persisted `SchemaRepresentation` JSON syntax (`schemaDocument`,
@@ -190,7 +190,7 @@ def admitModule (name : String) (module : TypeScript.Module) (table : RowTable :
 /-! ## The certified values, printed -/
 
 /-- The one target-support decision of the certified faces (`Typed.print`, `Typed.emit`,
-`Built.print`). They print at the rows' signature. An application that declares no service and
+`Built.print`, `Built.emit`). They print at the rows' signature. An application that declares no service and
 no named type is `SigApp.ofTable` of its rows, whose signature is the rows' (`SigApp.signature_nil`),
 so the print reads the certificate's own signature. Any other application is refused at the root
 with `.declarations`. Before this decision, a redeclared built-in service code printed at its
@@ -233,6 +233,12 @@ namespace Built
 
 /-- The printed syntax of the built program, against its own table. -/
 def print (b : Built) : Except PrintRefusal TypeScript.Expr := b.typed.print
+
+/-- The module emission of the built program under a declaration name (`Typed.emit`), against its
+own table. It prints from the certificate and types nothing again. -/
+def emit (b : Built) (name : String) :
+    Except Effect4.Codegen.EmissionRefusal (Effect4.Codegen.ModuleEmission b.program b.app.rows name) :=
+  b.typed.emit name
 
 end Built
 

@@ -29,6 +29,7 @@ has no `eff` block, no `fork` and no `Api.Author.build`.
 
 ```lean
 import Effect4.Author
+import Effect4.Format
 open Effect4 Effect4.Program Effect4.Program.Authoring
 set_option autoImplicit false
 
@@ -48,14 +49,23 @@ def handle : Src NativeOp := eff do
 def server : Src NativeOp :=
   provideAll [Port.constant (nat 8080), Counter.layer (Ref.make (nat 0))] handle
 
-#eval match Api.Author.build { services := [Port, Counter], main := server } with
-  | .ok b => IO.println s!"{b.ty.answer.render}; closed: {b.closed}"
-  | .error _ => IO.println "refused"
+def built := Api.Author.build { services := [Port, Counter], main := server }
+
+#eval built
+#eval built.toOption.map (·.runSync)
 ```
 
-It prints `readonly [number, number]; closed: true`.
+The first line prints the certificate as canonical JSON: the answer type, the error type, and the
+services that the program still requires. The second prints the exit,
+`some {"_tag":"success","value":{"_tag":"list","xs":[{"_tag":"nat","n":8080},{"_tag":"nat","n":1}]}}`.
+A module that is refused prints its refusal, with the path and the reason.
+
+- `Effect4.Format` gives every carrier with a canonical JSON a `Repr` and a `ToString`. Without that
+  import, `#eval` refuses a built program.
 
 - The `eff do` block is scoped syntax. It exists only where `Effect4.Program.Authoring` is open.
+- `let x ← e` binds a Lean variable, and an inner `x` hides an outer one as in Lean. A layer's body
+  reads no variable of the block around it: the build refuses one there, by its name.
 - With `autoImplicit` off, a misspelled type name is an error, not an implicit variable.
 - Lean reserves the name `main` for an `IO` entry point, so name a program otherwise.
 - Write an atom as `Atom.add` or `Atom.pair`. A misspelled name in `app "name" [...]` is refused
@@ -74,7 +84,7 @@ It prints `readonly [number, number]; closed: true`.
 `die asyncFiber` from `runSync` means that the run did not finish. It slept, called a host, or
 spent its budget of 1000 commands.
 
-To emit TypeScript, check the program with `Api.author src`, then call `t.emit name`. The
+To emit TypeScript, import `Effect4.Emit` and call `b.emit name` on the built program. The
 emission's file `e.file "./prelude.ts"` holds the module's imports, written from Lean data
 (`ModuleEmission.file`, `src/Effect4/Codegen/Checked.lean`). The prelude it imports is
 `ts/prelude/prelude.ts`. Lay the file out with `Tools.Code.moduleText`

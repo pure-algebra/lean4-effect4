@@ -51,6 +51,27 @@ certificate, so every reading `Typed` has is this one's, through this projection
 a second definition. -/
 def typed (b : Built) : Typed b.app := ⟨b.program, b.admitted.toTypedProgram⟩
 
+/-- The certified type of the built program. -/
+def ty (b : Built) : Program.EffTy := b.typed.ty
+
+/-- The full keys the built program performs against, in the canonical key order. -/
+def requires (b : Built) : List Effect4.ServiceKey := b.typed.requires
+
+/-- Whether the built program needs nothing from its surroundings. -/
+def closed (b : Built) : Bool := b.typed.closed
+
+/-- The position a declared spelling was given in the table. -/
+def positionOf (b : Built) (spelling : String) : Option Nat :=
+  b.app.rows.findIdx? (·.spelling == spelling)
+
+/-- `Effect.runSyncExit` on a built program. (The ordinary run of a built program is a value a
+caller holds, `Run.open` followed by `Rows.start` and `Rows.flush`; it is not a projection of `Built`.) -/
+def runSync (b : Built) (budget : Budget := {}) : ExitV := b.typed.runSync budget
+
+/-- The canonical bytes of the program alone. A built program with its application is an object
+(`Program.Object.ofBuilt`, `src/Effect4/Api/Object.lean`). -/
+def bytes (b : Built) : Store.Bytes := b.typed.bytes
+
 /-- **The call map** (dogfood friction F10): each host call of the program, at its address, with
 the spelling of the row it calls and the checker's instance there (`HostSession.callTable`). A
 call of a built-in operation calls no row and is left out. The laws beneath it:

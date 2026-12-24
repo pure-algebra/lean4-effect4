@@ -306,7 +306,7 @@ def checkCommand (log : Log) (source : Source) (elaborated : Elaborated) (out : 
     match result, source with
     | .error _, _ => pure ()
     | .ok b, .application app _ =>
-      let title := s!"{app.name}: checked; the service {serviceName app}"
+      let title := s!"{app.name}: checked; the service {app.serviceName}"
       log.event (.reading "certificate" ("\n".intercalate (certificateLines title b elaborated.namesOf))
         (some (jsonText (certificate b))))
     | .ok b, .programs .. =>

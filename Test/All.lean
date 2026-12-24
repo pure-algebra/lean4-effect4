@@ -280,6 +280,7 @@ import Test.Program.WireControls
 import Test.Program.ExchangeControls
 import Test.Program.FillSetControls
 import Test.Api.TestClockContract
+import Test.Api.FormatContract
 import Test.Program.ScopedTypingContract
 import Test.Program.NativeAtomContract
 import Test.Program.AtomTable
