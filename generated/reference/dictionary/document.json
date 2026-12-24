@@ -6,8 +6,8 @@
  "body":
  [{"rows":
    [{"line": [{"text": "362"}], "label": "entries"},
-    {"line": [{"text": "506"}], "label": "anchors"},
-    {"line": [{"text": "480"}], "label": "declaration"},
+    {"line": [{"text": "507"}], "label": "anchors"},
+    {"line": [{"text": "481"}], "label": "declaration"},
     {"line": [{"text": "8"}], "label": "word"},
     {"line": [{"text": "18"}], "label": "file"},
     {"line": [{"text": "0"}], "label": "missing"},
@@ -1674,6 +1674,10 @@
        [{"code": "src/Effect4/Api.lean"}],
        [{"text": "declaration"}]],
       [[{"code": "reply tape"}],
+       [{"code": "ReplyTape"}],
+       [{"code": "src/Effect4/Laws/Program/DenoteRows.lean"}],
+       [{"text": "declaration"}]],
+      [[],
        [{"code": "Reactor.tape"}],
        [{"code": "src/Effect4/Run/Runner.lean"}],
        [{"text": "declaration"}]],
