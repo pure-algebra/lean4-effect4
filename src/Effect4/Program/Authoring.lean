@@ -160,8 +160,9 @@ def Env.push (env : Env) (xs : List String) : Env := { env with names := env.nam
 definition's body. The declared layers, rows and definitions stay: a layer body calls the
 module's rows like any other, and a body invokes the block's definitions. The program parameters
 stay too: a layer inside a body is checked at the body's signature, so it may run them. The levels
-start again, so the scope is counted: a term of the outer scope that is read here finds no binder,
-and is refused, also when it reads a minted name. -/
+start again, so the scope is counted: a minted name of the outer scope finds no binder here and is
+refused. A name that an author wrote is read by its spelling, so it can find the scope's own binder
+of that spelling. -/
 def Env.closed (env : Env) : Env := { env with names := [], closures := env.closures + 1 }
 
 /-- A binder name the surface mints for itself in this scope: the reserved prefix, the stem

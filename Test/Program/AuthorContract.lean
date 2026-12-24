@@ -294,10 +294,11 @@ def Greeting : ServiceDef := { key := ⟨⟨12⟩, ⟨12⟩⟩, carrier := .stri
 #guard (Effect4.Api.checkLayer (Greeting.constant (str "hello")) []
     (nativeSignatureWith [] [(Greeting.key, Greeting.carrier)])).toOption.map
     (fun l => (l.provides, l.closed)) = some ([Greeting.key], true)
--- `Layer.succeed` takes the string literal too, and the program that reads the service answers it
+-- `Layer.succeed` takes the string literal too (`litVal`)
 #guard (Effect4.Api.checkLayer (Authoring.Layer.succeed Greeting.key (.str "hello")) []
     (nativeSignatureWith [] [(Greeting.key, Greeting.carrier)])).toOption.map
     (fun l => (l.provides, l.closed)) = some ([Greeting.key], true)
+-- the machine built that layer before the checker admitted it: this run checks no type
 #guard (Effect4.Api.run
     (.provideLayer (.succeed Greeting.key (.str "hello")) false (.service Greeting.key)) 100).exit =
   some (.success (.str "hello"))

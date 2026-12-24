@@ -169,8 +169,9 @@ def unnestElems : List (TSyntax `doElem) → List (TSyntax `doElem)
 /-- `eff { ... }` or `eff do ...` authoring block for `Src Op` programs. Scoped to this namespace
 (decisions row 17, seat J2): `eff` is a keyword only where `Effect4.Program.Authoring` is open
 (`open scoped Effect4.Program.Authoring` outside it), never by import alone. A block's variable is
-the Lean term that `let x ← e` binds: write `x`. `var "x"` reads a name that `bind`, `bindName` or
-an entry's parameter wrote, and it refuses a block's variable. -/
+the Lean term that `let x ← e` binds: write `x`. `var "x"` never reads it. It reads the nearest `x`
+that `bind`, `bindName` or an entry's parameter wrote, around the block too, and it is refused where
+there is none. -/
 scoped syntax (name := effDo) "eff " doSeq : term
 
 /-- Expands a list of `doElem` into an authored `Src Op` program. `let x ← e` binds a Lean variable

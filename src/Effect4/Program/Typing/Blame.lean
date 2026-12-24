@@ -74,6 +74,8 @@ inductive TypeReason
   | mergeAllEmpty
   | returnNotLast
   | breakOutsideLoop
+  /-- A layer's literal that is no value of the machine. No program gives it: each literal is a
+  value (`litVal`), a string too since 2026-12-24. -/
   | literalOutsideAlphabet (value : Lit)
   /-- The request matched, but an actual substituted row column fails formation. -/
   | instantiatedFormation (row : String) (why : FormationRefusal)

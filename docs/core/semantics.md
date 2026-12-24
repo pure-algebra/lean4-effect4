@@ -1709,7 +1709,7 @@ are in `src/Effect4/Program/Provision.lean`.
   From a state of its own, it answers each operation with its next state, or gives `none`.
   The structure is `Effects.Comodel`, in the `effects` package's
   `Effects/Coalgebra/Comodel.lean` (decisions row 338).
-  The reply tape is one host, `tapeHost` (`src/Effect4/Laws/Program/HostRuns.lean`).
+  One host answers from a reply tape: `tapeHost` (`src/Effect4/Laws/Program/HostRuns.lean`).
   The comodel of the tape handler is `tapeHost` (`tapeHandler_eq_replies`, same file).
   So the meaning under a reply tape is a run of the call tree against that host.
   The stores are routed beside it (`rowsHost`, `meaningRows_eq_run`, same file).

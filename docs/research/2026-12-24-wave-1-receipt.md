@@ -33,11 +33,16 @@ claim" lists the claims that did not hold.
 | Theorem | Concept and requirement | Claim or consumer | Reach | What it does not establish |
 | --- | --- | --- | --- | --- |
 | `mint_inj` | `translation-simulation`, authoring elaboration, R10 | `mint_ne_of_stem`, `mint_depth_inj` and the lemmas of a wrapper's binders | every two scopes and every two stems | what a term reads at a scope: that is `captured_minted` and `kept_minted` |
-| `driveFrom_congr` | `translation-simulation`, R6 | a step of `rows-denotation-driver`; consumer `runWith_tape_guarded` | two reactors that agree on the table's rows; every round count and every state | an answer, progress |
-| `runWith_tape_guarded` | `translation-simulation`, R6 | a step of `rows-denotation-driver`; reader `todo_runWith_tape` | tables of distinct row keys, behind the rows' types | that the rows admit the list's exits |
+| `driveFrom_congr` | `translation-simulation`, R6 | a step of `rows-denotation-driver`; consumers `runWith_tape` and `runWith_tape_guarded` | two reactors that agree on the table's rows; every round count and every state | an answer, progress |
+| `runWith_tape` | `translation-simulation`, R6 | a step of `rows-denotation-driver`; reader `list_run` | every built program, list, budget and round count; no premise on the rows' keys | an answer, progress |
+| `runWith_tape_guarded` | `translation-simulation`, R6 | a step of `rows-denotation-driver`; reader `todo_runWith_tape` | the same, each host behind the rows' types | that the rows admit the list's exits |
 | `mintedIn_iff_MintedIn` (restated) | `host-session-protocol`, R6 | `admitAnswer_minted` | every value and every machine; the check also asks that each raw frame has a registered kind | the declared type of a handle |
-| `kept_bound` | `store-typing`, R4 | the premises of the Queue's, Semaphore's and Pool's typing theorems, at a variable of an `eff` block; reader in `Test/Program/QueueOps.lean` | every hint, and every typed scope below the binder | a value: `captured_var` has no twin for a block's variable, because no statement asks for it |
-| `mint_ne_of_level` | `translation-simulation`, authoring elaboration, R10 | `kept_bound`, `apart_answer`, `apart_restore` | two scopes at two levels, any stems | two scopes at one level |
+| `kept_push` | `store-typing`, R4 | `kept_answer`, `kept_restore`, `kept_cursor` and `kept_payload`, which had a case analysis each | every stem, a block's hint included | a value |
+| `kept_bound` | `store-typing`, R4 | the premises of the Queue's, Semaphore's and Pool's typing theorems, at a variable of an `eff` block; two readers in `Test/Program/QueueOps.lean` | every hint, and every typed scope below the binder, the block's next `let` included | a value: `captured_var` has no twin for a block's variable, because no statement asks for it |
+| `mint_ne_of_level` | `translation-simulation`, authoring elaboration, R10 | `kept_push`, `kept_bound` | two scopes at two levels, any stems | two scopes at one level |
+| `split_last_mark`, `digits_ne`, `repr_bytes_ne` | the same | steps of `mint_inj` | lists; the decimal digits of every number | a name |
+| `rowKey_external`, `rowPosition_found`, `ofHost_tapeHost` | `translation-simulation`, R6 | steps of `runWith_tape` | every external row of every table | the position, where two rows share a key |
+| `mintedAs_scoped` | authoring elaboration, R10 | a step of `bindAs_scoped` | every hint and every name | capture |
 | `bindAs_scoped` | authoring elaboration, R10 | `authoring_scoped` | every hint | capture: that is `mint_inj` |
 
 ## What the issues claim
@@ -50,7 +55,7 @@ These claims did not hold at the base, or not as written.
 | CP-02 | The two handle holes close together | The declared name was one hole. The delayed read is another, and it needs no name and no handle: a program typed `number` finishes with a string (`E4-HOST-CE-016`). |
 | CP-02 | A declared body refuses all five handle constructors | Row 97 is about the machine's own kinds. A host's own `handle` in a named type is legal (row 406 (1)), and it stays so. |
 | CP-02 | A reified exit that carries a reserved defect is refused by `Val.hasTy` | The exit codec filters by `Val.hasTy`. The change makes `Schema.encode` refuse an exit that the owner's ruling R5 of 2026-10-19 writes. It is not in this landing. |
-| CP-03 | `driveFrom_tape` states the list host's run | The session law asks for a reactor behind its rows' types, so the plain statement composes with nothing. `runWith_tape_guarded` is the statement that does. |
+| CP-03 | `driveFrom_tape` states the list host's run | The session law asks for a reactor behind its rows' types. So the landing has two statements: `runWith_tape`, and `runWith_tape_guarded` for the session law. |
 | CP-04 | `bindWith` with a hint captures nothing | A layer's body starts at level 0 again, so an outer term read the body's own binder there. A stem next to a level with no mark made one name of `x1` at level 1 and `x` at level 11. |
 | CP-04 | `Application.Imposed` with `defs` and `init` lets the examples share state across requests | An entry cannot read the imposed state, and a wrapper cannot read the entry's parameters. |
 | CP-04 | `make check-ts` checks the seven example folders | No lane reads `generated/examples`. |
@@ -72,7 +77,7 @@ Nothing below is in this landing.
 
 An agent does not edit `docs/core/decisions.md`. These are for the coordinator.
 
-- **Row 450 (2), amended.** The list host is `Reactor.tape` in the core. `ofHost` and `tapeHost` stay in the law graph, and `runWith_tape_guarded` ties the two.
+- **Row 450 (2), amended.** The list host is `Reactor.tape` in the core. `ofHost` and `tapeHost` stay in the law graph, and `runWith_tape` ties the two.
 - **Rows 17 and 332, amended.** A carrier with no `Repr` or `ToString` of its own gets one from its canonical JSON, by one import (`Effect4.Format`). A derived instance stays, and many carriers have one (`SigRefusal`, `Row`). So `#eval` shows such a carrier as Lean constructors, and a string shows it as JSON.
 - **Rows 401 (2) and 402 (5), amended** (both decided by the coordinator). A declaration's body holds no handle of the machine. The clause also refuses a table whose name no host row reaches. No authored type can name such a handle (`src/Effect4/Schema/Modeled.lean`).
 - **New.** A mint holds its stem, its level and the number of closed scopes around it, with a mark between them. A written name still shadows.
@@ -83,7 +88,7 @@ An agent does not edit `docs/core/decisions.md`. These are for the coordinator.
 - `Test/Audit/ClosureAudit.lean` read the law graph through the executable's imports. It reads the core and the tools now.
 - `TypeReason.literalOutsideAlphabet` has no program that produces it, because every literal is a value of the machine now. It stays in the alphabet of refusals. Its removal moves the canonical codec's tags.
 - An annotation `let x : T ← e` in an `eff` block is still dropped with no refusal. It was so at the base.
-- Outside programs that read an `eff` block's variable by `var "x"` are refused now. None is in this repository.
+- **A program outside this repository can change its answer.** `var "x"` in a block with `let x ← e` read the block's variable. Now it reads the nearest written `x` around the block, an entry's parameter for one, and it is refused where there is none. The first case is silent. Look for `var` at a name that a block binds. One fixture here had such a read (`Test/Program/PoolPublicData.lean`), and it takes the term now.
 
 ## Checks
 

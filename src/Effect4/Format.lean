@@ -20,7 +20,7 @@ lists no carrier: a type that gains a `Canonical` instance gains its text.
   program itself prints through `Built.program`.
 
 What stays out: a carrier with no `Canonical` instance (`Run.Work`, `Api.ReplayCheckRefusal`) has
-no text here. No module of the core imports this one, and no lowered root reaches it.
+no text here. Only the root `Effect4` imports this one, and no lowered root reaches it.
 -/
 
 set_option autoImplicit false

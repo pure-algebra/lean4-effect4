@@ -230,6 +230,26 @@ def addHundred (caller : TermSrc) : Src NativeOp := eff do
     bindName "x" (succeed (nat 100)) fun x => succeed (app "add" [caller, x]) : Src NativeOp)
   = .ok (.bind (.succeed (.lit (.nat 7))) (.bind (.succeed (.lit (.nat 100)))
       (.succeed (.app "add" (.cons (.var 1) (.cons (.var 1) .nil))))))
+-- `var` reads written names alone. A block's variable of the same spelling is another variable: under
+-- a written `x` around the block, `var "x"` reads that one, and with none it is refused.
+#guard elaborate (bindName "x" (succeed (nat 7)) fun _ => eff do
+    let x ← succeed (nat 100)
+    return app "add" [x, var "x"] : Src NativeOp)
+  = .ok (.bind (.succeed (.lit (.nat 7))) (.bind (.succeed (.lit (.nat 100)))
+      (.succeed (.app "add" (.cons (.var 1) (.cons (.var 0) .nil))))))
+#guard elaborate (eff do
+    let x ← succeed (nat 100)
+    return app "add" [x, var "x"] : Src NativeOp)
+  = .error ⟨[1], .unbound "x"⟩
+-- Two stems whose texts meet with the level's digits: `x1` at level 1 and `x` at level 11. Each keeps
+-- its own binder, because a mark stands between a stem and its level.
+#guard elaborate (bindWith (succeed (nat 0)) fun _ =>
+    bindAs "x1" (succeed (nat 7)) fun first =>
+      (List.range 9).foldr (fun _ rest => bindWith (succeed (nat 0)) fun _ => rest)
+        (bindAs "x" (succeed (nat 100)) fun _ => succeed first) : Src NativeOp)
+  = .ok (.bind (.succeed (.lit (.nat 0))) (.bind (.succeed (.lit (.nat 7)))
+      ((List.range 9).foldr (fun _ rest => .bind (.succeed (.lit (.nat 0))) rest)
+        (.bind (.succeed (.lit (.nat 100))) (.succeed (.var 1))))))
 -- Two binders of one name in one block: a term built from the first keeps it.
 #guard elaborate (eff do
     let x ← succeed (nat 7)
