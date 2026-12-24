@@ -512,6 +512,11 @@ def here : Elaborated := elaborated%
   here.modules == here.modules.mergeSort fun a b =>
     Effect4.Codegen.bytesLe a.toUTF8.data.toList b.toUTF8.data.toList
 
+-- The law graph stays out of what the executable links (decisions row 450 (2)): the closure of the
+-- program groups holds no law module and none of the proof search they import.
+#guard !here.modules.any fun m =>
+  ["Effect4.Laws", "Aesop", "Batteries", "Effects", "ProofGraph"].any m.startsWith
+
 -- The declared names of the closure's literal keys: the dogfood to-do's repository key and the SQL
 -- layer's. `check` names a key's declaration beside its spelling, and a key no declaration states
 -- prints alone.

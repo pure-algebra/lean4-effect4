@@ -300,6 +300,27 @@ def recordReplay (main : Src NativeOp) (state : Repo) :
     recordReplay (remove (nat 7)) (3, [(1, "milk", false)])].all
   (· = some (true, true, true, true, true, true))
 
+/-- **Reader of `runWith_tape_guarded`, then of H9**: at the to-do's table the row keys are
+distinct. So what `runWith_host_denotes` says of the table's reply host it says of the drive that
+the core makes from a list: the root's exit is the program's meaning under that host. -/
+theorem todo_runWith_tape (b : Api.Built) (htable : b.table = application.table)
+    (exits : List ExitV) (id : String) (budget : Api.Budget) (rounds : Nat)
+    (hfrag : StraightRows b.table b.program = true)
+    (hfund : funded (Run.runWith b (Run.Reactor.tape.guardRows b.app.types) exits id budget
+      rounds).1 = true)
+    (hrest : atRest (Run.runWith b (Run.Reactor.tape.guardRows b.app.types) exits id budget
+      rounds).1 = true)
+    (ex : ExitV)
+    (hex : (Run.runWith b (Run.Reactor.tape.guardRows b.app.types) exits id budget
+      rounds).1.exit = some ex) :
+    hostRun (Run.hostGuard b.app.types b.table (tapeHost b.table)) b.program [] Stores.empty exits =
+      some (ex, ((Run.runWith b (Run.Reactor.tape.guardRows b.app.types) exits id budget
+        rounds).1.machine.state,
+        (Run.runWith b (Run.Reactor.tape.guardRows b.app.types) exits id budget rounds).2)) := by
+  have hkeys : (b.table.map rowKey).Nodup := by rw [htable]; decide +kernel
+  rw [← Run.runWith_tape_guarded b b.app.types hkeys] at hfund hrest hex ⊢
+  exact Run.runWith_host_denotes b _ exits id budget rounds hkeys hfrag hfund hrest ex hex
+
 -- control: a transcript short of its last exit leaves the replay's last call waiting
 #guard ((built? (request list)).map fun b =>
     let recorder := (Run.reactorHost b.table repository).record fun _ ex => ex

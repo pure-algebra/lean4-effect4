@@ -1,6 +1,7 @@
 import Effect4.Laws.Program.RowProtocol
 import Effect4.Laws.Run.Frame
 import Effect4.Laws.Program.TyDecls
+import Effect4.Run.Runner
 
 /-!
 # Api.HostDrive — the driver's run is answered by its reactor
@@ -22,7 +23,8 @@ admit at every machine. So H9 holds at the driver for any reactor so guarded
 Any host of the row signature drives a run too. A reactor finds its row by key and asks the host
 at that row's position (`Reactor.ofHost`), since a table's keys are distinct. Read back behind
 the rows' types, it is the host behind them (`reactorHost_ofHost`). So every construction of
-`Effects.Comodel` drives a run under H9 (`runWith_host_denotes`).
+`Effects.Comodel` drives a run under H9 (`runWith_host_denotes`). The host that answers from a
+list is one of them, and the core has it with no comodel (`runWith_tape_guarded`).
 
 Placement: concept `translation-simulation`, role simulation; claim `rows-denotation-driver`;
 requirement R6, the part "the host as a relation between the machine's calls and its answers".
@@ -456,22 +458,6 @@ is membership at every table (`memberIn_mono`), so a reactor that answers only s
 inside the envelope, whatever the machine. `Reactor.guardRows` makes any reactor one: it refuses
 every other answer. -/
 
-/-- Whether a row's columns admit an answer at every machine, under the named types `types`: a
-success that is a member of an answer column that allocates nothing and that holds no handle,
-or a failure with no reserved defect whose reasons fit the error column. A delayed cell read is
-never admitted here. -/
-def answerAdmits (types : TyDecls) (row : Program.Row) : Answer → Bool
-  | .ofExit (.success v) =>
-    !allocates row.answer && Val.memberIn types v row.answer [] && (Store.Val.handles v).isEmpty
-  | .ofExit (.failure cause) =>
-    !cause.reasons.any reservedDie && cause.reasons.all (errAdmits types row.error)
-  | .ofRefGet _ => false
-
-/-- A reactor behind its rows' types: it gives the reactor's answer where the row admits it at
-every machine under the named types `types` (`answerAdmits`), and no answer otherwise. -/
-def Reactor.guardRows {σ : Type} (r : Reactor σ) (types : TyDecls) : Reactor σ :=
-  fun row request st => (r row request st).filter fun result => answerAdmits types row result.1
-
 /-- Step of `guardRows_envelops`: the machine admits an answer at a call it holds, on a row of
 the application, where the row admits it at every machine under the application's types. -/
 theorem admit_of_answerAdmits (app : SigApp) (m : Api.Machine) (fiber : FiberId)
@@ -722,6 +708,74 @@ theorem runWith_host_denotes {σ : Type} (b : Api.Built) (host : Effects.Comodel
   rw [← reactorHost_ofHost b.app.types b.table hkeys host]
   exact runWith_guarded_denotes b (Reactor.ofHost b.table host) st id budget rounds hfrag hfund
     hrest ex hex
+
+/-! ## A host that answers from a list
+
+The table's reply host (`tapeHost`) answers every operation with the list's next exit. Read as a
+reactor, it asks nothing of the row but its position. So the reactor that never looks at the row
+(`Reactor.tape`, `src/Effect4/Run/Runner.lean`) drives any program over a table of distinct keys
+as it does. -/
+
+/-- **A drive reads its reactor at the table's rows alone.** Two reactors that agree on each row of
+the run's table drive one run, to one host state. The drive asks at a call that the session waits
+on, and such a call has its row in the table (`rowOf_external`). It establishes no answer and no
+progress. A step of claim `rows-denotation-driver` (concept `translation-simulation`, R6). Its
+consumer is `runWith_tape_guarded`. -/
+theorem driveFrom_congr {σ : Type} (table : RowTable) (r other : Reactor σ)
+    (agree : ∀ i row, externalRow table i = some row → ∀ request st,
+      r row request st = other row request st) :
+    ∀ (rounds : Nat) (s : Run) (st : σ), s.built.table = table →
+      driveFrom r rounds s st = driveFrom other rounds s st
+  | 0, _, _, _ => rfl
+  | rounds + 1, s, st, ht => by
+    have ih := driveFrom_congr table r other agree rounds
+    unfold driveFrom
+    cases freshCall s with
+    | some await =>
+      dsimp only
+      cases hr : s.rowOf await.op with
+      | none => rfl
+      | some row =>
+        dsimp only
+        obtain ⟨i, -, hext⟩ := rowOf_external s await.op row hr
+        rw [ht] at hext
+        rw [agree i row hext]
+        cases other row await.request st with
+        | none => rfl
+        | some result =>
+          dsimp only
+          rw [ih _ _ (by rw [play_built]; exact ht)]
+    | none =>
+      dsimp only
+      rw [ih _ _ (by rw [play_built]; exact ht)]
+
+/-- Step of `runWith_tape_guarded`: at a row of the table, the reply host answers what the list
+does. -/
+theorem ofHost_tapeHost (table : RowTable) {row : Program.Row} {i : Fin table.length}
+    (hpos : rowPosition table row = some i) (request : Val) (exits : List ExitV) :
+    Reactor.ofHost table (tapeHost table) row request exits = Reactor.tape row request exits := by
+  unfold Reactor.ofHost
+  rw [hpos]
+  cases exits <;> rfl
+
+/-- **A run under the list host is a run under the table's reply host**, each behind its rows'
+types. At a table of distinct row keys the two leave one run and one rest of the list. The left
+side is the drive that H9 states for a host of the row signature (`runWith_host_denotes`), so H9
+reads runs that the core makes with no law module. It establishes no progress. An exit that the
+row does not admit still leaves its call waiting. A step of claim `rows-denotation-driver`
+(concept `translation-simulation`, R6). Its reader is `todo_runWith_tape`
+(`Test/Api/SessionMeaning.lean`). -/
+theorem runWith_tape_guarded (b : Api.Built) (types : TyDecls)
+    (hkeys : (b.table.map rowKey).Nodup) (exits : List ExitV) (id : String) (budget : Api.Budget)
+    (rounds : Nat) :
+    Run.runWith b ((Reactor.ofHost b.table (tapeHost b.table)).guardRows types) exits id budget
+        rounds =
+      Run.runWith b (Reactor.tape.guardRows types) exits id budget rounds := by
+  unfold Run.runWith Run.drive
+  rw [driveFrom_congr b.table _ (Reactor.tape.guardRows types) (fun i row hext request st => by
+    unfold Reactor.guardRows
+    rw [ofHost_tapeHost b.table (rowPosition_external hkeys hext)]) rounds _ _
+      (by rw [play_built]; rfl)]
 
 /-! ## Typed layers need no guard
 

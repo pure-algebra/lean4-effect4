@@ -21,6 +21,7 @@ The checked session still admits each answer. Declining a call leaves a live fro
 set_option autoImplicit false
 namespace Effect4.Run
 open Effect4.Program Effect4.Machine
+open Effect4.Api.HostSession (Answer)
 
 /-- Combine reactors on separate state. The left answer wins; otherwise the right may answer.
 For disjoint supported rows, this is the componentwise tensor of comodels. -/
@@ -43,5 +44,32 @@ def Reactor.queue : Reactor (List Val) := fun row _sent pending =>
     | [] => none
     | _ :: rest => some (.ofExit (.success .unit), rest)
   else none
+
+/-! ## A host that answers from a list, and a host behind its rows' types -/
+
+/-- **A host that answers from a list**: each call takes the next exit, whatever its row and its
+request. An empty list declines, so the call waits (`Tree.Host.tape` is the call tree's). It tells
+calls apart by their order alone (`E4-HOST-CE-006`). `runWith_tape_guarded`
+(`src/Effect4/Laws/Api/HostDrive.lean`) reads its run as the run of the table's reply host. -/
+def Reactor.tape : Reactor (List ExitV) := fun _row _request exits =>
+  match exits with
+  | [] => none
+  | ex :: rest => some (.ofExit ex, rest)
+
+/-- Whether a row's columns admit an answer at every machine, under the named types `types`: a
+success that is a member of an answer column that allocates nothing and that holds no handle,
+or a failure with no reserved defect whose reasons fit the error column. A delayed cell read is
+never admitted here. -/
+def answerAdmits (types : TyDecls) (row : Program.Row) : Answer → Bool
+  | .ofExit (.success v) =>
+    !allocates row.answer && Val.memberIn types v row.answer [] && (Store.Val.handles v).isEmpty
+  | .ofExit (.failure cause) =>
+    !cause.reasons.any reservedDie && cause.reasons.all (errAdmits types row.error)
+  | .ofRefGet _ => false
+
+/-- A reactor behind its rows' types: it gives the reactor's answer where the row admits it at
+every machine under the named types `types` (`answerAdmits`), and no answer otherwise. -/
+def Reactor.guardRows {σ : Type} (r : Reactor σ) (types : TyDecls) : Reactor σ :=
+  fun row request st => (r row request st).filter fun result => answerAdmits types row result.1
 
 end Effect4.Run
