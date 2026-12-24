@@ -193,7 +193,9 @@ theorem mint_ne_of_head {stem other : String} {b c : UInt8}
     (head : stem.toByteArray.data.toList.head? = some b)
     (otherHead : other.toByteArray.data.toList.head? = some c) (ne : b ≠ c) (env outer : Env) :
     env.mint stem ≠ outer.mint other :=
-  mint_ne_of_stem (fun same => ne (Option.some.inj (head.symm.trans (same ▸ otherHead)))) env outer
+  mint_ne_of_stem (fun same : stem = other => ne (Option.some.inj
+    (head.symm.trans ((congrArg (fun s => s.toByteArray.data.toList.head?) same).trans otherHead))))
+    env outer
 
 /-- The name of a row's current value is no name that `bindWith` mints, at any two scopes. So a
 row's own binder shadows no identity and no hint. -/

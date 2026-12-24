@@ -338,13 +338,15 @@ theorem reads_minted_item {env : Env} {vals : List Val} (depth : vals.length = e
 
 /-- A name that the surface mints is reserved: an author cannot write it. -/
 theorem mint_reserved (env : Env) (stem : String) : Name.reserved (env.mint stem) = true := by
-  obtain ⟨rest, bytes⟩ : ∃ rest, (env.mint stem).toUTF8.data.toList = 95 :: 37 :: rest := by
-    refine ⟨_, ?_⟩
+  have parts : env.mint stem = "_%" ++
+      (stem ++ ("%" ++ (Nat.repr env.names.length ++ ("%" ++ Nat.repr env.closures)))) := by
+    simp only [Env.mint, reservedPrefix, String.append_assoc]
+  have bytes : (env.mint stem).toUTF8.data.toList = 95 :: 37 ::
+      (stem ++ ("%" ++ (Nat.repr env.names.length ++
+        ("%" ++ Nat.repr env.closures)))).toByteArray.data.toList := by
     show (env.mint stem).toByteArray.data.toList = _
-    simp only [Env.mint, reservedPrefix, String.toByteArray_append, ByteArray.data_append,
-      Array.toList_append]
     have prefixBytes : ("_%" : String).toByteArray.data.toList = [95, 37] := by decide
-    rw [prefixBytes]
+    rw [parts, String.toByteArray_append, ByteArray.data_append, Array.toList_append, prefixBytes]
     rfl
   unfold Name.reserved
   rw [bytes]
