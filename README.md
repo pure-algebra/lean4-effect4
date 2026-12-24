@@ -60,8 +60,8 @@ services that the program still requires. The second prints the exit,
 `some {"_tag":"success","value":{"_tag":"list","xs":[{"_tag":"nat","n":8080},{"_tag":"nat","n":1}]}}`.
 A module that is refused prints its refusal, with the path and the reason.
 
-- `Effect4.Format` gives every carrier with a canonical JSON a `Repr` and a `ToString`. Without that
-  import, `#eval` refuses a built program.
+- `Effect4.Format` gives a carrier its `Repr` and its `ToString` from its canonical JSON, where the
+  carrier has none of its own. Without that import, `#eval` refuses a built program.
 
 - The `eff do` block is scoped syntax. It exists only where `Effect4.Program.Authoring` is open.
 - `let x ← e` binds a Lean variable, and an inner `x` hides an outer one as in Lean. A layer's body

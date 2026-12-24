@@ -22,7 +22,7 @@ claim" lists the claims that did not hold.
 | CP-02 | A named type's body holds no handle of the machine (`DeclReason.internalHandle`, `E4-HOST-CE-015`). The scan reads the arguments of an applied name too. | `src/Effect4/Program/SigApp.lean`; `src/Effect4/Program/Columns.lean`; `src/Effect4/Api/RefusalsDerived.lean` (generated) |
 | CP-02 | A frame at an unregistered kind byte is not live (`handleLive`). | `src/Effect4/Program/Admit.lean`; `src/Effect4/Laws/Program/Admit.lean` |
 | CP-03 | The executable imports no law module. The host that answers from a list is `Reactor.tape`, in the core. | `src/Effect4/Run/Runner.lean`; `src/Effect4/Laws/Api/HostDrive.lean`; `Test/Api/HostList.lean` |
-| CP-03 | `Effect4.Format` prints each carrier that has a canonical JSON. `#eval` shows a built program, an exit and a refusal. | `src/Effect4/Format.lean` |
+| CP-03 | `Effect4.Format` prints a carrier from its canonical JSON, where the carrier has no `Repr` or `ToString` of its own. `#eval` shows a built program, an exit and a refusal. | `src/Effect4/Format.lean` |
 | CP-03 | `Built`'s projections stand in one file. `Built.emit` and `Application.build` are in the core. `Effect4.Run` re-exports the typed host and the reactors. | `src/Effect4/Api/{Built,Author,Codegen}.lean`; `src/Effect4/Run.lean`; `tools/Compiler/Check.lean` |
 | CP-04 | `let x ← e` in an `eff` block binds a minted name (`bindAs`). A mint counts the closed scopes around it (`E4-AUTHOR-CE-003`). | `src/Effect4/Program/Authoring.lean`; `src/Effect4/Program/Authoring/Sugar.lean`; `src/Effect4/Laws/Step/Reading.lean` |
 | CP-02 | A delayed cell read that admission accepts can give a value outside the row's answer type. It is a registered counterexample (`E4-HOST-CE-016`). No declaration changes. | `Test/Counterexamples/Machine/Runtime/DelayedRead.lean` |
@@ -73,7 +73,7 @@ Nothing below is in this landing.
 An agent does not edit `docs/core/decisions.md`. These are for the coordinator.
 
 - **Row 450 (2), amended.** The list host is `Reactor.tape` in the core. `ofHost` and `tapeHost` stay in the law graph, and `runWith_tape_guarded` ties the two.
-- **Rows 17 and 332, amended.** `Repr` and `ToString` of a carrier come from its canonical JSON, by one import (`Effect4.Format`), at low priority. No carrier derives either.
+- **Rows 17 and 332, amended.** A carrier with no `Repr` or `ToString` of its own gets one from its canonical JSON, by one import (`Effect4.Format`). A derived instance stays, and many carriers have one (`SigRefusal`, `Row`). So `#eval` shows such a carrier as Lean constructors, and a string shows it as JSON.
 - **Rows 401 (2) and 402 (5), amended** (both decided by the coordinator). A declaration's body holds no handle of the machine. The clause also refuses a table whose name no host row reaches. No authored type can name such a handle (`src/Effect4/Schema/Modeled.lean`).
 - **New.** A mint holds its stem, its level and the number of closed scopes around it, with a mark between them. A written name still shadows.
 

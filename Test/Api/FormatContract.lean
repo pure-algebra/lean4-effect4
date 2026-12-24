@@ -49,8 +49,7 @@ def refusedApplication : Application NativeOp :=
 #guard_msgs (whitespace := lax) in
 #eval built.toOption.map (·.runSync)
 
--- an observation has a text, and the text reads back to the observation: the empty fallback of
--- `Canonical.text` is not what shows
+-- an observation has its canonical text, and not the empty fallback of `Canonical.text`
 #guard (built.toOption.map fun b => (Run.runClock b []).observe).any fun o =>
   !(Store.Canonical.text o).isEmpty && (Store.Canonical.text o).startsWith "{\"state\":\"terminated\""
 

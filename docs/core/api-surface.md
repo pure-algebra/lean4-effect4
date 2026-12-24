@@ -15,8 +15,9 @@ A user's file imports five entry modules (decisions row 332): `Effect4.Author`
 user needs, and declares nothing. Row 332 (1) also lists `derive_step` and the module form among
 `Effect4.Author`'s exports, and `derive_step_eval` among `Effect4.Laws.Author`'s. None of them is
 in the tree (reading, `git grep`): they wait for the module toolkit's G3 and G2 (`docs/STATE.md`).
-`Effect4.Format` (`src/Effect4/Format.lean`) is an import of its own. It gives each carrier with a
-canonical JSON its `Repr` and its `ToString`, so `#eval` shows a built program, an exit and a refusal.
+`Effect4.Format` (`src/Effect4/Format.lean`) is an import of its own. A carrier with
+a canonical JSON and no `Repr` or `ToString` of its own gets one from that JSON. So `#eval` shows a
+built program, an exit and a refusal.
 
 | module | file | what an agent calls | laws |
 | --- | --- | --- | --- |
