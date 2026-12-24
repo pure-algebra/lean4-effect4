@@ -515,7 +515,8 @@ def here : Elaborated := elaborated%
 -- The law graph stays out of what the executable links (decisions row 450 (2)): the closure of the
 -- program groups holds no law module and none of the proof search they import.
 #guard !here.modules.any fun m =>
-  ["Effect4.Laws", "Aesop", "Batteries", "Effects", "ProofGraph"].any m.startsWith
+  ["Effect4.Laws", "Aesop", "Batteries", "Effects", "ProofGraph"].any fun owner =>
+    m == owner || m.startsWith (owner ++ ".")
 
 -- The declared names of the closure's literal keys: the dogfood to-do's repository key and the SQL
 -- layer's. `check` names a key's declaration beside its spelling, and a key no declaration states
