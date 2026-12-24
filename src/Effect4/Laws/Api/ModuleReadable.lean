@@ -80,7 +80,7 @@ def PiecesLawful (pp : PiecePrint Op) (rd : PieceRead Op) (classes : Classes) : 
 
 /-- **The pieces that ship and the typed reader are a lawful pair**: the typed reader reads every
 successful typed print back after the named erasure (`readTyped_printTyped`, the claim
-`typed-print-read`), and the fold's print as the typed print at the empty annotation
+`typed-print-read`), and the fold's print as the typed print with no annotation and no site
 (`readTyped_printTypedAt`, `printTypedAt_none`), where the typed print refuses. The module that
 ships prints its pieces so, and the reading boundary reads them so (`ModuleEmission.readDecls`). -/
 theorem shippedPieces_lawful : PiecesLawful (Op := Op) shippedPieces Codegen.readTyped classes := by
@@ -92,7 +92,8 @@ theorem shippedPieces_lawful : PiecesLawful (Op := Op) shippedPieces Codegen.rea
     exact Codegen.readTyped_printTyped hl hr typed
   | error _ =>
     simp only [shippedPieces, typed] at printed
-    exact Codegen.readTyped_printTypedAt (ann := fun _ => none) hl hr
+    exact Codegen.readTyped_printTypedAt (ann := fun _ => none) (sites := fun _ => none) hl
+      Codegen.sitesRecorded_none hr
       ((Effect4.Codegen.Templates.printTypedAt_none sig env.length e).trans printed)
 
 /-- **The module inverse on the readable domain**, at any lawful pair. The declaration block the

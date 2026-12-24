@@ -11,13 +11,37 @@ import Effect4.Laws.Program.Address
 import Effect4.Program.Binders
 
 /-!
-# Laws.Codegen.PrintTyped — reconstruction after named erasure
+# Laws.Codegen.PrintTyped — the typed print erases to the print
 
-The empty row annotation agrees with the ordinary printer through fold uniqueness.
-`printTyped_eq_print` keeps that equation under `NoJoin`.
-Successful raw typed prints erase to ordinary prints on the existing readable fragment.
-The existing reader's retraction and reconstruction laws follow through that equation.
-Target typing and execution remain separate evidence.
+The typed print writes type arguments that the print does not write. This file proves that the
+named erasure (`eraseJoinArgs`) removes them.
+
+Placement: concept `exact-codecs`, requirement R8. The claims are `typed-print-connector`,
+`typed-print-erasure` and `typed-print-read`.
+
+**Theorems.**
+- `printTypedAt_none`: with no annotation and no site, the typed print is the print.
+- `eraseJoinArgs_printTypedAt`: a successful typed print erases to the print.
+- `readTyped_printTypedAt`: the typed reader reads a successful typed print back to its program.
+- The public forms for `printTyped`: `eraseJoinArgs_printTyped` and `readTyped_printTyped`.
+  `printTyped_eq_print` gives equal results under `NoJoin`.
+
+**Proof.**
+1. Term erasure: a typed term or cause print erases to the plain print (`eraseTerm_printTerm`,
+   `eraseCause_typedCause`).
+2. Captures at a site: each captured argument of a typed print erases to the plain capture
+   (`source_site_slot_transport`, `eraseCaptures_siteArgs`).
+3. The focus invariant `SiteFocused`: the source node stands at its address. If the checker has an
+   environment there, the environment's length is the print depth.
+4. The node step: the row's template and the site's head erase at one node
+   (`eraseT_site_print`, and the steps for the statement and program spines).
+5. The induction: on the size of the printed syntax, then on the family rank (`sitesErasesUpTo`).
+
+**Fragment.** The program is readable (`Readable`) and the spelling is lawful (`LawfulSpelling`).
+Each site is one that the checker recorded at its address (`SitesRecorded`), or none.
+
+**Not established.** No theorem here states TypeScript typing or host execution. No theorem
+states equality of the spellings before erasure.
 -/
 
 set_option autoImplicit false
@@ -30,10 +54,43 @@ open Effect4.Program
 
 variable {Op : Type}
 
-/-- The plain print at every address is a homomorphism into the typed print's algebra at the
-empty annotation: each field is its definition. A step of `printTypedAt_none`, the claim
+/-- A bare node's arguments print as the ordinary print's. A step of `layer_bare`. -/
+theorem printArgs_bare (sig : Signature Op) (fam : EffFam) (n : Nat) (out : RowOut) :
+    ∀ (args : List (ArgF Op Carrier)) (i : Nat),
+      PrintEliminators.printArgs sig none fam n out args i = printArgs sig fam n out args i
+  | [], _ => rfl
+  | arg :: rest, i => by
+    simp only [PrintEliminators.printArgs, printArgs, PrintEliminators.argAt,
+      printArgs_bare sig fam n out rest (i + 1)]
+    rfl
+
+/-- **A bare node with no type argument prints by the table's layer.** The two layers part only at
+a site's leaves, its head and its row call. A step of `printTypedAt_none`, the claim
 `typed-print-connector`. -/
-def noneHom (sig : Signature Op) : EffHom (typedAlg sig (fun _ => none)) := by
+theorem layer_bare (sig : Signature Op) (fam : EffFam) (ctor : String)
+    (args : List (ArgF Op Carrier)) :
+    PrintEliminators.layer sig none none fam ctor args = tableLayer sig fam ctor args := by
+  cases fam with
+  | effs | layers | stmts => rfl
+  | stmt =>
+    funext n
+    simp only [PrintEliminators.layer, tableLayer, printArgs_bare]
+    cases table.find? fun row => row.selects .stmt ctor args with
+    | none => rfl
+    | some row => obtain ⟨_, _, _, out⟩ := row; cases out <;> rfl
+  | eff | action | layer =>
+    funext n
+    simp only [PrintEliminators.layer, tableLayer, tableLayer.rowPrint, printArgs_bare]
+    generalize table.find? _ = found
+    cases found with
+    | none => rfl
+    | some row => obtain ⟨_, _, _, out⟩ := row; cases out <;> rfl
+
+/-- The plain print at every address is a homomorphism into the addressed table layer: each field
+is its definition. A step of `printTypedAt_none`, the claim `typed-print-connector`. -/
+def noneHom (sig : Signature Op) : EffHom (EffAlgebra.ofLayer
+    fun fam ctor (args : List (ArgF Op TCarrier)) path =>
+      tableLayer sig fam ctor (atAddress path args 0)) := by
   refine'
     { f_eff := fun e _ => cata_eff (printAlg sig) e
       f_stmt := fun s _ => cata_stmt (printAlg sig) s
@@ -45,34 +102,31 @@ def noneHom (sig : Signature Op) : EffHom (typedAlg sig (fun _ => none)) := by
       .. }
   all_goals (intros; rfl)
 
-/-- **At the empty annotation the typed print is the print**, at every program and environment
-length, by the uniqueness of the fold (`hom_eq_cata_eff`). A step of `printTyped_eq_print`; it
-says nothing at an annotation that answers. -/
+/-- **With no annotation and no site the typed print is the print**, at every program and
+environment length, by the uniqueness of the fold (`hom_eq_cata_eff`). A step of
+`printTyped_eq_print`; it says nothing at an annotation or a site that answers. -/
 @[semantics "exact-codecs" (requirement := R8)]
 theorem printTypedAt_none (sig : Signature Op) (n : Nat) (e : Eff Op) :
-    printTypedAt sig (fun _ => none) n e = print sig n e := by
-  unfold printTypedAt
+    printTypedAt sig (fun _ => none) (fun _ => none) n e = print sig n e := by
+  unfold printTypedAt typedAlg
+  simp only [layer_bare]
   rw [← hom_eq_cata_eff (noneHom sig) e]
   rfl
 
-/-- The existing typed algebra's row-call override at the generic layer seam.
-This serves the raw typed-print erasure claim (exact-codecs, R8), through `typed_cata_build`. -/
-def typedLayer (sig : Signature Op) (ann : List Nat → Option (List Ty)) :
-    (fam : EffFam) → String → List (ArgF Op TCarrier) → TCarrier fam
-  | .eff, "perform", [.op op, .term request] =>
-      fun path n => printPerformAt sig n op request (ann path)
-  | fam, ctor, args => fun path => tableLayer sig fam ctor (atAddress path args 0)
-
-theorem typedAlg_ofLayer (sig : Signature Op) (ann : List Nat → Option (List Ty)) :
-    typedAlg sig ann = EffAlgebra.ofLayer (typedLayer sig ann) := rfl
-
+/-- **The typed print's fold at a built node is the table's layer at its site**, with each child
+printed at its address. A step of the template inversion laws (`site_template_inv`,
+`site_invoke_inv`). -/
 theorem typed_cata_build (sig : Signature Op) (ann : List Nat → Option (List Ty))
+    (sites : List Nat → Option (PrintEliminators.Context Op))
     (fam : EffFam) (ctor : String) (args : List (ArgF Op (EffSelfCarrier Op)))
-    (e : EffSelfCarrier Op fam) (builds : build fam ctor args = some e) :
-    cataFam (typedAlg sig ann) fam e =
-      typedLayer sig ann fam ctor (args.map (ArgF.fold (typedAlg sig ann))) := by
-  rw [typedAlg_ofLayer]
-  exact cata_build (typedLayer sig ann) fam ctor args e builds
+    (source : EffSelfCarrier Op fam) (built : build fam ctor args = some source)
+    (path : List Nat) :
+    cataFam (typedAlg sig ann sites) fam source path =
+      PrintEliminators.layer sig (sites path) (ann path) fam ctor
+        (atAddress path (args.map (ArgF.fold (typedAlg sig ann sites))) 0) :=
+  congrFun (cata_build (fun fam ctor (args : List (ArgF Op TCarrier)) path =>
+    PrintEliminators.layer sig (sites path) (ann path) fam ctor (atAddress path args 0))
+    fam ctor args source built) path
 
 end Effect4.Codegen.Templates
 
@@ -125,10 +179,10 @@ theorem focusAtTable_annotate (s : Signature Op) (env0 : TyEnv) (p : Eff Op) (pa
           | _ => rfl
       | _ => rfl
 
-/-- Without a row join annotation, the typed print is the ordinary print.
-This remains the pointer of `typed-print-connector`, exact-codecs, R8.
+/-- With no row join and no site that needs types (`NoJoin`), the typed print is the print.
+This is the pointer of the claim `typed-print-connector` (exact-codecs, R8).
 The `NoJoin` premise states absence at every checked address.
-It makes no TypeScript typing or execution claim. -/
+It states nothing about TypeScript typing or execution. -/
 @[semantics "exact-codecs" (requirement := R8)]
 theorem printTyped_eq_print (s : Signature Op) (env0 : TyEnv) (p : Eff Op)
     (noJoin : NoJoin s env0 p) :
@@ -153,11 +207,11 @@ theorem printTyped_eq_print (s : Signature Op) (env0 : TyEnv) (p : Eff Op)
           simp only [Option.bind_some, ht, Option.map_some, Option.getD_some] at absent
           simp only [Option.bind_some, Focus.joinArgs, ht, absent, Bool.false_eq_true, ↓reduceIte]
       | _ => rfl
-  have sites : Effect4.Codegen.PrintEliminators.needsSitesAt s (annotate s env0 p) p = false := by
+  have noSite : Effect4.Codegen.PrintEliminators.needsSitesAt s (annotate s env0 p) p = false := by
     apply List.any_eq_false.mpr
     intro path _
     exact fun hit => Bool.noConfusion ((noSites path).symm.trans hit)
-  simp only [printTyped, sites, Bool.false_eq_true, ↓reduceIte, annotation]
+  simp only [printTyped, noSite, Bool.false_eq_true, ↓reduceIte, annotation]
   exact Effect4.Codegen.Templates.printTypedAt_none s env0.length p
 
 end Effect4.Program
@@ -178,37 +232,37 @@ theorem atDepth_calls (call : Nat → Expr → Expr) (xs : List Expr) (n : Nat) 
   | nil => rfl
   | cons x xs ih => exact congrArg (List.cons _) ih
 
-/-- Arrays reconstruct after their children fold. A template erasure relation step. -/
+/-- The call fold of an array is the array of the folded elements. A step of the erasure laws. -/
 theorem mapCalls_arr (call : Nat → Expr → Expr) (xs : List Expr) (n : Nat) :
     mapCalls call (.arr xs) n = .arr (xs.map fun x => mapCalls call x n) := by
   show Expr.arr (atDepth n (cata_pos_list_expr (callAlgebra call) xs)) = _
   rw [atDepth_calls]
 
-/-- Call reconstruction exposes only the transformed children and the call field.
-Its consumer is the pure-leaf and template relation for typed-print erasure. -/
+/-- The call fold of a call folds the head and the arguments, then applies the call map.
+A step of the erasure laws for literal leaves and templates. -/
 theorem mapCalls_call (call : Nat → Expr → Expr) (head : Expr) (xs : List Expr) (n : Nat) :
     mapCalls call (.call head xs) n = call n (.call (mapCalls call head n)
       (xs.map fun x => mapCalls call x n)) := by
   show call n (.call (mapCalls call head n) (atDepth n (cata_pos_list_expr (callAlgebra call) xs))) = _
   rw [atDepth_calls]
 
-/-- Names reconstruct directly. A pure-leaf and template relation step. -/
+/-- The call fold keeps a name. A step of the erasure laws. -/
 theorem mapCalls_ident (call : Nat → Expr → Expr) (name : String) (n : Nat) :
     mapCalls call (.ident name) n = .ident name := rfl
 
-/-- Generic heads retain their own type data before the call field decides erasure.
-A step of the required-helper and owned-operation arguments proof. -/
+/-- The call fold of a generic head keeps the type arguments.
+A step of the laws for row-declared and operation-owned arguments. -/
 theorem mapCalls_generic (call : Nat → Expr → Expr) (head : Expr) (types : List TypeRef) (n : Nat) :
     mapCalls call (.generic head types) n = .generic (mapCalls call head n) types := rfl
 
-/-- A lambda's body folds at the parameter count above its enclosing depth.
-Its consumer is the actual binder template relation. -/
+/-- A lambda's body folds at the depth plus its parameter count.
+A step of the binder laws. -/
 theorem mapCalls_lambda (call : Nat → Expr → Expr) (ps : List Parameter) (body : Expr)
     (ty : Option TypeRef) (n : Nat) :
     mapCalls call (.lambda ps body ty) n = .lambda ps (mapCalls call body (n + ps.length)) ty := rfl
 
-/-- Object property reconstruction retains names while folding values.
-Its consumers are class and record term erasure. -/
+/-- The call fold keeps the names of object properties and folds the values.
+A step of the class and record term laws. -/
 theorem callAlgebra_properties (call : Nat → Expr → Expr) (names : List String)
     (values : List Expr) (n : Nat) :
     atDepth n (cata_pos_list_objectentry (callAlgebra call) (Record.properties names values)) =
@@ -225,8 +279,8 @@ theorem callAlgebra_properties (call : Nat → Expr → Expr) (names : List Stri
           Record.properties names (values.map fun x => mapCalls call x n)
       rw [ih]
 
-/-- The normal record object's key form is scalar data; only property values fold.
-Its consumers are class and record term erasure. -/
+/-- The record object's key form is scalar data; only the property values fold.
+A step of the class and record term laws. -/
 theorem mapCalls_objectProperties (call : Nat → Expr → Expr) (form : KeyForm)
     (names : List String) (values : List Expr) (n : Nat) :
     mapCalls call (.objectWith form (Record.properties names values)) n =
@@ -269,8 +323,8 @@ def metadataHom (call : Nat → Expr → Expr) (n : Nat) :
       Effect4.Store.cata_pos_list_val_eq, List.map_map]
     rfl
 
-/-- Every metadata value reconstructs unchanged by the call fold, by algebra agreement.
-Its consumer is record-term identity, serving the proposed typed-print erasure claim (R8). -/
+/-- The call fold leaves every metadata value unchanged, by agreement of the folds.
+A step of the record term laws. -/
 theorem mapCalls_writeValue (call : Nat → Expr → Expr) (v : Effect4.Store.Val) (n : Nat) :
     mapCalls call (Metadata.writeValue v) n = Metadata.writeValue v :=
   Effect4.Store.hom_eq_cata_val (metadataHom call n) v
@@ -301,8 +355,8 @@ theorem withFunction_headTypes {spelling : String} {types : List TypeRef}
     exact ⟨_, rfl, rfl⟩
   · exact nomatch ht
 
-/-- Successful nonempty insertion owns no operation or row-declared argument.
-This discharges the ownership premise of the raw typed-print erasure claim (exact-codecs, R8). -/
+/-- A successful nonempty head insertion happens only where the operation carries no type
+argument and the row declares none. A step of `printPerformAt_head`. -/
 theorem printPerformAt_owned_empty {n : Nat} {op : Op} {r : Term} {ty : Ty} {tys : List Ty}
     {typed : Expr}
     (hp : Templates.printPerformAt sig n op r (some (ty :: tys)) = .ok typed) :
@@ -315,9 +369,8 @@ theorem printPerformAt_owned_empty {n : Nat} {op : Op} {r : Term} {ty : Ty} {tys
     exact ⟨List.nil_of_isEmpty owned, List.nil_of_isEmpty declared⟩
   · exact nomatch hp
 
-/-- A successful nonempty annotation inserts one
-nonempty target list into the ordinary complete call. This is the input to the row inverse,
-serving the proposed typed-print erasure claim (exact-codecs, R8). -/
+/-- A successful nonempty annotation inserts one nonempty target list into the plain call.
+This is the input of the row inverse (`eraseRowJoin_printPerformAt`). -/
 theorem printPerformAt_head {n : Nat} {op : Op} {r : Term} {ty : Ty} {tys : List Ty}
     {typed : Expr}
     (hp : Templates.printPerformAt sig n op r (some (ty :: tys)) = .ok typed) :
@@ -354,9 +407,8 @@ theorem printPerformAt_head {n : Nat} {op : Op} {r : Term} {ty : Ty} {tys : List
         simp only [printPerform, hb, printCall, hown, hcall]
         exact hplain
 
-/-- A successful head insertion erases at the operation's complete readable call.
-This is the leaf step of the proposed typed-print erasure claim (exact-codecs, R8).
-Its consumer is the typed-printer template relation; it establishes no target execution. -/
+/-- A successful head insertion erases at the operation's readable call.
+A step of `eraseRowJoin_printPerformAt`. It states nothing about target execution. -/
 theorem eraseRowJoin_withHeadTypes (hl : LawfulSpelling sig spell) {n : Nat} {op : Op}
     {r : Term} (hd : sig.dom op = true)
     (hreq : requestReadable (sig.rowOf op) n r = true) (hc : r.covers classes = true)
@@ -373,9 +425,8 @@ theorem eraseRowJoin_withHeadTypes (hl : LawfulSpelling sig spell) {n : Nat} {op
     readPerform_printPerform hl hd hreq hc hu htypes hterm hp,
     hown, hdecl, List.isEmpty_nil, Bool.and_self, ↓reduceIte]
 
-/-- The raw annotated row call erases to its ordinary complete call at the leaf.
-This is the row step of the proposed typed-print erasure claim (exact-codecs, R8).
-The template lift must additionally account for the fold of its request and binder children. -/
+/-- The annotated row call erases at the leaf to the plain call.
+The request and binder children fold separately (`eraseRowChildren_printPerformAt`). -/
 theorem eraseRowJoin_printPerformAt (hl : LawfulSpelling sig spell) {n : Nat} {op : Op}
     {r : Term} (hd : sig.dom op = true)
     (hreq : requestReadable (sig.rowOf op) n r = true) (hc : r.covers classes = true)
@@ -390,19 +441,17 @@ theorem eraseRowJoin_printPerformAt (hl : LawfulSpelling sig spell) {n : Nat} {o
   rw [eraseRowJoin_withHeadTypes hl hd hreq hc hu htypes hterm hown hdecl hplain hhead]
   exact hplain
 
-/-- The read-back consumer of an erased raw successful-print equation.
-Its consumer is the proposed structural connector; its hypotheses retain the existing
-`Readable` and `LawfulSpelling` boundaries (exact-codecs, R8). -/
+/-- If the typed print erases to the print, the typed reader reads it back to the program.
+The premises are `Readable` and `LawfulSpelling`. `readTyped_printTypedAt` uses it. -/
 theorem readTyped_of_print_erasure (hl : LawfulSpelling sig spell) {n : Nat} {e : Eff Op}
     (hr : Readable classes sig n e = true) {x : Expr}
     (hp : print sig n e = .ok (eraseJoinArgs classes sig spell n x)) :
     readTyped classes sig spell n x = .ok e := by
   exact read_print hl hr hp
 
-/-- The typed reader carries the ordinary reader's exactness at the erased input: the erased
-input is the print of what was read, as it stands or after the renaming of its binders
-(`Rename.expr`). This is the exactness consumer of the proposed typed-print erasure claim
-(exact-codecs, R8). It states no equality of raw target spellings and no target execution. -/
+/-- If the typed reader reads a term, the erased term is the print of the program read. It is that
+print as it stands, or after the renaming of its binders (`Rename.expr`). It states no equality of
+target spellings before erasure, and nothing about target execution. -/
 @[semantics "exact-codecs" (requirement := R8)]
 theorem readTyped_exact (hl : LawfulSpelling sig spell) {n : Nat} {x : Expr} {e : Eff Op}
     (h : readTyped classes sig spell n x = .ok e) :
@@ -415,10 +464,6 @@ end Effect4.Codegen
 namespace Effect4.Codegen.EraseTermTypes
 
 open TypeScript Effect4.Program
-
--- Placement: exact-codecs R8, raw-leaf steps of the full typed-print erasure connector.
--- Merge after the existing generic mapCalls transport lemmas in Laws/Codegen/PrintTyped.
--- Every statement below compares with the existing ordinary printer. No read restriction is added.
 
 theorem eraseTerm_ident (n : Nat) (name : String) :
     eraseTerm n (.ident name) = .ident name := rfl
@@ -508,7 +553,7 @@ theorem eraseTerm_tupleAt (n index : Nat) (receiver : Expr) :
     eraseTerm_ident, List.map_cons, List.map_nil, eraseTerm_str]
   simp only [callInverse, eraseProductJoin, eraseRecordJoin, eraseFoldJoin, ite_self, eraseCauseTermJoin]
 
-/-- Raw stored-fold spellings keep their B, including the existing unsupported-type fallback.
+/-- A stored fold annotation keeps its accumulator type, also in the unsupported-type fallback.
 The inverse touches neither a one-argument generic head nor an unannotated callback. -/
 theorem eraseTerm_rawFold (n : Nat) (stored : Option TypeRef) (list init body : Expr) :
     eraseTerm n (ListFold.write n stored list init body) =
@@ -528,11 +573,8 @@ theorem eraseTerm_rawFold (n : Nat) (stored : Option TypeRef) (list init body : 
 end Effect4.Codegen.EraseTermTypes
 
 /-!
-Proposed typed-print erasure helpers: exact-codecs, R8.
-The consumer is printArgs capture agreement in the erasure theorem.
-Only recursive children advance the source child address.
-Scalar argument positions still determine template hole numbers.
-The helpers retain first-match lookup and the actual source argument positions.
+Laws of a node's arguments read at their addresses (`atAddress`). Only child arguments advance
+the child address. `atAddress_fold_child` and `atAddress_fold_leaf` use them.
 -/
 
 namespace Effect4.Codegen.Templates
@@ -647,59 +689,8 @@ theorem atAddress_getElem_child (path : List Nat) (args : List (ArgF Op TCarrier
 end Effect4.Codegen.Templates
 
 /-!
-Proposed helper of typed-print erasure: exact-codecs, R8.
-A matched capture must identify an actual source argument.
-The printArgs erasure bridge consumes this inverse of the existing lookup law.
-The helper serves the capture reconstruction step of typed-print erasure.
--/
-
-namespace Effect4.Codegen.Templates
-
-open Effect4.Program Effect4.Codegen.Template
-
-variable {Op : Type}
-
-/-- A captured argument comes from its source position, at the row's actual binder depth.
-The consumer is the printArgs erasure bridge of typed-print erasure (exact-codecs, R8). -/
-theorem printArgs_lookup_some {sig : Signature Op} {fam : EffFam} {n : Nat} {out : RowOut} :
-    ∀ (args : List (ArgF Op Carrier)) (i : Nat) (τ : Subst),
-      printArgs sig fam n out args i = .ok τ →
-      ∀ (j : Nat) (capture : Arg), lookup τ j = some capture →
-      ∃ (k : Nat) (arg : ArgF Op Carrier), j = i + k ∧ args[k]? = some arg ∧
-        printArg sig (argDepth fam (argSortOf arg) n (out.levelAt j)) arg = .ok (some capture)
-  | [], i, τ, printed, j, capture, found => by
-    simp only [printArgs, Except.ok.injEq] at printed
-    subst τ
-    simp only [lookup, List.find?_nil, Option.map_none] at found
-    cases found
-  | arg :: args, i, τ, printed, j, capture, found => by
-    simp only [printArgs, bind_eq_ok] at printed
-    obtain ⟨value, head, rest, tail, assembled⟩ := printed
-    cases value with
-    | none =>
-      cases assembled
-      obtain ⟨k, item, index, member, printed⟩ :=
-        printArgs_lookup_some args (i + 1) _ tail j capture found
-      exact ⟨k + 1, item, by omega, member, printed⟩
-    | some value =>
-      cases assembled
-      by_cases eq : i = j
-      · subst j
-        rw [lookup_cons_self] at found
-        cases found
-        exact ⟨0, arg, by omega, rfl, head⟩
-      · rw [lookup_cons_ne i j value rest eq] at found
-        obtain ⟨k, item, index, member, printed⟩ :=
-          printArgs_lookup_some args (i + 1) rest tail j capture found
-        exact ⟨k + 1, item, by omega, member, printed⟩
-
-end Effect4.Codegen.Templates
-
-/-!
-Proposed helpers of typed-print erasure: exact-codecs, R8.
-The generic row step consumes these first-match separation laws.
-Each theorem retains the existing table's rowsApart premises.
-The helpers serve first-match separation in typed-print erasure.
+Rows that erase nothing of a given tree. The `erase_earlier_none_*` laws use them to show that
+no row before the printing row takes the image.
 -/
 
 namespace Effect4.Codegen
@@ -738,7 +729,7 @@ theorem eraseExprRow_none_of_same {row : Templates.Row} {i : Nat} (hout : row.ou
   aesop (add norm simp [Tpl.rigid, hsame])
 
 /-- The invocation's row erases nothing of a tree whose head spells no definition that takes
-programs (slice HO-3b). -/
+programs. -/
 theorem eraseExprRow_invoke_none {row : Templates.Row} (hout : row.out = .invoke)
     (h : ∀ s rq fns, invokeView x = some (s, rq, fns) → invokedDef sig spell s = none) :
     eraseExprRow classes sig spell fam n x row child children block same = none := by
@@ -843,8 +834,8 @@ theorem erase_earlier_none_path {i : Nat} (hout : row.out = .tpl (.hole i))
     subst hx
     exact eraseExprRow_none_of_nomatch h' (matchT_ident_none n t' s hap.2)
 
-/-- Reserved heads cannot claim an operation call, before its row erases inserted arguments.
-The consumer supplies the printed call's head separation; no erasure equality is assumed. -/
+/-- Before the `rowCall` row: no earlier row takes an operation call. The premises state that
+reserved skeletons, the action rows and the invocation's row do not take it. -/
 theorem erase_earlier_none_rowCall (hrow : row.out = .rowCall)
     (hreserved : ∀ (t : Tpl) (h : String), t.head? = some h → h ∈ reserved →
       matchT n t x = none)
@@ -870,8 +861,8 @@ theorem erase_earlier_none_rowCall (hrow : row.out = .rowCall)
       | hole i => exact eraseExprRow_none_of_same h' hsorts hsame
       | _ => cases hnr
 
-/-- Before the invocation (slice HO-3b): a skeleton's head is reserved and the image's is a
-definition's name; the transparent row hands the image to the action family, which erases
+/-- Before the invocation's row: a skeleton's head is reserved and the image's head is a
+definition's name. The transparent row hands the image to the action family, which erases
 nothing of it. -/
 theorem erase_earlier_none_invoke (hrow : row.out = .invoke) {s : String} {args : List Expr}
     (hx : x = .call (.ident s) args) (hs : s ∉ reserved) (hsame : ∀ hk d, same .action hk d = none) :
@@ -909,11 +900,8 @@ namespace Effect4.Codegen.EraseTermTypes
 
 open TypeScript Effect4.Program
 
--- Keep the already checked write transports through eraseTerm_rawFold before this section.
--- Replace the final mutual identities by homomorphism agreement below.
-
-/-- A step of typed-print-erasure: product annotation removal keeps the call shape.
-Consumer: callInverse_call, then the shared term fold's erasure certificate. -/
+/-- The product annotation removal keeps the call shape. `callInverse_call` uses it, for the
+term erasure. -/
 theorem eraseProductJoin_hasCall (x : Expr) (input : ∃ head args, x = .call head args) :
     ∃ head args, eraseProductJoin x = .call head args := by
   fun_cases eraseProductJoin x <;> aesop
@@ -1151,105 +1139,14 @@ theorem eraseCause_printCause_identity (n : Nat) (c : CauseTerm) :
 
 end Effect4.Codegen.EraseTermTypes
 
-namespace Effect4.Codegen.Templates
-
-open Effect4.Program Effect4.Codegen.Template
-
-variable {Op : Type}
-
-/-- Argument printing transports capture values without changing their source indices.
-This serves typed-print erasure (exact-codecs, R8); the consumer supplies actual leaf and child laws. -/
-theorem printArgs_transport {sig : Signature Op} {fam : EffFam} {n : Nat} {out : RowOut}
-    (f : Nat → Arg → Arg) :
-    ∀ (typed plain : List (ArgF Op Carrier)) (i : Nat), typed.length = plain.length →
-      (∀ k ta pa, typed[k]? = some ta → plain[k]? = some pa → ∀ value,
-        printArg sig (argDepth fam (argSortOf ta) n (out.levelAt (i + k))) ta = .ok value →
-        printArg sig (argDepth fam (argSortOf pa) n (out.levelAt (i + k))) pa =
-          .ok (value.map (f (i + k)))) →
-      ∀ τ, printArgs sig fam n out typed i = .ok τ →
-      ∃ υ, printArgs sig fam n out plain i = .ok υ ∧
-        ∀ j, lookup υ j = (lookup τ j).map (f j)
-  | [], [], i, _, _, τ, printed => by
-    simp only [printArgs, Except.ok.injEq] at printed
-    subst τ
-    exact ⟨[], rfl, fun _ => rfl⟩
-  | [], _ :: _, _, lengths, _, _, _ => by cases lengths
-  | _ :: _, [], _, lengths, _, _, _ => by cases lengths
-  | ta :: typed, pa :: plain, i, lengths, transport, τ, printed => by
-    simp only [List.length_cons, Nat.add_right_cancel_iff] at lengths
-    simp only [printArgs, bind_eq_ok] at printed
-    obtain ⟨value, head, rest, tail, assembled⟩ := printed
-    have head' := transport 0 ta pa rfl rfl value (by simpa only [Nat.add_zero] using head)
-    simp only [Nat.add_zero] at head'
-    have tails : ∀ k ta pa, typed[k]? = some ta → plain[k]? = some pa → ∀ value,
-        printArg sig (argDepth fam (argSortOf ta) n (out.levelAt (i + 1 + k))) ta = .ok value →
-        printArg sig (argDepth fam (argSortOf pa) n (out.levelAt (i + 1 + k))) pa =
-          .ok (value.map (f (i + 1 + k))) := by
-      intro k ta pa ht hp value hv
-      have offset : i + (k + 1) = i + 1 + k := by omega
-      simpa only [List.getElem?_cons_succ, offset] using
-        transport (k + 1) ta pa ht hp value (by simpa only [offset] using hv)
-    obtain ⟨υ, tail', lookup'⟩ := printArgs_transport f typed plain (i + 1) lengths tails rest tail
-    cases value with
-    | none =>
-      cases assembled
-      refine ⟨υ, ?_, lookup'⟩
-      simp only [printArgs, head', Option.map_none, tail', ok_bind]
-    | some a =>
-      cases assembled
-      refine ⟨(i, f i a) :: υ, ?_, ?_⟩
-      · simp only [printArgs, head', Option.map_some, tail', ok_bind]
-      · intro j
-        by_cases eq : i = j
-        · subst j
-          simp only [lookup_cons_self, Option.map_some]
-        · rw [lookup_cons_ne i j (f i a) υ eq, lookup_cons_ne i j a rest eq]
-          exact lookup' j
-
-end Effect4.Codegen.Templates
-
-namespace Effect4.Codegen
-
-open TypeScript Effect4.Program Template Templates
-
-/-- The existing matched substitution chooses the capture at a template hole.
-This adapter supplies argument transport without introducing a second program representation. -/
-def eraseCaptureValue (row : Templates.Row) (sorts : List ArgSort) (n : Nat) (σ : Subst)
-    (child : EffFam → Nat → (y : Expr) → (i : Nat) → (i, .expr y) ∈ σ → Expr)
-    (children : EffFam → Nat → (ys : List Expr) → (i : Nat) → (i, .exprs ys) ∈ σ → List Expr)
-    (block : Nat → (ss : List TypeScript.Stmt) → (i : Nat) → (i, .stmts ss) ∈ σ → List TypeScript.Stmt)
-    (i : Nat) (fallback : Arg) : Arg :=
-  if row.out.holes.contains i then
-    match captured σ i with
-    | some ⟨value, member⟩ =>
-      eraseCapture row sorts n σ child children block ⟨(i, value), member⟩
-    | none => fallback
-  else fallback
-
-/-- At a matched hole the adapter is the production capture transform.
-This serves the argument bridge of typed-print erasure (exact-codecs, R8). -/
-theorem eraseCaptureValue_at (row : Templates.Row) (sorts : List ArgSort) (n : Nat) (σ : Subst)
-    (child : EffFam → Nat → (y : Expr) → (i : Nat) → (i, .expr y) ∈ σ → Expr)
-    (children : EffFam → Nat → (ys : List Expr) → (i : Nat) → (i, .exprs ys) ∈ σ → List Expr)
-    (block : Nat → (ss : List TypeScript.Stmt) → (i : Nat) → (i, .stmts ss) ∈ σ → List TypeScript.Stmt)
-    {i : Nat} {a : Arg} (hole : i ∈ row.out.holes) (found : lookup σ i = some a)
-    (member : (i, a) ∈ σ) :
-    eraseCaptureValue row sorts n σ child children block i a =
-      eraseCapture row sorts n σ child children block ⟨(i, a), member⟩ := by
-  obtain ⟨member', capture⟩ := captured_of_lookup σ i a found
-  unfold eraseCaptureValue
-  simp only [List.contains_eq_mem, hole, decide_true, ↓reduceIte, capture]
-
-end Effect4.Codegen
-
 namespace Effect4.Codegen
 
 open TypeScript Effect4.Program Template Templates
 
 variable {Op : Type}
 
-/-- A printed scalar capture keeps the ordinary leaf at its actual template depth.
-This is the leaf step of typed-print erasure (exact-codecs, R8), consumed by argument transport. -/
+/-- A printed scalar capture erases to the plain leaf at its template depth.
+`siteScalar_printArg` uses it. -/
 theorem eraseCapture_printLeaf (sig : Signature Op) (row : Templates.Row)
     (sorts : List ArgSort) (n : Nat) (σ : Subst)
     (child : EffFam → Nat → (y : Expr) → (i : Nat) → (i, .expr y) ∈ σ → Expr)
@@ -1316,11 +1213,9 @@ theorem eraseCapture_printLeaf (sig : Signature Op) (row : Templates.Row)
 end Effect4.Codegen
 
 /-!
-Placement: exact-codecs, R8, the row-child step of raw typed-print erasure.
-Consumer: eraseRowJoin_printPerformAt after proper request and binder normalization.
-Reach: existing row spellings and printRow, under the ordinary term identity helper.
-The term premise is a helper dependency, not a new program or spelling restriction.
-This file states no host result and adds no global signature restriction.
+Erasure of a row call's term children (`eraseRowChildren`), for each spelling of `printRow`. The
+term identity is a helper dependency, not a restriction on programs or spellings.
+`eraseRowChildren_printPerformAt` collects these laws.
 -/
 
 namespace Effect4.Codegen
@@ -1481,8 +1376,8 @@ open TypeScript Effect4.Program
 
 variable {Op : Type}
 
-/-- An ordinary operation call retains its request, receiver and carried type arguments.
-This is the row-child step of typed-print erasure (exact-codecs, R8). -/
+/-- A plain operation call keeps its request, receiver and carried type arguments under the
+erasure of its children. A step of `eraseRowChildren_printPerform`. -/
 theorem eraseRowChildren_printCall (sig : Signature Op) (n : Nat) (op : Op) (request : Term)
     {x : Expr} (printed : printCall sig n op request = .ok x) : eraseRowChildren n x = x := by
   unfold printCall at printed
@@ -1494,8 +1389,8 @@ theorem eraseRowChildren_printCall (sig : Signature Op) (n : Nat) (op : Op) (req
         (eraseRowChildren_printRow EraseTermTypes.eraseTerm_printTerm_identity n _ request hp) ht
     · cases printed
 
-/-- The ordinary binder function preserves the environment increment used by its printed term.
-This serves the complete row-call erasure law (exact-codecs, R8). -/
+/-- The binder function keeps the depth increment of its printed term.
+A step of `eraseRowChildren_printPerform`. -/
 theorem eraseTerm_binder (n : Nat) (term : Term) :
     EraseTermTypes.eraseTerm n (Binders.write n [0] (printTerm (n + 1) term)) =
       Binders.write n [0] (printTerm (n + 1) term) := by
@@ -1503,8 +1398,8 @@ theorem eraseTerm_binder (n : Nat) (term : Term) :
     EraseTermTypes.eraseTerm_lambda, List.length_cons, List.length_nil,
     Nat.zero_add, EraseTermTypes.eraseTerm_printTerm_identity]
 
-/-- The ordinary complete call retains its request and binder children under contextual erasure.
-This serves the row-call connector of typed-print erasure (exact-codecs, R8). -/
+/-- The plain call with its binder keeps its request and binder children under the erasure.
+A step of `eraseRowChildren_printPerformAt`. -/
 theorem eraseRowChildren_printPerform (sig : Signature Op) (n : Nat) (op : Op) (request : Term)
     {x : Expr} (printed : printPerform sig n op request = .ok x) : eraseRowChildren n x = x := by
   unfold printPerform at printed
@@ -1514,8 +1409,8 @@ theorem eraseRowChildren_printPerform (sig : Signature Op) (n : Nat) (op : Op) (
     exact eraseRowChildren_withFunction n _ plain _ x
       (eraseRowChildren_printCall sig n op request hp) (eraseTerm_binder n _) ht
 
-/-- A raw annotated complete call also keeps its ordinary request and binder children.
-Only the separate row-root inverse removes the inserted type arguments (exact-codecs, R8). -/
+/-- An annotated call also keeps its plain request and binder children.
+Only the row-root inverse removes the inserted type arguments. -/
 theorem eraseRowChildren_printPerformAt (sig : Signature Op) (n : Nat) (op : Op) (request : Term)
     (annotation : Option (List Ty)) {x : Expr}
     (printed : Templates.printPerformAt sig n op request annotation = .ok x) :
@@ -1584,8 +1479,8 @@ open TypeScript Effect4.Program Template
 
 variable {Op : Type}
 
-/-- The contextual capture map retains the first matching capture and its original membership.
-This serves the typed-print erasure claim (exact-codecs, R8), at template reconstruction. -/
+/-- The capture map keeps the first matching capture and its membership.
+`eraseCaptures_siteArgs` uses it. -/
 theorem eraseCaptures_lookup (row : Templates.Row) (sorts : List ArgSort) (n : Nat) (σ : Subst)
     (child : EffFam → Nat → (y : Expr) → (i : Nat) → (i, .expr y) ∈ σ → Expr)
     (children : EffFam → Nat → (ys : List Expr) → (i : Nat) → (i, .exprs ys) ∈ σ → List Expr)
@@ -1595,8 +1490,8 @@ theorem eraseCaptures_lookup (row : Templates.Row) (sorts : List ArgSort) (n : N
       some (eraseCapture row sorts n σ child children block ⟨(i, a), member⟩) :=
   Template.lookup_attach_map read member (eraseCapture row sorts n σ child children block)
 
-/-- A rigid template reconstructs the ordinary image from agreeing erased captures.
-This serves the proposed typed-print erasure claim (exact-codecs, R8); capture agreement stays explicit. -/
+/-- A rigid template gives the plain image from captures that erase to the plain captures.
+The capture agreement is a premise. `eraseExprRow_site_rigid` uses it. -/
 theorem eraseExprRow_rigid_inst (classes : Classes.Classes) (sig : Signature Op)
     (spell : String → List RowArg → Option Op) (fam : EffFam) (n : Nat) (x : Expr)
     (row : Templates.Row)
@@ -1629,8 +1524,8 @@ theorem eraseExprRow_rigid_inst (classes : Classes.Classes) (sig : Signature Op)
     rw [hinst, hplain]
     rfl
 
-/-- A statement template reconstructs its ordinary image and declaration count from agreeing captures.
-This serves the proposed typed-print erasure claim (exact-codecs, R8), at the statement spine. -/
+/-- A statement template gives its plain image and declaration count from captures that erase to
+the plain captures. `eraseSiteStmt_print` uses it. -/
 theorem eraseStmtRow_inst (n : Nat) (s : TypeScript.Stmt) (row : Templates.Row)
     (child : EffFam → Nat → (y : Expr) → sizeOf y < sizeOf s → Expr)
     (children : EffFam → Nat → (ys : List Expr) → sizeOf ys < sizeOf s → List Expr)
@@ -1662,48 +1557,9 @@ theorem eraseStmtRow_inst (n : Nat) (s : TypeScript.Stmt) (row : Templates.Row)
 
 end Effect4.Codegen
 
-namespace Effect4.Codegen
-
-open TypeScript Effect4.Program Template Templates
-
-variable {Op : Type}
-
-/-- Successful argument transport reconstructs the ordinary substitution and its captured holes.
-This is the argument bridge of typed-print erasure (exact-codecs, R8), before template instantiation. -/
-theorem eraseCaptures_printArgs (sig : Signature Op) (row : Templates.Row)
-    (sorts : List ArgSort) (n : Nat) (σ : Subst)
-    (child : EffFam → Nat → (y : Expr) → (i : Nat) → (i, .expr y) ∈ σ → Expr)
-    (children : EffFam → Nat → (ys : List Expr) → (i : Nat) → (i, .exprs ys) ∈ σ → List Expr)
-    (block : Nat → (ss : List TypeScript.Stmt) → (i : Nat) → (i, .stmts ss) ∈ σ → List TypeScript.Stmt)
-    (typed plain : List (ArgF Op Carrier)) (lengths : typed.length = plain.length)
-    (τ : Subst) (printed : printArgs sig row.fam n row.out typed 0 = .ok τ)
-    (present : ∀ i ∈ row.out.holes, ∃ a, lookup τ i = some a)
-    (matched : ∀ i ∈ row.out.holes, lookup σ i = lookup τ i)
-    (transport : ∀ k ta pa, typed[k]? = some ta → plain[k]? = some pa → ∀ value,
-      printArg sig (argDepth row.fam (argSortOf ta) n (row.out.levelAt k)) ta = .ok value →
-      printArg sig (argDepth row.fam (argSortOf pa) n (row.out.levelAt k)) pa =
-        .ok (value.map (eraseCaptureValue row sorts n σ child children block k))) :
-    ∃ υ, printArgs sig row.fam n row.out plain 0 = .ok υ ∧
-      ∀ i ∈ row.out.holes,
-        lookup (eraseCaptures row sorts n σ child children block) i = lookup υ i := by
-  obtain ⟨υ, printed', lookup'⟩ := printArgs_transport
-    (eraseCaptureValue row sorts n σ child children block) typed plain 0 lengths
-    (by simpa only [Nat.zero_add] using transport) τ printed
-  refine ⟨υ, printed', ?_⟩
-  intro i hi
-  obtain ⟨a, found⟩ := present i hi
-  have found' : lookup σ i = some a := (matched i hi).trans found
-  obtain ⟨member, _⟩ := captured_of_lookup σ i a found'
-  rw [eraseCaptures_lookup row sorts n σ child children block found' member,
-    lookup' i, found, Option.map_some,
-    eraseCaptureValue_at row sorts n σ child children block hi found' member]
-
-end Effect4.Codegen
-
 /-!
-Helper obligations for typed-print erasure, exact-codecs and R8.
-The row inverse must keep every call already accepted by the ordinary reader.
-No typing or runtime property follows from this syntax property.
+The row inverse keeps every call that the plain reader accepts. These are syntax laws; they state
+no typing or runtime property.
 -/
 namespace Effect4.Codegen
 open TypeScript Effect4.Program Template Templates
@@ -1715,8 +1571,8 @@ theorem splitHeadTypes_bare_none {x bare : Expr} {targets : List TypeRef}
   unfold splitHeadTypes at h
   split at h <;> cases h <;> rfl
 
-/-- Reading a bare call as an operation that carries no arguments excludes a typed head.
-The row inverse consumes this refusal; the original reader remains unchanged. -/
+/-- A read of a bare call as an operation with no arguments excludes a typed head.
+The row inverse uses this refusal. -/
 theorem readCall_zero_excludes_head {n : Nat} {x bare : Expr} {targets : List TypeRef}
     {op : Op} {r : Term} (hsplit : splitHeadTypes x = some (bare, targets))
     (hbare : readCall classes sig spell n bare = .ok (.perform op r))
@@ -1840,8 +1696,8 @@ theorem readPerform_zero_excludes_head (hl : LawfulSpelling sig spell)
     simp only [readPerform, hxsome, hrefused] at hx
     exact nomatch hx
 
-/-- Erasure preserves every call accepted by the ordinary reader.
-This supplies the non-annotated row case of typed-print erasure. -/
+/-- Erasure keeps every call that the plain reader accepts.
+This gives the case of `eraseRowJoin_printPerformAt_total` with no annotation. -/
 theorem eraseRowJoin_readPerform (hl : LawfulSpelling sig spell)
     {n : Nat} {x : Expr} {e : Eff Op}
     (hread : readPerform classes sig spell n x = .ok e) :
@@ -1863,15 +1719,12 @@ theorem eraseRowJoin_readPerform (hl : LawfulSpelling sig spell)
 end Effect4.Codegen
 
 /-!
-Template selection for typed-print erasure, exact-codecs and R8.
-The first successful row consumes the generic row reconstruction theorem.
-Only successful syntax reconstruction is claimed, on the existing table.
+Row selection of the erasure: the first row that succeeds gives the result (`eraseT_of_row`).
 -/
 namespace Effect4.Codegen
 open TypeScript Effect4.Program Template Templates
 
-/-- Select the first successful row by its existing table index.
-The erasure table has no diagnostic indices and uses this index-free projection. -/
+/-- Select the first successful row by its index in the table. -/
 theorem findSome?_of_index {α β : Type} (f : α → Option β) :
     ∀ (l : List α) (k : Nat) (a : α) (v : β),
     (∀ j < k, ∀ b, l[j]? = some b → f b = none) →
@@ -1894,8 +1747,8 @@ variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op} {fam : EffFam} {n k : Nat}
   {input x plain : Expr}
 
-/-- The normalized typed image selects the same existing table row.
-The child callbacks are the production inverse, not assumed whole-program equations. -/
+/-- If the earlier rows erase nothing and one row succeeds, the erasure gives that row's result.
+The child callbacks are the inverse itself, not equations about the whole program. -/
 theorem eraseT_of_row {row : Templates.Row}
     (hnode : EraseTermTypes.eraseNode n input = x) (hk : Templates.table[k]? = some row)
     (hbefore : ∀ j < k, ∀ rj, Templates.table[j]? = some rj →
@@ -1915,44 +1768,14 @@ theorem eraseT_of_row {row : Templates.Row}
 
 end Effect4.Codegen
 
-namespace Effect4.Codegen
-
-open TypeScript Effect4.Program Template Templates
-
-variable {Op : Type}
-
-/-- The actual raw typed printer fills a child capture at its source address and binder depth.
-This relation serves the argument bridge of typed-print erasure (exact-codecs, R8). -/
-def TypedPrintsTo (sig : Signature Op) (ann : List Nat → Option (List Ty))
-    (path : List Nat) (d : Nat) :
-    (fam : EffFam) → EffSelfCarrier Op fam → Arg → Prop
-  | .eff, v, .expr y => cata_eff (typedAlg sig ann) v path d = .ok y
-  | .action, v, .expr y => cata_action (typedAlg sig ann) v path d = .ok y
-  | .layer, v, .expr y => cata_layer (typedAlg sig ann) v path d = .ok y
-  | .effs, v, .exprs ys => cata_effs (typedAlg sig ann) v path d = .ok ys
-  | .layers, v, .exprs ys => cata_layers (typedAlg sig ann) v path d = .ok ys
-  | .stmts, v, .stmts ss => cata_stmts (typedAlg sig ann) v path d = .ok ss
-  | _, _, _ => False
-
-/-- Successful typed child argument printing exposes the actual generated fold's result.
-This is the inverse used by the source-address capture bridge (exact-codecs, R8). -/
-theorem typedPrintsTo_of_printArg {sig : Signature Op} {ann : List Nat → Option (List Ty)}
-    {path : List Nat} {d : Nat} {fam : EffFam} {c : EffSelfCarrier Op fam} {a : Arg}
-    (printed : printArg sig d (.child fam (cataFam (typedAlg sig ann) fam c path)) =
-      .ok (some a)) : TypedPrintsTo sig ann path d fam c a := by
-  cases fam <;> cases a <;>
-    aesop (add norm simp [TypedPrintsTo, cataFam, printArg, bind, Except.bind, pure, Except.pure])
-
-end Effect4.Codegen
-
 namespace Effect4.Codegen.Templates
 
 open Effect4.Program
 
 variable {Op : Type}
 
-/-- Folding a source argument preserves whether it advances the child address.
-This serves the source-position bridge of typed-print erasure (exact-codecs, R8). -/
+/-- Folding a source argument keeps whether it advances the child address.
+A step of `countChildArgs_fold`. -/
 theorem isChildArg_fold {R : EffFam → Type} (alg : EffAlgebra Op R)
     (source : ArgF Op (EffSelfCarrier Op)) : isChildArg (ArgF.fold alg source) = isChildArg source := by
   cases source <;> rfl
@@ -1963,8 +1786,8 @@ theorem countChildArgs_fold {R : EffFam → Type} (alg : EffAlgebra Op R)
   rw [← List.map_take, List.countP_map]
   exact congrArg (fun f => (args.take i).countP f) (funext (isChildArg_fold alg))
 
-/-- A typed source child prints at its actual position among the parent's recursive children.
-The source scalar positions remain template indices (exact-codecs, R8). -/
+/-- A source child prints at its position among the parent's child arguments.
+Scalar positions remain template indices. -/
 theorem atAddress_fold_child (alg : EffAlgebra Op TCarrier)
     (path : List Nat) (args : List (ArgF Op (EffSelfCarrier Op))) (i : Nat)
     (fam : EffFam) (source : EffSelfCarrier Op fam)
@@ -1975,8 +1798,7 @@ theorem atAddress_fold_child (alg : EffAlgebra Op TCarrier)
     simp only [List.getElem?_map, member, Option.map_some, ArgF.fold]
   rw [atAddress_getElem_child path _ 0 i fam _ folded, countChildArgs_fold, Nat.zero_add]
 
-/-- Addressing a scalar leaves the existing ordinary printer's source argument unchanged.
-This is the scalar source-position step of typed-print erasure (exact-codecs, R8). -/
+/-- Addressing leaves a scalar argument of the plain print unchanged. -/
 theorem atAddress_fold_leaf (alg : EffAlgebra Op TCarrier) (sig : Signature Op)
     (path : List Nat) (args : List (ArgF Op (EffSelfCarrier Op))) (i : Nat)
     (source : ArgF Op (EffSelfCarrier Op))
@@ -1989,51 +1811,12 @@ theorem atAddress_fold_leaf (alg : EffAlgebra Op TCarrier) (sig : Signature Op)
 
 end Effect4.Codegen.Templates
 
-namespace Effect4.Codegen
-
-open TypeScript Effect4.Program Template Templates
-
-variable {Op : Type}
-
-/-- The matched-hole adapter fixes each actually printed ordinary source scalar.
-This is the scalar argument-transport step of typed-print erasure (exact-codecs, R8). -/
-theorem eraseCaptureValue_printLeaf (sig : Signature Op) (row : Templates.Row)
-    (sorts : List ArgSort) (n : Nat) (σ : Subst)
-    (child : EffFam → Nat → (y : Expr) → (i : Nat) → (i, .expr y) ∈ σ → Expr)
-    (children : EffFam → Nat → (ys : List Expr) → (i : Nat) → (i, .exprs ys) ∈ σ → List Expr)
-    (block : Nat → (ss : List TypeScript.Stmt) → (i : Nat) → (i, .stmts ss) ∈ σ → List TypeScript.Stmt)
-    (i : Nat) (source : ArgF Op (EffSelfCarrier Op))
-    (leaf : ∀ fam value, source ≠ .child fam value)
-    (sort : sorts[i]? = some (argSortOf source))
-    (value : Option Arg)
-    (printed : printArg sig (argDepth row.fam (argSortOf source) n (row.out.levelAt i))
-      (ArgF.fold (printAlg sig) source) = .ok value)
-    (matched : ∀ a, value = some a → i ∈ row.out.holes → lookup σ i = some a) :
-    value.map (eraseCaptureValue row sorts n σ child children block i) = value := by
-  cases value with
-  | none => rfl
-  | some capture =>
-    simp only [Option.map_some]
-    by_cases hole : i ∈ row.out.holes
-    · have found := matched capture rfl hole
-      have member := mem_of_lookup found
-      rw [eraseCaptureValue_at row sorts n σ child children block hole found member,
-        eraseCapture_printLeaf sig row sorts n σ child children block i source leaf sort
-          capture member printed]
-    · simp only [eraseCaptureValue, List.contains_eq_mem, hole, decide_false,
-        Bool.false_eq_true, ↓reduceIte]
-
-end Effect4.Codegen
-
 /-!
-# Typed row shape support
+# Head ownership of a typed row call
 
-Placement: exact-codecs, R8; helper of the typed-print erasure claim.
-Consumer: the structural typed-printer lift's rowCall branch.
-Reach: successful Templates.printPerformAt, at any annotation and any eraser depth.
-The existing LawfulSpelling premise separates row spellings from reserved program heads.
-This helper adds no term-helper hygiene premise and proves no target execution.
-The helpers serve row-call separation before inserted arguments erase.
+A successful row call is headed by no name, or by its row's spelling, at any annotation.
+`LawfulSpelling` separates row spellings from reserved program heads. The `typedPerform_*` laws
+use this for row separation.
 -/
 
 namespace Effect4.Codegen.TypedRowShapeSupport
@@ -2133,7 +1916,7 @@ theorem printPerformAt_exprHead {n : Nat} {op : Op} {r : Term} {annotation : Opt
       · rw [hsame]
         exact printPerform_head hplain
 
-/-- Reserved skeletons cannot claim an annotated row call at any matching depth. -/
+/-- A reserved skeleton cannot take an annotated row call at any matching depth. -/
 theorem printPerformAt_no_reserved (hl : LawfulSpelling sig spell) {n : Nat} {op : Op}
     {r : Term} {annotation : Option (List Ty)} {x : Expr}
     (hp : Templates.printPerformAt sig n op r annotation = .ok x)
@@ -2147,8 +1930,8 @@ theorem printPerformAt_no_reserved (hl : LawfulSpelling sig spell) {n : Nat} {op
     · cases h2
     · exact absurd (Option.some.inj h2 ▸ hres) (hl.spelling_not_reserved op)
 
-/-- A typed row call in the domain names no definition that takes programs (slice HO-3b): its
-head is its row's spelling, or no name at all. -/
+/-- A typed row call in the domain names no definition that takes programs: its head is its
+row's spelling, or no name at all. -/
 theorem printPerformAt_invoke_none (hl : LawfulSpelling sig spell) {n : Nat} {op : Op}
     {r : Term} {annotation : Option (List Ty)} {x : Expr}
     (hp : Templates.printPerformAt sig n op r annotation = .ok x) (hd : sig.dom op = true)
@@ -2200,197 +1983,7 @@ theorem eraseNode_of_genericHead_not_reserved {x : Expr}
   all_goals aesop (add norm simp [List.contains_eq_mem, decide_eq_true_eq, Bool.and_eq_true],
     safe forward [tagReserved, fiberReserved, pairReserved, forkReserved, listReserved])
 
-/-- A successful typed row keeps every node-level argument at every eraser depth.
-This follows from actual row spelling ownership and the existing reserved-head separation. -/
-theorem eraseNode_printPerformAt (hl : LawfulSpelling sig spell) {n : Nat} {op : Op}
-    {r : Term} {annotation : Option (List Ty)} {x : Expr}
-    (hp : Templates.printPerformAt sig n op r annotation = .ok x) (d : Nat) :
-    EraseTermTypes.eraseNode d x = x := by
-  have hs := printPerformAt_rowHeadOwned hp
-  apply eraseNode_of_genericHead_not_reserved
-  · intro name args heq
-    rw [hs.1 name args heq]
-    exact hl.spelling_not_reserved op
-  intro name types args heq
-  rw [hs.2 name types args heq]
-  exact hl.spelling_not_reserved op
-
-/-- The action-family eraser refuses a row image without inspecting its children.
-The structural lift uses this at the transparent eff-to-action row. -/
-theorem eraseT_action_none_of_printPerformAt (hl : LawfulSpelling sig spell) {n : Nat} {op : Op}
-    {r : Term} {annotation : Option (List Ty)} {x : Expr}
-    (hp : Templates.printPerformAt sig n op r annotation = .ok x) (d : Nat) :
-    eraseT classes sig spell .action d x = none := by
-  rw [eraseT, eraseNode_printPerformAt hl hp d, List.findSome?_eq_none_iff]
-  intro row hmem
-  have hshape := table_fact table_actionHeaded hmem
-  simp only [actionRowHeaded, bne_iff_ne, ne_eq, Bool.or_eq_true] at hshape
-  rcases hshape with hfam | hshape
-  · exact eraseExprRow_none_of_fam hfam
-  · split at hshape
-    · rename_i t hout
-      simp only [Bool.and_eq_true, Option.any_eq_true] at hshape
-      obtain ⟨_, h, hh, hres⟩ := hshape
-      exact eraseExprRow_none_of_nomatch hout
-        (printPerformAt_no_reserved hl hp d t h hh (List.mem_of_elem_eq_true hres))
-    · rename_i name hout
-      exact eraseExprRow_none_of_refuse hout
-    · cases hshape
-
 end Effect4.Codegen.TypedRowShapeSupport
-
-namespace Effect4.Codegen
-
-open TypeScript Effect4.Program Template Templates
-
-variable {Op : Type}
-
-set_option maxHeartbeats 2000000 in
-
-/-- Source positions supply the actual scalar and recursive-child laws for argument transport.
-This serves typed-print erasure (exact-codecs, R8), at the generic template row.
-The hole premise comes from the existing table's completeness law. -/
-theorem source_printArgs_transport (classes : Classes.Classes) (sig : Signature Op)
-    (ann : List Nat → Option (List Ty)) (path : List Nat)
-    (row : Templates.Row) (n : Nat) (args : List (ArgF Op (EffSelfCarrier Op)))
-    (σ : Subst)
-    (child : EffFam → Nat → (y : Expr) → (i : Nat) → (i, .expr y) ∈ σ → Expr)
-    (children : EffFam → Nat → (ys : List Expr) → (i : Nat) → (i, .exprs ys) ∈ σ → List Expr)
-    (block : Nat → (ss : List TypeScript.Stmt) → (i : Nat) → (i, .stmts ss) ∈ σ → List TypeScript.Stmt)
-    (τ : Subst)
-    (printed : printArgs sig row.fam n row.out
-      (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0) 0 = .ok τ)
-    (matched : ∀ i ∈ row.out.holes, lookup σ i = lookup τ i)
-    (readable : argsReadable classes sig row.fam n row.out (rowDaemon row)
-      (args.map (ArgF.fold (readableAlg classes sig))) 0 = true)
-    (holes : ∀ i fam source, args[i]? = some (.child fam source) → i ∈ row.out.holes)
-    (recursive : ∀ i fam source, args[i]? = some (.child fam source) →
-      ∀ capture (member : (i, capture) ∈ σ),
-      let depth := argDepth row.fam (.child fam) n (row.out.levelAt i)
-      ReadableAt classes sig fam source depth →
-      TypedPrintsTo sig ann (path ++ [(args.take i).countP isChildArg]) depth fam source capture →
-      PrintsTo sig depth fam source
-        (eraseCapture row (args.map argSortOf) n σ child children block ⟨(i, capture), member⟩)) :
-    ∀ k ta pa,
-      (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0)[k]? = some ta →
-      (args.map (ArgF.fold (printAlg sig)))[k]? = some pa → ∀ value,
-      printArg sig (argDepth row.fam (argSortOf ta) n (row.out.levelAt k)) ta = .ok value →
-      printArg sig (argDepth row.fam (argSortOf pa) n (row.out.levelAt k)) pa =
-        .ok (value.map (eraseCaptureValue row (args.map argSortOf) n σ child children block k)) := by
-  intro k ta pa ht hp value hv
-  rw [List.getElem?_map] at hp
-  obtain ⟨source, hsource, rfl⟩ := Option.map_eq_some_iff.mp hp
-  have value_at := (printArgs_lookup _ 0 τ printed).1 k ta ht
-  simp only [Nat.zero_add] at value_at
-  have lookup_value : lookup τ k = value := Except.ok.inj (value_at.symm.trans hv)
-  have source_sort : (args.map argSortOf)[k]? = some (argSortOf source) := by
-    simp only [List.getElem?_map, hsource, Option.map_some]
-  have scalar : ∀ s : ArgF Op (EffSelfCarrier Op), args[k]? = some s →
-      (∀ fam child, s ≠ .child fam child) →
-      printArg sig (argDepth row.fam (argSortOf (ArgF.fold (printAlg sig) s)) n
-        (row.out.levelAt k)) (ArgF.fold (printAlg sig) s) =
-        .ok (value.map (eraseCaptureValue row (args.map argSortOf) n σ child children block k)) := by
-    intro s hs leaf
-    have typed_at := atAddress_fold_leaf (typedAlg sig ann) sig path args k s leaf hs
-    have typed_eq := Option.some.inj (ht.symm.trans typed_at)
-    have hprint := hv
-    rw [typed_eq, argSortOf_fold] at hprint
-    have hsort : (args.map argSortOf)[k]? = some (argSortOf s) := by
-      simp only [List.getElem?_map, hs, Option.map_some]
-    rw [argSortOf_fold,
-      eraseCaptureValue_printLeaf sig row (args.map argSortOf) n σ child children block
-        k s leaf hsort value hprint (fun a eq hole =>
-          (matched k hole).trans (lookup_value.trans eq))]
-    exact hprint
-  cases source with
-  | child fam source =>
-    have typed_at := atAddress_fold_child (typedAlg sig ann) path args k fam source hsource
-    have typed_eq := Option.some.inj (ht.symm.trans typed_at)
-    subst ta
-    simp only [ArgF.fold, argSortOf] at hv ⊢
-    cases value with
-    | none =>
-      have stmt : fam = .stmt := by
-        cases fam <;> aesop (add norm simp [printArg, bind, Except.bind, pure, Except.pure])
-      subst fam
-      rfl
-    | some capture =>
-      have hole := holes k fam source hsource
-      have found : lookup σ k = some capture := (matched k hole).trans lookup_value
-      have member := mem_of_lookup found
-      have domain := argsReadable_at (args.map (ArgF.fold (readableAlg classes sig)))
-        0 k (ArgF.fold (readableAlg classes sig) (.child fam source)) readable
-        (by simp only [List.getElem?_map, hsource, Option.map_some])
-      simp only [argSortOf, Nat.zero_add] at domain
-      have plain := recursive k fam source hsource capture member
-        (readableAt_of_argReadable domain) (typedPrintsTo_of_printArg hv)
-      have plainPrinted := printArg_child sig _ fam source _ plain
-      rw [Option.map_some, eraseCaptureValue_at row (args.map argSortOf) n σ
-        child children block hole found member]
-      exact plainPrinted
-  | _ =>
-    exact scalar _ hsource (fun fam child eq => by cases eq)
-
-end Effect4.Codegen
-
-namespace Effect4.Codegen
-
-open TypeScript Effect4.Program Template Templates
-
-variable {Op : Type}
-
-/-- A classifier supplies scalar values, never a recursive source child.
-This serves the source-capture bridge of typed-print erasure (exact-codecs, R8). -/
-theorem supplied_ne_child (row : Templates.Row) (i : Nat) (fam : EffFam)
-    (source : EffSelfCarrier Op fam) :
-    row.supplied (Op := Op) (R := EffSelfCarrier Op) i ≠ some (.child fam source) := by
-  intro h
-  unfold Templates.Row.supplied at h
-  obtain ⟨p, _, hp⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨j, pattern⟩ := p
-  cases pattern with
-  | is value => cases value <;> cases hp
-  | _ => cases hp
-
-theorem supplied_child_isSome_false {row : Templates.Row} {fam : EffFam} {ctor : String}
-    {args : List (ArgF Op (EffSelfCarrier Op))} (selected : row.selects fam ctor args = true)
-    (i : Nat) (childFam : EffFam) (source : EffSelfCarrier Op childFam)
-    (member : args[i]? = some (.child childFam source)) :
-    (row.supplied (Op := Op) (R := EffSelfCarrier Op) i).isSome = false := by
-  cases supplied : row.supplied i with
-  | none => rfl
-  | some value =>
-    have eq := supplied_eq_of_selects row selected i (.child childFam source) member value supplied
-    subst value
-    exact False.elim (supplied_ne_child row i childFam source supplied)
-
-/-- The existing complete expression template captures every recursive source child.
-This discharges the hole premise of source argument transport (exact-codecs, R8). -/
-theorem source_child_hole {row : Templates.Row} (inTable : row ∈ Templates.table)
-    {fam : EffFam} {ctor : String} {args : List (ArgF Op (EffSelfCarrier Op))}
-    (selected : row.selects fam ctor args = true)
-    (sorts : argSorts row.fam row.ctor = some (args.map argSortOf))
-    {t : Tpl} (output : row.out = .tpl t)
-    (i : Nat) (childFam : EffFam) (source : EffSelfCarrier Op childFam)
-    (member : args[i]? = some (.child childFam source)) : i ∈ row.out.holes := by
-  exact hole_of_not_supplied inTable output sorts i
-    (by rw [List.length_map]; exact (List.getElem?_eq_some_iff.mp member).1)
-    (supplied_child_isSome_false selected i childFam source member)
-
-/-- The existing complete statement template captures every recursive source child.
-This discharges the statement argument transport premise (exact-codecs, R8). -/
-theorem source_child_hole_stmt {row : Templates.Row} (inTable : row ∈ Templates.table)
-    {fam : EffFam} {ctor : String} {args : List (ArgF Op (EffSelfCarrier Op))}
-    (selected : row.selects fam ctor args = true)
-    (sorts : argSorts row.fam row.ctor = some (args.map argSortOf))
-    {t : StmtTpl} (output : row.out = .stmt t)
-    (i : Nat) (childFam : EffFam) (source : EffSelfCarrier Op childFam)
-    (member : args[i]? = some (.child childFam source)) : i ∈ row.out.holes := by
-  exact hole_of_not_supplied_stmt inTable output sorts i
-    (by rw [List.length_map]; exact (List.getElem?_eq_some_iff.mp member).1)
-    (supplied_child_isSome_false selected i childFam source member)
-
-end Effect4.Codegen
 
 namespace Effect4.Codegen
 
@@ -2399,8 +1992,8 @@ open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op}
 
-/-- Every successful raw row annotation erases to its ordinary complete call.
-This serves the row branch of typed-print erasure (exact-codecs, R8), under the old readable premises. -/
+/-- Every successful row annotation erases to the plain call, under the `Readable` and
+`LawfulSpelling` premises. `eraseExprRow_typedPerform` uses it. -/
 theorem eraseRowJoin_printPerformAt_total (hl : LawfulSpelling sig spell) {n : Nat} {op : Op}
     {r : Term} (hd : sig.dom op = true)
     (hreq : requestReadable (sig.rowOf op) n r = true) (hc : r.covers classes = true)
@@ -2423,129 +2016,11 @@ theorem eraseRowJoin_printPerformAt_total (hl : LawfulSpelling sig spell) {n : N
     | cons ty tys =>
       exact ⟨_, eraseRowJoin_printPerformAt hl hd hreq hc hu htypes hterm printed, rfl⟩
 
-/-- The row template erases a raw typed operation with its actual complete-call reader.
-The source/table lift supplies first-match separation; no callback agreement is assumed here. -/
-theorem eraseExprRow_printPerformAt (hl : LawfulSpelling sig spell) {n : Nat} {op : Op}
-    {r : Term} (hd : sig.dom op = true)
-    (hreq : requestReadable (sig.rowOf op) n r = true) (hc : r.covers classes = true)
-    (hu : r.unannotated = true)
-    (htypes : typeArgsReadable (sig.rowOf op) (sig.typeArgsOf op) = true)
-    (hterm : termReadable classes n (sig.rowOf op) ((sig.termOf op).map (·.term)) = true)
-    {annotation : Option (List Ty)} {typed : Expr}
-    (printed : Templates.printPerformAt sig n op r annotation = .ok typed)
-    (row : Templates.Row) (family : row.fam = .eff) (output : row.out = .rowCall)
-    (child : EffFam → Nat → (y : Expr) → sizeOf y < sizeOf typed → Expr)
-    (children : EffFam → Nat → (ys : List Expr) → sizeOf ys < sizeOf typed → List Expr)
-    (block : Nat → (ss : List TypeScript.Stmt) → sizeOf ss < sizeOf typed → List TypeScript.Stmt)
-    (same : (fam' : EffFam) → famRank fam' < famRank .eff → Nat → Option Expr) :
-    ∃ plain, printPerform sig n op r = .ok plain ∧
-      eraseExprRow classes sig spell .eff n typed row child children block same = some plain := by
-  obtain ⟨plain, ordinary, erased⟩ :=
-    eraseRowJoin_printPerformAt_total hl hd hreq hc hu htypes hterm printed
-  refine ⟨plain, ordinary, ?_⟩
-  simp only [eraseExprRow, family, output, ↓reduceIte,
-    eraseRowChildren_printPerformAt sig n op r _ printed, erased,
-    readPerform_printPerform hl hd hreq hc hu htypes hterm ordinary]
-
 end Effect4.Codegen
 
 /-!
-The expression-list step of typed-print erasure, exact-codecs and R8.
-The existing printer's two child slots supply the addresses.
-The source list is folded by the generated algebra, not a second program traversal.
-This file expects the checked TypedPrintsTo definition in Laws.Codegen.PrintTyped.
--/
-namespace Effect4.Codegen
-open TypeScript Effect4.Program Template Templates
-variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
-  {spell : String → List RowArg → Option Op} {ann : List Nat → Option (List Ty)}
-
-/-- The generated typed spine has two children, at indices zero and one.
-The tail extends the source address; it does not reuse the head's address. -/
-theorem typed_effs_cons (e : Eff Op) (es : Effs Op) (path : List Nat) (n : Nat) :
-    cata_effs (typedAlg sig ann) (.cons e es) path n =
-      (cata_eff (typedAlg sig ann) e (path ++ [0]) n).bind fun y =>
-        (cata_effs (typedAlg sig ann) es (path ++ [1]) n).bind fun ys => .ok (y :: ys) := rfl
-
-theorem typed_layers_cons (e : LayerTerm Op) (es : LayerTerms Op) (path : List Nat) (n : Nat) :
-    cata_layers (typedAlg sig ann) (.cons e es) path n =
-      (cata_layer (typedAlg sig ann) e (path ++ [0]) n).bind fun y =>
-        (cata_layers (typedAlg sig ann) es (path ++ [1]) n).bind fun ys => .ok (y :: ys) := rfl
-
-/-- Reconstruct a typed expression-list image from the smaller expression and list images.
-Its consumer is the well-founded family erasure theorem. -/
-theorem eraseSpine_print_step {m : Nat}
-    (hexpr : ∀ fam path n (e : EffSelfCarrier Op fam) (y : Expr), sizeOf y < m →
-      ReadableAt classes sig fam e n → TypedPrintsTo sig ann path n fam e (.expr y) →
-      ∃ plain, eraseT classes sig spell fam n y = some plain ∧ PrintsTo sig n fam e (.expr plain))
-    (hlist : ∀ fam path n (e : EffSelfCarrier Op fam) (ys : List Expr), sizeOf ys < m →
-      ReadableAt classes sig fam e n → TypedPrintsTo sig ann path n fam e (.exprs ys) →
-      PrintsTo sig n fam e (.exprs (eraseSpine classes sig spell fam n ys))) :
-    ∀ fam path n (e : EffSelfCarrier Op fam) (xs : List Expr), sizeOf xs ≤ m →
-      ReadableAt classes sig fam e n → TypedPrintsTo sig ann path n fam e (.exprs xs) →
-      PrintsTo sig n fam e (.exprs (eraseSpine classes sig spell fam n xs))
-  | .effs, path, n, e, xs, hx, hr, hp => by
-    cases e with
-    | nil =>
-      simp only [TypedPrintsTo] at hp
-      cases hp
-      rw [eraseSpine]
-      rfl
-    | cons e es =>
-      simp only [TypedPrintsTo, typed_effs_cons] at hp
-      obtain ⟨y, hy, hp⟩ := bind_eq_ok.mp hp
-      obtain ⟨rest, hrest, hxs⟩ := bind_eq_ok.mp hp
-      cases hxs
-      obtain ⟨d, hd⟩ := hr
-      simp only [cataFam, dom_effs_cons, Option.bind_eq_some_iff] at hd
-      obtain ⟨d1, hd1, d2, hd2, _⟩ := hd
-      have hsz : sizeOf (y :: rest) = 1 + sizeOf y + sizeOf rest := List.cons.sizeOf_spec y rest
-      obtain ⟨plain, herase, hplain⟩ := hexpr .eff (path ++ [0]) n e y (by omega) ⟨d1, hd1⟩ hy
-      have htail := hlist .effs (path ++ [1]) n es rest (by omega) ⟨d2, hd2⟩ hrest
-      simp only [PrintsTo] at hplain htail ⊢
-      rw [eraseSpine]
-      change cata_effs (printAlg sig) (.cons e es) n = .ok
-        ((eraseT classes sig spell .eff n y).getD y :: eraseSpine classes sig spell .effs n rest)
-      rw [herase]
-      simp only [Option.getD_some, cata_effs_cons, hplain, htail, ok_bind]
-      rfl
-  | .layers, path, n, e, xs, hx, hr, hp => by
-    cases e with
-    | nil =>
-      simp only [TypedPrintsTo] at hp
-      cases hp
-      rw [eraseSpine]
-      rfl
-    | cons e es =>
-      simp only [TypedPrintsTo, typed_layers_cons] at hp
-      obtain ⟨y, hy, hp⟩ := bind_eq_ok.mp hp
-      obtain ⟨rest, hrest, hxs⟩ := bind_eq_ok.mp hp
-      cases hxs
-      obtain ⟨d, hd⟩ := hr
-      simp only [cataFam, dom_layers_cons, Option.bind_eq_some_iff] at hd
-      obtain ⟨d1, hd1, d2, hd2, _⟩ := hd
-      have hsz : sizeOf (y :: rest) = 1 + sizeOf y + sizeOf rest := List.cons.sizeOf_spec y rest
-      obtain ⟨plain, herase, hplain⟩ := hexpr .layer (path ++ [0]) n e y (by omega) ⟨d1, hd1⟩ hy
-      have htail := hlist .layers (path ++ [1]) n es rest (by omega) ⟨d2, hd2⟩ hrest
-      simp only [PrintsTo] at hplain htail ⊢
-      rw [eraseSpine]
-      change cata_layers (printAlg sig) (.cons e es) n = .ok
-        ((eraseT classes sig spell .layer n y).getD y :: eraseSpine classes sig spell .layers n rest)
-      rw [herase]
-      simp only [Option.getD_some, cata_layers_cons, hplain, htail, ok_bind]
-      rfl
-  | .eff, _, _, _, _, _, _, hp => by simp only [TypedPrintsTo] at hp
-  | .action, _, _, _, _, _, _, hp => by simp only [TypedPrintsTo] at hp
-  | .layer, _, _, _, _, _, _, hp => by simp only [TypedPrintsTo] at hp
-  | .stmt, _, _, _, _, _, _, hp => by simp only [TypedPrintsTo] at hp
-  | .stmts, _, _, _, _, _, _, hp => by simp only [TypedPrintsTo] at hp
-
-end Effect4.Codegen
-
-/-!
-Addressing preserves the template classifier and the number of source arguments.
-These helpers serve the expression and statement steps of typed-print erasure,
-under exact-codecs and R8. They change no syntax or admission judgment.
+Addressing keeps the row classifier's answer and the number of arguments. The expression and
+statement steps use these laws.
 -/
 set_option autoImplicit false
 
@@ -2591,13 +2066,8 @@ theorem length_atAddress (path : List Nat) (args : List (ArgF Op TCarrier)) (j :
 
 end Effect4.Codegen.Templates
 
-/-!
-The selected statement row reconstructs its ordinary printed syntax after erasure.
-This is a helper of typed-print erasure, exact-codecs and R8. Its consumer is
-eraseStmts_print_step. The callbacks are the smaller-target induction hypotheses.
-Readable syntax and the actual typed printer result remain explicit premises.
-No TypeScript typing or runtime observation is asserted.
--/
+/-! No earlier statement template takes a later template's printed statement.
+`eraseSiteStmt_print` uses this. -/
 set_option autoImplicit false
 namespace Effect4.Codegen
 open TypeScript Effect4.Program Template Templates
@@ -2637,268 +2107,16 @@ theorem eraseStmtRow_earlier_none {n : Nat} {s : TypeScript.Stmt}
       | _ => rfl
     · rfl
 
-set_option maxHeartbeats 2000000 in
-/-- The statement template erases through its actual selected row and source captures.
-The complete family theorem supplies only its smaller-target recursive callbacks. -/
-theorem eraseStmt_print
-    {path : List Nat} {n : Nat} {st : Program.Stmt Op} {s : TypeScript.Stmt} {declared : Nat}
-    (hchild : ∀ path fam d (source : EffSelfCarrier Op fam) y,
-      sizeOf y < sizeOf s → ReadableAt classes sig fam source d →
-      TypedPrintsTo sig ann path d fam source (.expr y) →
-      PrintsTo sig d fam source (.expr ((eraseT classes sig spell fam d y).getD y)))
-    (hchildren : ∀ path fam d (source : EffSelfCarrier Op fam) ys,
-      sizeOf ys < sizeOf s → ReadableAt classes sig fam source d →
-      TypedPrintsTo sig ann path d fam source (.exprs ys) →
-      PrintsTo sig d fam source (.exprs (eraseSpine classes sig spell fam d ys)))
-    (hblock : ∀ path d (source : Stmts Op) ss,
-      sizeOf ss < sizeOf s → ReadableAt classes sig .stmts source d →
-      TypedPrintsTo sig ann path d .stmts source (.stmts ss) →
-      PrintsTo sig d .stmts source (.stmts (eraseStmts classes sig spell d ss)))
-    (printed : cata_stmt (typedAlg sig ann) st path n = .ok (s, declared))
-    (readable : ReadableAt classes sig .stmt st n) :
-    ∃ plain,
-      (Templates.table.findSome? fun row => eraseStmtRow n s row
-        (fun fam d y _ => (eraseT classes sig spell fam d y).getD y)
-        (fun fam d ys _ => eraseSpine classes sig spell fam d ys)
-        (fun d body _ => eraseStmts classes sig spell d body)) = some (plain, declared) ∧
-      cata_stmt (printAlg sig) st n = .ok (plain, declared) := by
-  obtain ⟨ctor, args, hview⟩ : ∃ ctor args, view .stmt st = (ctor, args) := ⟨_, _, rfl⟩
-  have hbuild : build .stmt ctor args = some st := by
-    have h := build_view .stmt st
-    rwa [hview] at h
-  have hsorts : argSorts .stmt ctor = some (args.map argSortOf) := by
-    have h := argSorts_view .stmt st
-    rwa [hview] at h
-  have hp : tableLayer sig .stmt ctor
-      (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0) n = .ok (s, declared) := by
-    have h := congrFun (congrFun (typed_cata_build sig ann .stmt ctor args st hbuild) path) n
-    change cata_stmt (typedAlg sig ann) st path n =
-      tableLayer sig .stmt ctor (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0) n at h
-    exact h.symm.trans printed
-  obtain ⟨d, hd⟩ := readable
-  change cata_stmt (readableAlg classes sig) st n = some d at hd
-  have hdom : domLayer classes sig .stmt ctor
-      (args.map (ArgF.fold (readableAlg classes sig))) n = some d := by
-    have h := cata_build (domLayer classes sig) .stmt ctor args st hbuild
-    simp only [cataFam] at h
-    rw [show readableAlg classes sig = EffAlgebra.ofLayer (domLayer classes sig) from rfl, h] at hd
-    exact hd
-  obtain ⟨row, t, τ, hfind, hout, hτ, hinst, rfl⟩ := stmtPrint_inv hp
-  have hfindSource : Templates.table.find? (fun r => r.selects .stmt ctor args) = some row := by
-    simpa only [selects_atAddress, selects_fold] using hfind
-  obtain ⟨row', t', hfind', hout', hr, hddecl⟩ := stmtDom_inv hdom
-  have hfindSource' : Templates.table.find? (fun r => r.selects .stmt ctor args) = some row' := by
-    simpa only [selects_fold] using hfind'
-  have heq : row' = row := Option.some.inj (hfindSource'.symm.trans hfindSource)
-  subst row'
-  have hteq := RowOut.stmt.inj (hout'.symm.trans hout)
-  subst t'
-  subst d
-  have hselected : row.selects .stmt ctor args = true := by
-    have h := List.find?_some hfindSource
-    exact h
-  obtain ⟨hfamily, hctor⟩ := selects_fam_ctor hselected
-  have hsortsRow : argSorts row.fam row.ctor = some (args.map argSortOf) := by
-    rw [hfamily, hctor]
-    exact hsorts
-  have hsortsCtor : argSorts .stmt row.ctor = some (args.map argSortOf) := by
-    rw [hctor]
-    exact hsorts
-  have hmem := List.mem_of_find?_eq_some hfindSource
-  obtain ⟨k, hk, _, _⟩ := find?_index _ Templates.table row hfindSource
-  obtain ⟨σ, hσ, hagree⟩ := matchStmt_of_instStmt n τ t s hinst
-  let child := fun fam d y (_ : sizeOf y < sizeOf s) => (eraseT classes sig spell fam d y).getD y
-  let children := fun fam d ys (_ : sizeOf ys < sizeOf s) => eraseSpine classes sig spell fam d ys
-  let block := fun d ss (_ : sizeOf ss < sizeOf s) => eraseStmts classes sig spell d ss
-  let child' := fun fam d y i (hy : (i, .expr y) ∈ σ) =>
-    child fam d y (matchStmt_below n t s σ hσ (i, .expr y) hy)
-  let children' := fun fam d ys i (hy : (i, .exprs ys) ∈ σ) =>
-    children fam d ys (matchStmt_below n t s σ hσ (i, .exprs ys) hy)
-  let block' := fun d ss i (hy : (i, .stmts ss) ∈ σ) =>
-    block d ss (matchStmt_below n t s σ hσ (i, .stmts ss) hy)
-  have hτrow : printArgs sig row.fam n row.out
-      (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0) 0 = .ok τ := by
-    rw [hfamily, hout]
-    exact hτ
-  have hrrow : argsReadable classes sig row.fam n row.out (rowDaemon row)
-      (args.map (ArgF.fold (readableAlg classes sig))) 0 = true := by
-    rw [hfamily, hout]
-    exact hr
-  have hmatched : ∀ i ∈ row.out.holes, lookup σ i = lookup τ i := by
-    intro i hi
-    exact hagree i (by rwa [hout] at hi)
-  have recursive : ∀ i fam source, args[i]? = some (.child fam source) →
-      ∀ capture (member : (i, capture) ∈ σ),
-      let depth := argDepth row.fam (.child fam) n (row.out.levelAt i)
-      ReadableAt classes sig fam source depth →
-      TypedPrintsTo sig ann (path ++ [(args.take i).countP isChildArg]) depth fam source capture →
-      PrintsTo sig depth fam source
-        (eraseCapture row (args.map argSortOf) n σ child' children' block' ⟨(i, capture), member⟩) := by
-    intro i fam source hsource capture member depth hread htyped
-    have hslot : (args.map argSortOf)[i]? = some (.child fam) := by
-      simp only [List.getElem?_map, hsource, Option.map_some, argSortOf]
-    cases capture with
-    | expr y =>
-      simpa only [eraseCapture, hslot, Option.getD_some, child'] using
-        hchild _ fam depth source y (matchStmt_below n t s σ hσ (i, .expr y) member) hread htyped
-    | exprs ys =>
-      simpa only [eraseCapture, hslot, Option.getD_some, children'] using
-        hchildren _ fam depth source ys (matchStmt_below n t s σ hσ (i, .exprs ys) member) hread htyped
-    | stmts ss =>
-      have hfam : fam = .stmts := by
-        cases fam <;> simp only [TypedPrintsTo] at htyped ⊢
-      subst fam
-      simpa only [eraseCapture, hslot, Option.getD_some, block'] using
-        hblock _ depth source ss (matchStmt_below n t s σ hσ (i, .stmts ss) member) hread htyped
-    | _ => cases fam <;> cases htyped
-  obtain ⟨υ, hυ, erasedAgree⟩ := eraseCaptures_printArgs sig row (args.map argSortOf) n σ
-    child' children' block'
-    (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0)
-    (args.map (ArgF.fold (printAlg sig)))
-    (by simp only [length_atAddress, List.length_map]) τ hτrow
-    (fun i hi => holesStmt_of_instStmt n τ t s hinst i (by rwa [hout] at hi))
-    hmatched
-    (source_printArgs_transport classes sig ann path row n args σ child' children' block' τ hτrow
-      hmatched hrrow (source_child_hole_stmt hmem hselected hsortsRow hout) recursive)
-  obtain ⟨plain, hplain⟩ := prints_upTo (classes := classes) (sig := sig)
-    (cataFam sizeAlg .stmt st) .stmt st n t.declares (Nat.le_refl _) hd
-  have hplainLayer : tableLayer sig .stmt ctor (args.map (ArgF.fold (printAlg sig))) n =
-      .ok (plain, t.declares) := by
-    have h := cata_build (tableLayer sig) .stmt ctor args st hbuild
-    simp only [cataFam] at h
-    rw [show printAlg sig = EffAlgebra.ofLayer (tableLayer sig) from rfl, h] at hplain
-    exact hplain
-  obtain ⟨plainRow, plainTpl, τplain, hfindPlain, houtPlain, hτplain, hinstPlain, _⟩ :=
-    stmtPrint_inv hplainLayer
-  have hfindPlainSource : Templates.table.find? (fun r => r.selects .stmt ctor args) = some plainRow := by
-    simpa only [selects_fold] using hfindPlain
-  have heqPlain : plainRow = row := Option.some.inj (hfindPlainSource.symm.trans hfindSource)
-  subst plainRow
-  have htplPlain := RowOut.stmt.inj (houtPlain.symm.trans hout)
-  subst plainTpl
-  rw [hfamily, hout] at hυ
-  have hυeq : υ = τplain := Except.ok.inj (hυ.symm.trans hτplain)
-  subst υ
-  refine ⟨plain, ?_, hplain⟩
-  refine findSome?_of_index _ _ k row (plain, t.declares) ?_ hk ?_
-  · intro j hj rj hrj
-    rcases apart_of_lt hrj hk hj with hne | hapart
-    · have hn : rj.fam ≠ .stmt := by rwa [hfamily] at hne
-      unfold eraseStmtRow
-      simp only [hn, ↓reduceIte]
-    · exact eraseStmtRow_earlier_none child children block hapart hout hinst
-  · exact eraseStmtRow_inst n s row child children block hfamily hout hsortsCtor hσ hinstPlain
-      (fun i hi => erasedAgree i (by rwa [hout]))
-
 end Effect4.Codegen
 
 /-!
-The statement-list step of typed-print erasure, exact-codecs and R8.
-The selected row preserves its declared count. The existing reader law checks that count
-against the source environment transition; the tail uses the same depth and source address.
--/
-set_option autoImplicit false
-namespace Effect4.Codegen
-open TypeScript Effect4.Program Template Templates
-variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
-  {spell : String → List RowArg → Option Op} {ann : List Nat → Option (List Ty)}
-
-/-- The generated statement spine passes the head's declared count to its tail. -/
-theorem typed_stmts_cons (st : Program.Stmt Op) (ss : Stmts Op) (path : List Nat) (n : Nat) :
-    cata_stmts (typedAlg sig ann) (.cons st ss) path n =
-      (cata_stmt (typedAlg sig ann) st (path ++ [0]) n).bind fun head =>
-        (cata_stmts (typedAlg sig ann) ss (path ++ [1]) (n + head.2)).bind fun tail =>
-          .ok (head.1 :: tail) := rfl
-
-/-- Reconstruct the statement spine from its selected statement row and its smaller tail.
-Its consumer is the well-founded family erasure theorem. -/
-theorem eraseStmts_print_step (hl : LawfulSpelling sig spell) {m : Nat}
-    (hstmt : ∀ path n (st : Program.Stmt Op) (s : TypeScript.Stmt) (declared : Nat),
-      sizeOf s < m → ReadableAt classes sig .stmt st n →
-      cata_stmt (typedAlg sig ann) st path n = .ok (s, declared) →
-      ∃ plain,
-        (Templates.table.findSome? fun row => eraseStmtRow n s row
-          (fun fam d y _ => (eraseT classes sig spell fam d y).getD y)
-          (fun fam d ys _ => eraseSpine classes sig spell fam d ys)
-          (fun d body _ => eraseStmts classes sig spell d body)) = some (plain, declared) ∧
-        cata_stmt (printAlg sig) st n = .ok (plain, declared))
-    (htail : ∀ path n (ss : Stmts Op) (tail : List TypeScript.Stmt), sizeOf tail < m →
-      ReadableAt classes sig .stmts ss n → TypedPrintsTo sig ann path n .stmts ss (.stmts tail) →
-      PrintsTo sig n .stmts ss (.stmts (eraseStmts classes sig spell n tail))) :
-    ∀ path n (ss : Stmts Op) (target : List TypeScript.Stmt), sizeOf target ≤ m →
-      ReadableAt classes sig .stmts ss n → TypedPrintsTo sig ann path n .stmts ss (.stmts target) →
-      PrintsTo sig n .stmts ss (.stmts (eraseStmts classes sig spell n target))
-  | path, n, ss, target, hx, hr, hp => by
-    cases ss with
-    | nil =>
-      simp only [TypedPrintsTo] at hp
-      cases hp
-      rw [eraseStmts]
-      rfl
-    | cons st ss =>
-      simp only [TypedPrintsTo, typed_stmts_cons] at hp
-      obtain ⟨⟨s, declared⟩, hs, hp⟩ := bind_eq_ok.mp hp
-      obtain ⟨tail, htailPrinted, htarget⟩ := bind_eq_ok.mp hp
-      cases htarget
-      change sizeOf (s :: tail) ≤ m at hx
-      obtain ⟨d, hd⟩ := hr
-      simp only [cataFam, dom_stmts_cons, Option.bind_eq_some_iff] at hd
-      obtain ⟨d1, hd1, d2, hd2, _⟩ := hd
-      have hsize : sizeOf (s :: tail) = 1 + sizeOf s + sizeOf tail := List.cons.sizeOf_spec s tail
-      obtain ⟨plain, hrow, hplain⟩ := hstmt (path ++ [0]) n st s declared (by omega) ⟨d1, hd1⟩ hs
-      have hdecl : d1 = declared :=
-        (readStmt_print (classes := classes) (sig := sig) (spell := spell)
-          (m := sizeOf plain) (fun smaller _ => printsBackUpTo hl smaller)
-          (Nat.le_refl _) hplain hd1).2
-      subst d1
-      have htailPlain := htail (path ++ [1]) (n + declared) ss tail (by omega) ⟨d2, hd2⟩ htailPrinted
-      simp only [PrintsTo] at htailPlain ⊢
-      rw [eraseStmts, hrow]
-      simp only [cata_stmts_cons, hplain, htailPlain, ok_bind]
-      rfl
-
-end Effect4.Codegen
-
-/-!
-The existing table's fixed expression roots are unchanged by node annotation erasure.
-These helpers serve the expression step of typed-print erasure, exact-codecs and R8.
-They assert a finite table property, not a new source admission requirement.
+Properties of the table's fixed expression roots: the node erasure leaves them unchanged. They are
+finite table properties, not a new admission requirement.
 -/
 set_option autoImplicit false
 namespace Effect4.Codegen
 open TypeScript Effect4.Program Template Templates
 variable {Op : Type}
-
-theorem find_perform_row {R : EffFam → Type} (args : List (ArgF Op R)) :
-    Templates.table.find? (fun row => row.selects .eff "perform" args) =
-      some ⟨.eff, "perform", [], .rowCall⟩ := rfl
-
-/-- The typed layer at the invocation's row is the table's layer at addressed arguments: only
-`perform` has a typed print of its own (slice HO-3b). -/
-theorem typedLayer_invokeRow (sig : Signature Op) (ann : List Nat → Option (List Ty))
-    {fam : EffFam} {ctor : String} {args : List (ArgF Op TCarrier)} {row : Templates.Row}
-    (selected : Templates.table.find? (fun r => r.selects fam ctor args) = some row)
-    (output : row.out = .invoke) :
-    typedLayer sig ann fam ctor args = fun path => tableLayer sig fam ctor (atAddress path args 0) := by
-  unfold typedLayer
-  split
-  · have eq := Option.some.inj ((find_perform_row _).symm.trans selected)
-    subst row
-    cases output
-  · rfl
-
-theorem typedLayer_template (sig : Signature Op) (ann : List Nat → Option (List Ty))
-    {fam : EffFam} {ctor : String} {args : List (ArgF Op TCarrier)}
-    {row : Templates.Row} {t : Tpl}
-    (selected : Templates.table.find? (fun r => r.selects fam ctor args) = some row)
-    (output : row.out = .tpl t) :
-    typedLayer sig ann fam ctor args = fun path => tableLayer sig fam ctor (atAddress path args 0) := by
-  unfold typedLayer
-  split
-  · have eq := Option.some.inj ((find_perform_row _).symm.trans selected)
-    subst row
-    cases output
-  · rfl
 
 /-- A head with type arguments applied to arguments: the only shape whose types the node eraser
 removes, besides the `Effect.withFiber` wrapper. -/
@@ -3040,232 +2258,8 @@ theorem eraseNode_of_table_inst {row : Templates.Row} (member : row ∈ Template
     rfl
 end Effect4.Codegen
 
-/-!
-The rigid expression row erases through its actual source captures.
-This helper serves the raw typed-print erasure law, exact-codecs and R8.
-The callbacks are the smaller-target induction hypotheses.
--/
-set_option autoImplicit false
-namespace Effect4.Codegen
-open TypeScript Effect4.Program Template Templates
-variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
-  {spell : String → List RowArg → Option Op} {ann : List Nat → Option (List Ty)}
-
-set_option maxHeartbeats 2000000 in
-theorem typed_child_at_hole {fam : EffFam} {n : Nat} {path : List Nat}
-    {row : Templates.Row} {args : List (ArgF Op (EffSelfCarrier Op))}
-    {t : Tpl} {τ : Subst} {x : Expr}
-    (_output : row.out = .tpl t) (_family : row.fam = fam) (rigid : t.rigid = true)
-    (printed : printArgs sig fam n (.tpl t)
-      (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0) 0 = .ok τ)
-    (instantiated : inst n τ t = some x)
-    (readable : argsReadable classes sig fam n (.tpl t) (rowDaemon row)
-      (args.map (ArgF.fold (readableAlg classes sig))) 0 = true)
-    (recursive : ∀ path fam d (source : EffSelfCarrier Op fam) y,
-      sizeOf y < sizeOf x → ReadableAt classes sig fam source d →
-      TypedPrintsTo sig ann path d fam source (.expr y) → nodeLike y = true)
-    (i : Nat) (y : Expr) (child : childHole (args.map argSortOf) i = true)
-    (hole : i ∈ holes t) (look : lookup τ i = some (.expr y)) : nodeLike y = true := by
-  obtain ⟨σ, matched, agree⟩ := match_of_inst n τ t x instantiated
-  have smaller := match_below n t x σ rigid matched (i, .expr y)
-    (mem_of_lookup (by rw [agree i hole, look]))
-  unfold childHole at child
-  rw [List.getElem?_map] at child
-  cases sourceAt : args[i]? with
-  | none => rw [sourceAt] at child; exact absurd child Bool.false_ne_true
-  | some source =>
-    rw [sourceAt] at child
-    have domain := argsReadable_at (args.map (ArgF.fold (readableAlg classes sig))) 0 i
-      (ArgF.fold (readableAlg classes sig) source) readable
-      (by simp only [List.getElem?_map, sourceAt, Option.map_some])
-    rw [argSortOf_fold, Nat.zero_add] at domain
-    cases source with
-    | child childFam source =>
-      have addressed := atAddress_fold_child (typedAlg sig ann) path args i childFam source sourceAt
-      have hp := (printArgs_lookup _ 0 τ printed).1 i _ addressed
-      rw [Nat.zero_add, argSortOf, look] at hp
-      exact recursive _ childFam _ source y smaller (readableAt_of_argReadable domain)
-        (typedPrintsTo_of_printArg hp)
-    | _ => exact absurd child Bool.false_ne_true
-
-set_option maxHeartbeats 2000000 in
-theorem eraseExprRow_source_rigid {fam : EffFam} {path : List Nat} {n : Nat}
-    {args : List (ArgF Op (EffSelfCarrier Op))} {ctor : String}
-    {row : Templates.Row} {t : Tpl} {τ : Subst} {x plain : Expr} {τplain : Subst}
-    (member : row ∈ Templates.table) (selected : row.selects fam ctor args = true)
-    (sorts : argSorts row.fam row.ctor = some (args.map argSortOf))
-    (output : row.out = .tpl t) (rigid : t.rigid = true)
-    (printed : printArgs sig row.fam n row.out
-      (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0) 0 = .ok τ)
-    (instantiated : inst n τ t = some x)
-    (readable : argsReadable classes sig row.fam n row.out (rowDaemon row)
-      (args.map (ArgF.fold (readableAlg classes sig))) 0 = true)
-    (ordinaryArgs : printArgs sig row.fam n row.out (args.map (ArgF.fold (printAlg sig))) 0 = .ok τplain)
-    (ordinaryInst : inst n τplain t = some plain)
-    (hchild : ∀ path fam d (source : EffSelfCarrier Op fam) y,
-      sizeOf y < sizeOf x → ReadableAt classes sig fam source d →
-      TypedPrintsTo sig ann path d fam source (.expr y) →
-      PrintsTo sig d fam source (.expr ((eraseT classes sig spell fam d y).getD y)))
-    (hchildren : ∀ path fam d (source : EffSelfCarrier Op fam) ys,
-      sizeOf ys < sizeOf x → ReadableAt classes sig fam source d →
-      TypedPrintsTo sig ann path d fam source (.exprs ys) →
-      PrintsTo sig d fam source (.exprs (eraseSpine classes sig spell fam d ys)))
-    (hblock : ∀ path d (source : Stmts Op) ss,
-      sizeOf ss < sizeOf x → ReadableAt classes sig .stmts source d →
-      TypedPrintsTo sig ann path d .stmts source (.stmts ss) →
-      PrintsTo sig d .stmts source (.stmts (eraseStmts classes sig spell d ss))) :
-    eraseExprRow classes sig spell fam n x row
-      (fun fam d y _ => (eraseT classes sig spell fam d y).getD y)
-      (fun fam d ys _ => eraseSpine classes sig spell fam d ys)
-      (fun d body _ => eraseStmts classes sig spell d body)
-      (fun fam' _ d => eraseT classes sig spell fam' d x) = some plain := by
-  obtain ⟨family, constructor⟩ := selects_fam_ctor selected
-  have sortsFam : argSorts fam row.ctor = some (args.map argSortOf) := by rwa [family] at sorts
-  obtain ⟨σ, matched, agree⟩ := match_of_inst n τ t x instantiated
-  let child := fun fam d y (_ : sizeOf y < sizeOf x) => (eraseT classes sig spell fam d y).getD y
-  let children := fun fam d ys (_ : sizeOf ys < sizeOf x) => eraseSpine classes sig spell fam d ys
-  let block := fun d ss (_ : sizeOf ss < sizeOf x) => eraseStmts classes sig spell d ss
-  let child' := fun fam d y i (hy : (i, .expr y) ∈ σ) =>
-    child fam d y (match_below n t x σ rigid matched (i, .expr y) hy)
-  let children' := fun fam d ys i (hy : (i, .exprs ys) ∈ σ) =>
-    children fam d ys (match_below n t x σ rigid matched (i, .exprs ys) hy)
-  let block' := fun d ss i (hy : (i, .stmts ss) ∈ σ) =>
-    block d ss (match_below n t x σ rigid matched (i, .stmts ss) hy)
-  have hmatched : ∀ i ∈ row.out.holes, lookup σ i = lookup τ i := by
-    intro i hi
-    exact agree i (by rwa [output] at hi)
-  have recursive : ∀ i fam source, args[i]? = some (.child fam source) →
-      ∀ capture (member : (i, capture) ∈ σ),
-      let depth := argDepth row.fam (.child fam) n (row.out.levelAt i)
-      ReadableAt classes sig fam source depth →
-      TypedPrintsTo sig ann (path ++ [(args.take i).countP isChildArg]) depth fam source capture →
-      PrintsTo sig depth fam source
-        (eraseCapture row (args.map argSortOf) n σ child' children' block' ⟨(i, capture), member⟩) := by
-    intro i fam source sourceAt capture member depth hread htyped
-    have hslot : (args.map argSortOf)[i]? = some (.child fam) := by
-      simp only [List.getElem?_map, sourceAt, Option.map_some, argSortOf]
-    cases capture with
-    | expr y =>
-      simpa only [eraseCapture, hslot, Option.getD_some, child'] using
-        hchild _ fam depth source y (match_below n t x σ rigid matched (i, .expr y) member) hread htyped
-    | exprs ys =>
-      simpa only [eraseCapture, hslot, Option.getD_some, children'] using
-        hchildren _ fam depth source ys (match_below n t x σ rigid matched (i, .exprs ys) member) hread htyped
-    | stmts ss =>
-      have hfam : fam = .stmts := by
-        cases fam <;> simp only [TypedPrintsTo] at htyped ⊢
-      subst fam
-      simpa only [eraseCapture, hslot, Option.getD_some, block'] using
-        hblock _ depth source ss (match_below n t x σ rigid matched (i, .stmts ss) member) hread htyped
-    | _ => cases fam <;> cases htyped
-  obtain ⟨υ, hυ, erasedAgree⟩ := eraseCaptures_printArgs sig row (args.map argSortOf) n σ
-    child' children' block'
-    (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0)
-    (args.map (ArgF.fold (printAlg sig)))
-    (by simp only [length_atAddress, List.length_map]) τ printed
-    (fun i hi => holes_of_inst n τ t x instantiated i (by rwa [output] at hi)) hmatched
-    (source_printArgs_transport classes sig ann path row n args σ child' children' block' τ printed
-      hmatched readable (source_child_hole member selected sorts output) recursive)
-  have sameArgs : υ = τplain := Except.ok.inj (hυ.symm.trans ordinaryArgs)
-  subst υ
-  exact eraseExprRow_rigid_inst classes sig spell fam n x row child children block
-    (fun fam' _ d => eraseT classes sig spell fam' d x) family output sortsFam matched rigid ordinaryInst
-    (fun i hi => erasedAgree i (by rwa [output]))
-
-end Effect4.Codegen
-
-/-!
-# Typed action image head
-
-Placement: exact-codecs, R8; helper of the typed-print erasure claim.
-Consumer: eraseT_print at the transparent eff-to-action row.
-Reach: actual cata_action of typedAlg, at arbitrary annotation, address and depth.
-The table owns the action root; child annotations remain arbitrary.
-This helper changes no source syntax, admission or erasure premise.
-It establishes no target compiler result or host execution.
--/
-
-set_option autoImplicit false
-namespace Effect4.Codegen
-open TypeScript Effect4.Program Template Templates
-variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
-
-/-- A typed action has an action head, even when its children carry arbitrary annotations.
-The consumer retains ReadableAt, as the structural erasure statement requires. -/
-theorem typed_action_image_head (ann : List Nat → Option (List Ty))
-    {c : EffSelfCarrier Op .action} {path : List Nat} {d : Nat} {x : Expr}
-    (printed : cata_action (typedAlg sig ann) c path d = .ok x)
-    (_readable : ReadableAt classes sig .action c d) :
-    ∃ h, exprHead? x = some h ∧ h ∈ actionHeads := by
-  obtain ⟨ctor, args, hview⟩ : ∃ ctor args, view .action c = (ctor, args) := ⟨_, _, rfl⟩
-  have hbuild : build .action ctor args = some c := by
-    have h := build_view .action c
-    rwa [hview] at h
-  have hp : tableLayer.rowPrint sig .action ctor
-      (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0) d = .ok x := by
-    have h := congrFun (congrFun (typed_cata_build sig ann .action ctor args c hbuild) path) d
-    -- typedLayer's sole override is .eff/perform; an action uses the addressed table layer.
-    change cata_action (typedAlg sig ann) c path d =
-      tableLayer.rowPrint sig .action ctor
-        (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0) d at h
-    exact h.symm.trans printed
-  obtain ⟨row, hfind, hcase⟩ := rowPrint_inv hp
-  have hmem := List.mem_of_find?_eq_some hfind
-  have hfam : row.fam = .action := by
-    have h := List.find?_some hfind
-    exact (selects_fam_ctor h).1
-  have hshape := table_fact table_actionHeaded hmem
-  simp only [actionRowHeaded, hfam, bne_self_eq_false, Bool.false_or] at hshape
-  rcases hcase with ⟨t, substitution, hout, _, hinst⟩ | ⟨_, _, hout, _, _⟩ |
-    ⟨_, _, _, _, hout, _⟩
-  · rw [hout] at hshape
-    simp only [Bool.and_eq_true, Option.any_eq_true] at hshape
-    obtain ⟨_, h, hh, _⟩ := hshape
-    exact ⟨h, head_of_inst d substitution t x hinst hh,
-      mem_actionHeads hmem hfam hout hh⟩
-  · rw [hout] at hshape
-    cases hshape
-  · rw [hout] at hshape
-    cases hshape
-
-theorem typed_action_image_normal (ann : List Nat → Option (List Ty))
-    {c : EffSelfCarrier Op .action} {path : List Nat} {d : Nat} {x : Expr}
-    (printed : cata_action (typedAlg sig ann) c path d = .ok x) :
-    EraseTermTypes.eraseNode d x = x := by
-  obtain ⟨ctor, args, hview⟩ : ∃ ctor args, view .action c = (ctor, args) := ⟨_, _, rfl⟩
-  have hbuild : build .action ctor args = some c := by
-    have h := build_view .action c
-    rwa [hview] at h
-  have hp : tableLayer.rowPrint sig .action ctor
-      (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0) d = .ok x := by
-    have h := congrFun (congrFun (typed_cata_build sig ann .action ctor args c hbuild) path) d
-    change cata_action (typedAlg sig ann) c path d =
-      tableLayer.rowPrint sig .action ctor
-        (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0) d at h
-    exact h.symm.trans printed
-  obtain ⟨row, hfind, hcase⟩ := rowPrint_inv hp
-  have hmem := List.mem_of_find?_eq_some hfind
-  have hfam : row.fam = .action := by
-    have h := List.find?_some hfind
-    exact (selects_fam_ctor h).1
-  have hshape := table_fact table_actionHeaded hmem
-  simp only [actionRowHeaded, hfam, bne_self_eq_false, Bool.false_or] at hshape
-  rcases hcase with ⟨t, substitution, hout, _, hinst⟩ | ⟨_, _, hout, _, _⟩ |
-    ⟨_, _, _, _, hout, _⟩
-  · rw [hout] at hshape
-    simp only [Bool.and_eq_true] at hshape
-    exact eraseNode_of_table_inst hmem hout hshape.1 hinst
-  · rw [hout] at hshape
-    cases hshape
-  · rw [hout] at hshape
-    cases hshape
-end Effect4.Codegen
-
-/-!
-The expression node step reconstructs the ordinary print through the existing table.
-This serves typed-print erasure, exact-codecs and R8.
-The smaller-target and lower-family callbacks are the well-founded induction hypotheses.
--/
+/-! The invocation's image and the action rows: what the expression node step needs to separate
+them. -/
 set_option autoImplicit false
 namespace Effect4.Codegen
 open TypeScript Effect4.Program Template Templates
@@ -3275,8 +2269,8 @@ variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
 /-- The transparent action head is reserved. -/
 theorem withFiber_reserved : "Effect.withFiber" ∈ reserved := by decide
 
-/-- The invocation's image erases to itself at its node (slice HO-3b): its head is a
-definition's name, never the transparent `Effect.withFiber`. -/
+/-- The invocation's image erases to itself at its node: its head is a definition's name, never
+the transparent `Effect.withFiber`. -/
 theorem eraseNode_invoke {n : Nat} {s : String} {args : List Expr} (hs : s ∉ reserved) :
     EraseTermTypes.eraseNode n (.call (.ident s) args) = .call (.ident s) args :=
   eraseNode_of_exprHead_except_runIn n _ rfl (fun h => hs (h ▸ withFiber_reserved)) rfl
@@ -3315,440 +2309,6 @@ theorem readable_expr_prints {fam : EffFam} {e : EffSelfCarrier Op fam} {n : Nat
     (cataFam sizeAlg fam e) fam e n d (Nat.le_refl _) hd
   rcases family with rfl | rfl | rfl <;> exact h
 
-set_option maxHeartbeats 4000000 in
-theorem eraseT_print (lawful : LawfulSpelling sig spell)
-    {fam : EffFam} {path : List Nat} {n : Nat} {e : EffSelfCarrier Op fam} {x : Expr}
-    (hchild : ∀ path fam d (source : EffSelfCarrier Op fam) y,
-      sizeOf y < sizeOf x → ReadableAt classes sig fam source d →
-      TypedPrintsTo sig ann path d fam source (.expr y) →
-      (∃ plain, eraseT classes sig spell fam d y = some plain ∧ PrintsTo sig d fam source (.expr plain)) ∧
-        nodeLike y = true)
-    (hchildren : ∀ path fam d (source : EffSelfCarrier Op fam) ys,
-      sizeOf ys < sizeOf x → ReadableAt classes sig fam source d →
-      TypedPrintsTo sig ann path d fam source (.exprs ys) →
-      PrintsTo sig d fam source (.exprs (eraseSpine classes sig spell fam d ys)))
-    (hblock : ∀ path d (source : Stmts Op) ss,
-      sizeOf ss < sizeOf x → ReadableAt classes sig .stmts source d →
-      TypedPrintsTo sig ann path d .stmts source (.stmts ss) →
-      PrintsTo sig d .stmts source (.stmts (eraseStmts classes sig spell d ss)))
-    (hsame : ∀ fam', famRank fam' < famRank fam → ∀ path d source,
-      ReadableAt classes sig fam' source d → TypedPrintsTo sig ann path d fam' source (.expr x) →
-      (∃ plain, eraseT classes sig spell fam' d x = some plain ∧ PrintsTo sig d fam' source (.expr plain)) ∧
-        nodeLike x = true)
-    (family : fam = .eff ∨ fam = .action ∨ fam = .layer)
-    (typed : TypedPrintsTo sig ann path n fam e (.expr x))
-    (readable : ReadableAt classes sig fam e n) :
-    (∃ plain, eraseT classes sig spell fam n x = some plain ∧ PrintsTo sig n fam e (.expr plain)) ∧
-      nodeLike x = true := by
-  obtain ⟨ctor, args, hview⟩ : ∃ ctor args, view fam e = (ctor, args) := ⟨_, _, rfl⟩
-  have hbuild : build fam ctor args = some e := by
-    have h := build_view fam e
-    rwa [hview] at h
-  have hsorts : argSorts fam ctor = some (args.map argSortOf) := by
-    have h := argSorts_view fam e
-    rwa [hview] at h
-  obtain ⟨plain, ordinary⟩ := readable_expr_prints family readable
-  have hp : tableLayer.rowPrint sig fam ctor (args.map (ArgF.fold (printAlg sig))) n = .ok plain := by
-    have h := cata_build (tableLayer sig) fam ctor args e hbuild
-    rcases family with rfl | rfl | rfl <;> simp only [PrintsTo, cataFam] at ordinary h <;>
-      (rw [show printAlg sig = EffAlgebra.ofLayer (tableLayer sig) from rfl, h] at ordinary; exact ordinary)
-  have htyped := typed_cata_build sig ann fam ctor args e hbuild
-  obtain ⟨d, hd⟩ := readable
-  have hdom : domLayer.rowDom classes sig fam ctor (args.map (ArgF.fold (readableAlg classes sig))) n = some d := by
-    have h := cata_build (domLayer classes sig) fam ctor args e hbuild
-    rw [show readableAlg classes sig = EffAlgebra.ofLayer (domLayer classes sig) from rfl, h] at hd
-    rcases family with rfl | rfl | rfl <;> exact hd
-  obtain ⟨row, hfind, hcase⟩ := rowPrint_inv hp
-  obtain ⟨row', hfind', hcase'⟩ := rowDom_inv hdom
-  rw [find?_selects_fold (readableAlg classes sig) (printAlg sig), hfind, Option.some.injEq] at hfind'
-  subst hfind'
-  have hfindSource : Templates.table.find? (fun r => r.selects fam ctor args) = some row := by
-    simpa only [selects_fold] using hfind
-  obtain ⟨k, hk, _, _⟩ := find?_index _ Templates.table row hfindSource
-  have hsel := List.find?_some hfindSource
-  obtain ⟨hfamrow, hctor⟩ := selects_fam_ctor hsel
-  have hmem := List.mem_of_getElem? hk
-  have hshape := table_fact table_shape hmem
-  have hsortsRow : argSorts row.fam row.ctor = some (args.map argSortOf) := by
-    rw [hfamrow, hctor]
-    exact hsorts
-  have hsortsCtor : argSorts fam row.ctor = some (args.map argSortOf) := by rwa [hctor]
-  have hother : ∀ j < k, ∀ rj, Templates.table[j]? = some rj → rj.fam ≠ fam ∨ rowsApart rj row = true :=
-    fun j hj rj hrj => by rw [← hfamrow]; exact apart_of_lt hrj hk hj
-  have childPlain : ∀ path fam d (source : EffSelfCarrier Op fam) y,
-      sizeOf y < sizeOf x → ReadableAt classes sig fam source d →
-      TypedPrintsTo sig ann path d fam source (.expr y) →
-      PrintsTo sig d fam source (.expr ((eraseT classes sig spell fam d y).getD y)) := by
-    intro path fam d source y smaller hr ht
-    obtain ⟨plain, erased, printed⟩ := (hchild path fam d source y smaller hr ht).1
-    rw [erased, Option.getD_some]
-    exact printed
-  rcases hcase with ⟨t, τplain, hout, hτplain, hinstplain⟩ | ⟨op, request, hout, hargs, hpplain⟩ |
-    ⟨kd, request, programs, bodies, hout, hargs, hprog, hpplain⟩
-  · rcases hcase' with ⟨t', hout', hr⟩ | ⟨_, _, hout', _⟩ | ⟨_, _, _, _, hout', _⟩
-    rotate_left
-    · rw [hout] at hout'; cases hout'
-    · rw [hout] at hout'; cases hout'
-    rw [hout, RowOut.tpl.injEq] at hout'
-    subst hout'
-    have hfindTyped : Templates.table.find? (fun r => r.selects fam ctor (args.map (ArgF.fold (typedAlg sig ann)))) = some row := by
-      simpa only [selects_fold] using hfindSource
-    have hpTyped : tableLayer.rowPrint sig fam ctor
-        (atAddress path (args.map (ArgF.fold (typedAlg sig ann))) 0) n = .ok x := by
-      rcases family with rfl | rfl | rfl <;> simp only [TypedPrintsTo, cataFam] at typed htyped <;>
-        (rw [htyped, typedLayer_template sig ann hfindTyped hout] at typed; exact typed)
-    obtain ⟨typedRow, hfindTypedRow, typedCase⟩ := rowPrint_inv hpTyped
-    have hfindTypedSource : Templates.table.find? (fun r => r.selects fam ctor args) = some typedRow := by
-      simpa only [selects_atAddress, selects_fold] using hfindTypedRow
-    have typedRowEq : typedRow = row := Option.some.inj (hfindTypedSource.symm.trans hfindSource)
-    subst typedRow
-    rcases typedCase with ⟨t', τ, hout', hτ, hinst⟩ | ⟨_, _, hout', _⟩ | ⟨_, _, _, _, hout', _⟩
-    rotate_left
-    · rw [hout] at hout'; cases hout'
-    · rw [hout] at hout'; cases hout'
-    rw [hout, RowOut.tpl.injEq] at hout'
-    subst hout'
-    by_cases hrigid : t.rigid = true
-    · have hnode := typed_child_at_hole hout hfamrow hrigid hτ hinst hr
-        (fun path fam d source y smaller hr ht => (hchild path fam d source y smaller hr ht).2)
-      have hnormal := eraseNode_of_table_inst hmem hout hrigid hinst
-      refine ⟨⟨plain, eraseT_of_row hnormal hk (fun j hj rj hrj => ?_) ?_, ordinary⟩, ?_⟩
-      · rcases hother j hj rj hrj with hne | apart
-        · exact eraseExprRow_none_of_fam hne
-        · exact erase_earlier_none_rigid apart lawful hout hrigid hsortsRow hinst hnode
-      · exact eraseExprRow_source_rigid hmem hsel hsortsRow hout hrigid
-          (by rw [hfamrow, hout]; exact hτ) hinst (by rw [hfamrow, hout]; exact hr)
-          (by rw [hfamrow, hout]; exact hτplain) hinstplain childPlain hchildren hblock
-      · have htop : t.nodeTop = true := by
-          rcases family with rfl | rfl | rfl <;>
-            simpa only [rowShape, hfamrow, hout, hrigid, ↓reduceIte] using hshape
-        exact inst_nodeLike n τ t x htop hinst
-    · cases t with
-      | hole i =>
-        have hkind : (fam = .eff ∧ args.map argSortOf = [.child .action]) ∨
-            (fam = .layer ∧ args.map argSortOf = [.path]) := by
-          unfold rowShape at hshape
-          rw [hfamrow, hout] at hshape
-          rcases family with rfl | rfl | rfl <;>
-            simp only [Tpl.rigid, Bool.false_eq_true, ↓reduceIte, hsortsCtor, Bool.or_eq_true,
-              Bool.and_eq_true, beq_iff_eq, beq_self_eq_true, Option.some.injEq, true_and,
-              reduceCtorEq, false_and, or_false, false_or] at hshape <;> aesop
-        rcases family with rfl | rfl | rfl
-        · have hact : args.map argSortOf = [.child .action] := by
-            rcases hkind with ⟨_, h⟩ | ⟨h, _⟩
-            · exact h
-            · cases h
-          obtain ⟨a, rfl, ha⟩ := args_of_sorts_single hact
-          have hi := hole_zero hmem hout (s := .child .action) (by rw [hsortsRow, hact])
-          subst hi
-          cases a with
-          | child fam' source =>
-            simp only [argSortOf, ArgSort.child.injEq] at ha
-            subst ha
-            have hp0 := (printArgs_lookup _ 0 τ hτ).1 0
-              (.child .action (cata_action (typedAlg sig ann) source (path ++ [0]))) rfl
-            simp only [inst] at hinst
-            have hlook : lookup τ 0 = some (.expr x) := by
-              revert hinst; cases lookup τ 0 <;> aesop
-            rw [Nat.add_zero, argSortOf, hlook] at hp0
-            have hpa := typedPrintsTo_of_printArg hp0
-            have hlevel : (RowOut.tpl (.hole 0)).levelAt 0 = 0 := rfl
-            rw [hlevel] at hpa
-            have hra : ReadableAt classes sig .action source (argDepth .eff (.child .action) n 0) := by
-              have h := argsReadable_at _ 0 0 (ArgF.fold (readableAlg classes sig) (.child .action source)) hr rfl
-              rw [Nat.add_zero, argSortOf_fold, argSortOf, hlevel] at h
-              exact readableAt_of_argReadable h
-            have lower : famRank .action < famRank .eff := by decide
-            obtain ⟨⟨erased, herase, hplain⟩, hnode⟩ := hsame .action lower _ _ source hra hpa
-            obtain ⟨head, hhead, haction⟩ := typed_action_image_head ann hpa hra
-            have normal := typed_action_image_normal ann hpa
-            have hplainEq : erased = plain := by
-              have oldp := (printArgs_lookup _ 0 τplain hτplain).1 0
-                (ArgF.fold (printAlg sig) (.child .action source)) rfl
-              have oldlook : lookup τplain 0 = some (.expr plain) := by
-                simp only [inst] at hinstplain
-                revert hinstplain; cases lookup τplain 0 <;> aesop
-              rw [Nat.add_zero, argSortOf_fold, argSortOf, oldlook, hlevel] at oldp
-              have old := printsTo_of_printArg oldp
-              exact Except.ok.inj (hplain.symm.trans old)
-            subst erased
-            refine ⟨⟨plain, eraseT_of_row normal hk (fun j hj rj hrj => ?_) ?_, ordinary⟩, hnode⟩
-            · rcases hother j hj rj hrj with hne | apart
-              · exact eraseExprRow_none_of_fam hne
-              · exact erase_earlier_none_action apart lawful hout (by rw [hsortsRow, hact]) hhead
-                  haction
-            · simp only [eraseExprRow, hfamrow, hout, ↓reduceIte,
-                show argSorts .eff row.ctor = some [.child .action] from by rw [hsortsCtor, hact],
-                Tpl.rigid, Bool.false_eq_true, ↓reduceDIte, lower, herase]
-              rfl
-          | _ => cases ha
-        · rcases hkind with ⟨h, _⟩ | ⟨h, _⟩ <;> cases h
-        · have hpath : args.map argSortOf = [.path] := by
-            rcases hkind with ⟨h, _⟩ | ⟨_, h⟩
-            · cases h
-            · exact h
-          obtain ⟨a, rfl, ha⟩ := args_of_sorts_single hpath
-          have hi := hole_zero hmem hout (s := .path) (by rw [hsortsRow, hpath])
-          subst hi
-          cases a with
-          | path p =>
-            have hp0 := (printArgs_lookup _ 0 τ hτ).1 0 (.path p) rfl
-            simp only [Nat.add_zero, printArg, Except.ok.injEq] at hp0
-            have hx : x = .ident (LayerTerm.refName p) := by
-              simp only [inst] at hinst
-              rw [← hp0] at hinst
-              exact (Option.some.inj hinst).symm
-            have hpplain := (printArgs_lookup _ 0 τplain hτplain).1 0 (.path p) rfl
-            simp only [Nat.add_zero, printArg, Except.ok.injEq] at hpplain
-            have hplain : plain = .ident (LayerTerm.refName p) := by
-              simp only [inst] at hinstplain
-              rw [← hpplain] at hinstplain
-              exact (Option.some.inj hinstplain).symm
-            have normal : EraseTermTypes.eraseNode n x = x := by rw [hx]; rfl
-            refine ⟨⟨plain, eraseT_of_row normal hk (fun j hj rj hrj => ?_) ?_, ordinary⟩, ?_⟩
-            · rcases hother j hj rj hrj with hne | apart
-              · exact eraseExprRow_none_of_fam hne
-              · exact erase_earlier_none_path apart hout (by rw [hsortsRow, hpath]) hx
-            · rw [hx, hplain]
-              simp only [eraseExprRow, hfamrow, hout, ↓reduceIte,
-                show argSorts .layer row.ctor = some [.path] from by rw [hsortsCtor, hpath],
-                Tpl.rigid, Bool.false_eq_true, ↓reduceDIte]
-              rfl
-            · rw [hx]; rfl
-          | _ => cases ha
-      | _ => exact absurd rfl hrigid
-  · rcases hcase' with ⟨_, hout', _⟩ |
-      ⟨op', request', hout', hargs', hd', hreq, hcover, hun, htypes, hterm⟩ | ⟨_, _, _, _, hout', _⟩
-    · rw [hout] at hout'; cases hout'
-    swap; · rw [hout] at hout'; cases hout'
-    have hfamily := table_fact table_family hmem
-    simp only [rowFamily, hout, beq_iff_eq] at hfamily
-    rw [hfamily] at hfamrow
-    subst hfamrow
-    have sourceArgs := fold_eq_op_term (printAlg sig) hargs
-    have domainArgs := fold_eq_op_term (readableAlg classes sig) hargs'
-    rw [sourceArgs, List.cons.injEq, List.cons.injEq, ArgF.op.injEq, ArgF.term.injEq] at domainArgs
-    obtain ⟨rfl, rfl, _⟩ := domainArgs
-    have he : e = .perform op request := eff_of_view_op_term e op request (by rw [hview]; exact sourceArgs)
-    subst e
-    change printPerformAt sig n op request (ann path) = .ok x at typed
-    obtain ⟨ordinaryCall, hpCall, atRow⟩ := eraseExprRow_printPerformAt lawful hd' hreq hcover hun htypes hterm
-      typed row hfamily hout
-      (fun fam d y _ => (eraseT classes sig spell fam d y).getD y)
-      (fun fam d ys _ => eraseSpine classes sig spell fam d ys)
-      (fun d ss _ => eraseStmts classes sig spell d ss)
-      (fun fam' _ d => eraseT classes sig spell fam' d x)
-    have heq : ordinaryCall = plain := Except.ok.inj (hpCall.symm.trans hpplain)
-    subst ordinaryCall
-    refine ⟨⟨plain, eraseT_of_row (TypedRowShapeSupport.eraseNode_printPerformAt lawful typed n) hk
-        (fun j hj rj hrj => ?_) atRow, hpplain⟩,
-      TypedRowShapeSupport.printPerformAt_nodeLike typed⟩
-    rcases hother j hj rj hrj with hne | apart
-    · exact eraseExprRow_none_of_fam hne
-    · exact erase_earlier_none_rowCall apart hout
-        (fun t head headed reserved => TypedRowShapeSupport.printPerformAt_no_reserved lawful typed n t head headed reserved)
-        (fun _ d => TypedRowShapeSupport.eraseT_action_none_of_printPerformAt lawful typed d)
-        (TypedRowShapeSupport.printPerformAt_invoke_none lawful typed hd'
-          (rowHeadReadable_of_request hreq))
-  · -- an invocation with programs (slice HO-3b)
-    rcases hcase' with ⟨_, hout', _⟩ | ⟨_, _, hout', _⟩ |
-      ⟨k', r', progsDom, d, hout', hargs', hdef, hparams, hscoped, hcov, hun, hprogs⟩
-    · rw [hout] at hout'; cases hout'
-    · rw [hout] at hout'; cases hout'
-    have hfamily := table_fact table_family hmem
-    simp only [rowFamily, hout, beq_iff_eq] at hfamily
-    rw [hfamily] at hfamrow
-    subst hfamrow
-    have hnamed := table_fact table_invokeNamed hmem
-    simp only [rowInvokeNamed, hout, Bool.and_eq_true, beq_iff_eq] at hnamed
-    rw [hnamed.2] at hctor
-    subst hctor
-    obtain ⟨progs, rfl, hcata⟩ := fold_eq_invoke (printAlg sig) hargs
-    obtain ⟨progs', hsame, hdomCata⟩ := fold_eq_invoke (readableAlg classes sig) hargs'
-    simp only [List.cons.injEq, ArgF.nat.injEq, ArgF.term.injEq, ArgF.child.injEq, heq_eq_eq,
-      true_and, and_true] at hsame
-    obtain ⟨rfl, rfl, rfl⟩ := hsame
-    rw [build_eff_invoke, Option.some.injEq] at hbuild
-    subst hbuild
-    rw [← hcata] at hprog
-    simp only [cataFam] at hprog
-    have hplain : plain = .call (.ident d.name)
-        (printTerm n request :: bodies.map (Binders.write n [0])) := by
-      simp only [printInvoke, hdef, hparams, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq]
-        at hpplain
-      exact hpplain.symm
-    -- the typed image: the table's layer at addressed arguments
-    have hfindTyped : Templates.table.find? (fun r => r.selects .eff "invoke"
-        (([.nat kd, .term request, .child .effs progs] : List (ArgF Op (EffSelfCarrier Op))).map
-          (ArgF.fold (typedAlg sig ann)))) = some row := by
-      simpa only [selects_fold] using hfindSource
-    have hpTyped : tableLayer.rowPrint sig .eff "invoke"
-        (atAddress path (([.nat kd, .term request, .child .effs progs] :
-          List (ArgF Op (EffSelfCarrier Op))).map (ArgF.fold (typedAlg sig ann))) 0) n = .ok x := by
-      simp only [TypedPrintsTo, cataFam] at typed htyped
-      rw [htyped, typedLayer_invokeRow sig ann hfindTyped hout] at typed
-      exact typed
-    have hfindAddr : Templates.table.find? (fun r => r.selects .eff "invoke"
-        (atAddress path (([.nat kd, .term request, .child .effs progs] :
-          List (ArgF Op (EffSelfCarrier Op))).map (ArgF.fold (typedAlg sig ann))) 0)) = some row := by
-      simpa only [selects_atAddress, selects_fold] using hfindSource
-    have haddr : atAddress path (([.nat kd, .term request, .child .effs progs] :
-          List (ArgF Op (EffSelfCarrier Op))).map (ArgF.fold (typedAlg sig ann))) 0 =
-        [.nat kd, .term request, .child .effs (cata_effs (typedAlg sig ann) progs (path ++ [0]))] :=
-      rfl
-    rw [haddr] at hpTyped hfindAddr
-    simp only [tableLayer.rowPrint, hfindAddr, hout] at hpTyped
-    obtain ⟨typedBodies, htypedBodies, htypedInvoke⟩ := bind_eq_ok.mp hpTyped
-    have himage : x = .call (.ident d.name)
-        (printTerm n request :: typedBodies.map (Binders.write n [0])) := by
-      simp only [printInvoke, hdef, hparams, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq]
-        at htypedInvoke
-      exact htypedInvoke.symm
-    have hnot := Program.defName_not_reserved lawful hdef hparams
-    have hsize : sizeOf typedBodies < sizeOf x := by
-      have h1 := Binders.mapM_read_size n [0] (typedBodies.map (Binders.write n [0])) typedBodies
-        (Program.mapM_read_write n [0] typedBodies)
-      have h2 := invokeView_size (x := x) (s := d.name) (rq := printTerm n request)
-        (fns := typedBodies.map (Binders.write n [0])) (by rw [himage]; rfl)
-      omega
-    have hread : ReadableAt classes sig .effs progs (n + 1) := by
-      rw [← hdomCata] at hprogs
-      exact Option.isSome_iff_exists.mp hprogs
-    have herased := hchildren (path ++ [0]) .effs (n + 1) progs typedBodies hsize hread
-      (by simp only [TypedPrintsTo]; exact htypedBodies)
-    simp only [PrintsTo] at herased
-    have hsameBodies : eraseSpine classes sig spell .effs (n + 1) typedBodies = bodies :=
-      Except.ok.inj (herased.symm.trans hprog)
-    have normal : EraseTermTypes.eraseNode n x = x := by rw [himage]; exact eraseNode_invoke hnot
-    refine ⟨⟨plain, eraseT_of_row normal hk (fun j hj rj hrj => ?_) ?_, ordinary⟩,
-      by rw [himage]; rfl⟩
-    · rcases hother j hj rj hrj with hne | apart
-      · exact eraseExprRow_none_of_fam hne
-      · exact erase_earlier_none_invoke apart hout himage hnot
-          (fun _ d' => by rw [himage]; exact eraseT_action_none_of_head hnot d')
-    · rw [himage, hplain]
-      obtain ⟨rfam, rctor, rfixed, rout⟩ := row
-      simp only at hfamily hout
-      subst hfamily hout
-      unfold eraseExprRow
-      simp only [↓reduceIte, invokeView, Program.invokedDef_of_def lawful hdef hparams]
-      split
-      · rename_i hb
-        rw [Program.mapM_read_write] at hb
-        cases hb
-      · rename_i bodies' hb
-        rw [Program.mapM_read_write, Option.some.injEq] at hb
-        subst hb
-        simp only [hsameBodies, EraseTermTypes.eraseTerm_printTerm_identity]
-
-end Effect4.Codegen
-
-/-!
-The raw successful typed print erases to today's print.
-This closes the proposed typed-print erasure claim, exact-codecs and R8.
-Reach: the existing readable fragment and lawful spelling, with arbitrary row annotations.
-Success supplies row-owned-argument eligibility; no global spelling exclusion is added.
-The existing reader's retraction and exactness laws then transport through named erasure.
-This states no TypeScript typing or host execution agreement.
--/
-set_option autoImplicit false
-namespace Effect4.Codegen
-open TypeScript Effect4.Program Template Templates
-variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
-  {spell : String → List RowArg → Option Op} {ann : List Nat → Option (List Ty)}
-
-def TypedErasesUpTo (classes : Classes.Classes) (sig : Signature Op)
-    (spell : String → List RowArg → Option Op) (ann : List Nat → Option (List Ty)) (m : Nat) : Prop :=
-  (∀ fam path n (e : EffSelfCarrier Op fam) (x : Expr), sizeOf x ≤ m →
-    ReadableAt classes sig fam e n → TypedPrintsTo sig ann path n fam e (.expr x) →
-    (∃ plain, eraseT classes sig spell fam n x = some plain ∧ PrintsTo sig n fam e (.expr plain)) ∧
-      nodeLike x = true) ∧
-  (∀ fam path n (e : EffSelfCarrier Op fam) (xs : List Expr), sizeOf xs ≤ m →
-    ReadableAt classes sig fam e n → TypedPrintsTo sig ann path n fam e (.exprs xs) →
-    PrintsTo sig n fam e (.exprs (eraseSpine classes sig spell fam n xs))) ∧
-  (∀ path n (e : Stmts Op) (ss : List TypeScript.Stmt), sizeOf ss ≤ m →
-    ReadableAt classes sig .stmts e n → TypedPrintsTo sig ann path n .stmts e (.stmts ss) →
-    PrintsTo sig n .stmts e (.stmts (eraseStmts classes sig spell n ss)))
-
-theorem eraseT_print_step (lawful : LawfulSpelling sig spell) {m : Nat}
-    (ih : ∀ smaller, smaller < m → TypedErasesUpTo classes sig spell ann smaller)
-    {fam : EffFam} {path : List Nat} {n : Nat} {e : EffSelfCarrier Op fam} {x : Expr}
-    (size : sizeOf x ≤ m)
-    (same : ∀ fam', famRank fam' < famRank fam → ∀ path d source,
-      ReadableAt classes sig fam' source d → TypedPrintsTo sig ann path d fam' source (.expr x) →
-      (∃ plain, eraseT classes sig spell fam' d x = some plain ∧ PrintsTo sig d fam' source (.expr plain)) ∧
-        nodeLike x = true)
-    (readable : ReadableAt classes sig fam e n)
-    (typed : TypedPrintsTo sig ann path n fam e (.expr x)) :
-    (∃ plain, eraseT classes sig spell fam n x = some plain ∧ PrintsTo sig n fam e (.expr plain)) ∧
-      nodeLike x = true := by
-  have family : fam = .eff ∨ fam = .action ∨ fam = .layer := by
-    cases fam <;> simp only [TypedPrintsTo] at typed ⊢ <;> aesop
-  exact eraseT_print lawful
-    (fun path fam d source y smaller hr hp =>
-      (ih (sizeOf y) (by omega)).1 fam path d source y (Nat.le_refl _) hr hp)
-    (fun path fam d source ys smaller hr hp =>
-      (ih (sizeOf ys) (by omega)).2.1 fam path d source ys (Nat.le_refl _) hr hp)
-    (fun path d source ss smaller hr hp =>
-      (ih (sizeOf ss) (by omega)).2.2 path d source ss (Nat.le_refl _) hr hp)
-    same family typed readable
-
-theorem typedErasesUpTo (lawful : LawfulSpelling sig spell) (m : Nat) :
-    TypedErasesUpTo classes sig spell ann m := by
-  induction m using Nat.strongRecOn with
-  | _ m ih =>
-    have low : ∀ fam, famRank fam = 0 → ∀ path n (e : EffSelfCarrier Op fam) x,
-        sizeOf x ≤ m → ReadableAt classes sig fam e n → TypedPrintsTo sig ann path n fam e (.expr x) →
-        (∃ plain, eraseT classes sig spell fam n x = some plain ∧ PrintsTo sig n fam e (.expr plain)) ∧
-          nodeLike x = true :=
-      fun fam rank path n e x size hr hp =>
-        eraseT_print_step lawful ih size (fun fam' lower => absurd lower (by omega)) hr hp
-    refine ⟨fun fam path n e x size hr hp => ?_, ?_, ?_⟩
-    · exact eraseT_print_step lawful ih size
-        (fun fam' lower path d source hr' hp' =>
-          low fam' (by have h := famRank_le_one fam; omega) path d source x size hr' hp') hr hp
-    · exact eraseSpine_print_step
-        (fun fam path n e y smaller hr hp =>
-          ((ih (sizeOf y) smaller).1 fam path n e y (Nat.le_refl _) hr hp).1)
-        (fun fam path n e ys smaller hr hp =>
-          (ih (sizeOf ys) smaller).2.1 fam path n e ys (Nat.le_refl _) hr hp)
-    · apply eraseStmts_print_step lawful
-      · intro path n st s declared smaller hr hp
-        exact eraseStmt_print
-          (fun path fam d source y smaller' hr' hp' => by
-            obtain ⟨plain, erased, printed⟩ :=
-              ((ih (sizeOf y) (by omega)).1 fam path d source y (Nat.le_refl _) hr' hp').1
-            rw [erased, Option.getD_some]
-            exact printed)
-          (fun path fam d source ys smaller' hr' hp' =>
-            (ih (sizeOf ys) (by omega)).2.1 fam path d source ys (Nat.le_refl _) hr' hp')
-          (fun path d source ss smaller' hr' hp' =>
-            (ih (sizeOf ss) (by omega)).2.2 path d source ss (Nat.le_refl _) hr' hp') hp hr
-      · exact fun path n e ss smaller hr hp =>
-          (ih (sizeOf ss) smaller).2.2 path n e ss (Nat.le_refl _) hr hp
-
-/-- The successful raw typed printer erases exactly to the existing ordinary printer.
-The reader fragment and spelling laws remain the original premises (exact-codecs, R8). -/
-@[semantics "exact-codecs" (requirement := R8)]
-theorem eraseJoinArgs_printTypedAt (lawful : LawfulSpelling sig spell) {n : Nat} {e : Eff Op}
-    (readable : Readable classes sig n e = true) {x : Expr}
-    (printed : printTypedAt sig ann n e = .ok x) :
-    print sig n e = .ok (eraseJoinArgs classes sig spell n x) := by
-  obtain ⟨plain, erased, ordinary⟩ :=
-    ((typedErasesUpTo (ann := ann) lawful (sizeOf x)).1 .eff [] n e x (Nat.le_refl _)
-      (by unfold ReadableAt; simpa only [Readable, cataFam, Option.isSome_iff_exists] using readable)
-      printed).1
-  simp only [eraseJoinArgs, erased, Option.getD_some]
-  exact ordinary
-
-/-- The existing reader reads a successful raw typed print after named join erasure.
-This carries the ordinary reader's retraction law on its existing fragment (exact-codecs, R8). -/
-@[semantics "exact-codecs" (requirement := R8)]
-theorem readTyped_printTypedAt (lawful : LawfulSpelling sig spell) {n : Nat} {e : Eff Op}
-    (readable : Readable classes sig n e = true) {x : Expr}
-    (printed : printTypedAt sig ann n e = .ok x) : readTyped classes sig spell n x = .ok e :=
-  readTyped_of_print_erasure lawful readable (eraseJoinArgs_printTypedAt lawful readable printed)
-
 end Effect4.Codegen
 
 namespace Effect4.Codegen.EraseTermTypes
@@ -3757,9 +2317,8 @@ open TypeScript Effect4.Program Effect4.Laws.Auto
 
 variable {Op : Type}
 
--- Placement: exact-codecs R8; successful typed term erasure serves P3's contextual capture lift.
--- Constructor certificates form an algebra. Forgetting certificates is a homomorphism into
--- the actual typed-print algebra; final equality uses the generated hom_eq_cata laws.
+-- Typed term erasure. Each constructor has a certificate, and the certificates form an algebra.
+-- Forgetting the certificates is a homomorphism into the typed term print.
 
 def typedOriginalHom (sig : Signature Op) : TermHom TermAlgebra.id where
   f_term t := (cata_term (PrintEliminators.termAlg sig) t).1
@@ -3781,8 +2340,8 @@ theorem typedTerm_original (sig : Signature Op) (t : Term) :
 
 theorem target_unknown : PrintEliminators.target .unknown = .ok (.name ["unknown"] []) := rfl
 
-/-- The helper exposes a projection fact already forced by successful annotation printing.
-It keeps the raw stored-fold fallback in ListFold.typeArg rather than changing its spelling. -/
+/-- A successful type target of a type is that type's `ListFold.typeArg`, so a stored fold keeps
+its spelling. -/
 theorem typeArg_of_target {ty : Ty} {target : TypeRef}
     (h : PrintEliminators.target ty = .ok target) : ListFold.typeArg ty = target := by
   unfold PrintEliminators.target at h
@@ -3861,14 +2420,15 @@ theorem eraseTerm_storedFold (n : Nat) (acc item : TypeRef) (list init body : Ex
     List.length_cons, List.length_nil, callInverse, eraseProductJoin, eraseRecordJoin, eraseFoldJoin,
     eraseCauseTermJoin, decide_true, TypeRef.beq_self, Bool.true_and, ↓reduceIte, ListFold.write]
 
-/-- A local inverse step of typed-print-erasure; term_app_certificate consumes it. -/
+/-- A local inverse step of the term erasure; `term_app_certificate` uses it. -/
 theorem eraseTerm_typedTuple (n : Nat) (firstTarget secondTarget : TypeRef) (first second : Expr) :
     eraseTerm n (.call (.generic (.ident "tuple") [firstTarget, secondTarget]) [first, second]) =
       .call (.ident "tuple") [eraseTerm n first, eraseTerm n second] := by
   simp only [eraseTerm_call, eraseTerm_generic, eraseTerm_ident, List.map_cons, List.map_nil,
     callInverse, eraseProductJoin, eraseRecordJoin, eraseFoldJoin, eraseCauseTermJoin, ↓reduceIte, ite_self]
 
-/-- A local inverse step of typed-print-erasure; the readonly slot tuple selects the checked overload. -/
+/-- A local inverse step of the term erasure for the readonly pair overload;
+`term_app_certificate` uses it. -/
 theorem eraseTerm_typedPair (n : Nat) (firstTarget secondTarget : TypeRef) (first second : Expr) :
     eraseTerm n (.call (.generic (.ident "pair") [.tuple [firstTarget, secondTarget] true]) [first, second]) =
       .call (.ident "pair") [eraseTerm n first, eraseTerm n second] := by
@@ -4212,7 +2772,7 @@ open TypeScript Effect4.Program Effect4.Laws.Auto
 
 variable {Op : Type}
 
--- Placement: exact-codecs R8; cause certificates serve P3's cause capture erasure bridge.
+-- Typed cause erasure, by the same certificate construction as for terms.
 def CauseErases (v : CauseTerm × (TyEnv → Except PrintRefusal Expr)) : Prop :=
   ∀ (env : TyEnv) (x : Expr), v.2 env = .ok x → eraseCause env.length x = printCause env.length v.1
 
@@ -4317,10 +2877,8 @@ theorem eraseCause_typedCause (sig : Signature Op) (env : TyEnv) (c : CauseTerm)
 end Effect4.Codegen.EraseTermTypes
 
 /-!
-Actual source addresses supply the context of typed-site erasure.
-Placement: exact-codecs, R8; helper of successful Program.printTyped erasure.
-Consumer: the generalized source-image induction at recursive template captures.
-The helpers identify existing Node data; they store no second program representation.
+Each source argument and child is a node of the program (`sourceChild`). The laws connect a
+node's view to `Node.child`; they store no second program representation.
 -/
 set_option autoImplicit false
 namespace Effect4.Codegen
@@ -4391,8 +2949,7 @@ open Effect4.Program
 
 variable {Op : Type}
 
--- Placement: exact-codecs R8, typed-print erasure's actual-context step.
--- Consumer: the typed site algebra's context invariant at each source address.
+-- A site from the table holds the source node at its address and the checker's environment.
 theorem contextAtTable_annotate_facts
     {s : Signature Op} {env0 : TyEnv} {p : Eff Op} {path : List Nat}
     {ctx : Context Op}
@@ -4422,10 +2979,9 @@ theorem contextAtTable_annotate_facts
 end Effect4.Codegen.PrintEliminators
 
 /-!
-The checked source context indexes the full typed-site print relation.
-Placement: exact-codecs R8; consumer: successful Program.printTyped erasure and existing read laws.
-The source/environment premises are discharged at the root and transported along existing child paths.
-No whole-program typing certificate or desired erasure equation is a premise.
+The statement of the full induction: the focus invariant (`SiteFocused`), the recorded sites
+(`SitesRecorded`) and `SitesEraseUpTo`. No typing certificate of the whole program and no
+erasure equation is a premise.
 -/
 set_option autoImplicit false
 namespace Effect4.Codegen
@@ -4455,33 +3011,48 @@ def ClosedSiteLevel (fam : EffFam) (n : Nat) : Prop :=
   | .layer | .layers => n = 0
   | _ => True
 
+/-- **A source node stands at its address, at its print depth**: wherever the checker has an
+environment for the address, that environment's length is the depth. The condition says nothing at
+an address the checker gave no environment, so it holds along every path of every program, typed
+or not, and a bare node needs no context. -/
 def SiteFocused (root : Eff Op) (sig : Signature Op) (env0 : TyEnv)
     (path : List Nat) (fam : EffFam) (source : EffSelfCarrier Op fam) (n : Nat) : Prop :=
   (Node.eff root).at_ path = some (nodeOfFamily fam source) ∧
-    ∃ rho, (Node.eff root).envAt sig (.env env0) path = some rho ∧
-      rho.tyEnv.length = n ∧ ClosedSiteLevel fam n
+    (∀ rho, (Node.eff root).envAt sig (.env env0) path = some rho → rho.tyEnv.length = n) ∧
+      ClosedSiteLevel fam n
 
 theorem siteFocused_root (root : Eff Op) (sig : Signature Op) (env0 : TyEnv) :
-    SiteFocused root sig env0 [] .eff root env0.length := ⟨rfl, .env env0, rfl, rfl, True.intro⟩
+    SiteFocused root sig env0 [] .eff root env0.length :=
+  ⟨rfl, fun rho atRoot => by cases atRoot; rfl, True.intro⟩
+
+/-- **Every site a print is given is the one the checker recorded at its address.** The table's own
+sites are (`fun _ _ found => found`), and so is a print with no site. -/
+def SitesRecorded (sig : Signature Op) (env0 : TyEnv) (root : Eff Op)
+    (sites : List Nat → Option (PrintEliminators.Context Op)) : Prop :=
+  ∀ path ctx, sites path = some ctx →
+    PrintEliminators.contextAtTable (annotate sig env0 root) root path = some ctx
+
+/-- A print with no site has every site recorded. Consumers: the module that ships, and the battery
+of the bare print. -/
+theorem sitesRecorded_none {sig : Signature Op} {env0 : TyEnv} {root : Eff Op} :
+    SitesRecorded sig env0 root (fun _ => none) := fun _ _ found => nomatch found
 
 theorem site_context_matches {sig : Signature Op} {root : Eff Op} {env0 : TyEnv}
+    {sites : List Nat → Option (PrintEliminators.Context Op)}
     {path : List Nat} {fam : EffFam} {source : EffSelfCarrier Op fam} {n : Nat}
-    {ctx : PrintEliminators.Context Op}
-    (focus : SiteFocused root sig env0 path fam source n)
-    (found : PrintEliminators.contextAtTable (annotate sig env0 root) root path = some ctx) :
+    (recorded : SitesRecorded sig env0 root sites)
+    (focus : SiteFocused root sig env0 path fam source n) (ctx : PrintEliminators.Context Op)
+    (found : sites path = some ctx) :
     ctx.node = nodeOfFamily fam source ∧ ctx.env.length = n := by
   obtain ⟨node, rho, environment, henv, _, _⟩ :=
-    PrintEliminators.contextAtTable_annotate_facts found
-  obtain ⟨sourceAt, rho', environment', length, _⟩ := focus
-  have sameNode := Option.some.inj (node.symm.trans sourceAt)
-  have sameEnv := Option.some.inj (environment.symm.trans environment')
-  subst rho'
-  exact ⟨sameNode, by rw [henv]; exact length⟩
+    PrintEliminators.contextAtTable_annotate_facts (recorded path ctx found)
+  exact ⟨Option.some.inj (node.symm.trans focus.1), by rw [henv]; exact focus.2.1 rho environment⟩
 
 def SitesEraseUpTo (classes : Classes.Classes) (sig : Signature Op)
     (spell : String → List RowArg → Option Op) (root : Eff Op) (env0 : TyEnv)
-    (ann : List Nat → Option (List Ty)) (m : Nat) : Prop :=
-  let alg := typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)
+    (ann : List Nat → Option (List Ty))
+    (sites : List Nat → Option (PrintEliminators.Context Op)) (m : Nat) : Prop :=
+  let alg := typedAlg sig ann sites
   (∀ fam path n (source : EffSelfCarrier Op fam) (x : Expr), sizeOf x ≤ m →
     SiteFocused root sig env0 path fam source n → ReadableAt classes sig fam source n →
     PrintedCaptureAt alg path n fam source (.expr x) →
@@ -4504,16 +3075,14 @@ open Effect4.Program TypeScript
 
 variable {Op : Type}
 
-/-- A slot's environment fitted to the template's depth has the depth's length. Placement:
-exact-codecs R8, a step of the claim `typed-print-erasure`; its consumers are the three leaf laws
-below, which read each typed term at the depth it is printed at. -/
+/-- A slot's environment fitted to the template's depth has the depth's length. The three leaf
+laws below use it to read each typed term at its print depth. -/
 theorem atDepth_length (env : TyEnv) (depth : Nat) : (atDepth env depth).length = depth := by
   simp only [atDepth, List.length_take, List.length_append, List.length_replicate]
   omega
 
--- Placement: exact-codecs R8, step of typed-print erasure.
--- Consumer: contextual template capture agreement for a successful typed term slot.
--- The slot's environment is fitted to the template depth (`atDepth`); no new typing premise.
+-- A successful typed term slot gives the capture of the plain print, at the slot's environment
+-- fitted to the template depth (`atDepth`).
 theorem printArg_term_erases (sig : Signature Op) (ctx : Context Op)
     (index depth : Nat) (t : Term) {value : Expr}
     (printed : printArg sig ctx index depth (.term t) = .ok (some (.expr value))) :
@@ -4530,7 +3099,7 @@ theorem printArg_term_erases (sig : Signature Op) (ctx : Context Op)
     simpa only [atDepth_length] using
       EraseTermTypes.eraseTerm_printTerm sig t (atDepth env depth) false hx
 
--- Same capture law at the optional term sort; absence remains the old template behavior.
+-- The same capture law at the optional term sort; absence gives the plain template behavior.
 theorem printArg_optTerm_erases (sig : Signature Op) (ctx : Context Op)
     (index depth : Nat) (t : Term) {value : Expr}
     (printed : printArg sig ctx index depth (.optTerm (some t)) = .ok (some (.expr value))) :
@@ -4547,7 +3116,7 @@ theorem printArg_optTerm_erases (sig : Signature Op) (ctx : Context Op)
     simpa only [atDepth_length] using
       EraseTermTypes.eraseTerm_printTerm sig t (atDepth env depth) false hx
 
--- Cause captures use the checked cause fold at the node's environment fitted to the depth.
+-- A cause capture uses the typed cause erasure at the node's environment fitted to the depth.
 theorem printArg_cause_erases (sig : Signature Op) (ctx : Context Op)
     (index depth : Nat) (c : CauseTerm) {value : Expr}
     (printed : printArg sig ctx index depth (.cause c) = .ok (some (.expr value))) :
@@ -4562,9 +3131,8 @@ theorem printArg_cause_erases (sig : Signature Op) (ctx : Context Op)
 end Effect4.Codegen.PrintEliminators
 
 /-!
-Successful typed scalar captures erase at the actual template depth.
-Placement: exact-codecs R8; consumer: generalized source capture agreement.
-Successful leaf printing supplies its slot-depth guard; no typing certificate is added.
+A typed scalar capture erases to the plain capture at its template depth
+(`siteScalar_printArg`).
 -/
 set_option autoImplicit false
 namespace Effect4.Codegen
@@ -4608,7 +3176,7 @@ theorem site_cause_capture_shape (sig : Signature Op) (ctx : PrintEliminators.Co
   cases assembled
   exact ⟨value, rfl⟩
 
-theorem siteScalar_printArg (sig : Signature Op) (ctx : PrintEliminators.Context Op)
+theorem siteScalar_printArg (sig : Signature Op) (site : Option (PrintEliminators.Context Op))
     (row : Templates.Row) (sorts : List ArgSort) (n : Nat) (σ : Subst)
     (child : EffFam → Nat → (y : Expr) → (i : Nat) → (i, .expr y) ∈ σ → Expr)
     (children : EffFam → Nat → (ys : List Expr) → (i : Nat) → (i, .exprs ys) ∈ σ → List Expr)
@@ -4617,60 +3185,82 @@ theorem siteScalar_printArg (sig : Signature Op) (ctx : PrintEliminators.Context
     (leaf : ∀ fam value, source ≠ .child fam value)
     (sort : sorts[i]? = some (argSortOf source))
     (capture : Arg) (member : (i, capture) ∈ σ)
-    (printed : PrintEliminators.printArg sig ctx i
+    (printed : PrintEliminators.argAt sig site i
       (argDepth row.fam (argSortOf source) n (row.out.levelAt i)) (ArgF.fold (printAlg sig) source) =
         .ok (some capture)) :
     Templates.printArg sig (argDepth row.fam (argSortOf source) n (row.out.levelAt i))
       (ArgF.fold (printAlg sig) source) =
       .ok (some (eraseCapture row sorts n σ child children block ⟨(i, capture), member⟩)) := by
-  cases source with
-  | child fam source => exact False.elim (leaf fam source rfl)
-  | term source =>
-    obtain ⟨value, rfl⟩ := site_term_capture_shape sig ctx i _ source printed
-    have erased := PrintEliminators.printArg_term_erases sig ctx i _ source printed
-    simp only [argSortOf] at erased
-    simp only [Templates.printArg, ArgF.fold, eraseCapture, sort, argSortOf,
-      Option.getD_some, erased]
-  | cause source =>
-    obtain ⟨value, rfl⟩ := site_cause_capture_shape sig ctx i _ source printed
-    have erased := PrintEliminators.printArg_cause_erases sig ctx i _ source printed
-    simp only [argSortOf] at erased
-    simp only [Templates.printArg, ArgF.fold, eraseCapture, sort, argSortOf,
-      Option.getD_some, erased]
-  | optTerm source =>
+  cases site with
+  | none =>
+    simp only [PrintEliminators.argAt] at printed
+    rw [eraseCapture_printLeaf sig row sorts n σ child children block i source leaf sort capture
+      member printed]
+    exact printed
+  | some ctx =>
     cases source with
-    | none => cases printed
-    | some source =>
-      obtain ⟨value, rfl⟩ := site_optTerm_capture_shape sig ctx i _ source printed
-      have erased := PrintEliminators.printArg_optTerm_erases sig ctx i _ source printed
+    | child fam source => exact False.elim (leaf fam source rfl)
+    | term source =>
+      obtain ⟨value, rfl⟩ := site_term_capture_shape sig ctx i _ source printed
+      have erased := PrintEliminators.printArg_term_erases sig ctx i _ source printed
       simp only [argSortOf] at erased
       simp only [Templates.printArg, ArgF.fold, eraseCapture, sort, argSortOf,
         Option.getD_some, erased]
-  | _ =>
-    have ordinary := printed
-    simp only [PrintEliminators.printArg, ArgF.fold] at ordinary
-    rw [eraseCapture_printLeaf sig row sorts n σ child children block i _
-      (fun fam source eq => by cases eq) sort capture member ordinary]
-    exact ordinary
+    | cause source =>
+      obtain ⟨value, rfl⟩ := site_cause_capture_shape sig ctx i _ source printed
+      have erased := PrintEliminators.printArg_cause_erases sig ctx i _ source printed
+      simp only [argSortOf] at erased
+      simp only [Templates.printArg, ArgF.fold, eraseCapture, sort, argSortOf,
+        Option.getD_some, erased]
+    | optTerm source =>
+      cases source with
+      | none => cases printed
+      | some source =>
+        obtain ⟨value, rfl⟩ := site_optTerm_capture_shape sig ctx i _ source printed
+        have erased := PrintEliminators.printArg_optTerm_erases sig ctx i _ source printed
+        simp only [argSortOf] at erased
+        simp only [Templates.printArg, ArgF.fold, eraseCapture, sort, argSortOf,
+          Option.getD_some, erased]
+    | _ =>
+      have ordinary := printed
+      simp only [ArgF.fold] at ordinary
+      rw [eraseCapture_printLeaf sig row sorts n σ child children block i _
+        (fun fam source eq => by cases eq) sort capture member ordinary]
+      exact ordinary
 
 end Effect4.Codegen
 
-/-! Actual typed-site argument lookup, exact-codecs R8.
-Consumer: generalized source capture agreement for successful Program.printTyped erasure. -/
+/-! Argument lookup at a site. -/
 set_option autoImplicit false
 namespace Effect4.Codegen.PrintEliminators
 open TypeScript Effect4.Program Template Templates
 variable {Op : Type}
-theorem printArgs_lookup {sig : Signature Op} (ctx : Context Op) {fam : EffFam} {n : Nat} {out : RowOut} :
-    ∀ (as : List (ArgF Op Carrier)) (i : Nat) (τ : Subst), printArgs sig ctx fam n out as i = .ok τ →
+
+/-- A child, a captured path and a decision print the same at every site. -/
+theorem argAt_child {sig : Signature Op} {site : Option (Context Op)} {i d : Nat} {fam : EffFam}
+    {child : Carrier fam} :
+    argAt sig site i d (.child fam child) = Templates.printArg sig d (.child fam child) := by
+  cases site <;> rfl
+
+theorem argAt_path {sig : Signature Op} {site : Option (Context Op)} {i d : Nat} {p : List Nat} :
+    argAt sig site i d (.path p) = Templates.printArg sig d (.path p) := by
+  cases site <;> rfl
+
+theorem argAt_decision {sig : Signature Op} {site : Option (Context Op)} {i d : Nat}
+    {decision : Decision} :
+    argAt sig site i d (.decision decision) = Templates.printArg sig d (.decision decision) := by
+  cases site <;> rfl
+
+theorem printArgs_lookup {sig : Signature Op} (site : Option (Context Op)) {fam : EffFam} {n : Nat} {out : RowOut} :
+    ∀ (as : List (ArgF Op Carrier)) (i : Nat) (τ : Subst), printArgs sig site fam n out as i = .ok τ →
     (∀ (k : Nat) (a : ArgF Op Carrier), as[k]? = some a →
-      printArg sig ctx (i + k) (argDepth fam (argSortOf a) n (out.levelAt (i + k))) a = .ok (lookup τ (i + k))) ∧
+      argAt sig site (i + k) (argDepth fam (argSortOf a) n (out.levelAt (i + k))) a = .ok (lookup τ (i + k))) ∧
     (∀ j, j < i → lookup τ j = none)
   | [], _, _, _ => by aesop (add norm simp [printArgs, lookup])
   | b :: bs, i, τ, h => by
     simp only [printArgs, bind_eq_ok] at h
     obtain ⟨x, hx, rest, hrest, hτ⟩ := h
-    obtain ⟨ih, ihlow⟩ := printArgs_lookup ctx (sig := sig) (fam := fam) (n := n) (out := out)
+    obtain ⟨ih, ihlow⟩ := printArgs_lookup site (sig := sig) (fam := fam) (n := n) (out := out)
       bs (i + 1) rest hrest
     cases x with
     | none =>
@@ -4694,12 +3284,8 @@ theorem printArgs_lookup {sig : Signature Op} (ctx : Context Op) {fam : EffFam} 
 
 end Effect4.Codegen.PrintEliminators
 
-/-!
-Proposed helper of typed-print erasure: exact-codecs, R8.
-A matched capture must identify an actual source argument.
-The printArgs erasure bridge consumes this inverse of the existing lookup law.
-This is a scratch candidate until the serial lease holder checks it.
--/
+/-! A successful capture names a source argument: the inverse of the lookup law, at a site.
+`eraseCaptures_siteArgs` uses it. -/
 
 set_option autoImplicit false
 
@@ -4709,14 +3295,14 @@ open Effect4.Program Effect4.Codegen.Template Effect4.Codegen.Templates
 
 variable {Op : Type}
 
-/-- A captured argument comes from its source position, at the row's actual binder depth.
-The consumer is the printArgs erasure bridge of typed-print erasure (exact-codecs, R8). -/
-theorem printArgs_lookup_some {sig : Signature Op} (ctx : Context Op) {fam : EffFam} {n : Nat} {out : RowOut} :
+/-- A captured argument comes from its source position, at the row's binder depth.
+`eraseCaptures_siteArgs` uses it. -/
+theorem printArgs_lookup_some {sig : Signature Op} (site : Option (Context Op)) {fam : EffFam} {n : Nat} {out : RowOut} :
     ∀ (args : List (ArgF Op Carrier)) (i : Nat) (τ : Subst),
-      printArgs sig ctx fam n out args i = .ok τ →
+      printArgs sig site fam n out args i = .ok τ →
       ∀ (j : Nat) (capture : Arg), lookup τ j = some capture →
       ∃ (k : Nat) (arg : ArgF Op Carrier), j = i + k ∧ args[k]? = some arg ∧
-        printArg sig ctx j (argDepth fam (argSortOf arg) n (out.levelAt j)) arg = .ok (some capture)
+        argAt sig site j (argDepth fam (argSortOf arg) n (out.levelAt j)) arg = .ok (some capture)
   | [], i, τ, printed, j, capture, found => by
     simp only [printArgs, Except.ok.injEq] at printed
     subst τ
@@ -4729,7 +3315,7 @@ theorem printArgs_lookup_some {sig : Signature Op} (ctx : Context Op) {fam : Eff
     | none =>
       cases assembled
       obtain ⟨k, item, index, member, printed⟩ :=
-        printArgs_lookup_some ctx args (i + 1) _ tail j capture found
+        printArgs_lookup_some site args (i + 1) _ tail j capture found
       exact ⟨k + 1, item, by omega, member, printed⟩
     | some value =>
       cases assembled
@@ -4740,15 +3326,14 @@ theorem printArgs_lookup_some {sig : Signature Op} (ctx : Context Op) {fam : Eff
         exact ⟨0, arg, by omega, rfl, head⟩
       · rw [lookup_cons_ne i j value rest eq] at found
         obtain ⟨k, item, index, member, printed⟩ :=
-          printArgs_lookup_some ctx args (i + 1) rest tail j capture found
+          printArgs_lookup_some site args (i + 1) rest tail j capture found
         exact ⟨k + 1, item, by omega, member, printed⟩
 
 end Effect4.Codegen.PrintEliminators
 
 /-!
-Actual source slots supply local scalar and recursive-child erasure certificates.
-Placement: exact-codecs R8; consumer: eraseCaptures_siteArgs at expression and statement rows.
-Recursive certificates are the smaller-target induction hypotheses at exact source addresses.
+Each source slot gives an erasure certificate, for a scalar or a child
+(`source_site_slot_transport`). A child's certificate is the induction hypothesis at its address.
 -/
 set_option autoImplicit false
 namespace Effect4.Codegen
@@ -4757,7 +3342,7 @@ variable {Op : Type}
 
 set_option maxHeartbeats 2000000 in
 theorem source_site_slot_transport (classes : Classes.Classes) (sig : Signature Op)
-    (alg : EffAlgebra Op TCarrier) (path : List Nat) (ctx : PrintEliminators.Context Op)
+    (alg : EffAlgebra Op TCarrier) (path : List Nat) (site : Option (PrintEliminators.Context Op))
     (row : Templates.Row) (n : Nat) (args : List (ArgF Op (EffSelfCarrier Op))) (σ : Subst)
     (child : EffFam → Nat → (y : Expr) → (i : Nat) → (i, .expr y) ∈ σ → Expr)
     (children : EffFam → Nat → (ys : List Expr) → (i : Nat) → (i, .exprs ys) ∈ σ → List Expr)
@@ -4774,7 +3359,7 @@ theorem source_site_slot_transport (classes : Classes.Classes) (sig : Signature 
     ∀ i ta pa capture (member : (i, capture) ∈ σ),
       (atAddress path (args.map (ArgF.fold alg)) 0)[i]? = some ta →
       (args.map (ArgF.fold (printAlg sig)))[i]? = some pa →
-      PrintEliminators.printArg sig ctx i
+      PrintEliminators.argAt sig site i
         (argDepth row.fam (argSortOf ta) n (row.out.levelAt i)) ta = .ok (some capture) →
       Templates.printArg sig (argDepth row.fam (argSortOf pa) n (row.out.levelAt i)) pa =
         .ok (some (eraseCapture row (args.map argSortOf) n σ child children block ⟨(i, capture), member⟩)) := by
@@ -4795,7 +3380,7 @@ theorem source_site_slot_transport (classes : Classes.Classes) (sig : Signature 
     have sourcePrint : PrintedCaptureAt alg (path ++ [(args.take i).countP isChildArg])
         (argDepth row.fam (.child fam) n (row.out.levelAt i)) fam source capture := by
       apply printedCaptureAt_of_printArg
-      exact printed
+      rwa [PrintEliminators.argAt_child] at printed
     have ordinary := recursive i fam source sourceAt capture member
       (readableAt_of_argReadable domain) sourcePrint
     exact printArg_child sig _ fam source _ ordinary
@@ -4804,16 +3389,14 @@ theorem source_site_slot_transport (classes : Classes.Classes) (sig : Signature 
       (fun fam child eq => by cases eq) sourceAt
     have typedEq := Option.some.inj (typedAt.symm.trans atTyped)
     subst ta
-    exact siteScalar_printArg sig ctx row (args.map argSortOf) n σ child children block
+    exact siteScalar_printArg sig site row (args.map argSortOf) n σ child children block
       i _ (fun fam child eq => by cases eq) slot capture member printed
 
 end Effect4.Codegen
 
 /-!
-Pointwise successful typed argument printing supplies erased template captures.
-Placement: exact-codecs R8; consumer: the generalized expression and statement source steps.
-The existing ordinary readable print supplies its substitution independently.
-This helper adds no whole-erasure premise to the public connector.
+The erased captures of the typed print agree with the captures of the plain print at each hole
+(`eraseCaptures_siteArgs`). The plain print's substitution is a separate premise.
 -/
 set_option autoImplicit false
 namespace Effect4.Codegen
@@ -4821,20 +3404,20 @@ open TypeScript Effect4.Program Template Templates
 variable {Op : Type}
 
 set_option maxHeartbeats 2000000 in
-theorem eraseCaptures_siteArgs (sig : Signature Op) (ctx : PrintEliminators.Context Op)
+theorem eraseCaptures_siteArgs (sig : Signature Op) (site : Option (PrintEliminators.Context Op))
     (row : Templates.Row) (sorts : List ArgSort) (n : Nat) (σ : Subst)
     (child : EffFam → Nat → (y : Expr) → (i : Nat) → (i, .expr y) ∈ σ → Expr)
     (children : EffFam → Nat → (ys : List Expr) → (i : Nat) → (i, .exprs ys) ∈ σ → List Expr)
     (block : Nat → (ss : List TypeScript.Stmt) → (i : Nat) → (i, .stmts ss) ∈ σ → List TypeScript.Stmt)
     (typedArgs plainArgs : List (ArgF Op Carrier)) (typedτ plainτ : Subst)
     (lengths : typedArgs.length = plainArgs.length)
-    (typedPrint : PrintEliminators.printArgs sig ctx row.fam n row.out typedArgs 0 = .ok typedτ)
+    (typedPrint : PrintEliminators.printArgs sig site row.fam n row.out typedArgs 0 = .ok typedτ)
     (plainPrint : Templates.printArgs sig row.fam n row.out plainArgs 0 = .ok plainτ)
     (matched : ∀ i ∈ row.out.holes, lookup σ i = lookup typedτ i)
     (present : ∀ i ∈ row.out.holes, ∃ capture, lookup typedτ i = some capture)
     (slots : ∀ i ta pa capture (member : (i, capture) ∈ σ),
       i ∈ row.out.holes → typedArgs[i]? = some ta → plainArgs[i]? = some pa →
-      PrintEliminators.printArg sig ctx i
+      PrintEliminators.argAt sig site i
         (argDepth row.fam (argSortOf ta) n (row.out.levelAt i)) ta = .ok (some capture) →
       Templates.printArg sig (argDepth row.fam (argSortOf pa) n (row.out.levelAt i)) pa =
         .ok (some (eraseCapture row sorts n σ child children block ⟨(i, capture), member⟩))) :
@@ -4845,7 +3428,7 @@ theorem eraseCaptures_siteArgs (sig : Signature Op) (ctx : PrintEliminators.Cont
   have matchFound : lookup σ i = some capture := (matched i hole).trans found
   have member := mem_of_lookup matchFound
   obtain ⟨k, item, index, itemAt, _⟩ :=
-    PrintEliminators.printArgs_lookup_some ctx typedArgs 0 typedτ typedPrint i capture found
+    PrintEliminators.printArgs_lookup_some site typedArgs 0 typedτ typedPrint i capture found
   simp only [Nat.zero_add] at index
   subst k
   have typedBound : i < typedArgs.length := (List.getElem?_eq_some_iff.mp itemAt).1
@@ -4854,7 +3437,7 @@ theorem eraseCaptures_siteArgs (sig : Signature Op) (ctx : PrintEliminators.Cont
   let pa := plainArgs[i]'plainBound
   have taAt : typedArgs[i]? = some ta := List.getElem?_eq_some_iff.mpr ⟨typedBound, rfl⟩
   have paAt : plainArgs[i]? = some pa := List.getElem?_eq_some_iff.mpr ⟨plainBound, rfl⟩
-  have typedSlot := (PrintEliminators.printArgs_lookup ctx _ 0 typedτ typedPrint).1 i ta taAt
+  have typedSlot := (PrintEliminators.printArgs_lookup site _ 0 typedτ typedPrint).1 i ta taAt
   rw [Nat.zero_add, found] at typedSlot
   have erasedSlot := slots i ta pa capture member hole taAt paAt typedSlot
   have plainSlot := (printArgs_lookup _ 0 plainτ plainPrint).1 i pa paAt
@@ -4870,17 +3453,16 @@ namespace Effect4.Codegen
 open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op}
-/-! Placement: exact-codecs R8; actual typed-site rigid row reconstruction.
-Consumer: full source/address erasure induction.
-Only smaller captured outputs enter the recursive premises. -/
+/-! A rigid row of a typed print erases to the plain row. The recursive premises take only
+smaller captured outputs. -/
 set_option maxHeartbeats 2000000 in
-theorem eraseExprRow_site_rigid (alg : EffAlgebra Op TCarrier) (ctx : PrintEliminators.Context Op) {fam : EffFam} {path : List Nat} {n : Nat}
+theorem eraseExprRow_site_rigid (alg : EffAlgebra Op TCarrier) (site : Option (PrintEliminators.Context Op)) {fam : EffFam} {path : List Nat} {n : Nat}
     {args : List (ArgF Op (EffSelfCarrier Op))} {ctor : String}
     {row : Templates.Row} {t : Tpl} {τ : Subst} {x plain : Expr} {τplain : Subst}
     (_member : row ∈ Templates.table) (selected : row.selects fam ctor args = true)
     (sorts : argSorts row.fam row.ctor = some (args.map argSortOf))
     (output : row.out = .tpl t) (rigid : t.rigid = true)
-    (printed : PrintEliminators.printArgs sig ctx row.fam n row.out
+    (printed : PrintEliminators.printArgs sig site row.fam n row.out
       (atAddress path (args.map (ArgF.fold (alg))) 0) 0 = .ok τ)
     (instantiated : inst n τ t = some x)
     (readable : argsReadable classes sig row.fam n row.out (rowDaemon row)
@@ -4949,14 +3531,14 @@ theorem eraseExprRow_site_rigid (alg : EffAlgebra Op TCarrier) (ctx : PrintElimi
       simpa only [eraseCapture, hslot, Option.getD_some, block'] using
         hblock i depth source ss sourceAt rfl (match_below n t x σ rigid matched (i, .stmts ss) member) hread htyped
     | _ => cases fam <;> cases htyped
-  have erasedAgree := eraseCaptures_siteArgs sig ctx row (args.map argSortOf) n σ
+  have erasedAgree := eraseCaptures_siteArgs sig site row (args.map argSortOf) n σ
     child' children' block'
     (atAddress path (args.map (ArgF.fold alg)) 0)
     (args.map (ArgF.fold (printAlg sig))) τ τplain
     (by simp only [length_atAddress, List.length_map]) printed ordinaryArgs hmatched
     (fun i hi => holes_of_inst n τ t x instantiated i (by rwa [output] at hi))
     (fun i ta pa capture member _ typedAt plainAt printed =>
-      source_site_slot_transport classes sig alg path ctx row n args σ child' children' block'
+      source_site_slot_transport classes sig alg path site row n args σ child' children' block'
         readable recursive i ta pa capture member typedAt plainAt printed)
   exact eraseExprRow_rigid_inst classes sig spell fam n x row child children block
     (fun fam' _ d => eraseT classes sig spell fam' d x) family output sortsFam matched rigid ordinaryInst
@@ -4968,14 +3550,13 @@ set_option autoImplicit false
 namespace Effect4.Codegen
 open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
-/-! Placement: exact-codecs R8; first-match rigid row separation.
-Consumer: expression node reconstruction in the successful full typed print. -/
+/-! The child at a template hole (`site_child_at_hole`). `eraseT_site_rigid_step` uses it. -/
 set_option maxHeartbeats 2000000 in
-theorem site_child_at_hole (alg : EffAlgebra Op TCarrier) (ctx : PrintEliminators.Context Op) {fam : EffFam} {n : Nat} {path : List Nat}
+theorem site_child_at_hole (alg : EffAlgebra Op TCarrier) (site : Option (PrintEliminators.Context Op)) {fam : EffFam} {n : Nat} {path : List Nat}
     {row : Templates.Row} {args : List (ArgF Op (EffSelfCarrier Op))}
     {t : Tpl} {τ : Subst} {x : Expr}
     (_output : row.out = .tpl t) (_family : row.fam = fam) (rigid : t.rigid = true)
-    (printed : PrintEliminators.printArgs sig ctx fam n (.tpl t)
+    (printed : PrintEliminators.printArgs sig site fam n (.tpl t)
       (atAddress path (args.map (ArgF.fold (alg))) 0) 0 = .ok τ)
     (instantiated : inst n τ t = some x)
     (readable : argsReadable classes sig fam n (.tpl t) (rowDaemon row)
@@ -5003,10 +3584,10 @@ theorem site_child_at_hole (alg : EffAlgebra Op TCarrier) (ctx : PrintEliminator
     cases source with
     | child childFam source =>
       have addressed := Templates.atAddress_fold_child alg path args i childFam source sourceAt
-      have hp := (PrintEliminators.printArgs_lookup ctx _ 0 τ printed).1 i _ addressed
+      have hp := (PrintEliminators.printArgs_lookup site _ 0 τ printed).1 i _ addressed
       rw [Nat.zero_add, argSortOf, look] at hp
       exact recursive i childFam _ source y sourceAt (by rw [_family, _output]; rfl) smaller (readableAt_of_argReadable domain)
-        (printedCaptureAt_of_printArg hp)
+        (printedCaptureAt_of_printArg (by rwa [PrintEliminators.argAt_child] at hp))
     | _ => exact absurd child Bool.false_ne_true
 
 end Effect4.Codegen
@@ -5015,15 +3596,15 @@ namespace Effect4.Codegen.PrintEliminators
 open Effect4.Program
 variable {Op : Type}
 
--- Placement: exact-codecs R8, actual-context depth for the full typed-print erasure claim.
--- Consumer: the typed site certificate's child fields. Layers use the existing closed family rule.
+-- The child's print depth (`childScope`), and its agreement with the checker's environment
+-- (`childEnv_length`). A layer child is closed.
 def childScope (n : Nat) (node : Node Op) (i : Nat) : Nat :=
   match node.child i with
   | some (.layer _) | some (.layers _) => 0
   | _ => node.childLevel n i
 
--- Successful environment maps determine the added length before the node cases unfold.
--- Consumer: childEnv_length's continuation cases.
+-- A successful environment map determines the added length before the node cases unfold.
+-- `childEnv_length` uses these.
 theorem env_append_one_map_length {A : Type} (source : Option A) (env : TyEnv)
     (value : A → Ty) {rho : NodeEnv}
     (found : source.map (fun a => NodeEnv.env (env ++ [value a])) = some rho) :
@@ -5083,8 +3664,7 @@ theorem childScope_select_right (n : Nat) (term : Term) (decision : Decision)
     childScope n (.eff (.select term decision left right)) 1 = n + decision.binds.2 := by
   cases decision <;> rfl
 
--- Each function case has a fixed scope. The map facts avoid unfolding checker answers.
--- No selected template or whole-program typing premise enters this calculation.
+-- Each function case has a fixed scope. The map facts avoid unfolding the checker's answers.
 set_option maxHeartbeats 600000 in
 theorem childEnv_length (s : Signature Op) (parent : NodeEnv) (node : Node Op) (i : Nat)
     {rho : NodeEnv} (found : node.childEnv s parent i = some rho) :
@@ -5098,8 +3678,8 @@ theorem childEnv_length (s : Signature Op) (parent : NodeEnv) (node : Node Op) (
     simp only [Node.childEnv] at found
     rw [childScope_select_right]
     exact select_right_map_length s parent.tyEnv term decision found
-  -- An invocation's programs and their spine (decisions row 340), by hand: a search over the
-  -- spine's catch-all on the parent reaches `Classical.choice`.
+-- An invocation's programs and their spine (decisions row 340) are proved by hand: a search over
+-- the spine's catch-all on the parent reaches `Classical.choice`.
   case case29 k request args =>
     simp only [Node.childEnv] at found
     obtain ⟨d, _, invoked⟩ := Option.bind_eq_some_iff.mp found
@@ -5148,9 +3728,8 @@ namespace Effect4.Codegen.PrintEliminators
 open Effect4.Program TypeScript Templates
 variable {Op : Type}
 
--- Placement: exact-codecs R8, actual-context child-depth step.
--- Consumer: sourceChildScope_templateDepth, then successful typed-site capture induction.
--- These helpers read existing source views and finite table metadata only.
+-- The depth offset that a row's template gives a child equals the offset of the source
+-- constructor. These read source views and table metadata only.
 
 def decisionPatternBinds : ArgPat → Option (Nat × Nat)
   | .is (.decision .bool) => some (0,0)
@@ -5260,10 +3839,9 @@ theorem rowChildOffset_source (row : Templates.Row) (member : row ∈ Templates.
 -- Generated source fields fix each child ordinal before it reaches a selected row.
 -- The source has at most six declaration arguments, as its generated view proves below.
 -- Splitting those indices makes each constructor proof a closed list calculation.
--- No template table or successful typing premise enters this source metadata calculation.
 -- A definition block is excluded: its bodies bind the request, and its row is a refusal.
 -- An invocation's programs bind their parameter's request, and its row's level says so
--- (`RowOut.levelAt`, slice HO-3b).
+-- (`RowOut.levelAt`).
 theorem view_eff_child_binders (source : Eff Op) (i : Nat) (childFam : EffFam)
     (child : EffSelfCarrier Op childFam)
     (notBlock : ∀ decls bodies main layers, source ≠ Eff.defs decls bodies main layers)
@@ -5312,14 +3890,11 @@ theorem table_childDepth_at {row : Templates.Row} (member : row ∈ Templates.ta
 
 end Effect4.Codegen.PrintEliminators
 
--- Prelude: checked context-small-laws, ChildEnvLength, SourceDepthMetadata,
--- plus host's SiteSourceFocus. This section introduces no duplicated source representation.
 namespace Effect4.Codegen.PrintEliminators
 open Effect4.Program Templates
 variable {Op : Type}
 
--- Placement: exact-codecs R8, typed-site erasure actual-context step.
--- Consumer: childEnv_template_depth, which excludes a definition block by it.
+-- A definition block gives no child environment. `childEnv_template_depth` excludes it by this.
 theorem childEnv_block_none (s : Signature Op) (parent : NodeEnv) (decls : List DefDecl)
     (bodies : Effs Op) (main : Eff Op) (layers : LayerTerms Op) (j : Nat) :
     (Node.eff (.defs decls bodies main layers)).childEnv s parent j = none := by
@@ -5333,8 +3908,7 @@ theorem childEnv_block_none (s : Signature Op) (parent : NodeEnv) (decls : List 
       | zero => rfl
       | succ j => rfl
 
--- Placement: exact-codecs R8, typed-site erasure actual-context step.
--- Consumer: actual source-image predicate at each recursive template child.
+-- A layer node's child environment binds nothing. `childEnv_template_depth` uses this.
 theorem childEnv_layer_zero (s : Signature Op) (parent : NodeEnv)
     (source : LayerTerm Op) (j : Nat) {rho : NodeEnv}
     (found : (Node.layer source).childEnv s parent j = some rho) : rho.tyEnv.length = 0 := by
@@ -5418,67 +3992,56 @@ namespace Effect4.Codegen
 open TypeScript Effect4.Program Template Templates
 variable {Op : Type}
 
-/-- Successful site printing supplies the actual context at its source address.
-Placement: exact-codecs R8; consumer: source focus of recursive template captures. -/
-theorem printedCaptureAt_context {sig : Signature Op} {ann : List Nat → Option (List Ty)}
-    {contexts : List Nat → Option (PrintEliminators.Context Op)}
-    {fam : EffFam} {source : EffSelfCarrier Op fam} {path : List Nat} {n : Nat} {capture : Arg}
-    (printed : PrintedCaptureAt (typedSitesAlg sig ann contexts) path n fam source capture) :
-    ∃ ctx, contexts path = some ctx := by
-  obtain ⟨ctor, args, viewed⟩ : ∃ ctor args, view fam source = (ctor, args) := ⟨_, _, rfl⟩
-  have built : build fam ctor args = some source := by
-    have h := build_view fam source
-    rwa [viewed] at h
-  have equation := cata_build
-    (fun fam ctor args path => match contexts path with
-      | some ctx => PrintEliminators.layer sig ctx (ann path) fam ctor (atAddress path args 0)
-      | none => PrintEliminators.missing fam) fam ctor args source built
-  cases found : contexts path with
-  | some ctx => exact ⟨ctx, rfl⟩
-  | none =>
-    cases fam <;> cases capture <;>
-      simp only [PrintedCaptureAt] at printed <;>
-      (simp only [cataFam] at equation;
-        have equationAt := congrFun (congrFun equation path) n;
-        have impossible := equationAt.symm.trans printed;
-        rw [found] at impossible; cases impossible)
+/-- The environment at a child's address comes from the environment at the parent's address by the
+checker's step (`Node.childEnv`). A step of `siteFocused_child` and `siteFocused_step`. -/
+theorem envAt_step {sig : Signature Op} {root source child : Node Op} {env rho : NodeEnv}
+    {path : List Nat} {i : Nat} (sourceAt : root.at_ path = some source)
+    (step : source.child i = some child)
+    (found : root.envAt sig env (path ++ [i]) = some rho) :
+    ∃ parent, root.envAt sig env path = some parent ∧ source.childEnv sig parent i = some rho := by
+  rw [Node.envAt_append, sourceAt, Option.bind_some] at found
+  obtain ⟨parent, parentAt, rest⟩ := Option.bind_eq_some_iff.mp found
+  exact ⟨parent, parentAt,
+    by simpa only [Node.envAt, step, Option.bind_some, Option.bind_fun_some] using rest⟩
 
-/-- The actual child context and selected template determine the child environment depth.
-Placement: exact-codecs R8; consumer: the recursive capture step of typed-site erasure. -/
+/-- **A template's child stands at its hole's depth.** The selected template determines the depth,
+and the checker's environment there agrees with it (`childEnv_template_depth`). -/
 theorem siteFocused_child {sig : Signature Op} {root : Eff Op} {env0 : TyEnv}
     {path : List Nat} {fam : EffFam} {source : EffSelfCarrier Op fam} {n : Nat}
     {ctor : String} {args : List (ArgF Op (EffSelfCarrier Op))} {row : Templates.Row}
     {i : Nat} {childFam : EffFam} {child : EffSelfCarrier Op childFam}
-    {ctx : PrintEliminators.Context Op}
     (focus : SiteFocused root sig env0 path fam source n)
     (viewed : view fam source = (ctor, args))
     (selected : Templates.table.find? (fun row => row.selects fam ctor args) = some row)
-    (captured : args[i]? = some (.child childFam child))
-    (found : PrintEliminators.contextAtTable (annotate sig env0 root) root
-      (path ++ [(args.take i).countP isChildArg]) = some ctx) :
+    (captured : args[i]? = some (.child childFam child)) :
     SiteFocused root sig env0 (path ++ [(args.take i).countP isChildArg]) childFam child
       (argDepth fam (.child childFam) n (row.out.levelAt i)) := by
-  obtain ⟨sourceAt, parent, parentAt, parentLength, _⟩ := focus
+  obtain ⟨sourceAt, lengths, _⟩ := focus
   have step := source_child_of_view viewed captured
-  have childAt := Node.at_child sourceAt step
-  obtain ⟨_, rho, rhoAt, _, _, _⟩ :=
-    PrintEliminators.contextAtTable_annotate_facts found
-  have envStep : (nodeOfFamily fam source).childEnv sig parent
-      ((args.take i).countP isChildArg) = some rho := by
-    rw [Node.envAt_append, sourceAt, parentAt] at rhoAt
-    simp only [Option.bind_some, Node.envAt, step] at rhoAt
-    cases environment : (nodeOfFamily fam source).childEnv sig parent
-        ((args.take i).countP isChildArg) with
-    | none => rw [environment] at rhoAt; cases rhoAt
-    | some rho' => simpa only [environment, Option.bind_some] using rhoAt
-  have depth := PrintEliminators.childEnv_template_depth sig parent fam source ctor args row i
-    childFam child viewed selected captured envStep
-  rw [parentLength] at depth
-  refine ⟨childAt, rho, rhoAt, depth, ?_⟩
-  cases childFam with
-  | layer => cases fam <;> rfl
-  | layers => cases fam <;> rfl
-  | _ => exact True.intro
+  refine ⟨Node.at_child sourceAt step, fun rho rhoAt => ?_, ?_⟩
+  · obtain ⟨parent, parentAt, envStep⟩ := envAt_step sourceAt step rhoAt
+    have depth := PrintEliminators.childEnv_template_depth sig parent fam source ctor args row i
+      childFam child viewed selected captured envStep
+    rwa [lengths parent parentAt] at depth
+  · cases childFam with
+    | layer => cases fam <;> rfl
+    | layers => cases fam <;> rfl
+    | _ => exact True.intro
+
+/-- **A spine's child stands at the child's scope** (`PrintEliminators.childScope`).
+The statement, program and layer spine steps use it. -/
+theorem siteFocused_step {sig : Signature Op} {root : Eff Op} {env0 : TyEnv}
+    {path : List Nat} {fam : EffFam} {source : EffSelfCarrier Op fam}
+    {n i d : Nat} {childFam : EffFam} {child : EffSelfCarrier Op childFam}
+    (focus : SiteFocused root sig env0 path fam source n)
+    (step : (nodeOfFamily fam source).child i = some (nodeOfFamily childFam child))
+    (depth : PrintEliminators.childScope n (nodeOfFamily fam source) i = d)
+    (closed : ClosedSiteLevel childFam d) :
+    SiteFocused root sig env0 (path ++ [i]) childFam child d := by
+  obtain ⟨sourceAt, lengths, _⟩ := focus
+  refine ⟨Node.at_child sourceAt step, fun rho rhoAt => ?_, closed⟩
+  obtain ⟨parent, parentAt, envStep⟩ := envAt_step sourceAt step rhoAt
+  rw [PrintEliminators.childEnv_length sig parent _ i envStep, lengths parent parentAt, depth]
 
 end Effect4.Codegen
 
@@ -5487,72 +4050,49 @@ namespace Effect4.Codegen
 open TypeScript Effect4.Program Template Templates
 variable {Op : Type}
 
-/-- The generated fold exposes the existing site layer at its actual source address.
-Placement: exact-codecs R8; consumer: expression and statement template inversion. -/
-theorem typedSites_cata_build (sig : Signature Op) (ann : List Nat → Option (List Ty))
-    (contexts : List Nat → Option (PrintEliminators.Context Op))
-    (fam : EffFam) (ctor : String) (args : List (ArgF Op (EffSelfCarrier Op)))
-    (source : EffSelfCarrier Op fam) (built : build fam ctor args = some source)
-    (path : List Nat) :
-    cataFam (typedSitesAlg sig ann contexts) fam source path =
-      match contexts path with
-      | some ctx => PrintEliminators.layer sig ctx (ann path) fam ctor
-          (atAddress path (args.map (ArgF.fold (typedSitesAlg sig ann contexts))) 0)
-      | none => PrintEliminators.missing fam := by
-  let layer : (fam : EffFam) → String → List (ArgF Op TCarrier) → TCarrier fam :=
-    fun fam ctor args path => match contexts path with
-      | some ctx => PrintEliminators.layer sig ctx (ann path) fam ctor (atAddress path args 0)
-      | none => PrintEliminators.missing fam
-  exact congrFun (cata_build layer fam ctor args source built) path
-
-/-- A successful template site exposes its captures before the finite node decoration.
-Placement: exact-codecs R8; consumer: normalized expression-row reconstruction. -/
+/-- **A printed template exposes its captures and its bare instance**, before the site writes the
+node's columns. The expression node step uses it. -/
 theorem site_template_inv {sig : Signature Op} {ann : List Nat → Option (List Ty)}
-    {contexts : List Nat → Option (PrintEliminators.Context Op)}
+    {sites : List Nat → Option (PrintEliminators.Context Op)}
     {fam : EffFam} {source : EffSelfCarrier Op fam} {path : List Nat} {n : Nat} {x : Expr}
     {ctor : String} {args : List (ArgF Op (EffSelfCarrier Op))} {row : Templates.Row} {t : Tpl}
     (family : fam = .eff ∨ fam = .action ∨ fam = .layer)
     (built : build fam ctor args = some source)
     (selected : Templates.table.find? (fun row => row.selects fam ctor args) = some row)
     (output : row.out = .tpl t)
-    (printed : PrintedCaptureAt (typedSitesAlg sig ann contexts) path n fam source (.expr x)) :
-    ∃ ctx τ y, contexts path = some ctx ∧
-      PrintEliminators.printArgs sig ctx fam n (.tpl t)
-        (atAddress path (args.map (ArgF.fold (typedSitesAlg sig ann contexts))) 0) 0 = .ok τ ∧
-      inst n τ t = some y ∧ PrintEliminators.decorate sig ctx y = .ok x := by
-  obtain ⟨ctx, found⟩ := printedCaptureAt_context printed
+    (printed : PrintedCaptureAt (typedAlg sig ann sites) path n fam source (.expr x)) :
+    ∃ τ y, PrintEliminators.printArgs sig (sites path) fam n (.tpl t)
+        (atAddress path (args.map (ArgF.fold (typedAlg sig ann sites))) 0) 0 = .ok τ ∧
+      inst n τ t = some y ∧ PrintEliminators.headAt sig (sites path) y = .ok x := by
   have selectTyped : Templates.table.find? (fun row => row.selects fam ctor
-      (atAddress path (args.map (ArgF.fold (typedSitesAlg sig ann contexts))) 0)) = some row := by
+      (atAddress path (args.map (ArgF.fold (typedAlg sig ann sites))) 0)) = some row := by
     simpa only [selects_atAddress, selects_fold] using selected
-  have equation := typedSites_cata_build sig ann contexts fam ctor args source built path
-  have actual : (do
-      let τ ← PrintEliminators.printArgs sig ctx fam n (.tpl t)
-        (atAddress path (args.map (ArgF.fold (typedSitesAlg sig ann contexts))) 0) 0
-      let y ← PrintEliminators.need ctor (inst n τ t)
-      PrintEliminators.decorate sig ctx y) = .ok x := by
+  have equation := typed_cata_build sig ann sites fam ctor args source built path
+  have actual : (PrintEliminators.printArgs sig (sites path) fam n (.tpl t)
+      (atAddress path (args.map (ArgF.fold (typedAlg sig ann sites))) 0) 0 >>= fun τ =>
+        match inst n τ t with
+        | some y => PrintEliminators.headAt sig (sites path) y
+        | none => .error (tableDefect ctor)) = .ok x := by
     rcases family with rfl | rfl | rfl <;>
       simp only [PrintedCaptureAt] at printed <;>
       (simp only [cataFam] at equation;
-        rw [equation, found] at printed;
-        simpa only [PrintEliminators.layer, selectTyped, output] using printed)
+        rw [equation] at printed;
+        simp only [PrintEliminators.layer, selectTyped, output] at printed;
+        exact printed)
   obtain ⟨τ, arguments, remainder⟩ := bind_eq_ok.mp actual
-  obtain ⟨y, instantiated, decorated⟩ := bind_eq_ok.mp remainder
-  have instantiated' : inst n τ t = some y := by
-    cases foundValue : inst n τ t with
-    | none => simp only [PrintEliminators.need, foundValue] at instantiated; cases instantiated
-    | some value =>
-      simp only [PrintEliminators.need, foundValue, Except.ok.injEq] at instantiated
-      exact congrArg some instantiated
-  exact ⟨ctx, τ, y, found, arguments, instantiated', decorated⟩
+  cases instantiated : inst n τ t with
+  | none =>
+    simp only [instantiated] at remainder
+    cases remainder
+  | some y =>
+    simp only [instantiated] at remainder
+    exact ⟨τ, y, arguments, instantiated, remainder⟩
 
 end Effect4.Codegen
 
 /-!
-Placement: exact-codecs, R8, helper of successful typed-site erasure.
-Consumer: the generalized statement-spine step and the full source-image erasure theorem.
-Reach: existing readable statement syntax, actual context addresses, successful typed printing.
-The smaller-target recursive callbacks retain actual source focus and ordinary readability.
-This proves syntax reconstruction only; no TypeScript typing or runtime claim follows.
+The statement step: the selected statement row of a typed print erases to the plain statement
+(`eraseSiteStmt_print`). The recursive premises cover smaller targets only.
 -/
 set_option autoImplicit false
 namespace Effect4.Codegen
@@ -5560,56 +4100,39 @@ open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op} {ann : List Nat → Option (List Ty)}
   {root : Eff Op} {env0 : TyEnv}
-
-/-- Successful statement printing supplies its actual context at the statement address. -/
-theorem site_stmt_context {contexts : List Nat → Option (PrintEliminators.Context Op)}
-    {st : Program.Stmt Op} {path : List Nat} {n declared : Nat} {target : TypeScript.Stmt}
-    (printed : cata_stmt (typedSitesAlg sig ann contexts) st path n = .ok (target, declared)) :
-    ∃ ctx, contexts path = some ctx ∧
-      cata_stmt (typedSitesAlg sig ann contexts) st path n = .ok (target, declared) := by
-  obtain ⟨ctor, args, viewed⟩ : ∃ ctor args, view .stmt st = (ctor, args) := ⟨_, _, rfl⟩
-  have built : build .stmt ctor args = some st := by
-    have h := build_view .stmt st
-    rwa [viewed] at h
-  have equation := typedSites_cata_build sig ann contexts .stmt ctor args st built path
-  cases found : contexts path with
-  | some ctx => exact ⟨ctx, rfl, printed⟩
-  | none =>
-    simp only [cataFam] at equation
-    rw [equation, found] at printed
-    cases printed
+  {sites : List Nat → Option (PrintEliminators.Context Op)}
 
 /-- The selected statement row keeps the heterogeneous typed captures and declaration count. -/
-theorem site_stmtPrint_inv {ctx : PrintEliminators.Context Op}
+theorem site_stmtPrint_inv {site : Option (PrintEliminators.Context Op)}
     {inferred : Option (List Ty)} {ctor : String} {args : List (ArgF Op Carrier)}
     {n declared : Nat} {target : TypeScript.Stmt}
-    (printed : PrintEliminators.layer sig ctx inferred .stmt ctor args n = .ok (target, declared)) :
+    (printed : PrintEliminators.layer sig site inferred .stmt ctor args n = .ok (target, declared)) :
     ∃ row t τ, Templates.table.find? (fun r => r.selects .stmt ctor args) = some row ∧
       row.out = .stmt t ∧
-      PrintEliminators.printArgs sig ctx .stmt n (.stmt t) args 0 = .ok τ ∧
+      PrintEliminators.printArgs sig site .stmt n (.stmt t) args 0 = .ok τ ∧
       instStmt n τ t = some target ∧ declared = t.declares := by
-  unfold PrintEliminators.layer PrintEliminators.need at printed
+  unfold PrintEliminators.layer at printed
   aesop
 
 set_option maxHeartbeats 2000000 in
-/-- The statement template erases through its actual selected row and source captures.
-The complete family theorem supplies only its smaller-target recursive callbacks. -/
+/-- The statement template erases through its selected row and source captures.
+`sitesErasesUpTo` supplies the recursive premises at smaller targets. -/
 theorem eraseSiteStmt_print
     {path : List Nat} {n : Nat} {st : Program.Stmt Op} {s : TypeScript.Stmt} {declared : Nat}
     (hchild : ∀ path fam d (source : EffSelfCarrier Op fam) y,
       sizeOf y < sizeOf s → SiteFocused root sig env0 path fam source d → ReadableAt classes sig fam source d →
-      PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path d fam source (.expr y) →
+      PrintedCaptureAt (typedAlg sig ann sites) path d fam source (.expr y) →
       PrintsTo sig d fam source (.expr ((eraseT classes sig spell fam d y).getD y)))
     (hchildren : ∀ path fam d (source : EffSelfCarrier Op fam) ys,
       sizeOf ys < sizeOf s → SiteFocused root sig env0 path fam source d → ReadableAt classes sig fam source d →
-      PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path d fam source (.exprs ys) →
+      PrintedCaptureAt (typedAlg sig ann sites) path d fam source (.exprs ys) →
       PrintsTo sig d fam source (.exprs (eraseSpine classes sig spell fam d ys)))
     (hblock : ∀ path d (source : Stmts Op) ss,
       sizeOf ss < sizeOf s → SiteFocused root sig env0 path .stmts source d → ReadableAt classes sig .stmts source d →
-      PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path d .stmts source (.stmts ss) →
+      PrintedCaptureAt (typedAlg sig ann sites) path d .stmts source (.stmts ss) →
       PrintsTo sig d .stmts source (.stmts (eraseStmts classes sig spell d ss)))
     (focus : SiteFocused root sig env0 path .stmt st n)
-    (printed : cata_stmt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) st path n = .ok (s, declared))
+    (printed : cata_stmt (typedAlg sig ann sites) st path n = .ok (s, declared))
     (readable : ReadableAt classes sig .stmt st n) :
     ∃ plain,
       (Templates.table.findSome? fun row => eraseStmtRow n s row
@@ -5624,14 +4147,11 @@ theorem eraseSiteStmt_print
   have hsorts : argSorts .stmt ctor = some (args.map argSortOf) := by
     have h := argSorts_view .stmt st
     rwa [hview] at h
-  obtain ⟨ctx, found, _⟩ := site_stmt_context printed
-  have hpLayer : PrintEliminators.layer sig ctx (ann path) .stmt ctor
-      (atAddress path (args.map (ArgF.fold (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)))) 0) n = .ok (s, declared) := by
-    have equation := typedSites_cata_build sig ann
-      (PrintEliminators.contextAtTable (annotate sig env0 root) root)
-      .stmt ctor args st hbuild path
+  have hpLayer : PrintEliminators.layer sig (sites path) (ann path) .stmt ctor
+      (atAddress path (args.map (ArgF.fold (typedAlg sig ann sites))) 0) n = .ok (s, declared) := by
+    have equation := typed_cata_build sig ann sites .stmt ctor args st hbuild path
     simp only [cataFam] at equation
-    rw [equation, found] at printed
+    rw [equation] at printed
     exact printed
   obtain ⟨d, hd⟩ := readable
   change cata_stmt (readableAlg classes sig) st n = some d at hd
@@ -5670,8 +4190,8 @@ theorem eraseSiteStmt_print
     children fam d ys (matchStmt_below n t s σ hσ (i, .exprs ys) hy)
   let block' := fun d ss i (hy : (i, .stmts ss) ∈ σ) =>
     block d ss (matchStmt_below n t s σ hσ (i, .stmts ss) hy)
-  have hτrow : PrintEliminators.printArgs sig ctx row.fam n row.out
-      (atAddress path (args.map (ArgF.fold (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)))) 0) 0 = .ok τ := by
+  have hτrow : PrintEliminators.printArgs sig (sites path) row.fam n row.out
+      (atAddress path (args.map (ArgF.fold (typedAlg sig ann sites))) 0) 0 = .ok τ := by
     rw [hfamily, hout]
     exact hτ
   have hrrow : argsReadable classes sig row.fam n row.out (rowDaemon row)
@@ -5701,12 +4221,11 @@ theorem eraseSiteStmt_print
       ∀ capture (member : (i, capture) ∈ σ),
       let depth := argDepth row.fam (.child fam) n (row.out.levelAt i)
       ReadableAt classes sig fam source depth →
-      PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) (path ++ [(args.take i).countP isChildArg]) depth fam source capture →
+      PrintedCaptureAt (typedAlg sig ann sites) (path ++ [(args.take i).countP isChildArg]) depth fam source capture →
       PrintsTo sig depth fam source
         (eraseCapture row (args.map argSortOf) n σ child' children' block' ⟨(i, capture), member⟩) := by
     intro i fam source hsource capture member depth hread htyped
-    obtain ⟨childCtx, childFound⟩ := printedCaptureAt_context htyped
-    have childFocus := siteFocused_child focus hview hfindSource hsource childFound
+    have childFocus := siteFocused_child focus hview hfindSource hsource
     rw [← hfamily] at childFocus
     have hslot : (args.map argSortOf)[i]? = some (.child fam) := by
       simp only [List.getElem?_map, hsource, Option.map_some, argSortOf]
@@ -5728,14 +4247,14 @@ theorem eraseSiteStmt_print
       (args.map (ArgF.fold (printAlg sig))) 0 = .ok τplain := by
     rw [hfamily, hout]
     exact hτplain
-  have erasedAgree := eraseCaptures_siteArgs sig ctx row (args.map argSortOf) n σ
+  have erasedAgree := eraseCaptures_siteArgs sig (sites path) row (args.map argSortOf) n σ
     child' children' block'
-    (atAddress path (args.map (ArgF.fold (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)))) 0)
+    (atAddress path (args.map (ArgF.fold (typedAlg sig ann sites))) 0)
     (args.map (ArgF.fold (printAlg sig))) τ τplain
     (by simp only [length_atAddress, List.length_map]) hτrow hτplainRow hmatched
     (fun i hi => holesStmt_of_instStmt n τ t s hinst i (by rwa [hout] at hi))
     (fun i ta pa capture member _ typedAt plainAt typedPrint =>
-      source_site_slot_transport classes sig (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path ctx row n args σ
+      source_site_slot_transport classes sig (typedAlg sig ann sites) path (sites path) row n args σ
         child' children' block' hrrow recursive i ta pa capture member typedAt plainAt typedPrint)
   refine ⟨plain, ?_, hplain⟩
   refine findSome?_of_index _ _ k row (plain, t.declares) ?_ hk ?_
@@ -5751,11 +4270,8 @@ theorem eraseSiteStmt_print
 end Effect4.Codegen
 
 /-!
-Placement: exact-codecs, R8, statement-spine step of typed-site print erasure.
-Consumer: the full source-image erasure theorem.
-The source address, readable fragment and actual successful typed print remain explicit.
-The existing reader law identifies the declaration count; actual child contexts supply environments.
-This proves syntax reconstruction. It establishes no TypeScript typing or runtime property.
+The statement spine step (`eraseSiteStmts_print_step`): the head statement, then the tail past the
+binders that the head declares.
 -/
 set_option autoImplicit false
 namespace Effect4.Codegen
@@ -5763,6 +4279,7 @@ open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op} {ann : List Nat → Option (List Ty)}
   {root : Eff Op} {env0 : TyEnv}
+  {sites : List Nat → Option (PrintEliminators.Context Op)}
 
 /-- The statement templates declare exactly the source binder count. -/
 theorem table_stmt_declarations : Templates.table.all (fun row =>
@@ -5796,66 +4313,33 @@ theorem print_stmt_binder_count {st : Program.Stmt Op} {tail : Stmts Op}
   rw [declared]
   cases st <;> cases viewed <;> rfl
 
-/-- The head of a statement spine receives the parent's actual environment. -/
+/-- The head of a statement spine stands at the spine's depth. -/
 theorem siteFocused_stmts_head {path : List Nat} {n : Nat} {st : Program.Stmt Op} {tail : Stmts Op}
     (focus : SiteFocused root sig env0 path .stmts (.cons st tail) n) :
-    SiteFocused root sig env0 (path ++ [0]) .stmt st n := by
-  obtain ⟨sourceAt, rho, envAt, length, _⟩ := focus
-  refine ⟨Node.at_child sourceAt rfl, .body rho.tyEnv rho.inLoop, ?_, length, True.intro⟩
-  exact Node.envAt_child sourceAt envAt rfl rfl
+    SiteFocused root sig env0 (path ++ [0]) .stmt st n :=
+  siteFocused_step focus rfl (by cases st <;> rfl) True.intro
 
-/-- The actual tail context extends by precisely the source head's printed declaration count. -/
+/-- The tail of a statement spine stands past the binders that the printed head declares. -/
 theorem siteFocused_stmts_tail {path : List Nat} {n d : Nat} {st : Program.Stmt Op} {tail : Stmts Op}
-    {target : TypeScript.Stmt} {ctx : PrintEliminators.Context Op}
+    {target : TypeScript.Stmt}
     (focus : SiteFocused root sig env0 path .stmts (.cons st tail) n)
-    (printed : cata_stmt (printAlg sig) st n = .ok (target,d))
-    (found : PrintEliminators.contextAtTable (annotate sig env0 root) root (path ++ [1]) = some ctx) :
-    SiteFocused root sig env0 (path ++ [1]) .stmts tail (n+d) := by
-  obtain ⟨sourceAt, parent, parentAt, parentLength, _⟩ := focus
-  obtain ⟨_, rho, rhoAt, _, _, _⟩ := PrintEliminators.contextAtTable_annotate_facts found
-  have step : (Node.stmts (.cons st tail)).child 1 = some (.stmts tail) := rfl
-  have envStep : (Node.stmts (.cons st tail)).childEnv sig parent 1 = some rho := by
-    have h := rhoAt
-    rw [Node.envAt_append, sourceAt, parentAt] at h
-    simpa only [nodeOfFamily, Option.bind_some, Node.envAt, step, Option.bind_fun_some] using h
-  have binder := print_stmt_binder_count (tail := tail) printed
-  have depth : rho.tyEnv.length = n+d := by
-    cases st with
-    | bindYield eff =>
-      change 1 = d at binder
-      subst d
-      simp only [Node.childEnv] at envStep
-      obtain ⟨ty, _, assembled⟩ := Option.map_eq_some_iff.mp envStep
-      cases assembled
-      change (parent.tyEnv ++ [ty.answer]).length = n + 1
-      rw [List.length_append, List.length_singleton, parentLength]
-    | _ =>
-      change 0 = d at binder
-      subst d
-      simp only [Node.childEnv, Option.some.injEq] at envStep
-      subst rho
-      exact parentLength.trans (Nat.add_zero n).symm
-  exact ⟨Node.at_child sourceAt step, rho, rhoAt, depth, True.intro⟩
+    (printed : cata_stmt (printAlg sig) st n = .ok (target,d)) :
+    SiteFocused root sig env0 (path ++ [1]) .stmts tail (n+d) :=
+  siteFocused_step focus rfl
+    (by rw [← print_stmt_binder_count (tail := tail) printed]; rfl) True.intro
 
-/-- The site context gates the generated spine; successful printing retains the ordinary tail depth. -/
-theorem typedSites_stmts_cons {contexts : List Nat → Option (PrintEliminators.Context Op)}
-    (st : Program.Stmt Op) (ss : Stmts Op) (path : List Nat) (n : Nat)
-    {ctx : PrintEliminators.Context Op} (found : contexts path = some ctx) :
-    cata_stmts (typedSitesAlg sig ann contexts) (.cons st ss) path n =
-      (cata_stmt (typedSitesAlg sig ann contexts) st (path ++ [0]) n).bind fun head =>
-        (cata_stmts (typedSitesAlg sig ann contexts) ss (path ++ [1]) (n+head.2)).bind fun tail =>
-          .ok (head.1 :: tail) := by
-  have equation := typedSites_cata_build sig ann contexts .stmts "cons"
-    [.child .stmt st, .child .stmts ss] (.cons st ss) rfl path
-  simp only [cataFam] at equation
-  rw [equation, found]
-  rfl
+/-- The typed print of a statement spine prints its head, and its tail past the head's binders. -/
+theorem typed_stmts_cons (st : Program.Stmt Op) (ss : Stmts Op) (path : List Nat) (n : Nat) :
+    cata_stmts (typedAlg sig ann sites) (.cons st ss) path n =
+      (cata_stmt (typedAlg sig ann sites) st (path ++ [0]) n).bind fun head =>
+        (cata_stmts (typedAlg sig ann sites) ss (path ++ [1]) (n+head.2)).bind fun tail =>
+          .ok (head.1 :: tail) := rfl
 
 /-- Reconstruct the statement spine from its selected statement row and its smaller tail. -/
 theorem eraseSiteStmts_print_step (hl : LawfulSpelling sig spell) {m : Nat}
     (hstmt : ∀ path n (st : Program.Stmt Op) (s : TypeScript.Stmt) (declared : Nat),
       sizeOf s < m → SiteFocused root sig env0 path .stmt st n → ReadableAt classes sig .stmt st n →
-      cata_stmt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) st path n = .ok (s, declared) →
+      cata_stmt (typedAlg sig ann sites) st path n = .ok (s, declared) →
       ∃ plain,
         (Templates.table.findSome? fun row => eraseStmtRow n s row
           (fun fam d y _ => (eraseT classes sig spell fam d y).getD y)
@@ -5864,27 +4348,21 @@ theorem eraseSiteStmts_print_step (hl : LawfulSpelling sig spell) {m : Nat}
         cata_stmt (printAlg sig) st n = .ok (plain, declared))
     (htail : ∀ path n (ss : Stmts Op) (tail : List TypeScript.Stmt), sizeOf tail < m →
       SiteFocused root sig env0 path .stmts ss n → ReadableAt classes sig .stmts ss n →
-      PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path n .stmts ss (.stmts tail) →
+      PrintedCaptureAt (typedAlg sig ann sites) path n .stmts ss (.stmts tail) →
       PrintsTo sig n .stmts ss (.stmts (eraseStmts classes sig spell n tail))) :
     ∀ path n (ss : Stmts Op) (target : List TypeScript.Stmt), sizeOf target ≤ m →
       SiteFocused root sig env0 path .stmts ss n → ReadableAt classes sig .stmts ss n →
-      PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path n .stmts ss (.stmts target) →
+      PrintedCaptureAt (typedAlg sig ann sites) path n .stmts ss (.stmts target) →
       PrintsTo sig n .stmts ss (.stmts (eraseStmts classes sig spell n target))
   | path, n, ss, target, hx, focus, hr, hp => by
-    obtain ⟨ctx, found⟩ := printedCaptureAt_context hp
     cases ss with
     | nil =>
-      have equation := typedSites_cata_build sig ann
-        (PrintEliminators.contextAtTable (annotate sig env0 root) root)
-        .stmts "nil" [] .nil rfl path
-      simp only [cataFam] at equation
       simp only [PrintedCaptureAt] at hp
-      rw [equation, found] at hp
       cases hp
       rw [eraseStmts]
       rfl
     | cons st ss =>
-      simp only [PrintedCaptureAt, typedSites_stmts_cons st ss path n found] at hp
+      simp only [PrintedCaptureAt, typed_stmts_cons st ss path n] at hp
       obtain ⟨⟨s, declared⟩, hs, hp⟩ := bind_eq_ok.mp hp
       obtain ⟨tail, htailPrinted, htarget⟩ := bind_eq_ok.mp hp
       cases htarget
@@ -5901,10 +4379,9 @@ theorem eraseSiteStmts_print_step (hl : LawfulSpelling sig spell) {m : Nat}
           (Nat.le_refl _) hplain hd1).2
       subst d1
       have tailPrinted : PrintedCaptureAt
-          (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root))
+          (typedAlg sig ann sites)
           (path++[1]) (n+declared) .stmts ss (.stmts tail) := htailPrinted
-      obtain ⟨tailCtx, tailFound⟩ := printedCaptureAt_context tailPrinted
-      have tailFocus := siteFocused_stmts_tail focus hplain tailFound
+      have tailFocus := siteFocused_stmts_tail focus hplain
       have htailPlain := htail (path++[1]) (n+declared) ss tail (by omega) tailFocus ⟨d2,hd2⟩ tailPrinted
       simp only [PrintsTo] at htailPlain ⊢
       rw [eraseStmts, hrow]
@@ -5916,9 +4393,8 @@ end Effect4.Codegen
 namespace Effect4.Codegen.EraseTermTypes
 open TypeScript
 
--- Placement: exact-codecs R8, successful typed-print erasure.
--- Consumer: decorator template normalization in the P2b family node step.
--- These laws erase only the node header; their arbitrary children remain untouched.
+-- The node erasure on each node header (`eraseNode_*`). These laws change only the header and
+-- leave the children unchanged.
 
 theorem eraseNode_option (n : Nat) (a lA lE lR rA rE rR : TypeRef)
     (input left right : Expr) :
@@ -5993,22 +4469,21 @@ theorem eraseNode_one_one (n : Nat) (ty : TypeRef) (input : Expr) (head : String
       .call (.ident head) [input] := by
   rcases supported with rfl | rfl <;> rfl
 
--- Consumer: first-match template separation after typed header normalization.
--- Every changing branch retains the call constructor at the target root.
+-- The node erasure keeps the node-like shape: every branch that changes a term keeps a call at
+-- the root. Row separation uses this.
 theorem eraseNode_nodeLike (n : Nat) (x : Expr) :
     Effect4.Codegen.Template.nodeLike (eraseNode n x) = Effect4.Codegen.Template.nodeLike x := by
   fun_cases eraseNode n x <;> rfl
 
--- The canonical outputs have bare roots; a second header pass changes nothing.
--- Consumer: eraseT_normalize_root, then transparent withFiber lower-family recursion.
--- Placement: exact-codecs R8; consumer: eraseNode_idempotent.
+-- The results have bare roots, so a second header pass changes nothing
+-- (`eraseNode_idempotent`).
 private theorem bare_not_runIn (n : Nat) (name : String) (args : List Expr)
     (other : name ≠ "Effect.withFiber") :
     eraseNode n (.call (.ident name) args) = .call (.ident name) args :=
   Effect4.Codegen.eraseNode_of_exprHead_except_runIn n _ rfl other rfl
 
--- A selected finite list excludes the wrapper head by a concrete Boolean witness.
--- No variable String equality or Boolean reflexivity is simplified.
+-- A finite list of names excludes the wrapper head by a Boolean witness, so no proof simplifies
+-- a variable `String` equality.
 private theorem selected_bare (n : Nat) (names : List String) (name : String)
     (args : List Expr) (selected : names.contains name = true)
     (excluded : names.contains "Effect.withFiber" = false) :
@@ -6067,9 +4542,8 @@ namespace Effect4.Codegen
 open TypeScript Effect4.Program
 variable {Op : Type}
 
--- Placement: exact-codecs R8, successful typed-print erasure.
--- Consumer: transparent eff.withFiber, using the IH on original typed action syntax.
--- No source, typing, spelling, or whole-erasure premise is introduced here.
+-- The erasure gives the same result after a header pass. The transparent `Effect.withFiber` case
+-- uses it, with the induction hypothesis on the typed action.
 theorem eraseT_normalize_root (classes : Classes.Classes) (sig : Signature Op)
     (spell : String → List RowArg → Option Op) (fam : EffFam) (n : Nat) (x : Expr) :
     eraseT classes sig spell fam n (EraseTermTypes.eraseNode n x) =
@@ -6089,16 +4563,17 @@ namespace Effect4.Codegen
 open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op} {root : Eff Op} {env0 : TyEnv}
+  {sites : List Nat → Option (PrintEliminators.Context Op)}
   {ann : List Nat → Option (List Ty)}
 
 set_option maxHeartbeats 3000000 in
-/-- A normalized rigid site reconstructs the ordinary row at its actual source address.
-Placement: exact-codecs R8; consumer: the expression clause of SitesEraseUpTo.
-Normalization is the finite local decorate inverse, not a whole-print certificate. -/
+/-- A rigid site's typed print erases to the plain row at its source address, after the header
+erasure. `eraseT_site_print` uses it. The header erasure is local, not a certificate of the whole
+print. -/
 theorem eraseT_site_rigid_step (lawful : LawfulSpelling sig spell) {fam : EffFam}
     {path : List Nat} {n : Nat}
     {source : EffSelfCarrier Op fam} {ctor : String} {args : List (ArgF Op (EffSelfCarrier Op))}
-    {row : Templates.Row} {t : Tpl} {τ τplain : Subst} {ctx : PrintEliminators.Context Op}
+    {row : Templates.Row} {t : Tpl} {τ τplain : Subst} {site : Option (PrintEliminators.Context Op)}
     {x y plain : Expr} {k : Nat}
     (family : fam = .eff ∨ fam = .action ∨ fam = .layer)
     (focus : SiteFocused root sig env0 path fam source n)
@@ -6107,9 +4582,8 @@ theorem eraseT_site_rigid_step (lawful : LawfulSpelling sig spell) {fam : EffFam
     (index : Templates.table[k]? = some row)
     (sorts : argSorts row.fam row.ctor = some (args.map argSortOf))
     (output : row.out = .tpl t) (rigid : t.rigid = true)
-    (printed : PrintEliminators.printArgs sig ctx row.fam n row.out
-      (atAddress path (args.map (ArgF.fold (typedSitesAlg sig ann
-        (PrintEliminators.contextAtTable (annotate sig env0 root) root)))) 0) 0 = .ok τ)
+    (printed : PrintEliminators.printArgs sig site row.fam n row.out
+      (atAddress path (args.map (ArgF.fold (typedAlg sig ann sites))) 0) 0 = .ok τ)
     (instantiated : inst n τ t = some y)
     (normalized : EraseTermTypes.eraseNode n x = y)
     (readable : argsReadable classes sig row.fam n row.out (rowDaemon row)
@@ -6119,39 +4593,34 @@ theorem eraseT_site_rigid_step (lawful : LawfulSpelling sig spell) {fam : EffFam
     (hchild : ∀ path fam d (child : EffSelfCarrier Op fam) value,
       sizeOf value < sizeOf x → SiteFocused root sig env0 path fam child d →
       ReadableAt classes sig fam child d →
-      PrintedCaptureAt (typedSitesAlg sig ann
-        (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path d fam child (.expr value) →
+      PrintedCaptureAt (typedAlg sig ann sites) path d fam child (.expr value) →
       (∃ plain, eraseT classes sig spell fam d value = some plain ∧ PrintsTo sig d fam child (.expr plain)) ∧
         nodeLike (EraseTermTypes.eraseNode d value) = true)
     (hchildren : ∀ path fam d (child : EffSelfCarrier Op fam) values,
       sizeOf values < sizeOf x → SiteFocused root sig env0 path fam child d →
       ReadableAt classes sig fam child d →
-      PrintedCaptureAt (typedSitesAlg sig ann
-        (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path d fam child (.exprs values) →
+      PrintedCaptureAt (typedAlg sig ann sites) path d fam child (.exprs values) →
       PrintsTo sig d fam child (.exprs (eraseSpine classes sig spell fam d values)))
     (hblock : ∀ path d (child : Stmts Op) values,
       sizeOf values < sizeOf x → SiteFocused root sig env0 path .stmts child d →
       ReadableAt classes sig .stmts child d →
-      PrintedCaptureAt (typedSitesAlg sig ann
-        (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path d .stmts child (.stmts values) →
+      PrintedCaptureAt (typedAlg sig ann sites) path d .stmts child (.stmts values) →
       PrintsTo sig d .stmts child (.stmts (eraseStmts classes sig spell d values))) :
     eraseT classes sig spell fam n x = some plain ∧ nodeLike y = true := by
-  let alg := typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)
+  let alg := typedAlg sig ann sites
   have selector := List.find?_some selected
   obtain ⟨familyRow, constructor⟩ := selects_fam_ctor selector
   have member := List.mem_of_getElem? index
   have bound : sizeOf y ≤ sizeOf x := by
     rw [← normalized]
     exact eraseNode_size n x
-  have childFocus : ∀ i fam d (child : EffSelfCarrier Op fam) capture,
+  have childFocus : ∀ i fam d (child : EffSelfCarrier Op fam),
       args[i]? = some (.child fam child) →
       d = argDepth row.fam (.child fam) n (row.out.levelAt i) →
-      PrintedCaptureAt alg (path ++ [(args.take i).countP isChildArg]) d fam child capture →
       SiteFocused root sig env0 (path ++ [(args.take i).countP isChildArg]) fam child d := by
-    intro i fam d child capture sourceAt depth hp
-    obtain ⟨childCtx, found⟩ := printedCaptureAt_context hp
+    intro i fam d child sourceAt depth
     rw [depth, familyRow]
-    exact siteFocused_child focus viewed selected sourceAt found
+    exact siteFocused_child focus viewed selected sourceAt
   have childPrint : ∀ i fam d (child : EffSelfCarrier Op fam) value,
       args[i]? = some (.child fam child) →
       d = argDepth row.fam (.child fam) n (row.out.levelAt i) →
@@ -6160,22 +4629,22 @@ theorem eraseT_site_rigid_step (lawful : LawfulSpelling sig spell) {fam : EffFam
       PrintsTo sig d fam child (.expr ((eraseT classes sig spell fam d value).getD value)) := by
     intro i fam d child value sourceAt depth smaller hr hp
     obtain ⟨plain, erased, printed⟩ := (hchild _ fam d child value (by omega)
-      (childFocus i fam d child _ sourceAt depth hp) hr hp).1
+      (childFocus i fam d child sourceAt depth) hr hp).1
     rw [erased, Option.getD_some]
     exact printed
-  have nodeChildren := site_child_at_hole alg ctx output familyRow rigid
+  have nodeChildren := site_child_at_hole alg site output familyRow rigid
     (by rw [familyRow, output] at printed; exact printed) instantiated
     (by rw [familyRow, output] at readable; exact readable)
     (fun i fam d child value sourceAt depth smaller hr hp => by
       have shape := (hchild _ fam d child value (by omega)
-        (childFocus i fam d child _ sourceAt depth hp) hr hp).2
+        (childFocus i fam d child sourceAt depth) hr hp).2
       rwa [EraseTermTypes.eraseNode_nodeLike] at shape)
-  have atRow := eraseExprRow_site_rigid alg ctx member selector sorts output rigid printed
+  have atRow := eraseExprRow_site_rigid alg site member selector sorts output rigid printed
     instantiated readable ordinaryArgs ordinaryInst childPrint
     (fun i fam d child values sourceAt depth smaller hr hp =>
-      hchildren _ fam d child values (by omega) (childFocus i fam d child _ sourceAt depth hp) hr hp)
+      hchildren _ fam d child values (by omega) (childFocus i fam d child sourceAt depth) hr hp)
     (fun i d child values sourceAt depth smaller hr hp =>
-      hblock _ d child values (by omega) (childFocus i .stmts d child _ sourceAt depth hp) hr hp)
+      hblock _ d child values (by omega) (childFocus i .stmts d child sourceAt depth) hr hp)
   have selectedErased : eraseT classes sig spell fam n y = some plain := by
     apply eraseT_of_row (by rw [← normalized]; exact EraseTermTypes.eraseNode_idempotent n x) index
       (fun j earlier rj atIndex => ?_) atRow
@@ -6199,119 +4668,62 @@ open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op} {ann : List Nat → Option (List Ty)}
   {root : Eff Op} {env0 : TyEnv}
+  {sites : List Nat → Option (PrintEliminators.Context Op)}
 
-/-- A focused node's child whose context the table records is focused at the child's scope.
-Placement: exact-codecs R8; consumer: the expression spine steps below. Inside an invocation's
-programs a spine child takes its environment from its parameter, so only the recorded context,
-not the parent's, fixes it (decisions row 340). -/
-theorem siteFocused_found {path : List Nat} {fam : EffFam} {source : EffSelfCarrier Op fam}
-    {n i d : Nat} {childFam : EffFam} {child : EffSelfCarrier Op childFam}
-    {ctx : PrintEliminators.Context Op}
-    (focus : SiteFocused root sig env0 path fam source n)
-    (step : (nodeOfFamily fam source).child i = some (nodeOfFamily childFam child))
-    (found : PrintEliminators.contextAtTable (annotate sig env0 root) root (path ++ [i]) = some ctx)
-    (depth : PrintEliminators.childScope n (nodeOfFamily fam source) i = d)
-    (closed : ClosedSiteLevel childFam d) :
-    SiteFocused root sig env0 (path ++ [i]) childFam child d := by
-  obtain ⟨sourceAt, parent, parentAt, parentLength, _⟩ := focus
-  obtain ⟨_, rho, rhoAt, _, _, _⟩ := PrintEliminators.contextAtTable_annotate_facts found
-  have envStep : (nodeOfFamily fam source).childEnv sig parent i = some rho := by
-    rw [Node.envAt_append, sourceAt, parentAt] at rhoAt
-    simp only [Option.bind_some, Node.envAt, step] at rhoAt
-    cases environment : (nodeOfFamily fam source).childEnv sig parent i with
-    | none => rw [environment] at rhoAt; cases rhoAt
-    | some rho' => simpa only [environment, Option.bind_some] using rhoAt
-  refine ⟨Node.at_child sourceAt step, rho, rhoAt, ?_, closed⟩
-  rw [PrintEliminators.childEnv_length sig parent _ i envStep, parentLength, depth]
-
-/-- The expression spine's head is focused at its parent's depth.
-Placement: exact-codecs R8; consumer: typed-site expression spine reconstruction. -/
+/-- The program spine's children stand at the spine's depth, and the layer spine's at zero, where
+the spine is closed. `eraseSiteSpine_print_step` uses it. -/
 theorem siteFocused_effs_head {path : List Nat} {n : Nat} {head : Eff Op} {tail : Effs Op}
-    {ctx : PrintEliminators.Context Op}
-    (focus : SiteFocused root sig env0 path .effs (.cons head tail) n)
-    (found : PrintEliminators.contextAtTable (annotate sig env0 root) root (path ++ [0]) = some ctx) :
+    (focus : SiteFocused root sig env0 path .effs (.cons head tail) n) :
     SiteFocused root sig env0 (path ++ [0]) .eff head n :=
-  siteFocused_found focus rfl found rfl True.intro
+  siteFocused_step focus rfl rfl True.intro
 
 theorem siteFocused_effs_tail {path : List Nat} {n : Nat} {head : Eff Op} {tail : Effs Op}
-    {ctx : PrintEliminators.Context Op}
-    (focus : SiteFocused root sig env0 path .effs (.cons head tail) n)
-    (found : PrintEliminators.contextAtTable (annotate sig env0 root) root (path ++ [1]) = some ctx) :
+    (focus : SiteFocused root sig env0 path .effs (.cons head tail) n) :
     SiteFocused root sig env0 (path ++ [1]) .effs tail n :=
-  siteFocused_found focus rfl found rfl True.intro
+  siteFocused_step focus rfl rfl True.intro
 
-/-- The layer spine and both children use the empty environment.
-Placement: exact-codecs R8; consumer: typed-site layer spine reconstruction. -/
 theorem siteFocused_layers_head {path : List Nat} {n : Nat}
     {head : LayerTerm Op} {tail : LayerTerms Op}
     (focus : SiteFocused root sig env0 path .layers (.cons head tail) n) :
-    SiteFocused root sig env0 (path ++ [0]) .layer head n := by
-  obtain ⟨sourceAt, parent, envAt, _, closed⟩ := focus
-  change n = 0 at closed
-  rw [closed]
-  exact ⟨Node.at_child sourceAt rfl, .closed,
-    Node.envAt_child sourceAt envAt rfl rfl, rfl, rfl⟩
+    SiteFocused root sig env0 (path ++ [0]) .layer head n :=
+  siteFocused_step focus rfl focus.2.2.symm focus.2.2
 
 theorem siteFocused_layers_tail {path : List Nat} {n : Nat}
     {head : LayerTerm Op} {tail : LayerTerms Op}
     (focus : SiteFocused root sig env0 path .layers (.cons head tail) n) :
-    SiteFocused root sig env0 (path ++ [1]) .layers tail n := by
-  obtain ⟨sourceAt, parent, envAt, _, closed⟩ := focus
-  change n = 0 at closed
-  rw [closed]
-  exact ⟨Node.at_child sourceAt rfl, .closed,
-    Node.envAt_child sourceAt envAt rfl rfl, rfl, rfl⟩
+    SiteFocused root sig env0 (path ++ [1]) .layers tail n :=
+  siteFocused_step focus rfl focus.2.2.symm focus.2.2
 
-theorem typedSites_effs_cons {contexts : List Nat → Option (PrintEliminators.Context Op)}
-    (head : Eff Op) (tail : Effs Op) (path : List Nat) (n : Nat)
-    {ctx : PrintEliminators.Context Op} (found : contexts path = some ctx) :
-    cata_effs (typedSitesAlg sig ann contexts) (.cons head tail) path n =
-      (cata_eff (typedSitesAlg sig ann contexts) head (path ++ [0]) n).bind fun y =>
-        (cata_effs (typedSitesAlg sig ann contexts) tail (path ++ [1]) n).bind fun ys => .ok (y :: ys) := by
-  have equation := typedSites_cata_build sig ann contexts .effs "cons"
-    [.child .eff head, .child .effs tail] (.cons head tail) rfl path
-  simp only [cataFam] at equation
-  rw [equation, found]
-  rfl
+theorem typed_effs_cons (head : Eff Op) (tail : Effs Op) (path : List Nat) (n : Nat) :
+    cata_effs (typedAlg sig ann sites) (.cons head tail) path n =
+      (cata_eff (typedAlg sig ann sites) head (path ++ [0]) n).bind fun y =>
+        (cata_effs (typedAlg sig ann sites) tail (path ++ [1]) n).bind fun ys => .ok (y :: ys) := rfl
 
-theorem typedSites_layers_cons {contexts : List Nat → Option (PrintEliminators.Context Op)}
-    (head : LayerTerm Op) (tail : LayerTerms Op) (path : List Nat) (n : Nat)
-    {ctx : PrintEliminators.Context Op} (found : contexts path = some ctx) :
-    cata_layers (typedSitesAlg sig ann contexts) (.cons head tail) path n =
-      (cata_layer (typedSitesAlg sig ann contexts) head (path ++ [0]) n).bind fun y =>
-        (cata_layers (typedSitesAlg sig ann contexts) tail (path ++ [1]) n).bind fun ys => .ok (y :: ys) := by
-  have equation := typedSites_cata_build sig ann contexts .layers "cons"
-    [.child .layer head, .child .layers tail] (.cons head tail) rfl path
-  simp only [cataFam] at equation
-  rw [equation, found]
-  rfl
+theorem typed_layers_cons (head : LayerTerm Op) (tail : LayerTerms Op) (path : List Nat) (n : Nat) :
+    cata_layers (typedAlg sig ann sites) (.cons head tail) path n =
+      (cata_layer (typedAlg sig ann sites) head (path ++ [0]) n).bind fun y =>
+        (cata_layers (typedAlg sig ann sites) tail (path ++ [1]) n).bind fun ys => .ok (y :: ys) := rfl
 
 theorem eraseSiteSpine_print_step {m : Nat}
     (hexpr : ∀ fam path n (e : EffSelfCarrier Op fam) (y : Expr), sizeOf y < m → SiteFocused root sig env0 path fam e n →
-      ReadableAt classes sig fam e n → PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path n fam e (.expr y) →
+      ReadableAt classes sig fam e n → PrintedCaptureAt (typedAlg sig ann sites) path n fam e (.expr y) →
       ∃ plain, eraseT classes sig spell fam n y = some plain ∧ PrintsTo sig n fam e (.expr plain))
     (hlist : ∀ fam path n (e : EffSelfCarrier Op fam) (ys : List Expr), sizeOf ys < m → SiteFocused root sig env0 path fam e n →
-      ReadableAt classes sig fam e n → PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path n fam e (.exprs ys) →
+      ReadableAt classes sig fam e n → PrintedCaptureAt (typedAlg sig ann sites) path n fam e (.exprs ys) →
       PrintsTo sig n fam e (.exprs (eraseSpine classes sig spell fam n ys))) :
     ∀ fam path n (e : EffSelfCarrier Op fam) (xs : List Expr), sizeOf xs ≤ m → SiteFocused root sig env0 path fam e n →
-      ReadableAt classes sig fam e n → PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path n fam e (.exprs xs) →
+      ReadableAt classes sig fam e n → PrintedCaptureAt (typedAlg sig ann sites) path n fam e (.exprs xs) →
       PrintsTo sig n fam e (.exprs (eraseSpine classes sig spell fam n xs))
   | .effs, path, n, e, xs, hx, focus, hr, hp => by
-    obtain ⟨ctx, found⟩ := printedCaptureAt_context hp
     cases e with
     | nil =>
       simp only [PrintedCaptureAt] at hp
-      have equation := typedSites_cata_build sig ann
-        (PrintEliminators.contextAtTable (annotate sig env0 root) root) .effs "nil" [] .nil rfl path
-      simp only [cataFam] at equation
-      rw [equation, found] at hp
-      change (Except.ok ([] : List Expr) : Except PrintRefusal (List Expr)) = .ok xs at hp
       cases hp
       rw [eraseSpine]
       rfl
     | cons e es =>
       simp only [PrintedCaptureAt] at hp
-      rw [typedSites_effs_cons e es path n found] at hp
+      rw [typed_effs_cons e es path n] at hp
       obtain ⟨y, hy, hp⟩ := bind_eq_ok.mp hp
       obtain ⟨rest, hrest, hxs⟩ := bind_eq_ok.mp hp
       cases hxs
@@ -6319,11 +4731,8 @@ theorem eraseSiteSpine_print_step {m : Nat}
       simp only [cataFam, dom_effs_cons, Option.bind_eq_some_iff] at hd
       obtain ⟨d1, hd1, d2, hd2, _⟩ := hd
       have hsz : sizeOf (y :: rest) = 1 + sizeOf y + sizeOf rest := List.cons.sizeOf_spec y rest
-      obtain ⟨_, headFound⟩ := printedCaptureAt_context (fam := .eff) (source := e) (capture := .expr y) hy
-      obtain ⟨_, tailFound⟩ :=
-        printedCaptureAt_context (fam := .effs) (source := es) (capture := .exprs rest) hrest
-      obtain ⟨plain, herase, hplain⟩ := hexpr .eff (path ++ [0]) n e y (by omega) (siteFocused_effs_head focus headFound) ⟨d1, hd1⟩ hy
-      have htail := hlist .effs (path ++ [1]) n es rest (by omega) (siteFocused_effs_tail focus tailFound) ⟨d2, hd2⟩ hrest
+      obtain ⟨plain, herase, hplain⟩ := hexpr .eff (path ++ [0]) n e y (by omega) (siteFocused_effs_head focus) ⟨d1, hd1⟩ hy
+      have htail := hlist .effs (path ++ [1]) n es rest (by omega) (siteFocused_effs_tail focus) ⟨d2, hd2⟩ hrest
       simp only [PrintsTo] at hplain htail ⊢
       rw [eraseSpine]
       change cata_effs (printAlg sig) (.cons e es) n = .ok
@@ -6332,21 +4741,15 @@ theorem eraseSiteSpine_print_step {m : Nat}
       simp only [Option.getD_some, cata_effs_cons, hplain, htail, ok_bind]
       rfl
   | .layers, path, n, e, xs, hx, focus, hr, hp => by
-    obtain ⟨ctx, found⟩ := printedCaptureAt_context hp
     cases e with
     | nil =>
       simp only [PrintedCaptureAt] at hp
-      have equation := typedSites_cata_build sig ann
-        (PrintEliminators.contextAtTable (annotate sig env0 root) root) .layers "nil" [] .nil rfl path
-      simp only [cataFam] at equation
-      rw [equation, found] at hp
-      change (Except.ok ([] : List Expr) : Except PrintRefusal (List Expr)) = .ok xs at hp
       cases hp
       rw [eraseSpine]
       rfl
     | cons e es =>
       simp only [PrintedCaptureAt] at hp
-      rw [typedSites_layers_cons e es path n found] at hp
+      rw [typed_layers_cons e es path n] at hp
       obtain ⟨y, hy, hp⟩ := bind_eq_ok.mp hp
       obtain ⟨rest, hrest, hxs⟩ := bind_eq_ok.mp hp
       cases hxs
@@ -6375,8 +4778,7 @@ namespace Effect4.Codegen.EraseTermTypes
 
 open TypeScript
 
--- Placement: exact-codecs R8, local node inverse of typed-print erasure.
--- Consumer: PrintEliminators.decorate at the actual runIn source template.
+-- The node erasure inverts the header of the `runIn` template.
 theorem eraseNode_runIn (n : Nat) (answer error : TypeRef) (receiver scope : Expr) :
     eraseNode n (.call (.ident "Effect.withFiber")
       [.arrowBlock [] [.exprStmt (.call (.generic (.ident "Fiber.runIn") [answer, error])
@@ -6391,21 +4793,19 @@ namespace Effect4.Codegen.PrintEliminators
 open TypeScript Effect4.Program
 variable {Op : Type}
 
--- Placement: exact-codecs R8, helper of successful typed-print erasure.
--- Consumer: typed template capture reconstruction at the actual source address.
--- This relation names data already computed by annotate; it creates no new refusal.
+-- The site's node and depth are those of the source. `annotate` computes these data; the
+-- relation adds no refusal.
 def ContextMatches (ctx : Context Op) (node : Node Op) (n : Nat) : Prop :=
   ctx.node = node ∧ ctx.env.length = n
 
--- The bare fixed head needs no recursive child inspection.
+-- A bare fixed head needs no inspection of a child.
 theorem eraseNode_bare_call (n : Nat) (head : String) (args : List Expr)
     (other : head ≠ "Effect.withFiber") :
     EraseTermTypes.eraseNode n (.call (.ident head) args) = .call (.ident head) args :=
   Effect4.Codegen.eraseNode_of_exprHead_except_runIn n (.call (.ident head) args) (by rfl) other rfl
 
--- These node statements retain typed child syntax unchanged.
--- The contextual capture recursion subsequently erases each child exactly once.
--- They do not claim a blanket decorator inverse for transparent eff.withFiber.
+-- Each node's header erases, and the typed child syntax stays unchanged; the capture recursion
+-- erases each child once. They give no decorator inverse for the transparent `Effect.withFiber`.
 
 set_option maxHeartbeats 250000 in
 theorem decorate_awaitFiber_erases (sig : Signature Op) (ctx : Context Op) (n : Nat)
@@ -6587,7 +4987,6 @@ theorem decorate_interruptAllAs_erases (sig : Signature Op) (ctx : Context Op) (
   aesop (config := {maxRuleApplicationDepth := 100}) (add norm simp [decorate, node, depth, need, «columns», withHeadTypes,
     bind, Except.bind, bare]) (add safe apply [EraseTermTypes.eraseNode_one_two])
 
--- Check after the paired nested-runIn inverse and raw P3 helper correction.
 set_option maxHeartbeats 250000 in
 theorem decorate_runIn_erases (sig : Signature Op) (ctx : Context Op) (n : Nat)
     (receiver scope : Term) (input scopeExpr : Expr) {out : Expr}
@@ -6607,9 +5006,8 @@ end Effect4.Codegen.PrintEliminators
 namespace Effect4.Codegen.PrintEliminators
 open TypeScript Effect4.Program Template Templates
 
--- Placement: exact-codecs R8, successful typed-print erasure.
--- Consumer: decorate_table_inst_erases' finite header cases.
--- Only structural target shapes are extracted; no child typing premise enters.
+-- The shapes of the instantiated templates, for the header cases of
+-- `decorate_table_inst_erases`.
 theorem inst_call1_shape (n : Nat) (τ : Subst) (head : String) (a : Tpl) (y : Expr)
     (printed : inst n τ (call head [a]) = some y) :
     ∃ x, y = .call (.ident head) [x] := by
@@ -6657,9 +5055,7 @@ namespace Effect4.Codegen.PrintEliminators
 open TypeScript Effect4.Program Template Templates
 variable {Op : Type}
 
--- Placement: exact-codecs R8, successful typed-print erasure.
--- Consumer: decorate_table_inst_erases' source-specific shape extraction.
--- These compute existing row selection only. They add no source admission.
+-- The row that each source constructor selects, for `decorate_table_inst_erases`.
 
 theorem find_site_option (scrutinee : Term) (left right : Eff Op) :
     Templates.table.find? (fun row => row.selects .eff "select"
@@ -6754,35 +5150,35 @@ namespace Effect4.Codegen.PrintEliminators
 open TypeScript Effect4.Program Template Templates
 variable {Op : Type}
 
--- Placement: exact-codecs R8, successful typed-print erasure.
--- Consumer: decorate_table_inst_erases' two tag cases.
--- The source decision controls the literal read by the node inverse.
+-- The two tag captures: the source decision controls the literal that the node erasure reads.
 theorem typedArgs_tag_capture (sig : Signature Op) (alg : EffAlgebra Op TCarrier)
-    (ctx : Context Op) (fam : EffFam) (n : Nat) (out : RowOut)
+    (site : Option (Context Op)) (fam : EffFam) (n : Nat) (out : RowOut)
     (args : List (ArgF Op (EffSelfCarrier Op))) (path : List Nat) (tag : String)
     (τ : Subst) (source : args[1]? = some (.decision (.tag tag)))
-    (printed : printArgs sig ctx fam n out
+    (printed : printArgs sig site fam n out
       (atAddress path (args.map (ArgF.fold alg)) 0) 0 = .ok τ) :
     lookup τ 1 = some (.str tag) := by
   have actual := Templates.atAddress_fold_leaf alg sig path args 1
     (.decision (.tag tag)) (by intro childFam child eq; cases eq) source
-  have atOne := (printArgs_lookup ctx _ 0 τ printed).1 1
+  have atOne := (printArgs_lookup site _ 0 τ printed).1 1
     (.decision (.tag tag)) actual
-  simp only [printArg, Templates.printArg, Except.ok.injEq] at atOne
+  rw [argAt_decision] at atOne
+  simp only [Templates.printArg, Except.ok.injEq] at atOne
   exact atOne.symm
 
 theorem typedArgs_recordTag_capture (sig : Signature Op) (alg : EffAlgebra Op TCarrier)
-    (ctx : Context Op) (fam : EffFam) (n : Nat) (out : RowOut)
+    (site : Option (Context Op)) (fam : EffFam) (n : Nat) (out : RowOut)
     (args : List (ArgF Op (EffSelfCarrier Op))) (path : List Nat) (tag : String)
     (τ : Subst) (source : args[1]? = some (.decision (.recordTag tag)))
-    (printed : printArgs sig ctx fam n out
+    (printed : printArgs sig site fam n out
       (atAddress path (args.map (ArgF.fold alg)) 0) 0 = .ok τ) :
     lookup τ 1 = some (.expr (.str tag)) := by
   have actual := Templates.atAddress_fold_leaf alg sig path args 1
     (.decision (.recordTag tag)) (by intro childFam child eq; cases eq) source
-  have atOne := (printArgs_lookup ctx _ 0 τ printed).1 1
+  have atOne := (printArgs_lookup site _ 0 τ printed).1 1
     (.decision (.recordTag tag)) actual
-  simp only [printArg, Templates.printArg, Except.ok.injEq] at atOne
+  rw [argAt_decision] at atOne
+  simp only [Templates.printArg, Except.ok.injEq] at atOne
   exact atOne.symm
 
 end Effect4.Codegen.PrintEliminators
@@ -6791,10 +5187,8 @@ namespace Effect4.Codegen.PrintEliminators
 open TypeScript Effect4.Program Template Templates
 variable {Op : Type}
 
--- Placement: exact-codecs R8, successful Program.printTyped erasure.
--- Consumer: SiteExprRigid and site_action_normalized_head.
--- Actual successful printArgs fixes source scalars before template instantiation.
--- Rigidity excludes the transparent withFiber child, handled by the lower-family induction.
+-- The node erasure inverts the site's header at every rigid row. The argument print fixes the
+-- source scalars. A rigid row excludes the transparent `Effect.withFiber` child.
 theorem decorate_table_inst_erases
     (sig : Signature Op) (alg : EffAlgebra Op TCarrier) (ctx : Context Op) (n : Nat)
     (fam : EffFam) (source : EffSelfCarrier Op fam)
@@ -6805,7 +5199,7 @@ theorem decorate_table_inst_erases
     (viewed : view fam source = (ctor,args))
     (selected : Templates.table.find? (fun row => row.selects fam ctor args) = some row)
     (output : row.out = .tpl t) (rigid : t.rigid = true)
-    (typedArgs : printArgs sig ctx fam n (.tpl t)
+    (typedArgs : printArgs sig (some ctx) fam n (.tpl t)
       (atAddress path (args.map (ArgF.fold alg)) 0) 0 = .ok τ)
     (instantiated : inst n τ t = some y)
     (decorated : decorate sig ctx y = .ok x) : EraseTermTypes.eraseNode n x = y := by
@@ -6837,7 +5231,7 @@ theorem decorate_table_inst_erases
         have same := Option.some.inj (selected.symm.trans (find_site_tag scrutinee tag left right))
         subst row
         cases output
-        have literal := typedArgs_tag_capture sig alg ctx .eff n _ _ path tag τ rfl typedArgs
+        have literal := typedArgs_tag_capture sig alg (some ctx) .eff n _ _ path tag τ rfl typedArgs
         obtain ⟨input,l,r,rfl⟩ := inst_tag_shape n τ tag y literal instantiated
         exact decorate_tag_erases sig ctx n scrutinee tag left right input l r ⟨actualCtxnode,actualDepth⟩ decorated
       | recordTag tag =>
@@ -6846,7 +5240,7 @@ theorem decorate_table_inst_erases
         have same := Option.some.inj (selected.symm.trans (find_site_recordTag scrutinee tag left right))
         subst row
         cases output
-        have literal := typedArgs_recordTag_capture sig alg ctx .eff n _ _ path tag τ rfl typedArgs
+        have literal := typedArgs_recordTag_capture sig alg (some ctx) .eff n _ _ path tag τ rfl typedArgs
         obtain ⟨input,l,r,rfl⟩ := inst_recordTag_shape n τ tag y literal instantiated
         exact decorate_recordTag_erases sig ctx n scrutinee tag left right input l r ⟨actualCtxnode,actualDepth⟩ decorated
     | awaitFiber receiver mode =>
@@ -6990,15 +5384,38 @@ theorem decorate_table_inst_erases
     subst x
     exact unchanged
 
+/-- **The node erasure takes a site's printed head back to the bare instance.** A bare site's
+head is that instance. The rigid step of the node theorem and the action head use it. -/
+theorem headAt_table_inst_erases
+    (sig : Signature Op) (alg : EffAlgebra Op TCarrier) (site : Option (Context Op)) (n : Nat)
+    (fam : EffFam) (source : EffSelfCarrier Op fam)
+    (ctor : String) (args : List (ArgF Op (EffSelfCarrier Op)))
+    (row : Templates.Row) (t : Tpl) (path : List Nat) (τ : Subst) (y x : Expr)
+    (atSite : ∀ ctx, site = some ctx →
+      ctx.node = Effect4.Codegen.nodeOfFamily fam source ∧ ctx.env.length = n)
+    (viewed : view fam source = (ctor,args))
+    (selected : Templates.table.find? (fun row => row.selects fam ctor args) = some row)
+    (output : row.out = .tpl t) (rigid : t.rigid = true)
+    (typedArgs : printArgs sig site fam n (.tpl t)
+      (atAddress path (args.map (ArgF.fold alg)) 0) 0 = .ok τ)
+    (instantiated : inst n τ t = some y)
+    (headed : headAt sig site y = .ok x) : EraseTermTypes.eraseNode n x = y := by
+  cases site with
+  | none =>
+    cases headed
+    exact Effect4.Codegen.eraseNode_of_table_inst (List.mem_of_find?_eq_some selected) output rigid
+      instantiated
+  | some ctx =>
+    obtain ⟨node, depth⟩ := atSite ctx rfl
+    exact decorate_table_inst_erases sig alg ctx n fam source ctor args row t path τ y x node depth
+      viewed selected output rigid typedArgs instantiated headed
+
 end Effect4.Codegen.PrintEliminators
 
 /-!
-Placement: exact-codecs, R8, helper of the full P2b typed-print erasure connector.
-Consumer: the structural connector's rowCall branch.
-Reach: actual successful PrintEliminators.perform, at its actual node and environment.
-The request and operation binder erase by the integrated generated term fold law.
-The ordinary row reader retains its original readable and LawfulSpelling premises.
-No premise assumes an erasure equation. This file states no compiler or host result.
+A row call at a site (`PrintEliminators.perform`) is the plain row call once its term children are
+erased (`callAt_erases_children`). The request and binder erase by the term erasure. No premise
+assumes an erasure equation.
 -/
 
 set_option autoImplicit false
@@ -7439,6 +5856,23 @@ theorem perform_erases_children (sig : Signature Op) (ctx : PrintEliminators.Con
     rw [← hf]
     exact withFunction_erases ctx.env.length _ hp
 
+/-- **A row call at a site is the row's call once its term children are erased.** At a bare site the
+children are already erased. It is the one fact that the laws below read of a printed call, so
+none of them names a context. -/
+theorem callAt_erases_children (sig : Signature Op) (site : Option (PrintEliminators.Context Op))
+    (n : Nat) (op : Op) (request : Term) (ann : Option (List Ty)) {x : Expr}
+    (atSite : ∀ ctx, site = some ctx → ctx.node = .eff (.perform op request) ∧ ctx.env.length = n)
+    (hp : PrintEliminators.callAt sig site n op request ann = .ok x) :
+    Templates.printPerformAt sig n op request ann = .ok (eraseRowChildren n x) := by
+  cases site with
+  | none =>
+    simp only [PrintEliminators.callAt] at hp
+    rw [eraseRowChildren_printPerformAt sig n op request ann hp]
+    exact hp
+  | some ctx =>
+    obtain ⟨node, rfl⟩ := atSite ctx rfl
+    exact perform_erases_children sig ctx op request ann node hp
+
 end Effect4.Codegen.P2bRowSupport
 
 namespace Effect4.Codegen
@@ -7448,18 +5882,18 @@ open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op}
 
-/-- The P2b row template erases typed term children before the unchanged complete-call reader.
-Placement: exact-codecs, R8; consumer: the full typedSitesAlg structural erasure connector. -/
+/-- The `rowCall` row erases a typed row call to its operation: typed term children first, then
+the plain call reader. `eraseT_site_print` uses it. -/
 theorem eraseExprRow_typedPerform (hl : LawfulSpelling sig spell) {n : Nat} {op : Op}
-    {request : Term} {ctx : PrintEliminators.Context Op}
-    (hnode : ctx.node = .eff (.perform op request)) (henv : ctx.env.length = n)
+    {request : Term}
     (hd : sig.dom op = true)
     (hreq : requestReadable (sig.rowOf op) n request = true) (hc : request.covers classes = true)
     (hu : request.unannotated = true)
     (htypes : typeArgsReadable (sig.rowOf op) (sig.typeArgsOf op) = true)
     (hterm : termReadable classes n (sig.rowOf op) ((sig.termOf op).map (·.term)) = true)
     {annotation : Option (List Ty)} {typed : Expr}
-    (printed : PrintEliminators.perform sig ctx op request annotation = .ok typed)
+    (erasedChildren :
+      Templates.printPerformAt sig n op request annotation = .ok (eraseRowChildren n typed))
     (row : Templates.Row) (family : row.fam = .eff) (output : row.out = .rowCall)
     (child : EffFam → Nat → (y : Expr) → sizeOf y < sizeOf typed → Expr)
     (children : EffFam → Nat → (ys : List Expr) → sizeOf ys < sizeOf typed → List Expr)
@@ -7467,8 +5901,6 @@ theorem eraseExprRow_typedPerform (hl : LawfulSpelling sig spell) {n : Nat} {op 
     (same : (fam' : EffFam) → famRank fam' < famRank .eff → Nat → Option Expr) :
     ∃ plain, printPerform sig n op request = .ok plain ∧
       eraseExprRow classes sig spell .eff n typed row child children block same = some plain := by
-  have erasedChildren := P2bRowSupport.perform_erases_children sig ctx op request annotation hnode printed
-  rw [henv] at erasedChildren
   obtain ⟨plain, ordinary, erased⟩ :=
     eraseRowJoin_printPerformAt_total hl hd hreq hc hu htypes hterm erasedChildren
   refine ⟨plain, ordinary, ?_⟩
@@ -7513,36 +5945,33 @@ open TypeScript Effect4.Program Template Templates TypedRowShapeSupport
 variable {Op : Type} {sig : Signature Op} {classes : Classes.Classes}
   {spell : String → List RowArg → Option Op}
 
-/-- The actual P2b row owns its head before its typed term children erase.
-Placement: exact-codecs, R8; consumer: rowCall first-match separation in the full connector. -/
-theorem typedPerform_rowHeadOwned {ctx : PrintEliminators.Context Op} {op : Op} {request : Term}
-    {ann : Option (List Ty)} {x : Expr} (hn : ctx.node = .eff (.perform op request))
-    (hp : PrintEliminators.perform sig ctx op request ann = .ok x) :
+/-- A typed row call owns its row's head before its typed term children erase. The `rowCall` row
+separation uses it. -/
+theorem typedPerform_rowHeadOwned {n : Nat} {op : Op} {request : Term}
+    {ann : Option (List Ty)} {x : Expr}
+    (hp : Templates.printPerformAt sig n op request ann = .ok (eraseRowChildren n x)) :
     rowHeadOwned (sig.rowOf op).spelling x :=
-  P2bRowSupport.rowHeadOwned_of_erased (printPerformAt_rowHeadOwned
-    (P2bRowSupport.perform_erases_children sig ctx op request ann hn hp))
+  P2bRowSupport.rowHeadOwned_of_erased (printPerformAt_rowHeadOwned hp)
 
-theorem typedPerform_nodeLike {ctx : PrintEliminators.Context Op} {op : Op} {request : Term}
-    {ann : Option (List Ty)} {x : Expr} (hn : ctx.node = .eff (.perform op request))
-    (hp : PrintEliminators.perform sig ctx op request ann = .ok x) : nodeLike x = true := by
-  have h := printPerformAt_nodeLike
-    (P2bRowSupport.perform_erases_children sig ctx op request ann hn hp)
+theorem typedPerform_nodeLike {n : Nat} {op : Op} {request : Term}
+    {ann : Option (List Ty)} {x : Expr}
+    (hp : Templates.printPerformAt sig n op request ann = .ok (eraseRowChildren n x)) : nodeLike x = true := by
+  have h := printPerformAt_nodeLike hp
   rw [P2bRowSupport.nodeLike_erased] at h
   exact h
 
 theorem typedPerform_no_reserved (hl : LawfulSpelling sig spell)
-    {ctx : PrintEliminators.Context Op} {op : Op} {request : Term}
-    {ann : Option (List Ty)} {x : Expr} (hn : ctx.node = .eff (.perform op request))
-    (hp : PrintEliminators.perform sig ctx op request ann = .ok x)
+    {n : Nat} {op : Op} {request : Term}
+    {ann : Option (List Ty)} {x : Expr}
+    (hp : Templates.printPerformAt sig n op request ann = .ok (eraseRowChildren n x))
     (d : Nat) (t : Tpl) (h : String) (hh : t.head? = some h) (hres : h ∈ reserved) :
     matchT d t x = none := by
   cases hm : matchT d t x with
   | none => rfl
   | some substitution =>
     have head := head_of_match d t x substitution hm hh
-    have erasedHead := P2bRowSupport.head_erased (n := ctx.env.length) head
-    have image := printPerformAt_exprHead
-      (P2bRowSupport.perform_erases_children sig ctx op request ann hn hp)
+    have erasedHead := P2bRowSupport.head_erased (n := n) head
+    have image := printPerformAt_exprHead hp
     rcases image with absent | owned
     · rw [erasedHead] at absent
       exact nomatch absent
@@ -7552,11 +5981,11 @@ theorem typedPerform_no_reserved (hl : LawfulSpelling sig spell)
       exact False.elim (hl.spelling_not_reserved op hres)
 
 theorem eraseNode_typedPerform (hl : LawfulSpelling sig spell)
-    {ctx : PrintEliminators.Context Op} {op : Op} {request : Term}
-    {ann : Option (List Ty)} {x : Expr} (hn : ctx.node = .eff (.perform op request))
-    (hp : PrintEliminators.perform sig ctx op request ann = .ok x) (d : Nat) :
+    {n : Nat} {op : Op} {request : Term}
+    {ann : Option (List Ty)} {x : Expr}
+    (hp : Templates.printPerformAt sig n op request ann = .ok (eraseRowChildren n x)) (d : Nat) :
     EraseTermTypes.eraseNode d x = x := by
-  have owned := typedPerform_rowHeadOwned hn hp
+  have owned := typedPerform_rowHeadOwned hp
   apply eraseNode_of_genericHead_not_reserved
   · intro name args heq
     rw [owned.1 name args heq]
@@ -7566,11 +5995,11 @@ theorem eraseNode_typedPerform (hl : LawfulSpelling sig spell)
     exact hl.spelling_not_reserved op
 
 theorem eraseT_action_none_of_typedPerform (hl : LawfulSpelling sig spell)
-    {ctx : PrintEliminators.Context Op} {op : Op} {request : Term}
-    {ann : Option (List Ty)} {x : Expr} (hn : ctx.node = .eff (.perform op request))
-    (hp : PrintEliminators.perform sig ctx op request ann = .ok x) (d : Nat) :
+    {n : Nat} {op : Op} {request : Term}
+    {ann : Option (List Ty)} {x : Expr}
+    (hp : Templates.printPerformAt sig n op request ann = .ok (eraseRowChildren n x)) (d : Nat) :
     eraseT classes sig spell .action d x = none := by
-  rw [eraseT, eraseNode_typedPerform hl hn hp d, List.findSome?_eq_none_iff]
+  rw [eraseT, eraseNode_typedPerform hl hp d, List.findSome?_eq_none_iff]
   intro row hmem
   have hshape := table_fact table_actionHeaded hmem
   simp only [actionRowHeaded, bne_iff_ne, ne_eq, Bool.or_eq_true] at hshape
@@ -7581,7 +6010,7 @@ theorem eraseT_action_none_of_typedPerform (hl : LawfulSpelling sig spell)
       simp only [Bool.and_eq_true, Option.any_eq_true] at hshape
       obtain ⟨_, h, hh, hres⟩ := hshape
       exact eraseExprRow_none_of_nomatch hout
-        (typedPerform_no_reserved hl hn hp d t h hh (List.mem_of_elem_eq_true hres))
+        (typedPerform_no_reserved hl hp d t h hh (List.mem_of_elem_eq_true hres))
     · rename_i name hout
       exact eraseExprRow_none_of_refuse hout
     · cases hshape
@@ -7594,14 +6023,15 @@ open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op} {ann : List Nat → Option (List Ty)}
   {root : Eff Op} {env0 : TyEnv}
+  {sites : List Nat → Option (PrintEliminators.Context Op)}
 
-/-- An actual successfully decorated action retains its table-owned head after normalization.
-Placement: exact-codecs R8; consumer: transparent effect-to-action table separation. -/
+/-- A decorated action keeps its table-owned head after the header erasure. It separates the
+transparent effect row from the action rows in `eraseT_site_print`. -/
 theorem site_action_normalized_head
     {path : List Nat} {n : Nat} {source : ActionTerm Op} {x : Expr}
+    (recorded : SitesRecorded sig env0 root sites)
     (focus : SiteFocused root sig env0 path .action source n)
-    (printed : PrintedCaptureAt (typedSitesAlg sig ann
-      (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path n .action source (.expr x))
+    (printed : PrintedCaptureAt (typedAlg sig ann sites) path n .action source (.expr x))
     (readable : ReadableAt classes sig .action source n) :
     ∃ head, exprHead? (EraseTermTypes.eraseNode n x) = some head ∧ head ∈ actionHeads := by
   obtain ⟨ctor, args, viewed⟩ : ∃ ctor args, view .action source = (ctor, args) := ⟨_, _, rfl⟩
@@ -7628,13 +6058,11 @@ theorem site_action_normalized_head
   · rw [output] at actionShape
     simp only [Bool.and_eq_true, Option.any_eq_true] at actionShape
     obtain ⟨rigid, head, headAt, _⟩ := actionShape
-    obtain ⟨ctx, τ, y, found, arguments, instantiated, decorated⟩ :=
+    obtain ⟨τ, y, arguments, instantiated, decorated⟩ :=
       site_template_inv (Or.inr (Or.inl rfl)) built selectSource output printed
-    obtain ⟨node, depth⟩ := site_context_matches focus found
-    have normal := PrintEliminators.decorate_table_inst_erases sig
-      (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root))
-      ctx n .action source ctor args row t path τ y x node depth viewed selectSource output
-      rigid arguments instantiated decorated
+    have normal := PrintEliminators.headAt_table_inst_erases sig (typedAlg sig ann sites)
+      (sites path) n .action source ctor args row t path τ y x (site_context_matches recorded focus)
+      viewed selectSource output rigid arguments instantiated decorated
     refine ⟨head, ?_, ?_⟩
     · rw [normal]
       exact head_of_inst n τ t y instantiated headAt
@@ -7648,79 +6076,77 @@ open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op} {ann : List Nat → Option (List Ty)}
   {root : Eff Op} {env0 : TyEnv}
-/-! Placement: exact-codecs R8; expression source-image erasure.
-Consumer: SitesEraseUpTo and the public successful typed print connector.
-The source focus is discharged through actual checked contexts. -/
+  {sites : List Nat → Option (PrintEliminators.Context Op)}
+/-! The expression step at a site (`eraseT_site_print`). The focus invariant comes from the
+checker's environments. -/
 set_option maxHeartbeats 4000000 in
-/-- A checked row call in the domain names no definition that takes programs (slice HO-3b): its
-head, when it has one, is its row's spelling (`typedPerform_rowHeadOwned`). -/
+/-- A checked row call in the domain names no definition that takes programs: its head, when it
+has one, is its row's spelling (`typedPerform_rowHeadOwned`). -/
 theorem typedPerform_invoke_none (hl : LawfulSpelling sig spell)
-    {ctx : PrintEliminators.Context Op} {op : Op} {request : Term}
-    {annotation : Option (List Ty)} {x : Expr} (hn : ctx.node = .eff (.perform op request))
-    (hp : PrintEliminators.perform sig ctx op request annotation = .ok x) (hd : sig.dom op = true)
+    {n : Nat} {op : Op} {request : Term} {annotation : Option (List Ty)} {x : Expr}
+    (hp : Templates.printPerformAt sig n op request annotation = .ok (eraseRowChildren n x)) (hd : sig.dom op = true)
     (hhead : rowHeadReadable (sig.rowOf op) = true) :
     ∀ s rq fns, invokeView x = some (s, rq, fns) → invokedDef sig spell s = none := by
   intro s rq fns hv
-  have owned := typedPerform_rowHeadOwned hn hp
+  have owned := typedPerform_rowHeadOwned hp
   rw [owned.1 s (rq :: fns) (invokeView_some hv)]
   exact invokedDef_none_of_row hl hd hhead
 
-/-- What the checked printer did at an invocation (slice HO-3b): it found the address's
-context, printed the programs at the next address one level up, and applied the definition's
-name to the request and to each. -/
-theorem site_invoke_inv {contexts : List Nat → Option (PrintEliminators.Context Op)}
+/-- What the typed print does at an invocation: it prints the programs at the next address one
+level up, and applies the definition's name to the request and to each. -/
+theorem site_invoke_inv
     {path : List Nat} {n : Nat} {x : Expr} {k : Nat} {request : Term} {progs : Effs Op}
     {row : Templates.Row}
     (selected : Templates.table.find? (fun row => row.selects .eff "invoke"
       ([.nat k, .term request, .child .effs progs] : List (ArgF Op (EffSelfCarrier Op)))) = some row)
     (output : row.out = .invoke)
-    (printed : PrintedCaptureAt (typedSitesAlg sig ann contexts) path n .eff
+    (printed : PrintedCaptureAt (typedAlg sig ann sites) path n .eff
       (Eff.invoke k request progs) (.expr x)) :
-    ∃ ctx bodies, contexts path = some ctx ∧
-      cata_effs (typedSitesAlg sig ann contexts) progs (path ++ [0]) (n + 1) = .ok bodies ∧
+    ∃ bodies,
+      cata_effs (typedAlg sig ann sites) progs (path ++ [0]) (n + 1) = .ok bodies ∧
       printInvoke sig n k request bodies = .ok x := by
-  obtain ⟨ctx, found⟩ := printedCaptureAt_context printed
   have haddr : atAddress path (([.nat k, .term request, .child .effs progs] :
-        List (ArgF Op (EffSelfCarrier Op))).map (ArgF.fold (typedSitesAlg sig ann contexts))) 0 =
+        List (ArgF Op (EffSelfCarrier Op))).map (ArgF.fold (typedAlg sig ann sites))) 0 =
       [.nat k, .term request,
-        .child .effs (cata_effs (typedSitesAlg sig ann contexts) progs (path ++ [0]))] := rfl
+        .child .effs (cata_effs (typedAlg sig ann sites) progs (path ++ [0]))] := rfl
   have selectTyped : Templates.table.find? (fun row => row.selects .eff "invoke"
       ([.nat k, .term request,
-        .child .effs (cata_effs (typedSitesAlg sig ann contexts) progs (path ++ [0]))] :
+        .child .effs (cata_effs (typedAlg sig ann sites) progs (path ++ [0]))] :
           List (ArgF Op Carrier))) = some row := by
     rw [← haddr]
     simpa only [selects_atAddress, selects_fold] using selected
-  have equation := typedSites_cata_build sig ann contexts .eff "invoke"
+  have equation := typed_cata_build sig ann sites .eff "invoke"
     [.nat k, .term request, .child .effs progs] (.invoke k request progs) rfl path
   simp only [PrintedCaptureAt] at printed
   simp only [cataFam] at equation
-  rw [equation, found, haddr] at printed
+  rw [equation, haddr] at printed
   simp only [PrintEliminators.layer, selectTyped, output] at printed
   obtain ⟨bodies, hbodies, hinv⟩ := bind_eq_ok.mp printed
-  exact ⟨ctx, bodies, found, hbodies, hinv⟩
+  exact ⟨bodies, hbodies, hinv⟩
 
 theorem eraseT_site_print (lawful : LawfulSpelling sig spell)
+    (recorded : SitesRecorded sig env0 root sites)
     {fam : EffFam} {path : List Nat} {n : Nat} {e : EffSelfCarrier Op fam} {x : Expr}
     (hchild : ∀ path fam d (source : EffSelfCarrier Op fam) y,
       sizeOf y < sizeOf x → SiteFocused root sig env0 path fam source d → ReadableAt classes sig fam source d →
-      PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path d fam source (.expr y) →
+      PrintedCaptureAt (typedAlg sig ann sites) path d fam source (.expr y) →
       (∃ plain, eraseT classes sig spell fam d y = some plain ∧ PrintsTo sig d fam source (.expr plain)) ∧
         nodeLike (EraseTermTypes.eraseNode d y) = true)
     (hchildren : ∀ path fam d (source : EffSelfCarrier Op fam) ys,
       sizeOf ys < sizeOf x → SiteFocused root sig env0 path fam source d → ReadableAt classes sig fam source d →
-      PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path d fam source (.exprs ys) →
+      PrintedCaptureAt (typedAlg sig ann sites) path d fam source (.exprs ys) →
       PrintsTo sig d fam source (.exprs (eraseSpine classes sig spell fam d ys)))
     (hblock : ∀ path d (source : Stmts Op) ss,
       sizeOf ss < sizeOf x → SiteFocused root sig env0 path .stmts source d → ReadableAt classes sig .stmts source d →
-      PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path d .stmts source (.stmts ss) →
+      PrintedCaptureAt (typedAlg sig ann sites) path d .stmts source (.stmts ss) →
       PrintsTo sig d .stmts source (.stmts (eraseStmts classes sig spell d ss)))
     (hsame : ∀ fam', famRank fam' < famRank fam → ∀ path d source,
-      SiteFocused root sig env0 path fam' source d → ReadableAt classes sig fam' source d → PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path d fam' source (.expr x) →
+      SiteFocused root sig env0 path fam' source d → ReadableAt classes sig fam' source d → PrintedCaptureAt (typedAlg sig ann sites) path d fam' source (.expr x) →
       (∃ plain, eraseT classes sig spell fam' d x = some plain ∧ PrintsTo sig d fam' source (.expr plain)) ∧
         nodeLike (EraseTermTypes.eraseNode d x) = true)
     (focus : SiteFocused root sig env0 path fam e n)
     (family : fam = .eff ∨ fam = .action ∨ fam = .layer)
-    (typed : PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path n fam e (.expr x))
+    (typed : PrintedCaptureAt (typedAlg sig ann sites) path n fam e (.expr x))
     (readable : ReadableAt classes sig fam e n) :
     (∃ plain, eraseT classes sig spell fam n x = some plain ∧ PrintsTo sig n fam e (.expr plain)) ∧
       nodeLike (EraseTermTypes.eraseNode n x) = true := by
@@ -7736,8 +6162,7 @@ theorem eraseT_site_print (lawful : LawfulSpelling sig spell)
     have h := congrFun (cata_build (tableLayer sig) fam ctor args e hbuild) n
     rcases family with rfl | rfl | rfl <;> simp only [PrintsTo, cataFam] at ordinary h <;>
       exact h.symm.trans ordinary
-  obtain ⟨ctx, hctx⟩ := printedCaptureAt_context typed
-  obtain ⟨hctxnode, hctxdepth⟩ := site_context_matches focus hctx
+  have atSite := site_context_matches recorded focus
   obtain ⟨d, hd⟩ := readable
   have hdom : domLayer.rowDom classes sig fam ctor (args.map (ArgF.fold (readableAlg classes sig))) n = some d := by
     have h := congrFun (cata_build (domLayer classes sig) fam ctor args e hbuild) n
@@ -7767,14 +6192,12 @@ theorem eraseT_site_print (lawful : LawfulSpelling sig spell)
     · rw [hout] at hout'; cases hout'
     rw [hout, RowOut.tpl.injEq] at hout'
     subst hout'
-    obtain ⟨ctx', τ, y, hctx', hτ, hinst, hdecorate⟩ :=
+    obtain ⟨τ, y, hτ, hinst, hdecorate⟩ :=
       site_template_inv family hbuild hfindSource hout typed
-    have sameCtx : ctx' = ctx := Option.some.inj (hctx'.symm.trans hctx)
-    subst ctx'
     by_cases hrigid : t.rigid = true
-    · have hnormal := PrintEliminators.decorate_table_inst_erases sig
-        (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) ctx n fam e ctor args row t path τ y x
-        hctxnode hctxdepth hview hfindSource hout hrigid hτ hinst hdecorate
+    · have hnormal := PrintEliminators.headAt_table_inst_erases sig (typedAlg sig ann sites)
+        (sites path) n fam e ctor args row t path τ y x atSite hview hfindSource hout hrigid hτ hinst
+        hdecorate
       obtain ⟨erased, node⟩ := eraseT_site_rigid_step lawful family focus hview hfindSource hk
         hsortsRow hout hrigid (by rw [hfamrow, hout]; exact hτ) hinst hnormal
         (by rw [hfamrow, hout]; exact hr) (by rw [hfamrow, hout]; exact hτplain)
@@ -7802,14 +6225,13 @@ theorem eraseT_site_print (lawful : LawfulSpelling sig spell)
           | child fam' source =>
             simp only [argSortOf, ArgSort.child.injEq] at ha
             subst ha
-            have hp0 := (PrintEliminators.printArgs_lookup ctx _ 0 τ hτ).1 0
-              (.child .action (cata_action (typedSitesAlg sig ann
-                (PrintEliminators.contextAtTable (annotate sig env0 root) root)) source (path ++ [0]))) rfl
+            have hp0 := (PrintEliminators.printArgs_lookup (sites path) _ 0 τ hτ).1 0
+              (.child .action (cata_action (typedAlg sig ann sites) source (path ++ [0]))) rfl
             simp only [inst] at hinst
             have hlook : lookup τ 0 = some (.expr y) := by
               revert hinst; cases lookup τ 0 <;> aesop
             rw [Nat.add_zero, argSortOf, hlook] at hp0
-            simp only [PrintEliminators.printArg] at hp0
+            rw [PrintEliminators.argAt_child] at hp0
             have hpa := printedCaptureAt_of_printArg hp0
             have hlevel : (RowOut.tpl (.hole 0)).levelAt 0 = 0 := rfl
             rw [hlevel] at hpa
@@ -7818,20 +6240,22 @@ theorem eraseT_site_print (lawful : LawfulSpelling sig spell)
               rw [Nat.add_zero, argSortOf_fold, argSortOf, hlevel] at h
               exact readableAt_of_argReadable h
             have lower : famRank .action < famRank .eff := by decide
-            have childCtx := printedCaptureAt_context hpa
-            obtain ⟨ctxChild, ctxFound⟩ := childCtx
             have childFocus := siteFocused_child focus hview hfindSource
-              (i := 0) (childFam := .action) (child := source) rfl ctxFound
+              (i := 0) (childFam := .action) (child := source) rfl
             rw [hout, hlevel] at childFocus
             have he : e = .withFiber source := by
               (cases e <;> cases hview)
               rfl
             have decorated : y = x := by
-              simpa only [PrintEliminators.decorate, hctxnode, he, nodeOfFamily,
-                pure, Except.pure, Except.ok.injEq] using hdecorate
+              cases found : sites path with
+              | none => rw [found] at hdecorate; exact Except.ok.inj hdecorate
+              | some ctx =>
+                rw [found] at hdecorate
+                simpa only [PrintEliminators.headAt, PrintEliminators.decorate, (atSite ctx found).1,
+                  he, nodeOfFamily, pure, Except.pure, Except.ok.injEq] using hdecorate
             subst y
             obtain ⟨⟨erased, herase, hplain⟩, hnode⟩ := hsame .action lower _ _ source childFocus hra hpa
-            obtain ⟨head, hhead, haction⟩ := site_action_normalized_head childFocus hpa hra
+            obtain ⟨head, hhead, haction⟩ := site_action_normalized_head recorded childFocus hpa hra
             have normal := EraseTermTypes.eraseNode_idempotent n x
             have hplainEq : erased = plain := by
               have oldp := (printArgs_lookup _ 0 τplain hτplain).1 0
@@ -7869,8 +6293,9 @@ theorem eraseT_site_print (lawful : LawfulSpelling sig spell)
           subst hi
           cases a with
           | path p =>
-            have hp0 := (PrintEliminators.printArgs_lookup ctx _ 0 τ hτ).1 0 (.path p) rfl
-            simp only [Nat.add_zero, PrintEliminators.printArg, printArg, Except.ok.injEq] at hp0
+            have hp0 := (PrintEliminators.printArgs_lookup (sites path) _ 0 τ hτ).1 0 (.path p) rfl
+            rw [PrintEliminators.argAt_path] at hp0
+            simp only [Nat.add_zero, printArg, Except.ok.injEq] at hp0
             have hy : y = .ident (LayerTerm.refName p) := by
               simp only [inst] at hinst
               rw [← hp0] at hinst
@@ -7882,8 +6307,12 @@ theorem eraseT_site_print (lawful : LawfulSpelling sig spell)
               rw [← hpplain] at hinstplain
               exact (Option.some.inj hinstplain).symm
             have decorated : y = x := by
-              simpa only [PrintEliminators.decorate, hctxnode, nodeOfFamily,
-                pure, Except.pure, Except.ok.injEq] using hdecorate
+              cases found : sites path with
+              | none => rw [found] at hdecorate; exact Except.ok.inj hdecorate
+              | some ctx =>
+                rw [found] at hdecorate
+                simpa only [PrintEliminators.headAt, PrintEliminators.decorate, (atSite ctx found).1,
+                  nodeOfFamily, pure, Except.pure, Except.ok.injEq] using hdecorate
             have hx : x = .ident (LayerTerm.refName p) := decorated.symm.trans hy
             have normal : EraseTermTypes.eraseNode n x = x := by rw [hx]; rfl
             refine ⟨⟨plain, eraseT_of_row normal hk (fun j hj rj hrj => ?_) ?_, ordinary⟩, ?_⟩
@@ -7913,30 +6342,31 @@ theorem eraseT_site_print (lawful : LawfulSpelling sig spell)
     have he : e = .perform op request := eff_of_view_op_term e op request (by rw [hview]; exact sourceArgs)
     subst e
     simp only [PrintedCaptureAt] at typed
-    have equation := typedSites_cata_build sig ann
-      (PrintEliminators.contextAtTable (annotate sig env0 root) root) .eff "perform"
+    have equation := typed_cata_build sig ann sites .eff "perform"
       [.op op, .term request] (.perform op request) rfl path
     simp only [cataFam] at equation
-    rw [equation, hctx] at typed
-    change PrintEliminators.perform sig ctx op request (ann path) = .ok x at typed
-    obtain ⟨ordinaryCall, hpCall, atRow⟩ := eraseExprRow_typedPerform lawful hctxnode hctxdepth hd' hreq hcover hun htypes hterm
-      typed row hfamily hout
+    rw [equation] at typed
+    change PrintEliminators.callAt sig (sites path) n op request (ann path) = .ok x at typed
+    have erasedChildren :=
+      P2bRowSupport.callAt_erases_children sig (sites path) n op request (ann path) atSite typed
+    obtain ⟨ordinaryCall, hpCall, atRow⟩ := eraseExprRow_typedPerform lawful hd' hreq hcover hun htypes hterm
+      erasedChildren row hfamily hout
       (fun fam d y _ => (eraseT classes sig spell fam d y).getD y)
       (fun fam d ys _ => eraseSpine classes sig spell fam d ys)
       (fun d ss _ => eraseStmts classes sig spell d ss)
       (fun fam' _ d => eraseT classes sig spell fam' d x)
     have heq : ordinaryCall = plain := Except.ok.inj (hpCall.symm.trans hpplain)
     subst ordinaryCall
-    refine ⟨⟨plain, eraseT_of_row (eraseNode_typedPerform lawful hctxnode typed n) hk
+    refine ⟨⟨plain, eraseT_of_row (eraseNode_typedPerform lawful erasedChildren n) hk
         (fun j hj rj hrj => ?_) atRow, hpplain⟩,
-      by rw [EraseTermTypes.eraseNode_nodeLike]; exact typedPerform_nodeLike hctxnode typed⟩
+      by rw [EraseTermTypes.eraseNode_nodeLike]; exact typedPerform_nodeLike erasedChildren⟩
     rcases hother j hj rj hrj with hne | apart
     · exact eraseExprRow_none_of_fam hne
     · exact erase_earlier_none_rowCall apart hout
-        (fun t head headed reserved => typedPerform_no_reserved lawful hctxnode typed n t head headed reserved)
-        (fun _ d => eraseT_action_none_of_typedPerform lawful hctxnode typed d)
-        (typedPerform_invoke_none lawful hctxnode typed hd' (rowHeadReadable_of_request hreq))
-  · -- an invocation with programs (slice HO-3b)
+        (fun t head headed reserved => typedPerform_no_reserved lawful erasedChildren n t head headed reserved)
+        (fun _ d => eraseT_action_none_of_typedPerform lawful erasedChildren d)
+        (typedPerform_invoke_none lawful erasedChildren hd' (rowHeadReadable_of_request hreq))
+  · -- an invocation with programs
     rcases hcase' with ⟨_, hout', _⟩ | ⟨_, _, hout', _⟩ |
       ⟨k', r', progsDom, d, hout', hargs', hdef, hparams, hscoped, hcov, hun, hprogs⟩
     · rw [hout] at hout'; cases hout'
@@ -7963,7 +6393,7 @@ theorem eraseT_site_print (lawful : LawfulSpelling sig spell)
       simp only [printInvoke, hdef, hparams, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq]
         at hpplain
       exact hpplain.symm
-    obtain ⟨ctx', typedBodies, _, htypedBodies, htypedInvoke⟩ :=
+    obtain ⟨typedBodies, htypedBodies, htypedInvoke⟩ :=
       site_invoke_inv hfindSource hout typed
     have himage : x = .call (.ident d.name)
         (printTerm n request :: typedBodies.map (Binders.write n [0])) := by
@@ -7980,12 +6410,10 @@ theorem eraseT_site_print (lawful : LawfulSpelling sig spell)
     have hread : ReadableAt classes sig .effs progs (n + 1) := by
       rw [← hdomCata] at hprogs
       exact Option.isSome_iff_exists.mp hprogs
-    have hcapture : PrintedCaptureAt (typedSitesAlg sig ann
-        (PrintEliminators.contextAtTable (annotate sig env0 root) root)) (path ++ [0]) (n + 1) .effs
+    have hcapture : PrintedCaptureAt (typedAlg sig ann sites) (path ++ [0]) (n + 1) .effs
         progs (.exprs typedBodies) := htypedBodies
-    obtain ⟨childCtx, childFound⟩ := printedCaptureAt_context hcapture
     have childFocus := siteFocused_child focus hview hfindSource
-      (i := 2) (childFam := .effs) (child := progs) rfl childFound
+      (i := 2) (childFam := .effs) (child := progs) rfl
     rw [hout] at childFocus
     change SiteFocused root sig env0 (path ++ [0]) .effs progs (n + 1) at childFocus
     have herased := hchildren (path ++ [0]) .effs (n + 1) progs typedBodies hsize childFocus hread
@@ -8023,25 +6451,26 @@ open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op} {ann : List Nat → Option (List Ty)}
   {root : Eff Op} {env0 : TyEnv}
-/-! Placement: exact-codecs R8; actual source/address full erasure induction.
-Consumer: public typed print erasure and old read-law composition.
-Measure: actual target image size, then the existing family rank. -/
-theorem eraseT_site_print_step (lawful : LawfulSpelling sig spell) {m : Nat}
-    (ih : ∀ smaller, smaller < m → SitesEraseUpTo classes sig spell root env0 ann smaller)
+  {sites : List Nat → Option (PrintEliminators.Context Op)}
+/-! The induction: on the size of the printed syntax, then on the family rank
+(`sitesErasesUpTo`). -/
+theorem eraseT_site_print_step (lawful : LawfulSpelling sig spell)
+    (recorded : SitesRecorded sig env0 root sites) {m : Nat}
+    (ih : ∀ smaller, smaller < m → SitesEraseUpTo classes sig spell root env0 ann sites smaller)
     {fam : EffFam} {path : List Nat} {n : Nat} {e : EffSelfCarrier Op fam} {x : Expr}
     (size : sizeOf x ≤ m)
     (same : ∀ fam', famRank fam' < famRank fam → ∀ path d source,
-      SiteFocused root sig env0 path fam' source d → ReadableAt classes sig fam' source d → PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path d fam' source (.expr x) →
+      SiteFocused root sig env0 path fam' source d → ReadableAt classes sig fam' source d → PrintedCaptureAt (typedAlg sig ann sites) path d fam' source (.expr x) →
       (∃ plain, eraseT classes sig spell fam' d x = some plain ∧ PrintsTo sig d fam' source (.expr plain)) ∧
         nodeLike (EraseTermTypes.eraseNode d x) = true)
     (focus : SiteFocused root sig env0 path fam e n)
     (readable : ReadableAt classes sig fam e n)
-    (typed : PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path n fam e (.expr x)) :
+    (typed : PrintedCaptureAt (typedAlg sig ann sites) path n fam e (.expr x)) :
     (∃ plain, eraseT classes sig spell fam n x = some plain ∧ PrintsTo sig n fam e (.expr plain)) ∧
       nodeLike (EraseTermTypes.eraseNode n x) = true := by
   have family : fam = .eff ∨ fam = .action ∨ fam = .layer := by
     cases fam <;> simp only [PrintedCaptureAt] at typed ⊢ <;> aesop
-  exact eraseT_site_print lawful
+  exact eraseT_site_print lawful recorded
     (fun path fam d source y smaller hf hr hp =>
       (ih (sizeOf y) (by omega)).1 fam path d source y (Nat.le_refl _) hf hr hp)
     (fun path fam d source ys smaller hf hr hp =>
@@ -8050,18 +6479,19 @@ theorem eraseT_site_print_step (lawful : LawfulSpelling sig spell) {m : Nat}
       (ih (sizeOf ss) (by omega)).2.2 path d source ss (Nat.le_refl _) hf hr hp)
     same focus family typed readable
 
-theorem sitesErasesUpTo (lawful : LawfulSpelling sig spell) (m : Nat) :
-    SitesEraseUpTo classes sig spell root env0 ann m := by
+theorem sitesErasesUpTo (lawful : LawfulSpelling sig spell)
+    (recorded : SitesRecorded sig env0 root sites) (m : Nat) :
+    SitesEraseUpTo classes sig spell root env0 ann sites m := by
   induction m using Nat.strongRecOn with
   | _ m ih =>
     have low : ∀ fam, famRank fam = 0 → ∀ path n (e : EffSelfCarrier Op fam) x,
-        sizeOf x ≤ m → SiteFocused root sig env0 path fam e n → ReadableAt classes sig fam e n → PrintedCaptureAt (typedSitesAlg sig ann (PrintEliminators.contextAtTable (annotate sig env0 root) root)) path n fam e (.expr x) →
+        sizeOf x ≤ m → SiteFocused root sig env0 path fam e n → ReadableAt classes sig fam e n → PrintedCaptureAt (typedAlg sig ann sites) path n fam e (.expr x) →
         (∃ plain, eraseT classes sig spell fam n x = some plain ∧ PrintsTo sig n fam e (.expr plain)) ∧
           nodeLike (EraseTermTypes.eraseNode n x) = true :=
       fun fam rank path n e x size hf hr hp =>
-        eraseT_site_print_step lawful ih size (fun fam' lower => absurd lower (by omega)) hf hr hp
+        eraseT_site_print_step lawful recorded ih size (fun fam' lower => absurd lower (by omega)) hf hr hp
     refine ⟨fun fam path n e x size hf hr hp => ?_, ?_, ?_⟩
-    · exact eraseT_site_print_step lawful ih size
+    · exact eraseT_site_print_step lawful recorded ih size
         (fun fam' lower path d source hf' hr' hp' =>
           low fam' (by have h := famRank_le_one fam; omega) path d source x size hf' hr' hp') hf hr hp
     · exact eraseSiteSpine_print_step
@@ -8092,38 +6522,53 @@ open TypeScript Effect4.Program Template Templates
 variable {Op : Type} {classes : Classes.Classes} {sig : Signature Op}
   {spell : String → List RowArg → Option Op}
 
-/-- The full site printer reconstructs today's ordinary print after named join erasure.
-Placement: exact-codecs R8; consumer: Program.printTyped and the existing reader laws. -/
+/-- **Every typed print erases to the print**, at any annotation and at any sites that the checker
+recorded, or none. The program is readable and the spelling is lawful.
+This is the claim `typed-print-erasure` at any annotation and sites (exact-codecs, R8). The public
+form below and `readTyped_printTypedAt` use it. It states no TypeScript typing or host execution. -/
 @[semantics "exact-codecs" (requirement := R8)]
-theorem eraseJoinArgs_printTypedSitesAt (lawful : LawfulSpelling sig spell)
+theorem eraseJoinArgs_printTypedAt (lawful : LawfulSpelling sig spell)
     {env0 : TyEnv} {e : Eff Op} {ann : List Nat → Option (List Ty)}
+    {sites : List Nat → Option (PrintEliminators.Context Op)}
+    (recorded : SitesRecorded sig env0 e sites)
     (readable : Readable classes sig env0.length e = true) {x : Expr}
-    (printed : printTypedSitesAt sig ann (PrintEliminators.contextAtTable (annotate sig env0 e) e)
-      env0.length e = .ok x) :
+    (printed : printTypedAt sig ann sites env0.length e = .ok x) :
     print sig env0.length e = .ok (eraseJoinArgs classes sig spell env0.length x) := by
   obtain ⟨plain, erased, ordinary⟩ :=
-    ((sitesErasesUpTo (root := e) (env0 := env0) (ann := ann) lawful (sizeOf x)).1
+    ((sitesErasesUpTo (ann := ann) lawful recorded (sizeOf x)).1
       .eff [] env0.length e x (Nat.le_refl _) (siteFocused_root e sig env0)
       (by unfold ReadableAt; simpa only [Readable, cataFam, Option.isSome_iff_exists] using readable)
       printed).1
   simp only [eraseJoinArgs, erased, Option.getD_some]
   exact ordinary
 
-/-- Every successful public typed print erases to the existing ordinary print.
-The exact old readable and spelling premises remain visible (exact-codecs, R8). -/
+/-- The typed reader reads every successful typed print back to its program, under the premises of
+`eraseJoinArgs_printTypedAt` (exact-codecs, R8). -/
+@[semantics "exact-codecs" (requirement := R8)]
+theorem readTyped_printTypedAt (lawful : LawfulSpelling sig spell)
+    {env0 : TyEnv} {e : Eff Op} {ann : List Nat → Option (List Ty)}
+    {sites : List Nat → Option (PrintEliminators.Context Op)}
+    (recorded : SitesRecorded sig env0 e sites)
+    (readable : Readable classes sig env0.length e = true) {x : Expr}
+    (printed : printTypedAt sig ann sites env0.length e = .ok x) :
+    readTyped classes sig spell env0.length x = .ok e :=
+  readTyped_of_print_erasure lawful readable
+    (eraseJoinArgs_printTypedAt lawful recorded readable printed)
+
+/-- Every successful `printTyped` result erases to the print, for a readable program and a lawful
+spelling (exact-codecs, R8). -/
 @[semantics "exact-codecs" (requirement := R8)]
 theorem eraseJoinArgs_printTyped (lawful : LawfulSpelling sig spell)
     {env0 : TyEnv} {e : Eff Op} (readable : Readable classes sig env0.length e = true)
     {x : Expr} (printed : Program.printTyped sig env0 e = .ok x) :
-    print sig env0.length e = .ok (eraseJoinArgs classes sig spell env0.length x) := by
-  unfold Program.printTyped at printed
-  dsimp only at printed
-  split at printed
-  · exact eraseJoinArgs_printTypedSitesAt lawful readable printed
-  · exact eraseJoinArgs_printTypedAt lawful readable printed
+    print sig env0.length e = .ok (eraseJoinArgs classes sig spell env0.length x) :=
+  eraseJoinArgs_printTypedAt lawful (fun path ctx found => by
+    split at found
+    · exact found
+    · cases found) readable printed
 
-/-- The existing reader reads every successful public typed print after named erasure.
-The theorem carries the existing read_print fragment (exact-codecs, R8). -/
+/-- The typed reader reads every successful `printTyped` result back to its program, for a
+readable program and a lawful spelling (exact-codecs, R8). -/
 @[semantics "exact-codecs" (requirement := R8)]
 theorem readTyped_printTyped (lawful : LawfulSpelling sig spell)
     {env0 : TyEnv} {e : Eff Op} (readable : Readable classes sig env0.length e = true)

@@ -14,6 +14,34 @@ TypeScript typing and execution require separate compiler and runtime evidence.
 
 set_option autoImplicit false
 
+namespace Effect4.Codegen.Templates
+
+open Effect4.Program
+
+variable {Op : Type}
+
+/-- **The row call with type arguments on its head**: the call that `printPerform` prints, with
+the given types on the call's head, each as the type printer prints it. With no type argument
+it is `printPerform`'s call. Insertion refuses where the operation or its row owns arguments.
+A type with no printed form refuses the row by its spelling. -/
+def printPerformAt (sig : Signature Op) (n : Nat) (op : Op) (request : Term) :
+    Option (List Ty) → Except PrintRefusal TypeScript.Expr
+  | none | some [] => printPerform sig n op request
+  | some (ty :: tys) =>
+    if (sig.typeArgsOf op).isEmpty && (sig.rowOf op).typeArgs.isEmpty then
+      let call := match Effect4.Codegen.Classes.writeTys (ty :: tys) with
+        | some targets =>
+          (printRow n (sig.rowOf op) request).bind (withHeadTypes (sig.rowOf op).spelling targets)
+        | none => .error (.typeSpelling (sig.rowOf op).spelling)
+      match sig.termOf op with
+      | none => call
+      | some b =>
+        call.bind (withFunction (sig.rowOf op).spelling
+          (Effect4.Codegen.Binders.write n [0] (printTerm (n + 1) b.term)))
+    else .error (.typeSpelling (sig.rowOf op).spelling)
+
+end Effect4.Codegen.Templates
+
 namespace Effect4.Codegen.PrintEliminators
 
 open Effect4.Program TypeScript
@@ -226,14 +254,27 @@ def printArg (sig : Signature Op) (ctx : Context Op) (index depth : Nat) :
     return some (.expr (← cata_cause (causeAlg sig) c (atDepth ctx.env depth)))
   | other => Templates.printArg sig depth other
 
-/-- Instantiate the existing template with typed term leaves. -/
-def printArgs (sig : Signature Op) (ctx : Context Op) (fam : EffFam) (n : Nat) (out : Templates.RowOut) :
+/-! ## A site: a node with its checked context, or a bare node
+
+The typed print and the ordinary print walk one table. They part at three places: a term slot, the
+head of the printed template and a row call. Each place reads the site. A site with a context
+writes the checked types, and a site with none is bare: it prints as the ordinary print does,
+except that a row call still takes the type arguments it is given. -/
+
+/-- An argument's print at a site. -/
+def argAt (sig : Signature Op) : Option (Context Op) → Nat → Nat →
+    ArgF Op Templates.Carrier → Except PrintRefusal (Option Template.Arg)
+  | some ctx, index, depth, arg => printArg sig ctx index depth arg
+  | none, _, depth, arg => Templates.printArg sig depth arg
+
+/-- Instantiate the existing template with the site's term leaves. -/
+def printArgs (sig : Signature Op) (site : Option (Context Op)) (fam : EffFam) (n : Nat) (out : Templates.RowOut) :
     List (ArgF Op Templates.Carrier) → Nat → Except PrintRefusal Template.Subst
   | [], _ => .ok []
   | arg :: rest, index => do
-    let value ← printArg sig ctx index
+    let value ← argAt sig site index
       (Templates.argDepth fam (Templates.argSortOf arg) n (out.levelAt index)) arg
-    let tail ← printArgs sig ctx fam n out rest (index + 1)
+    let tail ← printArgs sig site fam n out rest (index + 1)
     match value with
     | some value => return (index, value) :: tail
     | none => return tail
@@ -360,8 +401,21 @@ def decorate (sig : Signature Op) (ctx : Context Op) (plain : Expr) : Except Pri
     if proper source then apply "Scope.close" [← target pair.1, ← target pair.2] else return plain
   | _ => return plain
 
-/-- The table layer with typed leaves and actual checked columns. Existing profile refusals run first. -/
-def layer (sig : Signature Op) (ctx : Context Op) (inferred : Option (List Ty))
+/-- The printed template at a site: with the node's checked columns, or as it is. -/
+def headAt (sig : Signature Op) : Option (Context Op) → Expr → Except PrintRefusal Expr
+  | some ctx, plain => decorate sig ctx plain
+  | none, plain => .ok plain
+
+/-- A row call at a site. Both forms write the type arguments that the call is given. -/
+def callAt (sig : Signature Op) (site : Option (Context Op)) (n : Nat) (op : Op) (request : Term)
+    (inferred : Option (List Ty)) : Except PrintRefusal Expr :=
+  match site with
+  | some ctx => perform sig ctx op request inferred
+  | none => Templates.printPerformAt sig n op request inferred
+
+/-- **The table's layer at a site**: the ordinary layer (`Templates.tableLayer`) with the site's
+leaves, head and row call. Existing profile refusals run first. -/
+def layer (sig : Signature Op) (site : Option (Context Op)) (inferred : Option (List Ty))
     (fam : EffFam) (ctor : String) (args : List (ArgF Op Templates.Carrier)) : Templates.Carrier fam :=
   match fam with
   | .eff | .action | .layer => fun n => do
@@ -371,36 +425,28 @@ def layer (sig : Signature Op) (ctx : Context Op) (inferred : Option (List Ty))
       | .refuse name => throw (.internalAction name)
       | .stmt _ => throw (Templates.tableDefect ctor)
       | .rowCall => match args with
-        | [.op op, .term request] => perform sig ctx op request inferred
+        | [.op op, .term request] => callAt sig site n op request inferred
         | _ => throw (Templates.tableDefect ctor)
       | .invoke => match args with
         | [.nat k, .term request, .child .effs programs] =>
           programs (n + 1) >>= printInvoke sig n k request
         | _ => throw (Templates.tableDefect ctor)
       | .tpl tpl =>
-        let subst ← printArgs sig ctx fam n (.tpl tpl) args 0
-        let printed ← need ctor (Template.inst n subst tpl)
-        decorate sig ctx printed
+        let subst ← printArgs sig site fam n (.tpl tpl) args 0
+        match Template.inst n subst tpl with
+        | some printed => headAt sig site printed
+        | none => .error (Templates.tableDefect ctor)
   | .stmt => fun n =>
     match Templates.table.find? fun row => row.selects .stmt ctor args with
     | some ⟨_, _, _, .stmt tpl⟩ => do
-      let subst ← printArgs sig ctx .stmt n (.stmt tpl) args 0
-      let statement ← need ctor (Template.instStmt n subst tpl)
-      return (statement, tpl.declares)
+      let subst ← printArgs sig site .stmt n (.stmt tpl) args 0
+      match Template.instStmt n subst tpl with
+      | some statement => .ok (statement, tpl.declares)
+      | none => .error (Templates.tableDefect ctor)
     | _ => .error (Templates.tableDefect ctor)
   | .effs => Templates.tableLayer sig .effs ctor args
   | .layers => Templates.tableLayer sig .layers ctor args
   | .stmts => Templates.tableLayer sig .stmts ctor args
-
-/-- Missing checked context is a print refusal at every node sort. -/
-def missing : (fam : EffFam) → Templates.Carrier fam
-  | .eff => fun _ => .error (.internalAction "typed:missing context")
-  | .action => fun _ => .error (.internalAction "typed:missing context")
-  | .layer => fun _ => .error (.internalAction "typed:missing context")
-  | .effs => fun _ => .error (.internalAction "typed:missing context")
-  | .layers => fun _ => .error (.internalAction "typed:missing context")
-  | .stmt => fun _ => .error (.internalAction "typed:missing context")
-  | .stmts => fun _ => .error (.internalAction "typed:missing context")
 
 /-! The P2b annotation-absence detector. It excludes the parent's row-call detector. -/
 

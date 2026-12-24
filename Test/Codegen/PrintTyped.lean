@@ -28,19 +28,22 @@ def after : Eff NativeOp := .bind (.succeed (.var 0)) modify
 def joinAt (path : List Nat) : List Nat → Option (List Ty) :=
   fun p => if p = path then some [.nat, .union .nat .string] else none
 
+/-- No site: every node is bare, so only an annotated call carries types. -/
+def bare : List Nat → Option (PrintEliminators.Context NativeOp) := fun _ => none
+
 -- finite evaluation: the call at a join carries the row's bindings on its head, `A` then `B`
-#guard (printTypedAt nativeSignature (joinAt []) 1 modify).map (expr house0 0) =
+#guard (printTypedAt nativeSignature (joinAt []) bare 1 modify).map (expr house0 0) =
   .ok "Ref.modify<number, number | string>(a0, (a1) => pair(\"s\", a1))"
 -- finite evaluation: a child's address is its parent's and its index among the node arguments
-#guard (printTypedAt nativeSignature (joinAt [1]) 1 after).map (expr house0 0) =
+#guard (printTypedAt nativeSignature (joinAt [1]) bare 1 after).map (expr house0 0) =
   .ok "Effect.flatMap(Effect.succeed(a0), (a1) => Ref.modify<number, number | string>(a0, (a2) => pair(\"s\", a1)))"
 -- control: an annotation at another address leaves the call as the print prints it
-#guard (printTypedAt nativeSignature (joinAt [0]) 1 after).map (expr house0 0) =
+#guard (printTypedAt nativeSignature (joinAt [0]) bare 1 after).map (expr house0 0) =
   (print nativeSignature 1 after).map (expr house0 0)
 
 /-- A finite successful raw-print comparison. A refusal fails this check. -/
 def erases (n : Nat) (p : Eff NativeOp) (annotation : List Nat → Option (List Ty)) : Bool :=
-  match printTypedAt nativeSignature annotation n p with
+  match printTypedAt nativeSignature annotation bare n p with
   | .error _ => false
   | .ok typed => match print nativeSignature n p with
     | .error _ => false
@@ -48,7 +51,7 @@ def erases (n : Nat) (p : Eff NativeOp) (annotation : List Nat → Option (List 
 
 /-- A finite read through the production erasure and existing reader. -/
 def reads (n : Nat) (p : Eff NativeOp) (annotation : List Nat → Option (List Ty)) : Bool :=
-  match printTypedAt nativeSignature annotation n p with
+  match printTypedAt nativeSignature annotation bare n p with
   | .error _ => false
   | .ok typed => decide (readTyped [] nativeSignature (nativeSpell []) n typed = .ok p)
 
@@ -140,15 +143,17 @@ def causeSpell (s : String) (names : List RowArg) : Option Unit :=
 
 -- Reader: the raw connector applies to a real joined call under the existing spelling premise.
 example (lawful : LawfulSpelling nativeSignature (nativeSpell [])) {x : TypeScript.Expr}
-    (printed : printTypedAt nativeSignature (joinAt []) 1 modify = .ok x) :
+    (printed : printTypedAt nativeSignature (joinAt []) bare 1 modify = .ok x) :
     print nativeSignature 1 modify = .ok (eraseJoinArgs [] nativeSignature (nativeSpell []) 1 x) :=
-  eraseJoinArgs_printTypedAt lawful (by decide) printed
+  eraseJoinArgs_printTypedAt (env0 := [.unknown]) lawful sitesRecorded_none
+    (by decide) printed
 
 -- Reader: the same law carries declaration depth and source addresses through the generator.
 example (lawful : LawfulSpelling nativeSignature (nativeSpell [])) {x : TypeScript.Expr}
-    (printed : printTypedAt nativeSignature (joinAt [0, 1, 0, 0, 1]) 0 generated = .ok x) :
+    (printed : printTypedAt nativeSignature (joinAt [0, 1, 0, 0, 1]) bare 0 generated = .ok x) :
     readTyped [] nativeSignature (nativeSpell []) 0 x = .ok generated :=
-  readTyped_printTypedAt lawful (by decide) printed
+  readTyped_printTypedAt (env0 := []) lawful sitesRecorded_none
+    (by decide) printed
 
 /-! The approved typed sites use the public printer and its named reader. -/
 

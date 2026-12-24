@@ -13,8 +13,10 @@ as call type arguments.
 
 **The print.** `printTypedAt` is the table-driven print (`Templates.printT`) with one more
 input, the node's address. A child's address is its parent's and its index among the node
-arguments (`Node.child`). Every row prints as in `printAlg`, except a call: at an address where
-the annotation answers type arguments, the call carries them on its head (`withHeadTypes`).
+arguments (`Node.child`). One algebra (`typedAlg`) prints both kinds of node. A bare node prints
+as in `printAlg`, except a call: at an address where the annotation answers type arguments, the
+call carries them on its head (`withHeadTypes`). A node with a checked context also writes the
+types of its term slots and its own columns (`PrintEliminators.layer`).
 
 **The annotation.** `typeArgsAt` reads the call's checked bindings where inference needs a join,
 off the address table that `annotate` builds once per program (`focusAtTable`).
@@ -61,54 +63,19 @@ def atAddress (path : List Nat) : List (ArgF Op TCarrier) → Nat → List (ArgF
   | .decls v :: as, j => .decls v :: atAddress path as j
   | .keys v :: as, j => .keys v :: atAddress path as j
 
-/-- **The row call with type arguments on its head**: the call that `printPerform` prints, with
-the given types on the call's head, each as the type printer prints it. With no type argument
-it is `printPerform`'s call. Insertion refuses where the operation or its row owns arguments.
-A type with no printed form refuses the row by its spelling. -/
-def printPerformAt (sig : Signature Op) (n : Nat) (op : Op) (request : Term) :
-    Option (List Ty) → Except PrintRefusal TypeScript.Expr
-  | none | some [] => printPerform sig n op request
-  | some (ty :: tys) =>
-    if (sig.typeArgsOf op).isEmpty && (sig.rowOf op).typeArgs.isEmpty then
-      let call := match Effect4.Codegen.Classes.writeTys (ty :: tys) with
-        | some targets =>
-          (printRow n (sig.rowOf op) request).bind (withHeadTypes (sig.rowOf op).spelling targets)
-        | none => .error (.typeSpelling (sig.rowOf op).spelling)
-      match sig.termOf op with
-      | none => call
-      | some b =>
-        call.bind (withFunction (sig.rowOf op).spelling
-          (Effect4.Codegen.Binders.write n [0] (printTerm (n + 1) b.term)))
-    else .error (.typeSpelling (sig.rowOf op).spelling)
+/-- **The typed print's algebra**: the table's layer at each site, with each child at its address
+(`PrintEliminators.layer`). `ann` answers the type arguments of a row call, and `sites` answers
+the checked context of a node. Where `sites` answers none, the node is bare. -/
+def typedAlg (sig : Signature Op) (ann : List Nat → Option (List Ty))
+    (sites : List Nat → Option (PrintEliminators.Context Op)) : EffAlgebra Op TCarrier :=
+  EffAlgebra.ofLayer fun fam ctor args path =>
+    PrintEliminators.layer sig (sites path) (ann path) fam ctor (atAddress path args 0)
 
-/-- **The typed print's algebra**: the table's layer function with each child at its address,
-and at a call the type arguments that the annotation answers at the call's address. -/
-def typedAlg (sig : Signature Op) (ann : List Nat → Option (List Ty)) : EffAlgebra Op TCarrier :=
-  { EffAlgebra.ofLayer (fun fam ctor args path => tableLayer sig fam ctor (atAddress path args 0))
-    with eff_perform := fun op request path n => printPerformAt sig n op request (ann path) }
-
-/-- The typed print of a program at an annotation, at environment length `n`. -/
-def printTypedAt (sig : Signature Op) (ann : List Nat → Option (List Ty)) (n : Nat)
-    (e : Eff Op) : Except PrintRefusal TypeScript.Expr :=
-  cata_eff (typedAlg sig ann) e [] n
-
-/-- The full typed printer uses the same address fold and the checked node/slot environments.
-The earlier row-only `typedAlg` remains available for its existing connector and controls. -/
-def typedSitesAlg (sig : Signature Op) (ann : List Nat → Option (List Ty))
-    (ctx : List Nat → Option (Effect4.Codegen.PrintEliminators.Context Op)) :
-    EffAlgebra Op TCarrier :=
-  EffAlgebra.ofLayer (fun fam ctor args path =>
-    match ctx path with
-    | some context => Effect4.Codegen.PrintEliminators.layer sig context (ann path)
-        fam ctor (atAddress path args 0)
-    | none => Effect4.Codegen.PrintEliminators.missing fam)
-
-/-- All approved typed sites, using actual checked data at each address. -/
-def printTypedSitesAt (sig : Signature Op) (ann : List Nat → Option (List Ty))
-    (ctx : List Nat → Option (Effect4.Codegen.PrintEliminators.Context Op))
-    (n : Nat) (e : Eff Op) : Except PrintRefusal TypeScript.Expr :=
-  cata_eff (typedSitesAlg sig ann ctx) e [] n
-
+/-- The typed print of a program at an annotation and its sites, at environment length `n`. -/
+def printTypedAt (sig : Signature Op) (ann : List Nat → Option (List Ty))
+    (sites : List Nat → Option (PrintEliminators.Context Op)) (n : Nat) (e : Eff Op) :
+    Except PrintRefusal TypeScript.Expr :=
+  cata_eff (typedAlg sig ann sites) e [] n
 
 end Effect4.Codegen.Templates
 
@@ -193,15 +160,13 @@ def typeArgsAt (s : Signature Op) (entries : List Table.Entry) (p : Eff Op) (pat
 /-- The typed print adds the approved site types when a checked site needs them.
 The shared annotation table supplies every site context and child result, and the type
 arguments of every call (`typeArgsAt`): the program is checked once.
-Without site annotations, the row-only printer keeps its existing raw behavior. -/
+Where no site needs a type, every node is bare, and only a joined row call carries types. -/
 def printTyped (s : Signature Op) (env0 : TyEnv) (p : Eff Op) :
     Except PrintRefusal TypeScript.Expr :=
   let entries := annotate s env0 p
-  if Effect4.Codegen.PrintEliminators.needsSitesAt s entries p then
-    Effect4.Codegen.Templates.printTypedSitesAt s (typeArgsAt s entries p)
-      (Effect4.Codegen.PrintEliminators.contextAtTable entries p) env0.length p
-  else
-    Effect4.Codegen.Templates.printTypedAt s (typeArgsAt s entries p) env0.length p
+  Effect4.Codegen.Templates.printTypedAt s (typeArgsAt s entries p)
+    (if Effect4.Codegen.PrintEliminators.needsSitesAt s entries p then
+      Effect4.Codegen.PrintEliminators.contextAtTable entries p else fun _ => none) env0.length p
 
 /-! ## The module that ships: its pieces printed typed, and read back after the erasure -/
 
