@@ -1,5 +1,5 @@
 #!/bin/sh
-# The start of a cloud session: Lean, then what CI built of the newest commit it has built.
+# The start of a cloud session: Lean, then the newest build that was put of its history.
 #
 # The SessionStart hook runs this in a cloud session only. It ends well whatever happens, so that the
 # session starts: with no cache, the first `lake build` compiles what it needs.
@@ -15,7 +15,7 @@ command -v lake > /dev/null ||
 if ! lake --version; then
   echo "Lean did not install. The environment must allow *.lean-lang.org."
 elif mkdir -p .lake && make --no-print-directory cache-get > .lake/cache-get.log 2>&1; then
-  echo "What CI built is in Lake's cache: \`make build\` unpacks it."
+  echo "The newest build is in Lake's cache: \`make build\` unpacks it."
 else
   echo "The build cache gave nothing, so the first build compiles (.lake/cache-get.log)."
 fi

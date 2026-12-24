@@ -4,5 +4,6 @@
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  "vars": { "UPLOAD_KEY_SHA256": "b3b8beacb1605185ce4ca4b6d477c1529cc29cf29c2e85ca764354e3eb9da257" },
   "r2_buckets": [{ "binding": "CACHE", "bucket_name": "effect4-build-cache" }]
 }

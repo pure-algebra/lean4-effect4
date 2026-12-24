@@ -12,7 +12,7 @@ defaultTargets = ["Effect4", "Effect4Laws"]
 # every output in `.lake/build`, where `lake env lean` and the drivers that load an environment
 # read them. `make cache-sweep` takes out what no build uses. `lake cache clean` empties the cache,
 # and the next build can recompile part of a built tree (518 modules in 8 minutes on 2026-12-23; the
-# cause is not known). `make cache-get` brings what CI built (`tools/cache/`).
+# cause is not known). `make cache-get` brings what `make cache-put` put (`tools/cache/`).
 enableArtifactCache = true
 restoreAllArtifacts = true
 

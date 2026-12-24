@@ -1,6 +1,6 @@
 name: Lean Action CI
 
-# What a landing owes (AGENTS.md, Working), run on every push: the proofs, then the behaviour
+# What a landing owes (AGENTS.md, Working), run by hand: the proofs, then the behaviour
 # gates, the runs compared with an outside implementation. One build job builds the core, the law
 # graph and the tools once and caches them by commit; every other job restores that cache and runs
 # `make` targets (`make help` lists them):
@@ -19,10 +19,9 @@ name: Lean Action CI
 # (`make check-roots`). The setup steps are the local actions under
 # .github/actions: the toolchain and the cache, the pinned TypeScript, the OCaml compiler.
 #
-# A pull request is not a trigger: its branch is pushed here, so it ran twice.
+# A push is not a trigger (owner, 2026-12-23): `gh workflow run lean_action_ci.yml --ref BRANCH`.
 
 on:
-  push:
   workflow_dispatch:
   schedule:
     - cron: "23 3 * * *"   # nightly: the census lanes
@@ -54,12 +53,6 @@ jobs:
         run: make cache-get || echo "Nothing came, so this builds all of it."
       - name: The core and the law graph (the proofs)
         run: make build
-      - name: Share what this commit built (tools/cache)
-        env:
-          LAKE_CACHE_KEY: ${{ secrets.BUILD_CACHE_KEY }}
-          LAKE_CACHE_ARTIFACT_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com/effect4-build-cache/a
-          LAKE_CACHE_REVISION_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com/effect4-build-cache/r
-        run: '[ -z "$LAKE_CACHE_KEY" ] || make cache-put'
       - name: The tool roots
         run: make build-tools
 
