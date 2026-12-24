@@ -39,7 +39,9 @@ moreLeanArgs = ["-M6144", "-DwarningAsError=true"]
 # the elaborator of every module that uses them (`precompileModules`). Declared after `Effect4` and
 # `Effect4Laws`, whose roots also claim these modules: Lake gives a module to the last library that
 # claims it (`Package.findModule?` searches the libraries in reverse). Interpreted, the tactic
-# was 14.7 s of `Laws/Machine/Handles` alone.
+# was 14.7 s of `Laws/Machine/Handles` alone. Both import only Lean, not even `Effect4.Data.Equality`:
+# with a module of the core, this library links the whole core, and each edit there recompiles every
+# module that loads it.
 [[lean_lib]]
 name = "Effect4Tactics"
 srcDir = "src"

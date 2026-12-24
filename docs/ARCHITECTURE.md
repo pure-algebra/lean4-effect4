@@ -62,7 +62,8 @@ for validation above the canonical expression reader.
 Lean's module system (decisions row 200) covers the core modules outside `Laws` that reach
 no package or only `hash`. Such a module opens with `module`, imports with `public import`, and declares in
 `@[expose] public section`. A proof edit inside one leaves its importers fresh.
-A hand-written module that imports nothing else of the library imports `Effect4.Data.Equality` (row 457). Seven
+A hand-written module that imports nothing else of the library imports `Effect4.Data.Equality` (row 457).
+The tactics compiled to native code (`Effect4Tactics`) do not: they import only Lean, so a core edit leaves them as they are. Seven
 specialization sites and their importers stay non-module (decisions row 202, ruled (a)). `Laws`,
 the core modules that reach `effects` or `typescript`, `Test`, `tools` and `OCaml5` stay non-module. The audit roots stay non-module too, so the
 axiom gate reads every proof body, and the gate refuses a module root.
