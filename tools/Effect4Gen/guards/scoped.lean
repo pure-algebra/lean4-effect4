@@ -40,6 +40,12 @@ private def u : Eff Unit := .succeed (.lit .unit)
 -- a layer's body is closed: level 5 outside, level 0 inside
 #guard Eff.scopedAt 5 (.provideLayer (.effectDiscard (v 0)) false (v 4)) = false
 #guard Eff.scopedAt 5 (.provideLayer (.effectDiscard u) false (v 4)) = true
+-- a definition's body reads its request and nothing of the scope outside the block; the main
+-- program reads that scope
+#guard Eff.scopedAt 0 (.defs [] (.cons (v 0) .nil) u .nil) = true
+#guard Eff.scopedAt 5 (.defs [] (.cons (v 1) .nil) u .nil) = false
+#guard Eff.scopedAt 5 (.defs [] .nil (v 4) .nil) = true
+#guard Eff.scopedAt 5 (.defs [] .nil (v 5) .nil) = false
 -- the statement after a `bindYield` is one deeper; after a `yieldDiscard` it is not
 #guard Eff.scopedAt 0 (.gen (.cons (.bindYield u) (.cons (.ret (.var 0)) .nil))) = true
 #guard Eff.scopedAt 0 (.gen (.cons (.yieldDiscard u) (.cons (.ret (.var 0)) .nil))) = false

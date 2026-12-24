@@ -9,8 +9,8 @@ constructor is elaborated under which binders (review log B17), and the program 
 constructor declarations from the Lean environment, and emits:
 
 * group `Binders` → `src/Effect4/Program/Binders.lean`: `Node.binders` (values bound at a
-  child), `Node.closedChild` (children typed in the empty scope) and `Node.childLevel`, the
-  table the hoisting proofs, the readers, the printer and the generator read instead of
+  child), `Node.closedChild` (children that read nothing of the ambient scope) and
+  `Node.childLevel`, the table the hoisting proofs, the readers, the printer and the generator read instead of
   each spelling the discipline again; and the authoring profile's head lists (DI-84).
 * group `Authoring` → `src/Effect4/Program/Authoring/Lifts.lean`: for every constructor an
   author may write, its lift through the scope reader of `Program/Authoring.lean`
@@ -112,6 +112,20 @@ def parseTable (text : String) : Except String Table := do
     | _ => pure []
   return { rows := rows.toList,
            profile := { families, readerOnly, machineOnly, handWritten, renames } }
+
+/-- The table's one file. -/
+def tablePath : String := "tools/Effect4Gen/binders.json"
+
+/-- The table read from its file, or the parser's refusal. -/
+def readTable (path : String) : MetaM Table := do
+  match parseTable (← IO.FS.readFile path) with
+  | .ok t => pure t
+  | .error e => throwError "{path}: {e}"
+
+/-- Whether the table closes argument `j` of a constructor: the argument reads nothing of the
+ambient scope. The scope test (`levelText`) and the open frontier (`Fold.emitFrontier`) read it. -/
+def Table.closes (t : Table) (ctor : Name) (j : Nat) : Bool :=
+  t.rows.any fun r => r.ctor == ctor && r.closed.contains j
 
 /-! ## The family, from the environment -/
 
@@ -273,13 +287,14 @@ def emitBinders (t : Table) (ctors : List Ctor) : MetaM (String × List String) 
     "def binders : Node Op → Nat → Nat"] ++ binders ++ [
     "  | _, _ => 0",
     "",
-    "/-- Children elaborated and typed in the empty scope: a layer's body. -/",
+    "/-- Children that read nothing of the ambient scope, elaborated and typed under their own binders",
+    "alone: a layer's body, and a definition block's bodies and layers. -/",
     "def closedChild : Node Op → Nat → Bool"] ++ closed ++ [
     "  | _, _ => false",
     "",
-    "/-- The level of child `i` of a node at level `n`. -/",
+    "/-- The level of child `i` of a node at level `n`: a closed child has its own binders alone. -/",
     "def childLevel (n : Nat) (node : Node Op) (i : Nat) : Nat :=",
-    "  if node.closedChild i then 0 else n + node.binders i",
+    "  if node.closedChild i then node.binders i else n + node.binders i",
     "",
     "end Node",
     "",
@@ -345,6 +360,9 @@ the head-conditioned rows' lifts (`selectOption`, `selectTag`). -/
 def emitLiftCore (_t : Table) (c : Ctor) (row? : Option Row) (fixed? : Option (Nat × Ctor))
     (defName : String) : MetaM (Option (String × String)) := do
   let slots := (row?.map (·.slots)).getD []
+  if let some r := row? then
+    if r.closed.any fun j => (r.args[j]?).any (!·.isEmpty) then
+      throwError "binders.json: {c.name} closes an argument that has slots; no lift is written for one"
   let scopeOf (j : Nat) : String :=
     match row? with
     | none => "env"
@@ -454,16 +472,15 @@ operation, is read by the alphabet's `ScopedOp` instance (`Program/ScopedOp.lean
 emitted declaration takes `[ScopedOp Op]`. One equation lemma per constructor, `rfl`, is what
 consumers rewrite with. -/
 
-/-- The level an argument is checked at, from its row: `0` for a closed child, `n + k` under
-`k` binders, `n` otherwise. -/
+/-- The level an argument is checked at, from its row: `n + k` under `k` binders, and `k` alone
+for a closed argument, which reads nothing of the ambient scope. -/
 def levelText (row? : Option Row) (j : Nat) : String :=
   match row? with
   | none => "n"
   | some r =>
-    if r.closed.contains j then "0"
-    else match r.args[j]? with
-      | some ixs => if ixs.isEmpty then "n" else s!"(n + {ixs.length})"
-      | none => "n"
+    let k := ((r.args[j]?).map List.length).getD 0
+    if r.closed.contains j then toString k
+    else if k == 0 then "n" else s!"(n + {k})"
 
 /-- The family whose carrier carries a flag, and the head the flag means. -/
 structure Flag where
@@ -800,7 +817,7 @@ structure Args where
   moduleHeader : Bool := false
   /-- `--meta-imports A,B`: under `--module`, the modules whose code the appended guards run. -/
   metaImports : List String := []
-  table : String := "tools/Effect4Gen/binders.json"
+  table : String := tablePath
   kinds : List String := []
   types : List String := []
 
@@ -824,10 +841,7 @@ partial def parseArgs : List String → Args → Except String Args
     else parseArgs rest { a with types := a.types ++ [t] }
 
 def run (args : Args) : MetaM (Array String) := do
-  let tableText ← IO.FS.readFile args.table
-  let table ← match parseTable tableText with
-    | .ok t => pure t
-    | .error e => throwError "{args.table}: {e}"
+  let table ← readTable args.table
   let outPath := (args.headerOut.orElse (fun _ => args.out) |>.getD "<stdout>").replace "\\" "/"
   let head := "lake exe effect4gen Authoring --group " ++ args.group ++ Tools.GeneratedStamp.moduleFlags args.moduleHeader args.metaImports
     ++ " --imports " ++ String.intercalate "," args.imports

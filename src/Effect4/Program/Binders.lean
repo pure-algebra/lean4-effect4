@@ -39,15 +39,18 @@ def binders : Node Op → Nat → Nat
   | .stmts (.cons (.bindYield _) _), 1 => 1
   | _, _ => 0
 
-/-- Children elaborated and typed in the empty scope: a layer's body. -/
+/-- Children that read nothing of the ambient scope, elaborated and typed under their own binders
+alone: a layer's body, and a definition block's bodies and layers. -/
 def closedChild : Node Op → Nat → Bool
+  | .eff (.defs _ _ _ _), 0 => true
+  | .eff (.defs _ _ _ _), 2 => true
   | .layer (.effect _ _), 0 => true
   | .layer (.effectDiscard _), 0 => true
   | _, _ => false
 
-/-- The level of child `i` of a node at level `n`. -/
+/-- The level of child `i` of a node at level `n`: a closed child has its own binders alone. -/
 def childLevel (n : Nat) (node : Node Op) (i : Nat) : Nat :=
-  if node.closedChild i then 0 else n + node.binders i
+  if node.closedChild i then node.binders i else n + node.binders i
 
 end Node
 
@@ -92,6 +95,10 @@ private def e0 : Eff Unit := .succeed (.lit .unit)
 #guard Node.closedChild (.eff (.bind e0 e0)) 1 = false
 #guard Node.childLevel 3 (.eff (.bind e0 e0)) 1 = 4
 #guard Node.childLevel 3 (.layer (.effectDiscard e0)) 0 = 0
+-- a definition block at any level: its bodies read their request alone, the main program reads the
+-- ambient scope, and its layers are closed
+#guard [0, 3].map (fun n => (List.range 3).map (Node.childLevel n (.eff (.defs [] .nil e0 .nil))))
+  = [[1, 0, 0], [1, 3, 0]]
 #guard Node.childLevel 3 (.eff (.suspend e0)) 0 = 3
 -- `gen` alone since `yieldError` retired into `fail`
 #guard readerOnlyHeads.length = 1

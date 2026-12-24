@@ -1,5 +1,6 @@
 import Lean
 import Compiler.GeneratedStamp
+import Effect4Gen.Authoring
 
 /-!
 # Effect4Gen.Fold — the fold of a free object, and the companions of a nested one
@@ -1238,7 +1239,12 @@ def mapOf (tyText : String) (arg : String) : String :=
   else if tyText == "Op" then s!"(Effect4.Program.ScopedOp.mapTerm g {arg})"
   else arg
 
-def emitFrontier (root : Name) (frontier : List Name) : MetaM (String × List String) := do
+/-- The open part of the program family: the sorts of `frontier`, whose free variables a map of
+the ambient scope moves. An argument is a child of this signature when its sort is one of them and
+the binder table does not close it. A closed argument (a layer, a definition's body) reads nothing
+of the ambient scope, so it is a constant here and every map leaves it as it is. -/
+def emitFrontier (root : Name) (frontier : List Name)
+    (closed : Name → Nat → Bool) : MetaM (String × List String) := do
   let iv ← getConstInfoInduct root
   let _ := iv
   let mut block := []
@@ -1254,10 +1260,9 @@ def emitFrontier (root : Name) (frontier : List Name) : MetaM (String × List St
         for x in xs[ci.numParams:] do
           let ty ← inferType x
           let tyText ← srcOf ty
-          -- The frontier is a chosen sub-family: a sort outside it (a closed `LayerTerm`)
-          -- is a constant of this signature, so the reading here stays by head constant.
           let pos := match ty.getAppFn with
-            | .const n _ => if frontier.contains n then Pos.direct (famLabel n) else Pos.leaf tyText
+            | .const n _ =>
+              if frontier.contains n && !closed c i then Pos.direct (famLabel n) else Pos.leaf tyText
             | _ => Pos.leaf tyText
           acc := acc ++ [({ name := s!"a{i}", pos, tyText } : Arg)]
           i := i + 1
@@ -1301,8 +1306,8 @@ def emitFrontier (root : Name) (frontier : List Name) : MetaM (String × List St
   s := s ++ "\n"
 
   s := s ++ "/-- The term frontier mapped: `g` on every term slot, `gc` on every cause slot, of the\n"
-  s := s ++ "open sorts, and `g` on an operation's own term (`ScopedOp.mapTerm`); closed layers are\n"
-  s := s ++ "constants of this signature and stay as they are. -/\n"
+  s := s ++ "open sorts, and `g` on an operation's own term (`ScopedOp.mapTerm`). A closed argument, a\n"
+  s := s ++ "layer or a definition block's bodies, is a constant of this signature and stays as it is. -/\n"
   s := s ++ "def frontierMap {Op : Type} [Effect4.Program.ScopedOp Op] (g : Effect4.Program.Term → Effect4.Program.Term)\n"
   s := s ++ "    (gc : Effect4.Program.CauseTerm → Effect4.Program.CauseTerm) :\n"
   s := s ++ "    EffFrontierAlgebra Op (frontierSelfCarrier Op) where\n"
@@ -1320,7 +1325,7 @@ def emitFrontier (root : Name) (frontier : List Name) : MetaM (String × List St
   s := s ++ "def weakenAlg {Op : Type} [Effect4.Program.ScopedOp Op] (cut : Nat) : EffFrontierAlgebra Op (frontierSelfCarrier Op) :=\n"
   s := s ++ "  frontierMap (Effect4.Program.Term.weaken cut) (Effect4.Program.CauseTerm.weaken cut)\n"
   -- Weakening at each open sort, from the rows: the frontier's terms through `Term.weaken`,
-  -- the open children recursively, closed layers untouched. No hand-written arm; the
+  -- the open children recursively, closed arguments untouched. No hand-written arm; the
   -- theorem below says it is the frontier fold of `weakenAlg`.
   s := s ++ "\nmutual\n"
   for (_, fam, rows) in block do
@@ -2791,9 +2796,10 @@ def run (args : Args) : MetaM (Array String) := do
     lines := lines.push blockText
 
   if args.types.contains "Effect4.Program.Eff" then
+    let table ← Authoring.readTable Authoring.tablePath
     let (frontierText, _) ← emitFrontier `Effect4.Program.Eff [
       `Effect4.Program.Eff, `Effect4.Program.Stmt, `Effect4.Program.Stmts,
-      `Effect4.Program.Effs, `Effect4.Program.ActionTerm]
+      `Effect4.Program.Effs, `Effect4.Program.ActionTerm] table.closes
     lines := lines.push frontierText
 
   lines := Tools.GeneratedStamp.trimBlankTail lines ++ #["", "end " ++ namespaceName.toString, ""]
