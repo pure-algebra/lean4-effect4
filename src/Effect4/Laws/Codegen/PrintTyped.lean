@@ -1589,7 +1589,7 @@ theorem readCall_zero_excludes_head {n : Nat} {x bare : Expr} {targets : List Ty
     · cases hfree
       refine ⟨.arity (sig.rowOf op).spelling, ?_⟩
       simp only [readCall, hsplit, hface, installTypeArgs, hnil, List.length_nil]
-      rw [if_neg]
+      rw [ite_eq_right]
       intro hlength
       exact hne (List.eq_nil_of_length_eq_zero hlength.symm)
     · exact nomatch hfree
@@ -4499,28 +4499,28 @@ theorem eraseNode_idempotent (n : Nat) (x : Expr) :
   fun_cases eraseNode n x
   case case1 => exact Effect4.Codegen.eraseNode_rawRunIn n _ _
   case case2 => exact bare_not_runIn n "optionCase" _ (by decide)
-  case case3 h => simp only [eraseNode, if_neg h]
+  case case3 h => simp only [eraseNode, ite_eq_right h]
   case case4 name _ _ _ _ _ _ _ _ _ _ _ _ _ _ h =>
     apply selected_bare n ["caseTag", "caseTagR"] name _ _ (by decide)
     simp only [Bool.and_eq_true] at h
     exact h.1.1.1
-  case case5 h => simp only [eraseNode, if_neg h]
+  case case5 h => simp only [eraseNode, ite_eq_right h]
   case case6 name _ _ _ h =>
     exact selected_bare n ["Fiber.join", "Fiber.await", "Fiber.interrupt"] name _ h (by decide)
-  case case7 h => simp only [eraseNode, if_neg h]
+  case case7 h => simp only [eraseNode, ite_eq_right h]
   case case8 name _ _ _ _ h =>
     exact selected_bare n ["Fiber.runIn", "Scope.close"] name _ h (by decide)
-  case case9 h => simp only [eraseNode, if_neg h]
+  case case9 h => simp only [eraseNode, ite_eq_right h]
   case case10 => exact bare_not_runIn n "Effect.scoped" _ (by decide)
   case case11 => exact bare_not_runIn n "Effect.acquireRelease" _ (by decide)
-  case case12 h => simp only [eraseNode, if_neg h]
+  case case12 h => simp only [eraseNode, ite_eq_right h]
   case case13 => exact bare_not_runIn n "Effect.forkIn" _ (by decide)
   case case14 name _ _ _ h =>
     exact selected_bare n ["Effect.forkChild", "Effect.forkDetach", "Effect.forkScoped", "Fiber.interruptAllAs"] name _ h (by decide)
-  case case15 h => simp only [eraseNode, if_neg h]
+  case case15 h => simp only [eraseNode, ite_eq_right h]
   case case16 name _ _ h =>
     exact selected_bare n ["Fiber.interruptAll", "Fiber.awaitAll"] name _ h (by decide)
-  case case17 h => simp only [eraseNode, if_neg h]
+  case case17 h => simp only [eraseNode, ite_eq_right h]
   case case18 noRun noOption noTag noFiber noPair noScoped noAcquire noFork noTwo noOne =>
     unfold eraseNode
     split
@@ -5495,18 +5495,18 @@ theorem methodArgs_erases (sig : Signature Op) (env : TyEnv) (r : Effect4.Progra
   unfold printMethodArgs
   split at hp
   · rename_i hs
-    rw [if_pos hs]
+    rw [ite_eq_left hs]
     rw [List.map_append, tupleArgs_erases sig env args hp, eraseTerm_trailing]
   · rename_i hs
-    rw [if_neg hs]
+    rw [ite_eq_right hs]
     split at hp
     · rename_i hu
-      rw [if_pos hu]
+      rw [ite_eq_left hu]
       simp only [pure_eq_ok] at hp
       subst xs
       exact eraseTerm_trailing env.length r.trailing
     · rename_i hu
-      rw [if_neg hu]
+      rw [ite_eq_right hu]
       obtain ⟨x, hx, hp⟩ := Effect4.Laws.Auto.bind_eq_ok.mp hp
       simp only [pure_eq_ok] at hp
       subst xs
@@ -5529,13 +5529,13 @@ theorem method_as_bind (sig : Signature Op) (env : TyEnv) (r : Effect4.Program.R
   | ok targetExpr =>
     dsimp only [bind, Except.bind]
     by_cases hs : (methodArgsRow r).shape = .tupleCall
-    · simp only [if_pos hs]
+    · simp only [ite_eq_left hs]
       cases tupleArgs sig env args <;> rfl
-    · simp only [if_neg hs]
+    · simp only [ite_eq_right hs]
       by_cases hu : (methodArgsRow r).request = .unit
-      · simp only [if_pos hu]
+      · simp only [ite_eq_left hu]
         rfl
-      · simp only [if_neg hu]
+      · simp only [ite_eq_right hu]
         cases PrintEliminators.term sig env false args <;> rfl
 
 theorem method_erases (sig : Signature Op) (env : TyEnv) (r : Effect4.Program.Row)
@@ -5744,9 +5744,9 @@ theorem perform_as_call (sig : Signature Op) (ctx : PrintEliminators.Context Op)
     | none =>
       dsimp only [bind, Except.bind]
       by_cases ho : (sig.typeArgsOf op).isEmpty = true
-      · simp only [if_pos ho]
+      · simp only [ite_eq_left ho]
         rfl
-      · simp only [if_neg ho]
+      · simp only [ite_eq_right ho]
         cases ht : (sig.typeArgsOf op).mapM PrintEliminators.target with
         | error why => rfl
         | ok targets => cases withHeadTypes (sig.rowOf op).spelling targets base <;> rfl
@@ -5755,20 +5755,20 @@ theorem perform_as_call (sig : Signature Op) (ctx : PrintEliminators.Context Op)
       | nil =>
         dsimp only [bind, Except.bind]
         by_cases ho : (sig.typeArgsOf op).isEmpty = true
-        · simp only [if_pos ho]
+        · simp only [ite_eq_left ho]
           rfl
-        · simp only [if_neg ho]
+        · simp only [ite_eq_right ho]
           cases ht : (sig.typeArgsOf op).mapM PrintEliminators.target with
           | error why => rfl
           | ok targets => cases withHeadTypes (sig.rowOf op).spelling targets base <;> rfl
       | cons ty tys =>
         dsimp only [bind, Except.bind]
         by_cases ho : ((sig.typeArgsOf op).isEmpty && (sig.rowOf op).typeArgs.isEmpty) = true
-        · simp only [if_pos ho]
+        · simp only [ite_eq_left ho]
           cases ht : (ty :: tys).mapM PrintEliminators.target with
           | error why => rfl
           | ok targets => cases withHeadTypes (sig.rowOf op).spelling targets base <;> rfl
-        · simp only [if_neg ho]
+        · simp only [ite_eq_right ho]
           rfl
 
 theorem rawPerform_as_call (sig : Signature Op) (n : Nat) (op : Op) (request : Term)

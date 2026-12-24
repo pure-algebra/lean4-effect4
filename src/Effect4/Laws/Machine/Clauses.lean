@@ -1292,7 +1292,7 @@ theorem fireObserver_countdown_done (interp : RunInterp ν σ β ε δ ι α χ 
                 { q with waitingOn := none, remaining := [], collected := exits }
               else q },
         acc.2 ++ [Cmd.resume waiter token (countdownPark.resumePrim interp p.resumeWith exits)]) := by
-  simp only [fireObserver, RunMachine.fiber?_emit, hw, hp, if_pos hg, hff, Bool.false_eq_true,
+  simp only [fireObserver, RunMachine.fiber?_emit, hw, hp, ite_eq_left hg, hff, Bool.false_eq_true,
     Bool.false_and, ↓reduceIte, hwalk, List.append_nil]
 
 /-- … and when a later target is live, the countdown moves its one observer to it
@@ -1313,7 +1313,7 @@ theorem fireObserver_countdown_next (interp : RunInterp ν σ β ε δ ι α χ 
               else q }).modify next
           (fun g => { g with observers := g.observers ++ [Observer.countdown waiter token] }),
         acc.2) := by
-  simp only [fireObserver, RunMachine.fiber?_emit, hw, hp, if_pos hg, hff, Bool.false_eq_true,
+  simp only [fireObserver, RunMachine.fiber?_emit, hw, hp, ite_eq_left hg, hff, Bool.false_eq_true,
     Bool.false_and, ↓reduceIte, hwalk, applyFiberEdit, RunMachine.observe, List.append_nil]
 
 /-- A countdown observer that fires while its record waits on another fiber, or on none, changes
@@ -1329,7 +1329,7 @@ theorem fireObserver_countdown_stale (interp : RunInterp ν σ β ε δ ι α χ
     (hg : p.waitingOn ≠ some id) :
     fireObserver interp id exit acc (Observer.countdown waiter token) =
       (acc.1.emit [RunEvent.observerFired id (Observer.countdown waiter token)], acc.2) := by
-  simp only [fireObserver, RunMachine.fiber?_emit, hw, hp, if_neg hg]
+  simp only [fireObserver, RunMachine.fiber?_emit, hw, hp, ite_eq_right hg]
 
 /-- The settling arm of a race callback (`:1503-1514`, R2-12): the race is marked settled;
 while its registration is still running the answer is only buffered (`:1120-1126`, D6a),

@@ -104,7 +104,7 @@ theorem launch (root : NativeEff) (table : RowTable) (q : List Nat) (m : NativeM
           rw [trace, List.countP_append, List.countP_append]
           simpa only [List.map_cons, List.sum_cons, commandCredits, List.countP_cons,
             List.countP_nil, ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Nat.add_zero,
-            Nat.zero_add, Bool.false_eq_true, if_false] using held
+            Nat.zero_add, Bool.false_eq_true, ite_false] using held
 
 /-- Race registration either installs its zero-credit settle program or parks its host. -/
 theorem registration_done (root : NativeEff) (table : RowTable) (q : List Nat) (m : NativeMachine)
@@ -151,7 +151,7 @@ theorem registration_done (root : NativeEff) (table : RowTable) (q : List Nat) (
           List.cons_append]
         by_cases deferred : fiber.frame.deferredInterrupt = true
         all_goals
-          simp only [deferred, if_true]
+          simp only [deferred, ite_true]
           refine update q (base.emit [RunEvent.parkedOn fiber.id race.token]) fiber _ rest _
             (emit q base rest baseFunded [RunEvent.parkedOn fiber.id race.token] rfl rfl) fibers own ?_ ?_
           · rfl
@@ -177,7 +177,7 @@ theorem race_observer (root : NativeEff) (table : RowTable) (q : List Nat) (m : 
       update_race q base race next _ before unique own rfl rfl
     have nextFound : (base.updateRace next).race? next.id = some next := by
       simp only [race_lookup_updateRace, show next.id = race.id from rfl, own,
-        Option.map_some, if_true]
+        Option.map_some, ite_true]
     have nextUnique : ((base.updateRace next).races.map Race.id).Nodup := by
       rw [RunMachine.race_ids_update]
       exact unique
@@ -189,9 +189,9 @@ theorem race_observer (root : NativeEff) (table : RowTable) (q : List Nat) (m : 
           _ updated nextUnique nextFound rfl rfl) [RunEvent.raceSettled raceId accepted] rfl rfl
       apply queue q _ (commands ++ rest) _ settled
       by_cases registering : race.registering = true
-      · simp only [registering, if_true, List.append_nil]
+      · simp only [registering, ite_true, List.append_nil]
         exact Nat.le_refl _
-      · simp only [registering, Bool.false_eq_true, if_false, List.map_append, List.sum_append, List.map_cons,
+      · simp only [registering, Bool.false_eq_true, ite_false, List.map_append, List.sum_append, List.map_cons,
           List.map_nil, List.sum_cons, List.sum_nil, commandCredits, race_settle_zero,
           Nat.add_zero]
         exact Nat.le_refl _

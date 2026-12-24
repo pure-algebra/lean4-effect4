@@ -190,7 +190,7 @@ theorem linesWith_eq (text : String → List (ArgF NativeOp Program.Lines) → S
   cases hp : a.isPrefixOf n.path with
   | true => rfl
   | false =>
-    simp only [Bool.false_eq_true, if_false]
+    simp only [Bool.false_eq_true, ite_false]
     cases hs : memo.textAt? n.path with
     | none => rfl
     | some s => simp only [hv n hn hp s hs]
@@ -208,9 +208,9 @@ theorem next_textAt (ls : List Program.Node) (q : List Nat) :
     simp only [List.foldr_cons] at ih ⊢
     rw [KeyMap.get?_insert, ih, List.find?_cons]
     by_cases h : n.path = q
-    · rw [if_pos h, decide_eq_true h]
+    · rw [ite_eq_left h, decide_eq_true h]
       rfl
-    · rw [if_neg h, decide_eq_false h]
+    · rw [ite_eq_right h, decide_eq_false h]
 
 /-- A node as a node of the program family, by its sort. -/
 def ofFam : (fam : EffFam) → EffSelfCarrier NativeOp fam → Node NativeOp
@@ -305,18 +305,18 @@ theorem mem_layerWith (text : String → List (ArgF NativeOp Program.Lines) → 
         n ∈ r (p ++ [i]) (if Program.spine fam then d else d + 1) := by
   unfold Program.layerWith at h
   by_cases hs : Program.spine fam = true
-  · simp only [hs, if_true] at h
+  · simp only [hs, ite_true] at h
     obtain ⟨⟨r, i⟩, hri, hn⟩ := List.mem_flatMap.mp h
-    exact .inr ⟨r, i, hri, by simp only [hs, if_true]; exact hn⟩
+    exact .inr ⟨r, i, hri, by simp only [hs, ite_true]; exact hn⟩
   · have hf : Program.spine fam = false := by
       cases hb : Program.spine fam with
       | true => exact absurd hb hs
       | false => rfl
-    simp only [hf, Bool.false_eq_true, if_false, List.mem_cons] at h
+    simp only [hf, Bool.false_eq_true, ite_false, List.mem_cons] at h
     rcases h with h | h
     · exact .inl ⟨hf, by rw [h], by rw [h]⟩
     · obtain ⟨⟨r, i⟩, hri, hn⟩ := List.mem_flatMap.mp h
-      exact .inr ⟨r, i, hri, by simp only [hf, Bool.false_eq_true, if_false]; exact hn⟩
+      exact .inr ⟨r, i, hri, by simp only [hf, Bool.false_eq_true, ite_false]; exact hn⟩
 
 /-- **Every line of a program is its node's own line at its address**: the node at the line's
 address writes the line's text. For every text of a line that reads no child, at every sort. A
@@ -335,7 +335,7 @@ theorem mem_lines_at (text : String → List (ArgF NativeOp Program.Lines) → S
     unfold nodeText.ofView
     rw [hs, htext, hb (view fam e).1
       ((view fam e).2.map (ArgF.fold (EffAlgebra.ofLayer (Program.layerWith text)))), List.map_map]
-    simp only [Bool.false_eq_true, if_false, Option.some.injEq]
+    simp only [Bool.false_eq_true, ite_false, Option.some.injEq]
     congr 1
     apply List.map_congr_left
     intro a _

@@ -438,7 +438,7 @@ theorem empty_typed (sig : Signature NativeOp) (atoms : sig.atomOf = nativeAtomT
   unfold Record.check
   show (if _ then some (Ty.normalize (.record (Queue.cellFields A))) else none) = _
   have named : (["msgs", "cap", "takers", "offers"] : List String).Nodup := by decide
-  rw [if_pos ⟨named, named, fits⟩, cellFields_normal message.canonical]
+  rw [ite_eq_left ⟨named, named, fits⟩, cellFields_normal message.canonical]
 
 /-- **The take step is typed at the cell's type**: under the request's identity, its hint and
 the cell's value, it answers the pair of a take's reply and the cell's next value. -/

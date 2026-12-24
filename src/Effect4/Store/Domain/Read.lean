@@ -76,6 +76,6 @@ theorem Node.readContent_exact {α : Type} [Content α] {n : Node} {a : α}
 
 theorem Node.readContent_nodeOf {α : Type} [Content α] (a : α) : Node.readContent (nodeOf a) = .ok a := by
   unfold Node.readContent nodeOf
-  rw [if_pos rfl, if_pos rfl, Node.expectedSpec_toVal, if_pos rfl, ofVal_toVal]
+  rw [ite_eq_left rfl, ite_eq_left rfl, Node.expectedSpec_toVal, ite_eq_left rfl, ofVal_toVal]
 
 end Effect4.Store

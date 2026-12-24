@@ -25,7 +25,7 @@ open Contracts
 theorem allocR_update_comm (m : RState) {f child : RFiber} (record : ForkRecord)
     (ne : child.id ≠ f.id) : (allocR m child record).update f = allocR (m.update f) child record := by
   unfold allocR RunMachine.update
-  simp only [List.map_append, List.map_cons, List.map_nil, if_neg ne]
+  simp only [List.map_append, List.map_cons, List.map_nil, ite_eq_right ne]
 
 /-- `spawn` is the allocation of `Launch.lean` followed by its trace event. -/
 theorem spawn_eq (interp : RInterp) (m : RState) (parent : RFiber) (program : RProgram)

@@ -321,11 +321,11 @@ theorem Transports.trans {allowClear : Prop} {m m' m'' : NativeMachine}
       · rw [word'.id]
         exact Nat.lt_of_lt_of_le upper b.nextId
       · dsimp only
-        rw [word'.id, if_pos upper]
+        rw [word'.id, ite_eq_left upper]
         exact word.trans word'
   · refine .inr ⟨Nat.le_trans a.nextId lower, upper, ?_⟩
     dsimp only
-    rw [if_neg (Nat.not_lt.mpr lower)]
+    rw [ite_eq_right (Nat.not_lt.mpr lower)]
     exact word
 
 /-- An already allocated live fiber has a live predecessor and a clearing-free frame word.
@@ -592,9 +592,9 @@ theorem fireObserver_transports {allowClear : Prop} (interp : NInterp) {m : Nati
         -- the guard: a firing whose record waits on another fiber only emits its event
         by_cases hg : p.waitingOn = some id
         case neg =>
-          rw [if_neg hg]
+          rw [ite_eq_right hg]
           exact base.thenEmit _
-        rw [if_pos hg]
+        rw [ite_eq_left hg]
         have changed : Transports allowClear acc.1
             (if p.failFast && !exit.isSuccess && p.collected.all Exit.isSuccess then
               interruptEach interp waiter (interp.stackAnnotations waiter) p.remaining

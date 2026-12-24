@@ -103,7 +103,7 @@ theorem lookup_cons_hit (s : Service U) (key : ServiceKey) (rest : List (Service
   show (if h : s.key = key then
       some (ServiceKey.transport U (congrArg ServiceKey.service h) s.value)
     else lookup key rest) = _
-  rw [dif_pos h]
+  rw [dite_eq_left h]
 
 /-- A hit at the head under the key itself: the transport is the identity
 (`ServiceKey.transport_rfl`). -/
@@ -112,7 +112,7 @@ theorem lookup_cons_same (key : ServiceKey) (value : ServiceKey.Carrier U key)
   show (if h : key = key then
       some (ServiceKey.transport U (congrArg ServiceKey.service h) value)
     else lookup key rest) = some value
-  rw [dif_pos rfl]
+  rw [dite_eq_left rfl]
   rfl
 
 /-- A miss at the head continues. -/
@@ -121,7 +121,7 @@ theorem lookup_cons_other (s : Service U) (key : ServiceKey) (rest : List (Servi
   show (if h : s.key = key then
       some (ServiceKey.transport U (congrArg ServiceKey.service h) s.value)
     else lookup key rest) = lookup key rest
-  rw [dif_neg hne]
+  rw [dite_eq_right hne]
 
 theorem setEntries_nil (key : ServiceKey) (value : ServiceKey.Carrier U key) :
     setEntries key value [] = [⟨key, value⟩] := rfl
@@ -130,13 +130,13 @@ theorem setEntries_cons_same (s : Service U) (key : ServiceKey)
     (value : ServiceKey.Carrier U key) (rest : List (Service U)) (h : s.key = key) :
     setEntries key value (s :: rest) = ⟨key, value⟩ :: rest := by
   show (if s.key = key then ⟨key, value⟩ :: rest else s :: setEntries key value rest) = _
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 theorem setEntries_cons_other (s : Service U) (key : ServiceKey)
     (value : ServiceKey.Carrier U key) (rest : List (Service U)) (h : s.key ≠ key) :
     setEntries key value (s :: rest) = s :: setEntries key value rest := by
   show (if s.key = key then ⟨key, value⟩ :: rest else s :: setEntries key value rest) = _
-  rw [if_neg h]
+  rw [ite_eq_right h]
 
 /-- `Map.set` then `Map.get` at the same key answers the new value. -/
 theorem lookup_setEntries_same (key : ServiceKey) (value : ServiceKey.Carrier U key) :
@@ -333,7 +333,7 @@ theorem getRef_eq_getOption (self : Context U) (r : Reference U) :
   cases h : self.get? r.key with
   | none =>
     simp only [getRef, getOption, rightBiased, References.default?, h, List.find?_cons_of_pos,
-      decide_true, dif_pos, Option.getD_some, Option.getD_none]
+      decide_true, dite_eq_left, Option.getD_some, Option.getD_none]
     rfl
   | some value =>
     simp [getRef, getOption, rightBiased, h]
@@ -768,7 +768,7 @@ theorem decode_encode (c : Ctx) : decode (encode c) = some c := by
   show (spine (encodeEntries c.entries)).bind
     (fun es => if h : (es.map Service.key).Nodup then some (⟨es, h⟩ : Ctx) else none) = some c
   rw [spine_encodeEntries c.entries]
-  exact dif_pos c.keysNodup
+  exact dite_eq_left c.keysNodup
 
 /-- The empty context's hooks are rc.112's defaults: no ambient scope, `2048`, `false`. -/
 theorem hooks_empty :

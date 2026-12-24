@@ -69,8 +69,8 @@ theorem wake_toWake {s : State} (h : FirstProfile s) :
   cases s.takers with
   | nil =>
     by_cases empty : s.messages.length = 0
-    · rw [if_pos empty]; rfl
-    · rw [if_neg empty]; rfl
+    · rw [ite_eq_left empty]; rfl
+    · rw [ite_eq_right empty]; rfl
   | cons t ts =>
     cases hm : s.messages with
     | nil => rfl
@@ -81,9 +81,9 @@ theorem toWake_stored (s : State) : ∀ t ∈ toWake s, t ∈ s.takers := by
   intro t member
   unfold toWake at member
   by_cases empty : s.messages.length = 0
-  · rw [if_pos empty] at member
+  · rw [ite_eq_left empty] at member
     exact absurd member List.not_mem_nil
-  · rw [if_neg empty] at member
+  · rw [ite_eq_right empty] at member
     exact List.mem_of_mem_take member
 
 theorem isDone_opened {s : State} (opened : s.phase = .opened) : isDone s = false := by
@@ -100,7 +100,7 @@ theorem withdrawOffer_opened {s : State} (opened : s.phase = .opened) (id : Nat)
       ({ s with offers := s.offers.filter (fun o => o.id != id) },
         wake { s with offers := s.offers.filter (fun o => o.id != id) }) := by
   unfold withdrawOffer
-  rw [isDone_opened opened, if_neg Bool.false_ne_true]
+  rw [isDone_opened opened, ite_eq_right Bool.false_ne_true]
   show ((settle { s with offers := s.offers.filter (fun o => o.id != id) }).1,
     (settle { s with offers := s.offers.filter (fun o => o.id != id) }).2 ++
       wake (settle { s with offers := s.offers.filter (fun o => o.id != id) }).1) = _
@@ -114,7 +114,7 @@ theorem takerVal_renew {tb : Table} {t : Taker} {id : Nat} (other : t.id ≠ id)
     (hint : DeferredKey) : takerVal (tb.renew id hint) t = takerVal tb t := by
   show takerOf (Val.promise (if t.id = id then hint else tb.hint t.id))
     (Val.promise (tb.handle t.id)) = _
-  rw [if_neg other]
+  rw [ite_eq_right other]
   rfl
 
 theorem offerVal_renew {tb : Table} {o : Offer} {id : Nat} (other : o.id ≠ id)
@@ -122,7 +122,7 @@ theorem offerVal_renew {tb : Table} {o : Offer} {id : Nat} (other : o.id ≠ id)
     offerVal (tb.renew id hint) msg o = offerVal tb msg o := by
   show offerOf (.bool o.batch) (Val.promise (if o.id = id then hint else tb.hint o.id))
     (Val.promise (tb.handle o.id)) (.list (o.rest.map msg)) = _
-  rw [if_neg other]
+  rw [ite_eq_right other]
   rfl
 
 /-- Stored takers that are not the request keep their records. -/
@@ -156,7 +156,7 @@ theorem cell_pended (tb : Table) (msg : Nat → Val) (s : State) (id a : Nat) (h
       offerOf (.bool false) (Val.promise hint) (Val.promise (tb.handle id)) (.list [msg a]) := by
     show offerOf (.bool false) (Val.promise (if id = id then hint else tb.hint id))
       (Val.promise (tb.handle id)) (.list [msg a]) = _
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
   rw [List.map_cons, List.map_nil, new]
 
 /-! ## The model's `offer` on the profile, in closed form -/
@@ -256,7 +256,7 @@ theorem poll_idle {s : State} (h : FirstProfile s) (idle : s.messages = [] ∨ s
       have blocked : (false || !!s.messages.isEmpty || !(t :: ts).isEmpty) = true := by
         show (false || !!s.messages.isEmpty || true) = true
         rw [Bool.or_true]
-      rw [blocked, if_pos rfl]
+      rw [blocked, ite_eq_left rfl]
 
 /-- The model's `poll` on the profile, where it consumes: a message is buffered and no taker
 waits. The offers that fit the freed room enter, and nobody is woken. -/
@@ -289,7 +289,7 @@ theorem takerVal_renewed (tb : Table) (id : Nat) (hint : DeferredKey) {t : Taker
       takerOf (Val.promise hint) (Val.promise (tb.handle id)) := by
   show takerOf (Val.promise (if t.id = id then hint else tb.hint t.id))
     (Val.promise (tb.handle t.id)) = _
-  rw [if_pos same, same]
+  rw [ite_eq_left same, same]
 
 /-- The model's test of a taker's turn, as the take step computes it: the request is the
 earliest taker, or it is not enrolled and no taker waits. -/
@@ -310,13 +310,13 @@ theorem earlier_isEmpty (ts : List Taker) (id : Nat) :
         show (!decide (t.id = id)) = false
         rw [decide_eq_true same]
         rfl
-      rw [stop, if_neg Bool.false_ne_true, decide_eq_true same]
+      rw [stop, ite_eq_right Bool.false_ne_true, decide_eq_true same]
       rfl
     · have pass : (t.id != id) = true := by
         show (!decide (t.id = id)) = true
         rw [decide_eq_false same]
         rfl
-      rw [pass, if_pos rfl, decide_eq_false same]
+      rw [pass, ite_eq_left rfl, decide_eq_false same]
       rfl
 
 /-- The model's `take` at the bounds one and one, in an opened queue: its three arms. -/
@@ -353,7 +353,7 @@ theorem take_consumes {s : State} (h : FirstProfile s) {c : Nat}
   have pulled : pull (removeTaker s id) 1 =
       ([m], { removeTaker s id with messages := ms }, []) :=
     pull_buffered (s := removeTaker s id) buffered 1
-  rw [take_eq h id, ready1, turn, Bool.and_true, if_pos rfl, pulled]
+  rw [take_eq h id, ready1, turn, Bool.and_true, ite_eq_left rfl, pulled]
   show ((afterConsume { removeTaker s id with messages := ms }).1, TakeReply.got [m],
     [] ++ (afterConsume { removeTaker s id with messages := ms }).2) = _
   rw [consumed]
@@ -438,14 +438,14 @@ theorem takeStep_agrees (A : Ty) (tb : Table) (msg : Nat → Val) (s : State) (i
       rw [held] at isReady
       cases isReady
     | cons m ms =>
-      rw [consumes, if_pos rfl, held] at whole
+      rw [consumes, ite_eq_left rfl, held] at whole
       have cap : s.capacity.getD 0 = c + 1 := by rw [capacity]; rfl
       rw [cap] at whole
       rw [take_consumes profile capacity id held isTurn]
       exact ⟨_, _, _, rfl, ⟨rfl, fun o member => List.mem_of_mem_take member,
         toWake_stored _⟩, whole⟩
   | false =>
-    rw [consumes, if_neg Bool.false_ne_true] at whole
+    rw [consumes, ite_eq_right Bool.false_ne_true] at whole
     have enrolled : s.takers.any (fun t => decide (t.id = id)) =
         s.takers.any (fun t => t.id == id) :=
       congrArg (fun p : Taker → Bool => s.takers.any p)
@@ -454,11 +454,11 @@ theorem takeStep_agrees (A : Ty) (tb : Table) (msg : Nat → Val) (s : State) (i
     have waits : take s ⟨id, 1, 1⟩ =
         if s.takers.any (fun u => u.id == id) = true then (s, .wait, [])
         else ({ s with takers := s.takers ++ [⟨id, 1, 1⟩] }, .wait, []) := by
-      rw [take_eq profile id, consumes, if_neg Bool.false_ne_true]
+      rw [take_eq profile id, consumes, ite_eq_right Bool.false_ne_true]
     cases isEnrolled : s.takers.any (fun u => u.id == id) with
     | true =>
-      rw [isEnrolled, if_pos rfl] at whole
-      rw [waits, isEnrolled, if_pos rfl]
+      rw [isEnrolled, ite_eq_left rfl] at whole
+      rw [waits, isEnrolled, ite_eq_left rfl]
       refine ⟨_, [], [], rfl, ⟨rfl, fun _ none => absurd none List.not_mem_nil,
         fun _ none => absurd none List.not_mem_nil⟩, whole.to ?_⟩
       show _ = Val.tuple [Val.tuple [Store.Val.none, Val.list [], Val.list []],
@@ -470,8 +470,8 @@ theorem takeStep_agrees (A : Ty) (tb : Table) (msg : Nat → Val) (s : State) (i
           List.any_eq_true.mpr ⟨t, member, decide_eq_true same⟩
         rw [isEnrolled] at found
         cases found
-      rw [isEnrolled, if_neg Bool.false_ne_true] at whole
-      rw [waits, isEnrolled, if_neg Bool.false_ne_true]
+      rw [isEnrolled, ite_eq_right Bool.false_ne_true] at whole
+      rw [waits, isEnrolled, ite_eq_right Bool.false_ne_true]
       refine ⟨_, [], [], rfl, ⟨rfl, fun _ none => absurd none List.not_mem_nil,
         fun _ none => absurd none List.not_mem_nil⟩, whole.to ?_⟩
       show _ = Val.tuple [Val.tuple [Store.Val.none, Val.list [], Val.list []],
@@ -510,7 +510,7 @@ theorem offerStep_agrees (A : Ty) (tb : Table) (msg : Nat → Val) (s : State) (
   · have none : (!decide (s.offers.length = 0)) = false := by
       rw [noPending]
       rfl
-    rw [none, if_neg Bool.false_ne_true] at whole
+    rw [none, ite_eq_right Bool.false_ne_true] at whole
     by_cases free : s.messages.length < c + 1
     · -- room: the offer is accepted, and the earliest taker is named
       have next : FirstProfile { s with messages := s.messages ++ [a] } :=
@@ -521,12 +521,12 @@ theorem offerStep_agrees (A : Ty) (tb : Table) (msg : Nat → Val) (s : State) (
       · show wake { s with messages := s.messages ++ [a] } = _
         rw [wake_toWake next]
         rfl
-      · rw [decide_eq_true free, if_pos rfl] at whole
+      · rw [decide_eq_true free, ite_eq_left rfl] at whole
         exact whole.to (by
           have nonempty : (s.messages ++ [a]).length ≠ 0 := by
             rw [List.length_append, List.length_singleton]
             omega
-          simp only [toWake, if_neg nonempty]
+          simp only [toWake, ite_eq_right nonempty]
           rfl)
     · -- full: the offer waits, and the model still names the earliest taker
       have next : FirstProfile { s with offers := s.offers ++ [⟨id, false, [a]⟩] } :=
@@ -536,7 +536,7 @@ theorem offerStep_agrees (A : Ty) (tb : Table) (msg : Nat → Val) (s : State) (
       · show wake { s with offers := s.offers ++ [⟨id, false, [a]⟩] } = _
         rw [wake_toWake next]
         rfl
-      · rw [decide_eq_false free, if_neg Bool.false_ne_true] at whole
+      · rw [decide_eq_false free, ite_eq_right Bool.false_ne_true] at whole
         refine whole.to ?_
         show _ = Val.tuple [Val.tuple [Store.Val.none,
           Val.list ((toWake s).map (takerVal (tb.renew id hint)))], _]
@@ -547,7 +547,7 @@ theorem offerStep_agrees (A : Ty) (tb : Table) (msg : Nat → Val) (s : State) (
     have some : (!decide (s.offers.length = 0)) = true := by
       rw [decide_eq_false fun zero => noPending (List.eq_nil_of_length_eq_zero zero)]
       rfl
-    rw [some, if_pos rfl] at whole
+    rw [some, ite_eq_left rfl] at whole
     rw [offer_behind profile id a noPending]
     exact ⟨[], ⟨rfl, fun _ none => absurd none List.not_mem_nil,
       fun _ none => absurd none List.not_mem_nil⟩, whole⟩
@@ -578,7 +578,7 @@ theorem pollStep_agrees (A : Ty) (tb : Table) (msg : Nat → Val) (s : State)
               Val.list (entered.map (offerVal tb msg))],
             cellVal tb msg (poll s).1]) := by
     intro quiet refused
-    rw [refused, if_neg Bool.false_ne_true] at whole
+    rw [refused, ite_eq_right Bool.false_ne_true] at whole
     rw [poll_idle profile quiet]
     exact ⟨[], ⟨rfl, fun _ none => absurd none List.not_mem_nil,
       fun _ none => absurd none List.not_mem_nil⟩, whole⟩
@@ -599,7 +599,7 @@ theorem pollStep_agrees (A : Ty) (tb : Table) (msg : Nat → Val) (s : State)
       have accepts : (!decide (s.messages.length = 0) && decide (s.takers.length = 0)) = true := by
         rw [buffered, alone]
         rfl
-      rw [accepts, if_pos rfl, buffered] at whole
+      rw [accepts, ite_eq_left rfl, buffered] at whole
       rw [poll_consumes profile capacity buffered alone]
       refine ⟨s.offers.take (fitCount c { s with messages := ms }), ⟨?_, ?_, ?_⟩, whole⟩
       · rw [List.map_nil, List.append_nil]

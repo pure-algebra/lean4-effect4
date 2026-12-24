@@ -181,10 +181,10 @@ theorem getCont_value_selected_with_flag (Post : Bool → Prop) (world : World) 
   unfold FrameFiber.getCont at found ⊢
   split
   · rename_i deferred
-    rw [if_pos deferred] at found
+    rw [ite_eq_left deferred] at found
     cases found
   · rename_i normal
-    rw [if_neg normal] at found
+    rw [ite_eq_right normal] at found
     exact popFrom_value_selected_with_flag model interp Edge Allowed family mask Post world input output fiber.stack _ value selected post rfl good stack found
 
 include interp family mask in

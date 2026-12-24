@@ -40,7 +40,7 @@ private def run (program : Target.Program) (fuel : Nat) (e : Ml.Expr) : Target.T
 
 /-- A row applied to `given`, and the result applied to `rest`: `rest` is empty for a saturated
 row, and holds the later arguments of a partial application. -/
-private def evaluateIn (support : List Lcnf.Support) (name : Name) (given : List Ml.Expr)
+private def evaluateIn (support : List Lcnf.Support) (name : Name) («given» : List Ml.Expr)
     (rest : List Ml.Expr := []) : Target.TOutcome :=
   match Lcnf.builtin? name, programOf support with
   | none, _ => .stuck "missing builtin"
@@ -48,7 +48,7 @@ private def evaluateIn (support : List Lcnf.Support) (name : Name) (given : List
   | some rule, .ok program =>
     run program 2000 (if rest.isEmpty then rule.apply given else .app (rule.apply given) rest)
 
-private def evaluate (name : Name) (given : List Ml.Expr) (rest : List Ml.Expr := []) :
+private def evaluate (name : Name) («given» : List Ml.Expr) (rest : List Ml.Expr := []) :
     Target.TOutcome :=
   evaluateIn Lcnf.support name given rest
 
@@ -70,7 +70,7 @@ private def nat (n : Nat) : Ml.Expr := Lcnf.natLiteral n
 
 #guard equals (evaluate `Nat.div [.int 5, .int 0]) (.int 0)
 #guard equals (evaluate `Nat.mod [.int 5, .int 0]) (.int 5)
-#guard equals (evaluate `UInt8.ofNatTruncate [.int 256]) (.int 255)
+#guard equals (evaluate `UInt8.ofNatClamp [.int 256]) (.int 255)
 #guard equals (evaluate `String.length [.str "é🙂"]) (.int 2)
 #guard equals (evaluate `String.toUTF8 [.str "é"]) (Target.TValue.ofList [.int 195, .int 169])
 
@@ -341,7 +341,7 @@ def hostChecks : List (String × Ml.Expr × Expect) := [
   ("utf8-literal-bytes",
     host `Array.toList [host `ByteArray.data [host `String.toUTF8 [.str "é🙂\n"]]],
     .value (ints [195, 169, 240, 159, 153, 130, 10])),
-  ("u8-clamp", host `UInt8.ofNatTruncate [nat 256], .value (.int 255)),
+  ("u8-clamp", host `UInt8.ofNatClamp [nat 256], .value (.int 255)),
   ("div-zero", host `Nat.div [nat 5, nat 0], .value (nat 0)),
   ("mod-zero", host `Nat.mod [nat 5, nat 0], .value (nat 5)),
   -- the instance's first argument by a partial application, the element through the scan

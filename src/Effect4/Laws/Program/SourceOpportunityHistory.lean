@@ -73,8 +73,6 @@ theorem exit_registered_event_le (q : List Nat) (ev : ReleaseTrace.Event) :
     (if (match ev with
       | .frame _ (.pushed (.onExit _ (.fin p) _)) => p.path == q
       | _ => false) then 1 else 0) ≤ runEvent q ev := by
-  letI : LawfulBEq (List Nat) := @List.instLawfulBEq Nat _ Nat.instLawfulBEq
-  letI : ReflBEq (List Nat) := @List.instReflBEq Nat _ Nat.instLawfulBEq.toReflBEq
   split
   · rename_i id body p flag
     change (if p.path == q then 1 else 0) ≤ here q p.path

@@ -33,7 +33,7 @@ theorem lookup_required_hasTy {v : Val} {fields : Fields} {name : String} {type 
     have hend := (namedFit_names_sublist _ es hnamed).nodup hnd
     have hentries : Machine.Record.entries v = some es := by
       simp only [Machine.Record.entries, hp, Option.bind_eq_bind, Option.bind_some,
-        readColumns_frame, if_pos hend]
+        readColumns_frame, ite_eq_left hend]
     have hq : (name, false, fun x => Val.hasTy x type allocated = true) ∈ predicates allocated fields :=
       List.mem_map.mpr ⟨(name, false, type), Field.firstOf_mem hfield, rfl⟩
     have hf := namedFit_lookup _ es hnd hnamed _ hq

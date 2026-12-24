@@ -770,7 +770,7 @@ theorem admit_failure_reservedFree (app : SigApp) (m : NativeMachine)
     else some (.errorType fiber token row.error)) = none at ha
   cases hany : c.reasons.any reservedDie with
   | false => rfl
-  | true => rw [if_pos hany] at ha; cases ha
+  | true => rw [ite_eq_left hany] at ha; cases ha
 
 /-- A row's own admission has the same failure-branch guarantee as the decision path
 (`external_error_typed`): an admitted failure's error has the row's error type. -/
@@ -828,8 +828,8 @@ theorem external_prepared_answer_typed (program : NativeEff) (table : RowTable)
     | nil => simp [externalRow] at hrow
     | cons row rest => rfl
   refine ⟨i, request, row, result, hreq, hrow, ?_, ?_⟩ <;>
-    simp only [prepareAsyncAnswer, hs, Option.isSome_none, Bool.false_eq_true, if_false,
-      hf, hp, if_true, interpOf, prepareExternalAnswer, hne, hc, hrow, hv]
+    simp only [prepareAsyncAnswer, hs, Option.isSome_none, Bool.false_eq_true, ite_false,
+      hf, hp, ite_true, interpOf, prepareExternalAnswer, hne, hc, hrow, hv]
   exact ht
 
 /-- Every accepted completion names only handles present before the answer. -/
@@ -895,7 +895,7 @@ theorem replayCheckedFrom_answersValid (program : NativeEff) (fuel : Nat) (app :
           cases continued with
           | false => rfl
           | true =>
-            simp only [replayCheckedFrom, hs, ha, he, if_true] at h
+            simp only [replayCheckedFrom, hs, ha, he, ite_true] at h
             exact ih (position + 1) m' r h
 
 /-- Successful checking returns the very run obtained by the original tape walker. -/
@@ -926,7 +926,7 @@ theorem replayCheckedFrom_eq_replay (program : NativeEff) (fuel : Nat) (app : Si
         cases continued with
         | false => exact Sum.inl.inj h.symm
         | true =>
-          simp only [if_true] at h ⊢
+          simp only [ite_true] at h ⊢
           exact ih (position + 1) m' r h
 
 /-! ## Environments at a compiled point
@@ -1040,7 +1040,7 @@ theorem causeOf_admits (tys : TyEnv) (env : List Val) (hfit : Fits env tys)
       by_cases ha : admittedErrTy e = true
       · exact ha
       · simp [ha] at ht
-    rw [if_pos hadm] at ht
+    rw [ite_eq_left hadm] at ht
     cases ht
     simp only [causeOf] at hc
     obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp hc
@@ -1174,11 +1174,11 @@ theorem instance_prepared_success (program : NativeEff) (app : SigApp)
     | nil => rw [happ] at hrow; simp only [externalRow, List.getElem?_nil] at hrow; cases hrow
     | cons row rest => rfl
   rw [success]
-  simp only [prepareAsyncAnswer, hs, Option.isSome_none, Bool.false_eq_true, if_false, hf, hp,
-    if_true, interpOf, prepareExternalAnswer, hne, hcur, hrow, externalValue_unallocating halloc]
+  simp only [prepareAsyncAnswer, hs, Option.isSome_none, Bool.false_eq_true, ite_false, hf, hp,
+    ite_true, interpOf, prepareExternalAnswer, hne, hcur, hrow, externalValue_unallocating halloc]
   by_cases hv : (Val.memberIn [] value row.answer m.state.externals.allocated &&
       (Store.Val.handles value).isEmpty) = true
-  · simp only [hv, if_true]
+  · simp only [hv, ite_true]
   · simp only [hv]
     rfl
 
@@ -1195,7 +1195,7 @@ theorem instance_failure_reservedFree (app : SigApp)
     else some (.errorType r.fiber r.token ci.error)) = none at hadmit
   cases hany : c.reasons.any reservedDie with
   | false => rfl
-  | true => rw [if_pos hany] at hadmit; cases hadmit
+  | true => rw [ite_eq_left hany] at hadmit; cases hadmit
 
 /-! ## Failures under the application's named types (decisions row 406 (2)) -/
 

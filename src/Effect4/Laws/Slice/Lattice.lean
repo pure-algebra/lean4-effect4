@@ -369,8 +369,8 @@ theorem sweepAsked_length (valid : Slice α → Bool) (done todo : List α) :
     (sweepAsked valid done todo).length = todo.length := by
   fun_induction sweep valid done todo with
   | case1 done => rfl
-  | case2 done x rest hc ih => rw [sweepAsked, if_pos hc, List.length_cons, List.length_cons, ih]
-  | case3 done x rest hc ih => rw [sweepAsked, if_neg hc, List.length_cons, List.length_cons, ih]
+  | case2 done x rest hc ih => rw [sweepAsked, ite_eq_left hc, List.length_cons, List.length_cons, ih]
+  | case3 done x rest hc ih => rw [sweepAsked, ite_eq_right hc, List.length_cons, List.length_cons, ih]
 
 /-- The pass reads `valid` at the asked type slices and nowhere else: a `valid'` that agrees
 with `valid` there gives the same result. -/
@@ -381,12 +381,12 @@ theorem sweep_congr (valid valid' : Slice α → Bool) (done todo : List α)
   fun_induction sweep valid done todo with
   | case1 done => rfl
   | case2 done x rest hc ih =>
-    rw [sweepAsked, if_pos hc] at h
-    rw [sweep, h _ List.mem_cons_self, if_pos hc]
+    rw [sweepAsked, ite_eq_left hc] at h
+    rw [sweep, h _ List.mem_cons_self, ite_eq_left hc]
     exact ih fun c hcm => h c (List.mem_cons_of_mem _ hcm)
   | case3 done x rest hc ih =>
-    rw [sweepAsked, if_neg hc] at h
-    rw [sweep, h _ List.mem_cons_self, if_neg hc]
+    rw [sweepAsked, ite_eq_right hc] at h
+    rw [sweep, h _ List.mem_cons_self, ite_eq_right hc]
     exact ih fun c hcm => h c (List.mem_cons_of_mem _ hcm)
 
 /-! ### The restart agrees with the pass
@@ -429,7 +429,7 @@ theorem firstDrop_append (valid : Slice α → Bool) (pre mid rest : List α)
   induction mid generalizing pre with
   | nil => rw [List.nil_append, List.append_nil]
   | cons y mid ih =>
-    rw [List.cons_append, firstDrop, if_neg (Bool.eq_false_iff.mp h.1), ih (pre ++ [y]) h.2,
+    rw [List.cons_append, firstDrop, ite_eq_right (Bool.eq_false_iff.mp h.1), ih (pre ++ [y]) h.2,
       List.append_assoc, List.singleton_append]
 
 /-- The invariant grows by a site that the pass tried and kept. -/
@@ -479,7 +479,7 @@ theorem restart_append (valid : Slice α → Bool)
     rw [this, firstDrop]
   | case2 done x rest hc ih =>
     have hfirst : firstDrop valid [] (done ++ x :: rest) = some (done ++ rest) := by
-      rw [firstDrop_append valid [] done (x :: rest) h, List.nil_append, firstDrop, if_pos hc]
+      rw [firstDrop_append valid [] done (x :: rest) h, List.nil_append, firstDrop, ite_eq_left hc]
     rw [restart_of_some hfirst]
     exact ih (failed_rest valid up [] done rest x h)
   | case3 done x rest hc ih =>
@@ -543,13 +543,13 @@ theorem sweepFree_eq_sweep [DecidableEq α] (valid : Slice α → Bool) (free : 
   | case2 done x rest hfree ih =>
     have hc : valid ⟨done ++ rest⟩ = true :=
       up (drop_le_of_subset (List.Subset.refl _)) (sound _ x hfree h)
-    rw [sweep, if_pos hc]
+    rw [sweep, ite_eq_left hc]
     exact ih hc
   | case3 done x rest _ hc ih =>
-    rw [sweep, if_pos hc]
+    rw [sweep, ite_eq_left hc]
     exact ih hc
   | case4 done x rest _ hc ih =>
-    rw [sweep, if_neg hc]
+    rw [sweep, ite_eq_right hc]
     exact ih (by rwa [List.append_assoc, List.singleton_append])
 
 /-- Under the same premises, the questions of the pass with free drops are a sub-list of the
@@ -566,13 +566,13 @@ theorem sweepFreeAsked_sublist [DecidableEq α] (valid : Slice α → Bool)
   | case2 done x rest hfree ih =>
     have hc : valid ⟨done ++ rest⟩ = true :=
       up (drop_le_of_subset (List.Subset.refl _)) (sound _ x hfree h)
-    rw [sweepFreeAsked, if_pos hfree, sweepAsked, if_pos hc]
+    rw [sweepFreeAsked, ite_eq_left hfree, sweepAsked, ite_eq_left hc]
     exact (ih hc).cons _
   | case3 done x rest hfree hc ih =>
-    rw [sweepFreeAsked, if_neg hfree, if_pos hc, sweepAsked, if_pos hc]
+    rw [sweepFreeAsked, ite_eq_right hfree, ite_eq_left hc, sweepAsked, ite_eq_left hc]
     exact (ih hc).cons_cons _
   | case4 done x rest hfree hc ih =>
-    rw [sweepFreeAsked, if_neg hfree, if_neg hc, sweepAsked, if_neg hc]
+    rw [sweepFreeAsked, ite_eq_right hfree, ite_eq_right hc, sweepAsked, ite_eq_right hc]
     exact (ih (by rwa [List.append_assoc, List.singleton_append])).cons_cons _
 
 /-- The pass with free drops reads `valid` at its asked type slices and nowhere else. It needs
@@ -584,16 +584,16 @@ theorem sweepFree_congr (valid valid' : Slice α → Bool) (free : Slice α → 
   fun_induction sweepFree valid free done todo with
   | case1 done => rfl
   | case2 done x rest hfree ih =>
-    rw [sweepFreeAsked, if_pos hfree] at h
-    rw [sweepFree, if_pos hfree]
+    rw [sweepFreeAsked, ite_eq_left hfree] at h
+    rw [sweepFree, ite_eq_left hfree]
     exact ih h
   | case3 done x rest hfree hc ih =>
-    rw [sweepFreeAsked, if_neg hfree, if_pos hc] at h
-    rw [sweepFree, if_neg hfree, h _ List.mem_cons_self, if_pos hc]
+    rw [sweepFreeAsked, ite_eq_right hfree, ite_eq_left hc] at h
+    rw [sweepFree, ite_eq_right hfree, h _ List.mem_cons_self, ite_eq_left hc]
     exact ih fun c hcm => h c (List.mem_cons_of_mem _ hcm)
   | case4 done x rest hfree hc ih =>
-    rw [sweepFreeAsked, if_neg hfree, if_neg hc] at h
-    rw [sweepFree, if_neg hfree, h _ List.mem_cons_self, if_neg hc]
+    rw [sweepFreeAsked, ite_eq_right hfree, ite_eq_right hc] at h
+    rw [sweepFree, ite_eq_right hfree, h _ List.mem_cons_self, ite_eq_right hc]
     exact ih fun c hcm => h c (List.mem_cons_of_mem _ hcm)
 
 end Slice

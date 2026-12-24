@@ -549,7 +549,7 @@ theorem requestOfR_of_parked {m : RState} {fiber : FiberId} {f : RFiber}
   rw [h]
   show (guard (f.parked = .withGuard token) >>= fun _ => externalRequestR f.frame.current) = _
   unfold guard
-  rw [if_pos hp]
+  rw [ite_eq_left hp]
   rfl
 
 /-- A fiber not parked on `token` has no external request at it. -/
@@ -560,7 +560,7 @@ theorem requestOfR_of_not_parked {m : RState} {fiber : FiberId} {f : RFiber}
   rw [h]
   show (guard (f.parked = .withGuard token) >>= fun _ => externalRequestR f.frame.current) = _
   unfold guard
-  rw [if_neg hp]
+  rw [ite_eq_right hp]
   rfl
 
 /-! ## One fiber edited
@@ -616,12 +616,12 @@ theorem viewAt_rupdate {kept : Guard.GuardKey → Prop} {m : RState} {f g : RFib
       rw [h0, Option.map_some] at h'
       cases h'
       by_cases hx : x.id = g.id
-      · rw [if_pos hx]
+      · rw [ite_eq_left hx]
         have same : x = f := rfiber?_same hf h0 (hx.trans hid)
         subst same
         rw [(rfiber?_id h0).symm.trans hx]
         exact ⟨x, rfl, hid, pending⟩
-      · rw [if_neg hx]
+      · rw [ite_eq_right hx]
         exact ⟨x, rfl, rfl, fun _ _ _ found => found⟩
   · rw [rfiber?_update, Option.isSome_map]
     exact h
@@ -642,11 +642,11 @@ theorem ctlView_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f
   | none => rfl
   | some x =>
     by_cases hx : x.id = g.id
-    · rw [Option.map_some, if_pos hx]
+    · rw [Option.map_some, ite_eq_left hx]
       have same : x = f := rfiber?_same hf h (hx.trans hid)
       subst same
       simp only [ctlView, hid, running, parked, exit, frame, context, Option.map_some]
-    · rw [Option.map_some, if_neg hx]
+    · rw [Option.map_some, ite_eq_right hx]
 
 /-- **One fiber edited keeps the machine-wide clauses**, a new external request included: each
 request of the edited fiber is one the fiber had, or its key is below the counter and no internal
@@ -1235,11 +1235,11 @@ theorem authView_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some 
   | none => rfl
   | some x =>
     by_cases hx : x.id = g.id
-    · rw [Option.map_some, if_pos hx]
+    · rw [Option.map_some, ite_eq_left hx]
       have same : x = f := rfiber?_same hf h (hx.trans hid)
       subst same
       simp only [authView, hid, running, parked, exit, current, Option.map_some]
-    · rw [Option.map_some, if_neg hx]
+    · rw [Option.map_some, ite_eq_right hx]
 
 /-- The delivery view after an edit that keeps the edited fiber's id and saved stack. -/
 theorem stackView_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some f)
@@ -1256,11 +1256,11 @@ theorem stackView_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = some
     rw [h, Option.map_some] at hf'
     cases hf'
     by_cases hx : x.id = g.id
-    · rw [if_pos hx]
+    · rw [ite_eq_left hx]
       have same : x = f := rfiber?_same hf h (hx.trans hid)
       subst same
       exact ⟨x, rfl, hid, stack, prov, mask⟩
-    · rw [if_neg hx]
+    · rw [ite_eq_right hx]
       exact ⟨x, rfl, rfl, rfl, fun p => p, MaskView.refl x⟩
 
 /-- The trace is no clause's: an `emit` keeps `I`. -/
@@ -2035,8 +2035,8 @@ theorem interruptRecord_shape (root : ProgramSource) (who : Option FiberId)
   have cause := interruptCause_interrupts root who extra t.id
   unfold interruptRecord interruptWithCause
   by_cases hx : t.exit.isSome = true
-  · exact Or.inl ⟨hx, if_pos hx⟩
-  · rw [if_neg hx]
+  · exact Or.inl ⟨hx, ite_eq_left hx⟩
+  · rw [ite_eq_right hx]
     have hint : ∀ c : CauseV,
         termCore.interruptible (termCore.recordCause t.frame c) = t.frame.interruptible :=
       fun _ => rfl
@@ -2044,9 +2044,9 @@ theorem interruptRecord_shape (root : ProgramSource) (who : Option FiberId)
     rw [hint]
     refine Or.inr ⟨Bool.eq_false_iff.mpr hx, ?_⟩
     by_cases hi : t.frame.interruptible = true
-    · rw [if_pos hi]
+    · rw [ite_eq_left hi]
       by_cases hr : t.running = true
-      · rw [if_pos hr]
+      · rw [ite_eq_left hr]
         refine ⟨_, ?_, Or.inr (Or.inl ⟨hi, hr, rfl⟩)⟩
         intro x hx'
         split at hx'
@@ -2055,7 +2055,7 @@ theorem interruptRecord_shape (root : ProgramSource) (who : Option FiberId)
           rcases (Cause.mem_combine x previous _).mp hx' with old | new
           · exact prov.recorded previous hprev x old
           · exact cause x new
-      · rw [if_neg hr]
+      · rw [ite_eq_right hr]
         refine ⟨_, ?_, Or.inr (Or.inr ⟨hi, Bool.eq_false_iff.mpr hr, rfl⟩)⟩
         intro x hx'
         split at hx'
@@ -2064,7 +2064,7 @@ theorem interruptRecord_shape (root : ProgramSource) (who : Option FiberId)
           rcases (Cause.mem_combine x previous _).mp hx' with old | new
           · exact prov.recorded previous hprev x old
           · exact cause x new
-    · rw [if_neg hi]
+    · rw [ite_eq_right hi]
       refine ⟨_, ?_, Or.inl ⟨Bool.eq_false_iff.mpr hi, rfl⟩⟩
       intro x hx'
       split at hx'
@@ -2360,9 +2360,9 @@ theorem mem_tableInsert {table : List (Nat × FinName)} {key : Nat} {fin : FinNa
   · rw [Effect4.Scope.tableInsert_existing table key fin hmem] at hv
     obtain ⟨old, hold, rfl⟩ := List.mem_map.mp hv
     by_cases hk : old.fst = key
-    · rw [if_pos hk]
+    · rw [ite_eq_left hk]
       exact Or.inr rfl
-    · rw [if_neg hk]
+    · rw [ite_eq_right hk]
       exact Or.inl hold
   · rw [Effect4.Scope.tableInsert_new table key fin hmem] at hv
     rcases List.mem_append.mp hv with old | new
@@ -2539,9 +2539,9 @@ theorem link_preserves (root : ProgramSource) (rootTy : EffTy) (mode : Supervisi
   | none =>
     simp only [ht]
     by_cases hx : t.exit.isSome = true
-    · rw [if_pos hx]
+    · rw [ite_eq_left hx]
       exact ⟨w, leHost_refl w, tail⟩
-    · rw [if_neg hx]
+    · rw [ite_eq_right hx]
       obtain ⟨skip, hlink⟩ := scopeLinkFiber_open root mode scope target m.state hentry
       rw [hlink, addFinalizer_open_eq hentry hc]
       dsimp only
@@ -2653,8 +2653,8 @@ theorem rrace?_updateRace (m : RState) (r : RRace) (id : Nat) :
       fun s : RRace => decide (s.id = id) := by
     funext s
     by_cases hs : s.id = r.id
-    · rw [Function.comp_apply, if_pos hs, hs]
-    · rw [Function.comp_apply, if_neg hs]
+    · rw [Function.comp_apply, ite_eq_left hs, hs]
+    · rw [Function.comp_apply, ite_eq_right hs]
   rw [hp]
 
 /-- The race column after a callback: the exit of a live entrant is typed at the race's type. -/
@@ -2664,7 +2664,7 @@ theorem racePayload_complete {root : ProgramSource} {w : World} {race : RRace} {
     RacePayload root w { race with state := Supervision.raceComplete race.state id exit } resultTy := by
   unfold Supervision.raceComplete
   by_cases hl : id ∈ race.state.live
-  · rw [if_pos hl]
+  · rw [ite_eq_left hl]
     have ex := typed hl
     have liveSub : ∀ x ∈ race.state.live.filter (fun x => decide (x ≠ id)),
         x ∈ race.state.live := fun x hx => (List.mem_filter.mp hx).1
@@ -2692,7 +2692,7 @@ theorem racePayload_complete {root : ProgramSource} {w : World} {race : RRace} {
             (fun _ hw => nomatch hw), fun x hx => h.live x (liveSub x hx)⟩
         · exact ⟨h.token, exitOk_failure_append h.failures ex, h.winner, h.accepted, h.cleanup,
             fun x hx => h.live x (liveSub x hx)⟩
-  · rw [if_neg hl]
+  · rw [ite_eq_right hl]
     exact h
 
 /-- First-exit completion accepts the live entrant's exact typed exit. -/
@@ -2703,7 +2703,7 @@ theorem racePayload_completeFirst {root : ProgramSource} {w : World} {race : RRa
       resultTy := by
   unfold Supervision.raceCompleteFirst
   by_cases live : id ∈ race.state.live
-  · rw [if_pos live]
+  · rw [ite_eq_left live]
     cases accepted : race.state.accepted with
     | some old => exact racePayload_complete h id exit typed
     | none =>
@@ -2722,7 +2722,7 @@ theorem racePayload_completeFirst {root : ProgramSource} {w : World} {race : RRa
         cases present
       · intro child present
         exact h.live child (List.mem_filter.mp present).1
-  · rw [if_neg live]
+  · rw [ite_eq_right live]
     exact h
 
 /-- Observer dispatch keeps the race payload in either selection mode. -/
@@ -2760,14 +2760,14 @@ theorem rrace?_updateRace_cases {m : RState} {old new : RRace} (hr : m.race? old
   by_cases same : raceId = old.id
   · subst same
     refine Or.inr ⟨rfl, ?_⟩
-    rw [rrace?_updateRace, hr, Option.map_some, if_pos hid.symm]
+    rw [rrace?_updateRace, hr, Option.map_some, ite_eq_left hid.symm]
   · refine Or.inl ⟨?_, same⟩
     rw [rrace?_updateRace]
     cases h : m.race? raceId with
     | none => rfl
     | some x =>
       have hx : x.id = raceId := rrace?_id h
-      rw [Option.map_some, if_neg (by rw [hx, hid]; exact same)]
+      rw [Option.map_some, ite_eq_right (by rw [hx, hid]; exact same)]
 
 /-- With distinct race ids, a member race is what its id looks up. -/
 theorem rrace?_of_mem {m : RState} (nodup : (m.races.map Race.id).Nodup) {r : RRace}
@@ -2796,11 +2796,11 @@ theorem internalKeys_updateRace {m : RState} (nodup : (m.races.map Race.id).Nodu
     apply List.map_congr_left
     intro s hs
     by_cases h : s.id = new.id
-    · rw [Function.comp_apply, if_pos h]
+    · rw [Function.comp_apply, ite_eq_left h]
       have found := rrace?_of_mem nodup hs
       rw [h, hid, hr] at found
       rw [host, token, Option.some.inj found]
-    · rw [Function.comp_apply, if_neg h]
+    · rw [Function.comp_apply, ite_eq_right h]
   rw [internalKeys_fibers, internalKeys_fibers, races]
   rfl
 
@@ -2930,8 +2930,8 @@ theorem configTyped_updateRace {root : ProgramSource} {rootTy : EffTy} {w : Worl
     apply List.map_congr_left
     intro s _
     by_cases h : s.id = new.id
-    · rw [Function.comp_apply, if_pos h, h]
-    · rw [Function.comp_apply, if_neg h]
+    · rw [Function.comp_apply, ite_eq_left h, h]
+    · rw [Function.comp_apply, ite_eq_right h]
   refine ⟨machineTyped_of ⟨wide.ids, wide.fibers, wide.heap, wide.promises, wide.tokenBound,
       wide.tokenTargets, wide.state, wide.wf, wide.cells, wide.rootDeclared, fun r hr' => ?_, wide.stores,
       wide.fiberIds, by rw [raceIds]; exact wide.raceIds, fun r hr' => ?_, fun r hr' => ?_,
@@ -2951,21 +2951,21 @@ theorem configTyped_updateRace {root : ProgramSource} {rootTy : EffTy} {w : Worl
         exact queue.raceObservers s e o ho r r0 found⟩⟩
   · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr'
     by_cases h : s.id = new.id
-    · rw [if_pos h]
+    · rw [ite_eq_left h]
       exact ⟨resultTy, payload⟩
-    · rw [if_neg h]
+    · rw [ite_eq_right h]
       exact wide.races s hs
   · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr'
     by_cases h : s.id = new.id
-    · rw [if_pos h, hid]
+    · rw [ite_eq_left h, hid]
       exact wide.racesBelow old hold
-    · rw [if_neg h]
+    · rw [ite_eq_right h]
       exact wide.racesBelow s hs
   · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr'
     by_cases h : s.id = new.id
-    · rw [if_pos h, hhost]
+    · rw [ite_eq_left h, hhost]
       exact wide.raceHosts old hold
-    · rw [if_neg h]
+    · rw [ite_eq_right h]
       exact wide.raceHosts s hs
   · rcases rrace?_updateRace_cases hr hid r with ⟨same, _⟩ | ⟨rfl, found⟩
     · rw [same] at hr'
@@ -3124,16 +3124,16 @@ theorem observe_raceCallback (root : ProgramSource) (rootTy : EffTy) {w : World}
       have hr2 : ((m.emit [RunEvent.observerFired id (.raceCallback raceId)]).updateRace
           (race.afterExit id exit)).race?
             race.id = some (race.afterExit id exit) := by
-        rw [rrace?_updateRace, hr1, Option.map_some, if_pos rfl]
+        rw [rrace?_updateRace, hr1, Option.map_some, ite_eq_left rfl]
       have m3 := configTyped_updateRace m2 hr2 rfl rfl rfl (fun _ h => h)
         (old := (race.afterExit id exit))
         (new := { race.afterExit id exit with settled := true })
         (racePayload_settled payload1 true) (fun src h => Or.inl h)
       have m4 := configTyped_emit m3 [RunEvent.raceSettled raceId accepted]
       by_cases registering : race.registering = true
-      · rw [if_pos registering]
+      · rw [ite_eq_left registering]
         exact m4
-      · rw [if_neg registering]
+      · rw [ite_eq_right registering]
         have acceptedTyped : ExitOk w resultTy accepted := payload1.accepted accepted hacc
         have code := raceSettle_typed root (w := w) raceId
           (race.afterExit id exit).state.cleanupNeeded acceptedTyped

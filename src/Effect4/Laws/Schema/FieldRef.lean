@@ -207,8 +207,8 @@ theorem FieldRef.firstOf_set : ∀ {fs : List (String × Bool × Ty)} {t : Ty} (
       else Field.firstOf n ((m, (imageAt L u).toVal x.1) :: entriesAt L rest x.2)
     simp only [Field.firstOf]
     by_cases hm : m = n
-    · rw [if_pos hm, if_pos hm]
-    · simp only [if_neg hm]
+    · rw [ite_eq_left hm, ite_eq_left hm]
+    · simp only [ite_eq_right hm]
   | _, _, @FieldRef.there m o u rest t f, x, v, hnd, n => by
     show Field.firstOf n ((m, (fieldCarrier o (cata_ty (algAt L) u)).2.toVal x.1) ::
         entriesAt L rest (f.set x.2 v)) =
@@ -219,8 +219,8 @@ theorem FieldRef.firstOf_set : ∀ {fs : List (String × Bool × Ty)} {t : Ty} (
     simp only [Field.firstOf]
     by_cases hm : m = n
     · have hne : f.name ≠ n := fun e => hnd'.1 (hm ▸ e ▸ FieldRef.name_mem f)
-      rw [if_pos hm, if_pos hm, if_neg hne]
-    · rw [if_neg hm, if_neg hm, FieldRef.firstOf_set f x.2 v hnd'.2 n]
+      rw [ite_eq_left hm, ite_eq_left hm, ite_eq_right hne]
+    · rw [ite_eq_right hm, ite_eq_right hm, FieldRef.firstOf_set f x.2 v hnd'.2 n]
 
 /-- Two lists with distinct names and one `firstOf` at every name hold the same members. -/
 theorem mem_iff_of_firstOf {l1 l2 : List (String × Val)} (h1 : (l1.map Prod.fst).Nodup)

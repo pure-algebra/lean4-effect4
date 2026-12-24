@@ -48,8 +48,8 @@ theorem bucket_modifyBucket {E : Type} (k j : Nat) (f : List E → List E) (inde
     cases k with
     | zero =>
       cases j with
-      | zero => simp only [modifyBucket, bucket, values, if_true]
-      | succ m => simp only [modifyBucket, bucket, values, left, right, Nat.zero_ne_add_one, if_false]
+      | zero => simp only [modifyBucket, bucket, values, ite_true]
+      | succ m => simp only [modifyBucket, bucket, values, left, right, Nat.zero_ne_add_one, ite_false]
     | succ n =>
       cases j with
       | zero =>
@@ -58,17 +58,17 @@ theorem bucket_modifyBucket {E : Type} (k j : Nat) (f : List E → List E) (inde
       | succ m =>
         by_cases hn : n % 2 = 0
         · by_cases hm : m % 2 = 0
-          · simp only [modifyBucket, bucket, hn, hm, if_true, left]
+          · simp only [modifyBucket, bucket, hn, hm, ite_true, left]
             rw [ih (n / 2) (by omega)]
             have same : n / 2 = m / 2 ↔ n = m :=
               ⟨(fun half => by omega), (fun equal => congrArg (· / 2) equal)⟩
             simp only [same, Nat.succ.injEq]
           · have different : n + 1 ≠ m + 1 := by omega
-            simp only [modifyBucket, bucket, hn, hm, if_true, if_false, right, different]
+            simp only [modifyBucket, bucket, hn, hm, ite_true, ite_false, right, different]
         · by_cases hm : m % 2 = 0
           · have different : n + 1 ≠ m + 1 := by omega
-            simp only [modifyBucket, bucket, hn, hm, if_true, if_false, left, different]
-          · simp only [modifyBucket, bucket, hn, hm, if_false, right]
+            simp only [modifyBucket, bucket, hn, hm, ite_true, ite_false, left, different]
+          · simp only [modifyBucket, bucket, hn, hm, ite_false, right]
             rw [ih (n / 2) (by omega)]
             have same : n / 2 = m / 2 ↔ n = m :=
               ⟨(fun half => by omega), (fun equal => congrArg (· / 2) equal)⟩
@@ -116,11 +116,11 @@ theorem find?_filter_keep {β : Type} (p q : β → Bool) (keep : ∀ e, p e = t
   | [] => rfl
   | e :: l => by
     cases hp : p e with
-    | true => simp only [List.filter_cons, keep e hp, if_true, List.find?_cons, hp]
+    | true => simp only [List.filter_cons, keep e hp, ite_true, List.find?_cons, hp]
     | false =>
       cases hq : q e with
-      | true => simp only [List.filter_cons, hq, if_true, List.find?_cons, hp, find?_filter_keep p q keep l]
-      | false => simp only [List.filter_cons, hq, Bool.false_eq_true, if_false, List.find?_cons, hp,
+      | true => simp only [List.filter_cons, hq, ite_true, List.find?_cons, hp, find?_filter_keep p q keep l]
+      | false => simp only [List.filter_cons, hq, Bool.false_eq_true, ite_false, List.find?_cons, hp,
           find?_filter_keep p q keep l]
 
 /-- **The empty table answers nothing.** A step of the caches' laws. -/
@@ -136,10 +136,10 @@ theorem get?_insert (m : KeyMap κ α) (k j : κ) (v : α) :
   rw [Tools.Graph.Index.bucket_modifyBucket]
   by_cases hkj : k = j
   · subst hkj
-    simp only [if_true, List.find?_cons, decide_true, Option.map_some]
-  · rw [if_neg hkj]
+    simp only [ite_true, List.find?_cons, decide_true, Option.map_some]
+  · rw [ite_eq_right hkj]
     by_cases hs : slot k = slot j
-    · rw [if_pos hs, List.find?_cons]
+    · rw [ite_eq_left hs, List.find?_cons]
       have hne : decide (k = j) = false := decide_eq_false hkj
       simp only [hne]
       rw [find?_filter_keep (fun e : κ × α => decide (e.1 = j)) (fun e => !decide (e.1 = k))
@@ -147,7 +147,7 @@ theorem get?_insert (m : KeyMap κ α) (k j : κ) (v : α) :
           have h1 : e.1 = j := of_decide_eq_true he
           have h2 : decide (e.1 = k) = false := decide_eq_false (fun h => hkj (h.symm.trans h1))
           rw [h2]; rfl)]
-    · rw [if_neg hs]
+    · rw [ite_eq_right hs]
 
 /-- **A lookup after an erase** answers nothing at the erased key, and the old answer at every
 other key. A tool law; its consumer is the retained picture's law. Placement: concept
@@ -158,17 +158,17 @@ theorem get?_erase (m : KeyMap κ α) (k j : κ) :
   rw [Tools.Graph.Index.bucket_modifyBucket]
   by_cases hkj : k = j
   · subst hkj
-    simp only [if_true]
+    simp only [ite_true]
     rw [find?_none_of_filter]
-  · rw [if_neg hkj]
+  · rw [ite_eq_right hkj]
     by_cases hs : slot k = slot j
-    · rw [if_pos hs]
+    · rw [ite_eq_left hs]
       rw [find?_filter_keep (fun e : κ × α => decide (e.1 = j)) (fun e => !decide (e.1 = k))
         (fun e he => by
           have h1 : e.1 = j := of_decide_eq_true he
           have h2 : decide (e.1 = k) = false := decide_eq_false (fun h => hkj (h.symm.trans h1))
           rw [h2]; rfl)]
-    · rw [if_neg hs]
+    · rw [ite_eq_right hs]
 where
   /-- A filter that drops every entry at a key leaves no entry at that key to find. -/
   find?_none_of_filter : ∀ (l : List (κ × α)),
@@ -176,10 +176,10 @@ where
     | [] => rfl
     | e :: l => by
       by_cases he : e.1 = k
-      · simp only [List.filter_cons, he, decide_true, Bool.not_true, Bool.false_eq_true, if_false]
+      · simp only [List.filter_cons, he, decide_true, Bool.not_true, Bool.false_eq_true, ite_false]
         exact find?_none_of_filter l
       · have hd : decide (e.1 = k) = false := decide_eq_false he
-        simp only [List.filter_cons, hd, Bool.not_false, if_true, List.find?_cons]
+        simp only [List.filter_cons, hd, Bool.not_false, ite_true, List.find?_cons]
         exact find?_none_of_filter l
 
 /-- A lookup with a default after an insert. A step of the retained picture's law. -/
@@ -188,9 +188,9 @@ theorem getD_insert (m : KeyMap κ α) (k j : κ) (v d : α) :
   unfold getD
   rw [get?_insert]
   by_cases h : k = j
-  · rw [if_pos h, if_pos h]
+  · rw [ite_eq_left h, ite_eq_left h]
     rfl
-  · rw [if_neg h, if_neg h]
+  · rw [ite_eq_right h, ite_eq_right h]
 
 /-- Whether a key has a value, after an insert. A step of the retained picture's law. -/
 theorem contains_insert (m : KeyMap κ α) (k j : κ) (v : α) :
@@ -198,9 +198,9 @@ theorem contains_insert (m : KeyMap κ α) (k j : κ) (v : α) :
   unfold contains
   rw [get?_insert]
   by_cases h : k = j
-  · rw [if_pos h, decide_eq_true h]
+  · rw [ite_eq_left h, decide_eq_true h]
     rfl
-  · rw [if_neg h, decide_eq_false h]
+  · rw [ite_eq_right h, decide_eq_false h]
     rfl
 
 /-- Index a list by its first occurrence at each key. -/
@@ -216,8 +216,8 @@ theorem get?_firstBy (key : α → κ) (xs : List α) (k : κ) :
   | cons a xs ih =>
     simp only [firstBy, List.foldr_cons, get?_insert, List.find?_cons]
     by_cases h : key a = k
-    · simp only [h, if_true, decide_true]
-    · simp only [h, if_false, decide_false]
+    · simp only [h, ite_true, decide_true]
+    · simp only [h, ite_false, decide_false]
       exact ih
 
 end KeyMap

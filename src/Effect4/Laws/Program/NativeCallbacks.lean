@@ -136,8 +136,12 @@ theorem suspend_at (root : NativeEff) (fragment : Fragment root) (thunk : EffThu
   case case2 p n fuel body found =>
     intro owned
     exact resolve_child_at root fragment p 0 (next_of_at root p _ 0 0 found owned (by rfl))
+  case case3 found first bound answer =>
+    intro owned
+    obtain ⟨value, _, chosen⟩ := Option.bind_eq_some_iff.mp answer
+    exact select_arg_at root fragment _ _ _ _ _ value first bound found owned chosen
   all_goals intro owned
   all_goals aesop (add norm simp [CodeAt, ThunkAt, NameAt, StoreThunkAt, FinAt,
-    badShape_at, directHead, progOf_at]) (add safe apply [(compile_at root fragment), (select_arg_at root fragment)]) (add safe forward [Fragment.at])
+    badShape_at, directHead, progOf_at]) (add safe apply [(compile_at root fragment)]) (add safe forward [Fragment.at])
 
 end Effect4.Program.SourceScope

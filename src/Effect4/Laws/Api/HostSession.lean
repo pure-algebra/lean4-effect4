@@ -101,10 +101,10 @@ theorem readReply_store_other (slots : List ReplySlot) (reply : Reply) (key : Ke
       storeReply rest reply) key = readReply (slot :: rest) key
     by_cases ha : slot.key = reply.key
     · have hk : slot.key ≠ key := fun hk => h (hk.symm.trans ha)
-      rw [if_pos ha]
-      simp only [readReply, hk, if_false, ih]
-    · rw [if_neg ha]
-      by_cases hk : slot.key = key <;> simp only [readReply, hk, if_true, if_false, ih]
+      rw [ite_eq_left ha]
+      simp only [readReply, hk, ite_false, ih]
+    · rw [ite_eq_right ha]
+      by_cases hk : slot.key = key <;> simp only [readReply, hk, ite_true, ite_false, ih]
 
 @[simp] theorem storeReply_keys (slots : List ReplySlot) (reply : Reply) (key : Key) :
     (storeReply slots reply).any (fun slot => slot.key == key) =
@@ -175,10 +175,10 @@ theorem readReply_store_self (slots : List ReplySlot) (reply : Reply)
     change readReply ((if slot.key = reply.key then { slot with reply := some reply } else slot) ::
       storeReply rest reply) reply.key = some reply
     by_cases h : slot.key = reply.key
-    · rw [if_pos h]
-      simp only [readReply, h, if_true]
-    · rw [if_neg h]
-      simp only [readReply, h, if_false]
+    · rw [ite_eq_left h]
+      simp only [readReply, h, ite_true]
+    · rw [ite_eq_right h]
+      simp only [readReply, h, ite_false]
       apply ih
       simpa [List.any_cons, h] using present
 
@@ -288,8 +288,8 @@ theorem external_prepared_answer_typedIn (program : NativeEff) (app : SigApp)
     | cons row rest => rfl
   refine ⟨i, request, row, result, hreq, hrow, ?_, ?_⟩ <;>
     rcases externalValue_agree hv with h0 | ⟨h0, rfl, rfl⟩ <;>
-    simp only [Machine.prepareAsyncAnswer, hs, Option.isSome_none, Bool.false_eq_true, if_false,
-      hf, hp, if_true, interpOf, prepareExternalAnswer, hne, hc, hrow, h0] <;>
+    simp only [Machine.prepareAsyncAnswer, hs, Option.isSome_none, Bool.false_eq_true, ite_false,
+      hf, hp, ite_true, interpOf, prepareExternalAnswer, hne, hc, hrow, h0] <;>
     first | rfl | exact ht
 
 /-- The selected association, parked row and actual successful preparation, with value
@@ -516,7 +516,7 @@ theorem applyReply_funded_applied {program : Api.Program} {app : SigApp}
           · rename_i allowed
             split at h
             · rename_i removed
-              rw [if_neg allowed, if_pos removed]
+              rw [ite_eq_right allowed, ite_eq_left removed]
               rfl
             · cases h
 

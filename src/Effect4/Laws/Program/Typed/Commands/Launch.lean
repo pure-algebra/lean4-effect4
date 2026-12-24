@@ -78,12 +78,12 @@ variable {w : World} {n : FiberId} {ty : EffTy}
 theorem addFiber_Γ_other {id : FiberId} (ne : n ≠ id) : (w.addFiber n ty).Γ id = w.Γ id := by
   show tableInsert w.Γ n ty id = w.Γ id
   unfold tableInsert
-  rw [if_neg (fun h => ne h.symm)]
+  rw [ite_eq_right (fun h => ne h.symm)]
 
 theorem addFiber_Γ_self : (w.addFiber n ty).Γ n = some ty := by
   show tableInsert w.Γ n ty n = some ty
   unfold tableInsert
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
 
 theorem addFiber_extends (fresh : w.Γ n = none) {id : FiberId} {t : EffTy}
     (h : w.Γ id = some t) : (w.addFiber n ty).Γ id = some t := by
@@ -396,7 +396,7 @@ theorem race?_launched {m : RState} {raceId : Nat} {race new : RRace}
     (e₁ e₂ : List (RunEvent EffName EffThunk Val Err Defect FiberId Ann Ctx RProgram Unit)) :
     (((m.emit e₁).updateRace new).emit e₂).race? raceId = some new := by
   show (m.updateRace new).race? raceId = some new
-  rw [rrace?_updateRace, hr, Option.map_some, if_pos hid.symm]
+  rw [rrace?_updateRace, hr, Option.map_some, ite_eq_left hid.symm]
 
 end Step
 

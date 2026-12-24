@@ -100,14 +100,14 @@ theorem termCore_enterUninterruptible_true {fr : RSaved} (h : fr.interruptible =
     termCore.enterUninterruptible fr =
       { fr with interruptible := false, stack := .restoreMask true :: fr.stack } := by
   show (if fr.interruptible then _ else fr) = _
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 /-- The term's mask entry on a masked frame is the identity. A step of `clause_closeScope`;
 consumer: that clause. -/
 theorem termCore_enterUninterruptible_false {fr : RSaved} (h : fr.interruptible = false) :
     termCore.enterUninterruptible fr = fr := by
   show (if fr.interruptible then _ else fr) = fr
-  rw [if_neg (by rw [h]; exact Bool.false_ne_true)]
+  rw [ite_eq_right (by rw [h]; exact Bool.false_ne_true)]
 
 abbrev RState := RunMachine EffName EffThunk Val Err Defect FiberId Ann Ctx Stores RProgram RSaved Unit
 abbrev RFiber := RunFiber EffName EffThunk Val Err Defect FiberId Ann Ctx RProgram RSaved

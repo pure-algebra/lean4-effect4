@@ -141,7 +141,7 @@ def handleOf (k : HandleKind) : Image Nat where
   ofVal := ofHandle k
   ofVal_toVal n := by
     show (if k.byte = k.byte then some n else none) = some n
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
   ofVal_exact := by
     intro v n h
     unfold ofHandle at h

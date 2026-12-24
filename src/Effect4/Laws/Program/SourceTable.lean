@@ -211,7 +211,7 @@ theorem Sketch.sourceCheck_toOption (s : Sketch) (app : SigApp) :
     rw [hwf]
     rfl
   | none =>
-    rw [if_pos ((Eff.firstRefFault_eq_none s.program).mp hf)]
+    rw [ite_eq_left ((Eff.firstRefFault_eq_none s.program).mp hf)]
     rfl
 
 /-- A check through the references that succeeds has no ill-formed reference, and the
@@ -1054,11 +1054,11 @@ theorem feed_keepExact_ok {o : Oracle} {s : SourceSession} {e : Edit}
                 exact hty
               refine ⟨old, c, key, focus, hat, hedit, hfocus, hkey, by rw [hres, hty'], ?_, ?_⟩
               · intro hagree
-                rw [if_pos hagree, Checked.pure_value] at h
+                rw [ite_eq_left hagree, Checked.pure_value] at h
                 cases h
                 rfl
               · intro hagree
-                rw [if_neg (by rw [hagree]; exact Bool.false_ne_true)] at h
+                rw [ite_eq_right (by rw [hagree]; exact Bool.false_ne_true)] at h
                 exact h
   · cases h
 
@@ -1712,7 +1712,7 @@ theorem draft_reference_spliced {s : SourceSession} {c : Sketch} {e e' : Edit}
       obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := hallow
       exact ⟨h1, h2, h3, h4, h5, h6⟩
     simp only [EditSession.open, EditSession.feed, homitX, Sketch.annotate_eq_table, hroot, hatT]
-    rw [if_pos hcond, run_placed, Annotate.check_eq]
+    rw [ite_eq_left hcond, run_placed, Annotate.check_eq]
     simp only [Sketch.hole, tableAt_perform, List.map_cons, List.map_nil]
 
 /-- **A draft from a coherent session whose sketch and candidate hold no ill-formed reference is

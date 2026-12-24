@@ -89,7 +89,7 @@ theorem memoize_intro (root : NativeEff) (q : Point) (m : MemoMapId) (scope : Na
     have hne := Val.memoHit?_none hhit
     by_cases hu : v = Val.unit
     · subst hu
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       show CodeMeans root (Program.contAOf root (.memoize q m scope) Val.unit) _
       rw [contAOf_memoize_unit]
       dsimp only
@@ -129,7 +129,7 @@ theorem memoize_intro (root : NativeEff) (q : Point) (m : MemoMapId) (scope : Na
         rw [contAOf_buildIntoLayerScope_other root q m scope w (Val.scope?_none hls)]
         simp only [prepareR_pure]
         exact codeMeans_badShape root
-    · rw [if_neg hu]
+    · rw [ite_eq_right hu]
       show CodeMeans root (Program.contAOf root (.memoize q m scope) v) _
       rw [contAOf_memoize_other root q m scope v hne hu]
       simp only [prepareR_pure]

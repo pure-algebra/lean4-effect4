@@ -1,5 +1,7 @@
 module
 
+public import Effect4.Data.Equality
+
 /-! Capacity-one, replay-zero PubSub bookkeeping with natural messages.
 Latest source: `vendor/effect-4.0.1/src/PubSub.ts`, BoundedPubSubSingle, 2539–2680.
 Logical names represent model registrations, without a runtime identity encoding.

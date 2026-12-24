@@ -64,7 +64,7 @@ theorem mem_serviceMethods {s : String} {defs : List DefDecl} {x : String × Nat
     rw [hd]
     dsimp only
     rw [hrole]
-    exact if_pos rfl
+    exact ite_eq_left rfl
 
 /-- A service of a block is a definition with the role of its initial program. -/
 theorem mem_servicesOf {defs : List DefDecl} {sv : Service} :
@@ -99,7 +99,7 @@ theorem index_eq_of_name {defs : List DefDecl} (nodup : (defs.map (·.name)).Nod
   obtain ⟨hj', rfl⟩ := List.getElem?_eq_some_iff.mp hj
   have hil : i < (defs.map (·.name)).length := by rw [List.length_map]; exact hi'
   have hjl : j < (defs.map (·.name)).length := by rw [List.length_map]; exact hj'
-  exact (List.getElem_inj (h₀ := hil) (h₁ := hjl) nodup).mp
+  exact (nodup.getElem_inj (hi := hil) (hj := hjl)).mp
     (by rw [List.getElem_map, List.getElem_map]; exact hname)
 
 /-! ## The method spelling
@@ -157,7 +157,7 @@ theorem methodName_methodKey {m : String} (h : methodAdmitted m = true) :
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [List.find?_eq_none.mpr fun x hx => by rw [decide_eq_false (hfree x hx)]; exact Bool.false_ne_true]
     rcases hform with hplain | hhaz
-    · rw [if_pos hplain]
+    · rw [ite_eq_left hplain]
     · rw [hc] at hhaz
       cases hhaz
 
@@ -169,7 +169,7 @@ theorem methodKey_of_methodName {k m : String} (h : methodName k = some m) : k =
     rw [hf] at h
     cases h
     unfold methodKey
-    rw [List.contains_iff_mem.mpr (List.mem_of_find?_eq_some hf), if_pos rfl]
+    rw [List.contains_iff_mem.mpr (List.mem_of_find?_eq_some hf), ite_eq_left rfl]
     have hp := List.find?_some hf
     exact (of_decide_eq_true hp).symm
   | none =>
@@ -394,7 +394,7 @@ theorem printService_ok {sig : Signature Op} {defs : List DefDecl} {sv : Service
     · show (if decide ((({ name := Var.name 0 } : TypeScript.Parameter)) = { name := Var.name 0 })
         then (closures.mapM readServiceMethod).map (fun methods => (sv.name, init.name, methods))
         else none) = _
-      rw [decide_eq_true rfl, if_pos rfl, readServiceMethods_ok hadm hclosures]
+      rw [decide_eq_true rfl, ite_eq_left rfl, readServiceMethods_ok hadm hclosures]
       simp only [serviceInfo, hinit, Option.map_some, Option.getD_some]
 
 /-! ## What a block whose services print satisfies -/
@@ -407,10 +407,10 @@ theorem nodup_of_repeatOf : ∀ {names : List String}, repeatOf names = none →
     simp only [repeatOf] at h
     cases hc : rest.contains n with
     | true =>
-      rw [hc, if_pos rfl] at h
+      rw [hc, ite_eq_left rfl] at h
       cases h
     | false =>
-      rw [hc, if_neg Bool.false_ne_true] at h
+      rw [hc, ite_eq_right Bool.false_ne_true] at h
       exact List.nodup_cons.mpr
         ⟨fun hm => Bool.false_ne_true (hc.symm.trans (List.contains_iff_mem.mpr hm)),
           nodup_of_repeatOf h⟩
@@ -442,10 +442,10 @@ theorem strayMethod_of_strayOf {names : List String} :
       dsimp only at h
       cases hc : names.contains s with
       | false =>
-        rw [hc, if_neg Bool.false_ne_true] at h
+        rw [hc, ite_eq_right Bool.false_ne_true] at h
         cases h
       | true =>
-        rw [hc, if_pos rfl] at h
+        rw [hc, ite_eq_left rfl] at h
         rcases List.mem_cons.mp he with heq | he
         · rw [heq]
           simp only [strayMethod, hr, hc, Bool.not_true]
@@ -468,7 +468,7 @@ theorem serviceFault_none {defs : List DefDecl} (h : serviceFault defs = none) :
       · rename_i hstray
         refine ⟨fun hne => ?_, strayMethod_of_strayOf hstray, h⟩
         dsimp only at hnames
-        rw [hne, if_neg Bool.false_ne_true] at hnames
+        rw [hne, ite_eq_right Bool.false_ne_true] at hnames
         exact nodup_of_repeatOf hnames
 
 /-- A service that prints has a name and a layer name that carry no layer path. -/

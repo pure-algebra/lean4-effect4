@@ -107,7 +107,7 @@ instance instCanonicalRef {α : Type} [Content α] : Canonical (Ref α) where
   ofVal_toVal r := by
     show (if (Content.kind α).byte = (Content.kind α).byte then
       (Digest.ofBytes? r.digest.bytes).map Ref.mk else none) = some r
-    rw [if_pos rfl, Digest.ofBytes?_bytes, Option.map_some]
+    rw [ite_eq_left rfl, Digest.ofBytes?_bytes, Option.map_some]
   ofVal_exact := by
     intro v r h
     cases v
@@ -211,7 +211,7 @@ theorem decode_encode (n : Node) (h : n.payload.WF) (hv : n.version = 0) :
   have hd : (spec.bytes ++ Val.encode p).drop 32 = Val.encode p := List.drop_left' spec.length_eq
   show decode (0 :: k.byte :: (spec.bytes ++ Val.encode p)) = some ⟨0, k, spec, p⟩
   simp only [decode, ht, hd, Kind.ofByte?_byte, Digest.ofBytes?_bytes, Val.decode_encode p h,
-    if_true]
+    ite_true]
 
 /-- Image exactness: whatever reads was those node bytes, with a well-formed payload and
 version `0`. The spec's length is carried by `Digest`. -/
@@ -312,11 +312,11 @@ def checkedEdges (n : Node) : List AnyRef := if n.IsGenesis then n.refsOf else n
 
 theorem checkedEdges_of_genesis {n : Node} (h : n.IsGenesis) : n.checkedEdges = n.refsOf := by
   unfold checkedEdges
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 theorem checkedEdges_of_not_genesis {n : Node} (h : ¬ n.IsGenesis) : n.checkedEdges = n.edges := by
   unfold checkedEdges
-  rw [if_neg h]
+  rw [ite_eq_right h]
 
 /-- Every reference is among the checked edges, genesis or not. -/
 theorem mem_checkedEdges_of_mem_refsOf {n : Node} {e : AnyRef} (h : e ∈ n.refsOf) :
@@ -384,7 +384,7 @@ theorem metaSchema_accepts : (shape Document).accepts (toVal metaSchema) = true 
 /-- The meta-schema's schema node is the genesis. -/
 theorem schemaNode_metaSchema : schemaNode metaSchema = genesisNode := by
   unfold schemaNode genesisNode
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
 
 /-- The spec of `Document` is the genesis's address: `(shape Document).document` is the
 meta-schema by definition. -/
@@ -395,7 +395,7 @@ theorem specOf_document : specOf Document = genesisAddress := by
 /-- When `Document` files as `schema`, the meta-schema's node is the genesis. -/
 theorem nodeOf_metaSchema (hk : Content.kind Document = .schema) : nodeOf metaSchema = genesisNode := by
   unfold nodeOf genesisNode specFor
-  rw [if_pos ⟨hk, rfl⟩, hk]
+  rw [ite_eq_left ⟨hk, rfl⟩, hk]
 
 /-- When `Document` files as `schema`, every document's node is its schema node: the genesis for
 the meta-schema, the genesis's address as spec otherwise. -/
@@ -404,8 +404,8 @@ theorem nodeOf_document (hk : Content.kind Document = .schema) (d : Document) :
   unfold nodeOf schemaNode specFor
   rw [specOf_document]
   by_cases h : toVal d = toVal metaSchema
-  · rw [if_pos ⟨hk, h⟩, if_pos h, hk]
-  · rw [if_neg (fun hh => h hh.2), if_neg h, hk]
+  · rw [ite_eq_left ⟨hk, h⟩, ite_eq_left h, hk]
+  · rw [ite_eq_right (fun hh => h hh.2), ite_eq_right h, hk]
 
 /-! The lattice, proved once over `Content`. -/
 

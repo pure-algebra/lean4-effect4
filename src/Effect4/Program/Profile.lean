@@ -381,10 +381,10 @@ theorem deterministic : DeterministicHostSpec spec where
 /-! The three facts the settlement asks a scalar row to show. -/
 
 theorem outcome_in_profile (n : Nat) (h : profile.admitsNat n = true) :
-    outcome? waitRow (.nat n) () = some (.ofExit (.success (.nat n))) := if_pos h
+    outcome? waitRow (.nat n) () = some (.ofExit (.success (.nat n))) := ite_eq_left h
 
 theorem outcome_out_of_profile (n : Nat) (h : ¬ profile.admitsNat n = true) :
-    outcome? waitRow (.nat n) () = none := if_neg h
+    outcome? waitRow (.nat n) () = none := ite_eq_right h
 
 /-- A request inside the bound is answered by echoing it. -/
 theorem in_profile (n : Nat) (h : profile.admitsNat n = true) :

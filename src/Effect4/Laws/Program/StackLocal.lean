@@ -179,10 +179,10 @@ theorem withFiber_under (interp : NInterp) (m : NativeMachine) (f : NFiber) (yie
   | interruptScoped target =>
     rcases Decidable.em (target = f.id) with same | other
     · have same' : target = (fiberUnder f below).id := same
-      simp only [evaluatePrim.withFiber, if_pos same', if_pos same]
+      simp only [evaluatePrim.withFiber, ite_eq_left same', ite_eq_left same]
       rfl
     · have other' : ¬target = (fiberUnder f below).id := other
-      simp only [evaluatePrim.withFiber, if_neg other', if_neg other]
+      simp only [evaluatePrim.withFiber, ite_eq_right other', ite_eq_right other]
       rfl
   | interruptAll targets interruptor => rfl
   | awaitAll targets =>
@@ -430,11 +430,11 @@ theorem injectYield_under (m : NativeMachine) (f : NFiber) (yielding : Bool) (be
   rcases Decidable.em ((!yielding && !f.preventYield && yieldVerdict f) = true) with inject | quiet
   · have inject' : (!yielding && !(fiberUnder f below).preventYield &&
         yieldVerdict (fiberUnder f below)) = true := inject
-    rw [if_pos inject', if_pos inject]
+    rw [ite_eq_left inject', ite_eq_left inject]
     rfl
   · have quiet' : ¬(!yielding && !(fiberUnder f below).preventYield &&
         yieldVerdict (fiberUnder f below)) = true := quiet
-    rw [if_neg quiet', if_neg quiet]
+    rw [ite_eq_right quiet', ite_eq_right quiet]
     rfl
 
 /-- **One iteration of the native loop that goes on is the same over more frames**: the frame rule

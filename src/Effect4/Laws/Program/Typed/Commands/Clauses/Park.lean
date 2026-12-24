@@ -25,18 +25,18 @@ variable {w : World} {n : FiberId} {tok : Nat} {ty : EffTy}
 
 theorem addToken_Θ_self : (w.addToken n tok ty).Θ n tok = some ty := by
   show (if n = n then tableInsert (w.Θ n) tok ty else w.Θ n) tok = some ty
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
   unfold tableInsert
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
 
 theorem addToken_Θ_other {id : FiberId} {t : Nat} (ne : (id, t) ≠ (n, tok)) :
     (w.addToken n tok ty).Θ id t = w.Θ id t := by
   show (if id = n then tableInsert (w.Θ id) tok ty else w.Θ id) t = w.Θ id t
   by_cases hid : id = n
-  · rw [if_pos hid]
+  · rw [ite_eq_left hid]
     unfold tableInsert
-    rw [if_neg (fun ht => ne (by rw [hid, ht]))]
-  · rw [if_neg hid]
+    rw [ite_eq_right (fun ht => ne (by rw [hid, ht]))]
+  · rw [ite_eq_right hid]
 
 theorem addToken_leHost (fresh : w.Θ n tok = none) : w.leHost (w.addToken n tok ty) :=
   ⟨(park_extension w n tok ty fresh).1, fun _ _ h => h⟩
@@ -1288,11 +1288,11 @@ theorem Evaluating.countdown_parks {root : ProgramSource} {rootTy : EffTy} {w : 
         rw [rfiber?_update, lookD, Option.map_some]
         dsimp only
         by_cases same : gD.id = t.id
-        · rw [if_pos same]
+        · rw [ite_eq_left same]
           have eq : t = gD := rfiber?_same lookD htM same.symm
           subst t
           exact trivial
-        · rw [if_neg same]
+        · rw [ite_eq_right same]
           exact trivial)
     refine configTyped_observe_congr (M := Md) (M' := (countdownMachine m target f.id).update gD) ?_ rfl rfl rfl rfl rfl rfl target _ added
     change (m.update gD).fibers = ((m.update f).update gD).fibers
@@ -1322,13 +1322,13 @@ theorem Evaluating.countdown_parks {root : ProgramSource} {rootTy : EffTy} {w : 
         rw [rfiber?_update, lookP, Option.map_some]
         dsimp only
         by_cases same : gP.id = t.id
-        · rw [if_pos same]
+        · rw [ite_eq_left same]
           have eq : t = gP := rfiber?_same lookP htM same.symm
           subst t
           change (match gP.pending.find? (fun q => q.token = tok) with | none => True | some _ => _)
           rw [found]
           exact ⟨visited, cols, tt, newPayload⟩
-        · rw [if_neg same]
+        · rw [ite_eq_right same]
           change (match gP.pending.find? (fun q => q.token = tok) with | none => True | some _ => _)
           rw [found]
           exact ⟨visited, cols, tt, newPayload⟩)

@@ -317,7 +317,7 @@ def Prepared.sample (prepared : Prepared) (t : Nat) : Laid :=
 
 /-- The production endpoint is exact, independently of metadata validity or rest hypotheses. -/
 theorem Prepared.sample_end (prepared : Prepared) : prepared.sample 1000 = prepared.target := by
-  simp only [Prepared.sample, Nat.le_refl, if_true]
+  simp only [Prepared.sample, Nat.le_refl, ite_true]
 
 end GraphMotion
 end Tools.View

@@ -13,7 +13,7 @@ val list_map_tr_loop_at_store_canonical_image_at_store_row_image_at_store_progra
   Eff_types.ServiceKey.t list -> Eff_types.Val.t list -> Eff_types.Val.t list
 val store_program_gen_service_key_c_of_val :
   Eff_types.Val.t -> Eff_types.ServiceKey.t option
-val inst_decidable_lt_service_key__aux_1 :
+val inst_decidable_lt_service_key :
   Eff_types.ServiceKey.t -> Eff_types.ServiceKey.t -> bool
 val list_inst_decidable_pairwise : ('a -> 'a -> bool) -> 'a list -> bool
 val store_image_equiv : 'a image -> ('a -> 'b) -> ('b -> 'a) -> 'b image
@@ -43,6 +43,8 @@ val store_program_gen_eff_c_to_val_eff :
 val run_kit_program_to_val :
   Eff_types.NativeOp.t Eff_types.Eff.t -> Eff_types.Val.t
 val store_program_gen_ty_c_raw_ty : Eff_types.Val.t -> Eff_types.Ty.t option
+val inst_beq_of_decidable_eq__red_arg__lam_0 :
+  ('a -> 'b -> bool) -> 'a -> 'b -> bool
 val inst_decidable_eq_list : ('a -> 'b -> bool) -> 'a list -> 'b list -> bool
 val store_val__beq : Eff_types.Val.t -> Eff_types.Val.t -> bool
 val store_guarded :

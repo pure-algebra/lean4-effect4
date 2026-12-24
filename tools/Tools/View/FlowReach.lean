@@ -95,7 +95,7 @@ theorem outgoing_exact (n : Nat) (es : List Edge) (source target : Fin n) :
     apply List.mem_filterMap.mpr
     refine ⟨e, inEdges, ?_⟩
     have bound : e.to < n := arrives ▸ target.isLt
-    simp only [childOf, if_pos leaves, dif_pos bound]
+    simp only [childOf, ite_eq_left leaves, dite_eq_left bound]
     exact congrArg some (Fin.ext arrives)
 
 /-- A path of the reach graph is a `Reach` path of the flow. A step of

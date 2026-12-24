@@ -292,14 +292,14 @@ theorem scopeAdd_typed {w : World} {scope : Nat} {fin : FinName} (hlive : ScopeL
     · exact Or.inr hex
   · simp only [seqR]
     rcases hv with hunit | hexit
-    · rw [fits_unit_inv hunit, if_pos rfl]
+    · rw [fits_unit_inv hunit, ite_eq_left rfl]
       exact .pure (strongExit_success w' _ _ trivial)
     · obtain ⟨ex, hexv⟩ := exitOfVal_of_fits hexit
       have hne : v ≠ Val.unit := by
         intro h
         subst h
         exact nomatch hexv
-      rw [if_neg hne, hexv]
+      rw [ite_eq_right hne, hexv]
       exact seqGuard_typed root (mid := ⟨.unknown, .never, Env.Requirement.empty⟩)
         (finalizerTyped_of_admitted root w fin hadm w' o ex (fitsExit_of_exitOfVal hexit hexv))
         (Bounds.subN_never _) (fun w'' _ _ _ => .pure (strongExit_success w'' _ _ trivial))
@@ -382,7 +382,7 @@ theorem memoize_typed {w : World} {available : Env.Requirement} {q : Point} {m :
     · -- a miss: the entry built at the layer's columns, the construction into its scope
       rw [fits_unit_inv hunit]
       show AmbientProg root w2 available _ (if Val.unit = Val.unit then _ else _)
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       refine ambient_seqGuard (mid := EffTy.pure Ty.scope) ?_ (Bounds.subN_never _)
         (fun w3 o3 u hu => ?_)
       · exact ambient_store (op := .memoBuild q.layerKey m) (.contextOf lt.out, lt.error)
@@ -819,7 +819,7 @@ theorem mergeContexts_exit {w : World} {xs : List Val} {cols : List (Env.Require
         obtain ⟨cs, hcs⟩ := contextsOfList_some xs each hany
         rw [hc] at hcs
         cases hcs
-    simp only [hfailed, if_true]
+    simp only [hfailed, ite_true]
     have hreasons := reasonsOfList_fit xs uniform
     refine ⟨_, rfl, (fitsExit_failure_iff w T _).mpr ⟨fun r hr => ?_, fun r hr => (hreasons r hr).2⟩,
       fun r hr => (hreasons r hr).2⟩

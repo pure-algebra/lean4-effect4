@@ -107,21 +107,21 @@ theorem fiber?_update (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (g : 
       fun x => if x.id = g.id then g else x) = fun x => decide (x.id = id) := by
     funext x
     by_cases hx : x.id = g.id
-    · rw [Function.comp_apply, if_pos hx, hx]
-    · rw [Function.comp_apply, if_neg hx]
+    · rw [Function.comp_apply, ite_eq_left hx, hx]
+    · rw [Function.comp_apply, ite_eq_right hx]
   rw [hp]
 
 /-- The id of a fiber the machine holds finds its replacement. -/
 theorem fiber?_update_self (hf : m.fiber? id = some f) (g : RunFiber ν σ β ε δ ι α χ κ φ)
     (hid : g.id = id) : (m.update g).fiber? id = some g := by
-  rw [fiber?_update, hf, Option.map_some, if_pos ((id_of_fiber? hf).trans hid.symm)]
+  rw [fiber?_update, hf, Option.map_some, ite_eq_left ((id_of_fiber? hf).trans hid.symm)]
 
 /-- A lookup at another id is untouched by replacing a fiber. -/
 theorem fiber?_update_other (hne : id ≠ g.id) : (m.update g).fiber? id = m.fiber? id := by
   rw [fiber?_update]
   cases h : m.fiber? id with
   | none => rfl
-  | some x => rw [Option.map_some, id_of_fiber? h, if_neg hne]
+  | some x => rw [Option.map_some, id_of_fiber? h, ite_eq_right hne]
 
 /-- `update_keeps_ids`, as the equation a rewrite reads. -/
 theorem update_ids (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (g : RunFiber ν σ β ε δ ι α χ κ φ) :
@@ -131,9 +131,9 @@ theorem update_ids (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (g : Run
 theorem mem_update (hx : f ∈ (m.update g).fibers) : f = g ∨ (f ∈ m.fibers ∧ f.id ≠ g.id) := by
   obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
   by_cases h : y.id = g.id
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     exact Or.inl rfl
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     exact Or.inr ⟨hy, h⟩
 
 end table

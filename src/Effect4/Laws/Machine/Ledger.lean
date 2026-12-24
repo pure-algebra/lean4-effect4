@@ -125,7 +125,7 @@ theorem update_absent (m : RunMachine ν σ β ε δ ι α χ St) (next : RunFib
     calc
       _ = m.fibers.map id := List.map_congr_left fun g member => by
         have no := List.find?_eq_none.mp missing g member
-        exact if_neg (fun equal => no (decide_eq_true equal))
+        exact ite_eq_right (fun equal => no (decide_eq_true equal))
       _ = m.fibers := List.map_id _
   simp only [RunMachine.update, unchanged]
 

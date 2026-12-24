@@ -1387,7 +1387,7 @@ private theorem admittedTapeHost_cons (table : RowTable) {types : TyDecls} (i : 
   show (if _ : i < table.length then
       (if externalAdmits ⟨table, [], types⟩ i (.ofExit ex) [] then some (ex, rest) else none)
     else none) = some (ex, rest)
-  rw [dif_pos hi, if_pos hadm]
+  rw [dite_eq_left hi, ite_eq_left hadm]
 
 /-- A machine satisfying `MachineInv` that has a live `requestOf` is in `FiberMode.active` and
 `ActiveSub.parkedCall` on the root fiber.
@@ -1475,7 +1475,7 @@ private theorem update_one {m : NativeMachine} {f f' : NRunFiber}
     (hm : m.fibers = [f]) (hid : f'.id = f.id) :
     (m.update f').fibers = [f'] := by
   unfold RunMachine.update
-  rw [hm, List.map_cons, List.map_nil, hid, if_pos rfl]
+  rw [hm, List.map_cons, List.map_nil, hid, ite_eq_left rfl]
 
 private theorem CallParkBound.of_notParked {m : NativeMachine} {f : NRunFiber}
     (hm : m.fibers = [f]) (hp : f.parked = .notParked) {P : Nat → Prop} :
@@ -1693,16 +1693,16 @@ private theorem lift_interrupt {root : NativeEff} {table : RowTable} {types : Ty
     unfold r
     rw [hform]
     by_cases hex : t.exit.isSome = true
-    · rw [if_pos hex]
+    · rw [ite_eq_left hex]
       exact hmode
-    · rw [if_neg hex]
+    · rw [ite_eq_right hex]
       have hexit_none : t.exit = none := Option.not_isSome_iff_eq_none.mp hex
       by_cases hrun : t.running = true
       · have hp := hmode.notParked_of_running hrun
         split <;> exact .halted hp (Or.inr hrun)
       · have hrun_false : t.running = false := Bool.eq_false_iff.mpr hrun
         obtain ⟨hintr, hdef, hK₀⟩ := hmode.not_contAll_of_unhalted hexit_none hrun_false
-        rw [if_pos hintr, if_neg hrun]
+        rw [ite_eq_left hintr, ite_eq_right hrun]
         exact .interrupted _ _ t.frame.stack hexit_none hintr rfl hdef hK₀ .plain
           (fun tok h => by cases h)
   unfold Lift.interruptEdit
@@ -1785,7 +1785,7 @@ private theorem lift_answer {root : NativeEff} {table : RowTable} {types : TyDec
     dsimp only
     rw [hp]
     dsimp only
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
   rw [hdrive]
   dsimp only
   have hup := update_one (f' := f') hmf rfl
@@ -1901,9 +1901,9 @@ private theorem driveStep_passive {root : NativeEff} {table : RowTable} {types :
     | some f =>
       dsimp only
       by_cases hcond : (f.exit.isSome || f.running || f.parked != Parked.notParked) = true
-      · rw [if_pos hcond]
+      · rw [ite_eq_left hcond]
         exact ⟨hj, .passive rest hrest hcall_rest, ho⟩
-      · rw [if_neg hcond]
+      · rw [ite_eq_right hcond]
         have hcond_f : (f.exit.isSome || f.running || f.parked != Parked.notParked) = false :=
           Bool.eq_false_iff.mpr hcond
         simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hcond_f
@@ -1944,7 +1944,7 @@ private theorem driveStep_passive {root : NativeEff} {table : RowTable} {types :
       | withGuard parkedToken =>
         dsimp only
         by_cases heq : parkedToken = tok
-        · rw [if_pos heq]
+        · rw [ite_eq_left heq]
           subst heq
           obtain ⟨g, hmg, hbase, hmode⟩ := hj.fiber
           obtain ⟨rfl, hfid⟩ := fiber?_one hmg hf
@@ -2008,7 +2008,7 @@ private theorem driveStep_passive {root : NativeEff} {table : RowTable} {types :
               ((m.update f').emit [RunEvent.resumedWith Api.root parkedToken (Prim.success Val.unit)]) ts :=
             ⟨ho.1, CallParkBound.of_notParked hup rfl⟩
           exact ⟨hj', hq', ho'⟩
-        · rw [if_neg heq]
+        · rw [ite_eq_right heq]
           exact ⟨hj, .passive rest hrest hcall_rest, ho⟩
 
 private theorem settle_evaluateNative_ext_nonSync {root : NativeEff} {table : RowTable}
@@ -2101,7 +2101,7 @@ private theorem driveStep_loop {root : NativeEff} {table : RowTable} {types : Ty
   let f₁ : NRunFiber := countOp f
   unfold injectYield
   by_cases hy : (!yielding && !f₁.preventYield && yieldVerdict f₁) = true
-  · rw [if_pos hy]
+  · rw [ite_eq_left hy]
     dsimp only
     let f₂ : NRunFiber := { f₁ with
       yieldOverride := none
@@ -2141,7 +2141,7 @@ private theorem driveStep_loop {root : NativeEff} {table : RowTable} {types : Ty
     rw [hup] at hg
     cases hg
     exact ⟨hexit, hrunning, hp, rfl, rfl, hl'⟩
-  · rw [if_neg hy]
+  · rw [ite_eq_right hy]
     dsimp only
     change MachineInv root table types cf journal (settle Api.root rest (evaluateNative root m f₁ yielding table)).1 ∧
       CmdQueueInv root table types cf journal (settle Api.root rest (evaluateNative root m f₁ yielding table)).1

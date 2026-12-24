@@ -138,7 +138,7 @@ run_cmd do
 
 -- green: the checked mode of `#axiom_audit` accepts the walk's answers over a real module
 /--
-info: #axiom_audit: 52 declarations within [propext, Quot.sound], 0 of them modulo planned goals; 0 planned goals; checked: the walk's answers at 197 constants agree with their captured graph, over the labels [propext]
+info: #axiom_audit: 49 declarations within [propext, Quot.sound], 0 of them modulo planned goals; 0 planned goals; checked: the walk's answers at 203 constants agree with their captured graph, over the labels [propext]
 -/
 #guard_msgs in
 #axiom_audit checked Tools.Graph.Path

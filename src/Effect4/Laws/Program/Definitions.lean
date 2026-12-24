@@ -387,14 +387,14 @@ theorem checkBodies_sound (sig : Signature Op) :
     have ih := checkBodies_sound sig (p ++ [1]) ds rest hlen'
     simp only [Checker.checkBodies] at h
     by_cases hf : d.formed = true
-    · rw [if_pos hf] at h
+    · rw [ite_eq_left hf] at h
       obtain ⟨t, ht, h⟩ := bind_eq_ok.mp h
       by_cases ha : d.admits t = true
-      · rw [if_pos ha] at h
+      · rw [ite_eq_left ha] at h
         exact .cons hf (check_sound _ body _ _ t ht) ha (ih h)
-      · rw [if_neg ha] at h
+      · rw [ite_eq_right ha] at h
         cases h
-    · rw [if_neg hf] at h
+    · rw [ite_eq_right hf] at h
       cases h
 
 /-- What the bodies' judgment derives, the bodies' check accepts, at every path and at equal
@@ -420,14 +420,14 @@ theorem checkModule_sound (sig : Signature Op) (e : Eff Op) (t : EffTy)
     simp only [Checker.checkModule] at h
     by_cases hlen : decls.length = bodies.toList.length
     · have hb := checkBodies_sound (sig.withDefs decls) [0] decls bodies hlen
-      rw [if_pos hlen] at h
+      rw [ite_eq_left hlen] at h
       obtain ⟨_, hbody, hm⟩ := bind_eq_ok.mp h
       obtain ⟨t', hmain, hrest⟩ := bind_eq_ok.mp hm
       obtain ⟨ls, hls, hpure⟩ := bind_eq_ok.mp hrest
       cases hpure
       exact .defs (hb hbody) (check_sound _ main [] [1] _ hmain)
         (checkLayers_layersTyped _ [2] layers ls hls)
-    · rw [if_neg hlen] at h
+    · rw [ite_eq_right hlen] at h
       cases h
   | _ => exact .plain (check_sound sig _ [] [] t h)
 
@@ -505,7 +505,7 @@ theorem typeOfProgram_ext {s s' : Signature Op} (h : SigExtends s s') {e : Eff O
     (he : typeOfProgram s e = some t) : typeOfProgram s' e = some t := by
   unfold typeOfProgram at he ⊢
   split at he
-  · rw [if_pos ‹_›]
+  · rw [ite_eq_left ‹_›]
     exact toOption_eq_some.mpr (checkModule_complete s' _ t
       (moduleHasTy_ext h (checkModule_sound s _ t (toOption_eq_some.mp he))))
   · cases he

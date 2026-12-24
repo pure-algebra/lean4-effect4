@@ -214,7 +214,7 @@ private theorem interface_typed (app : Application NativeOp) (service : String)
       atEntry, Option.map_some]
   refine ⟨(e.name, 1 + i, e.params.length), ?_, ?_⟩
   · simp only [methodAt, atDecl]
-    exact if_pos rfl
+    exact ite_eq_left rfl
   · have args := methodArgs_request app.stateTy (e.params.map (·.2)) (app.methodDef service e t).decl
       rfl
     rw [List.length_map] at args

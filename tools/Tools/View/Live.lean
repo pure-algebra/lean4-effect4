@@ -86,7 +86,7 @@ theorem ratchet_ge_before (step before own : Nat) : before ≤ ratchet step befo
   split
   · exact Nat.le_refl _
   · rename_i hlt
-    rw [if_neg hlt] at h
+    rw [ite_eq_right hlt] at h
     exact Nat.le_trans (Nat.le_of_lt (Nat.lt_of_not_le hlt)) h
 
 /-- The loop's state: the session tool's state, the retained picture, the stroke cache, the two

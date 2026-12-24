@@ -121,7 +121,7 @@ def union (I : Image α) (J : Image β) : Image {s : Sum α β // unambiguous I 
     rw [ofUnionSum_unionVal I J s.val s.property]
     show (if h : unambiguous I J s.val = true then
       some (⟨s.val, h⟩ : {t : Sum α β // unambiguous I J t = true}) else none) = some s
-    rw [dif_pos s.property]
+    rw [dite_eq_left s.property]
   ofVal_exact := by
     intro v s h
     split at h

@@ -16,7 +16,7 @@ theorem sub_never_right {a : Ty} (ha : isMember a = true) : sub a .never = false
     rintro rfl
     exact Bool.noConfusion ha
   conv => lhs; unfold sub
-  rw [if_neg hne, ite_leafRule_false (leafRule_of_right_none a .never rfl)]
+  rw [ite_eq_right hne, ite_leafRule_false (leafRule_of_right_none a .never rfl)]
   cases a
   case never => exact Bool.noConfusion ha
   case union _ _ => exact Bool.noConfusion ha

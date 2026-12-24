@@ -404,8 +404,8 @@ theorem submit_accepted {program : Api.Program} {app : SigApp} (s : Session prog
   -- aesop closes this too, and its proof reaches `Classical.choice`; the gate refuses that.
   unfold Api.HostSession.submit
   rw [hslot, preflight_ok s reply bound hver hsess hfind hid henv]
-  simp only [Option.isSome_none, Bool.false_eq_true, if_false, hany, Bool.not_true, hobs,
-    allows_submit reply.key, if_false]
+  simp only [Option.isSome_none, Bool.false_eq_true, ite_false, hany, Bool.not_true, hobs,
+    allows_submit reply.key, ite_false]
 
 /-- Applying a received completion for a bound key, on a machine waiting on a host, is
 accepted: it is applied, or the fuel ran out and the run is at a frontier. It is never
@@ -425,7 +425,7 @@ theorem applyReply_accepted {program : Api.Program} {app : SigApp} (s : Session 
     -- between the two disjuncts, so the split is the statement, not a missing fact.
     unfold Api.HostSession.applyReply
     simp only [hfind, hread, hpre, hobs, allows_answer key, Bool.not_true, Bool.false_eq_true,
-      if_false]
+      ite_false]
     split
     · exact Or.inl rfl
     · exact Or.inr rfl

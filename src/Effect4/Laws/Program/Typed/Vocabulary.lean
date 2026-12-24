@@ -1,3 +1,5 @@
+import Effect4.Data.Equality
+
 /-!
 # Typed/Vocabulary — what a position's typing source can be
 

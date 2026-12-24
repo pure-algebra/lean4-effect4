@@ -49,13 +49,13 @@ theorem readKey_exact {Op : Type} {sig : Signature Op} {x : Expr} {key : Service
     · rename_i heq
       cases h
       subst heq
-      simp only [printKey, if_true]
+      simp only [printKey, ite_true]
     · cases h
   · dsimp only at h
     split at h
     · rename_i heq
       cases h
-      simp only [printKey, if_neg heq.1, heq.2.2.1, ok_bind, heq.2.1,
+      simp only [printKey, ite_eq_right heq.1, heq.2.2.1, ok_bind, heq.2.1,
         ← heq.2.2.2]
     · cases h
   · dsimp only at h
@@ -64,7 +64,7 @@ theorem readKey_exact {Op : Type} {sig : Signature Op} {x : Expr} {key : Service
       split at h
       · rename_i heq
         cases h
-        simp only [printKey, if_neg heq.1, hty, heq.2.2.2.1, ok_bind,
+        simp only [printKey, ite_eq_right heq.1, hty, heq.2.2.2.1, ok_bind,
           heq.2.1, heq.2.2.1, ← heq.2.2.2.2]
       · cases h
     · cases h
@@ -116,7 +116,7 @@ private theorem split_separator (xs ys : List UInt8)
     have hbs : ∀ c ∈ bs, (c != (95 : UInt8)) = true :=
       fun c hc => h c (List.mem_cons_of_mem b hc)
     simp only [List.cons_append, List.takeWhile_cons, List.dropWhile_cons,
-      hb, if_true, (ih hbs).1, (ih hbs).2, and_self]
+      hb, ite_true, (ih hbs).1, (ih hbs).2, and_self]
 
 theorem keyFromText_print (name service : Nat) :
     keyFromText ("k" ++ toString name ++ "_" ++ toString service) = ⟨⟨name⟩, ⟨service⟩⟩ := by
@@ -178,7 +178,7 @@ theorem KeyNames.keyOf_nameOf {names : KeyNames} {key : ServiceKey} {name : Stri
     · rename_i hc
       cases h
       simp only [KeyNames.keyOf, hc.1]
-      exact if_pos named
+      exact ite_eq_left named
     · exact nomatch h
   · exact nomatch h
 
@@ -189,7 +189,7 @@ theorem KeyNames.keyOf_keyText (names : KeyNames) (key : ServiceKey) :
   unfold KeyNames.keyOf
   split
   · rename_i k n _
-    refine if_neg fun named => KeyNames.nameOf_text named ?_
+    refine ite_eq_right fun named => KeyNames.nameOf_text named ?_
     rw [keyFromText_keyText]
   · rfl
 
@@ -217,12 +217,12 @@ theorem keyIdentifier_injective (scopeKey : ServiceKey) (names : KeyNames) :
   by_cases ha : a = scopeKey
   · by_cases hb : b = scopeKey
     · exact ha.trans hb.symm
-    · simp only [keyIdentifier, if_pos ha, if_neg hb] at h
+    · simp only [keyIdentifier, ite_eq_left ha, ite_eq_right hb] at h
       cases h
   · by_cases hb : b = scopeKey
-    · simp only [keyIdentifier, if_neg ha, if_pos hb] at h
+    · simp only [keyIdentifier, ite_eq_right ha, ite_eq_left hb] at h
       cases h
-    · simp only [keyIdentifier, if_neg ha, if_neg hb, TypeScript.TypeRef.literal.injEq] at h
+    · simp only [keyIdentifier, ite_eq_right ha, ite_eq_right hb, TypeScript.TypeRef.literal.injEq] at h
       exact keySpelling_injective names h
 
 /-- The successful structural key image reads back. Unsupported legacy type text
@@ -231,21 +231,21 @@ theorem readKey_printKey {Op : Type} (sig : Signature Op) (key : ServiceKey)
     {x : Expr} (hp : printKey sig key = .ok x) : readKey sig x = .ok key := by
   by_cases hs : key = sig.scopeKey
   · subst key
-    simp only [printKey, if_true, Except.ok.injEq] at hp
+    simp only [printKey, ite_true, Except.ok.injEq] at hp
     subst x
-    simp only [readKey, if_true]
+    simp only [readKey, ite_true]
   · cases ht : sig.serviceTy key with
     | none =>
-      simp only [printKey, if_neg hs, ht, ok_bind, Except.ok.injEq] at hp
+      simp only [printKey, ite_eq_right hs, ht, ok_bind, Except.ok.injEq] at hp
       subst x
-      simp only [readKey, keyOfSpelling_keySpelling, ht, and_self, and_true, if_pos hs]
+      simp only [readKey, keyOfSpelling_keySpelling, ht, and_self, and_true, ite_eq_left hs]
     | some ty =>
       cases hty : Effect4.Codegen.Types.ofTy ty with
-      | none => simp only [printKey, if_neg hs, ht, hty, bind, Except.bind] at hp; cases hp
+      | none => simp only [printKey, ite_eq_right hs, ht, hty, bind, Except.bind] at hp; cases hp
       | some target =>
-        simp only [printKey, if_neg hs, ht, hty, ok_bind, Except.ok.injEq] at hp
+        simp only [printKey, ite_eq_right hs, ht, hty, ok_bind, Except.ok.injEq] at hp
         subst x
-        simp only [readKey, keyOfSpelling_keySpelling, ht, hty, and_self, and_true, if_pos hs]
+        simp only [readKey, keyOfSpelling_keySpelling, ht, hty, and_self, and_true, ite_eq_left hs]
 
 /-- Each identifier of a requirement row reads back as its key. -/
 theorem readKeyIdentifier_keyIdentifier (scopeKey : ServiceKey) (names : KeyNames)
@@ -253,8 +253,8 @@ theorem readKeyIdentifier_keyIdentifier (scopeKey : ServiceKey) (names : KeyName
     readKeyIdentifier scopeKey names (keyIdentifier scopeKey names key) = some key := by
   by_cases hs : key = scopeKey
   · subst key
-    simp only [keyIdentifier, if_true, readKeyIdentifier]
-  · simp only [keyIdentifier, if_neg hs, readKeyIdentifier, keyOfSpelling_keySpelling]
+    simp only [keyIdentifier, ite_true, readKeyIdentifier]
+  · simp only [keyIdentifier, ite_eq_right hs, readKeyIdentifier, keyOfSpelling_keySpelling]
 
 /-- A row's identifiers read back as its keys, in order. -/
 theorem mapM_readKeyIdentifier (scopeKey : ServiceKey) (names : KeyNames) :
@@ -272,9 +272,9 @@ theorem rowIdentifiers_keyIdentifier (scopeKey : ServiceKey) (names : KeyNames)
     (key : ServiceKey) :
     rowIdentifiers (keyIdentifier scopeKey names key) = [keyIdentifier scopeKey names key] := by
   by_cases hs : key = scopeKey
-  · simp only [keyIdentifier, if_pos hs]
+  · simp only [keyIdentifier, ite_eq_left hs]
     rfl
-  · simp only [keyIdentifier, if_neg hs, rowIdentifiers]
+  · simp only [keyIdentifier, ite_eq_right hs, rowIdentifiers]
 
 /-- A printed requirement row splits back into its keys' identifiers. -/
 theorem rowIdentifiers_requirementType (scopeKey : ServiceKey) (names : KeyNames)
@@ -294,7 +294,7 @@ theorem readKeys_requirementType {Op : Type} (sig : Signature Op) (v : Effect4.R
   have norm : Effect4.Row.normalize v.elems = v := Effect4.Row.normalize_of_ascending v.elems v.ascending
   unfold readKeys readRequirement
   rw [rowIdentifiers_requirementType, mapM_readKeyIdentifier]
-  simp only [Option.map_some, norm, beq_self_eq_true, if_true]
+  simp only [Option.map_some, norm, beq_self_eq_true, ite_true]
 
 theorem Var.name_inj {i j : Nat} (h : Var.name i = Var.name j) : i = j :=
   Data.NatDecimal.repr_inj (String.append_right_inj _ |>.mp h)
@@ -331,7 +331,7 @@ theorem Var.read_name : ∀ {n i : Nat}, i < n → Var.read n (Var.name i) = som
 
 theorem Var.read_none : ∀ {n : Nat} {s : String}, (∀ i, Var.name i ≠ s) → Var.read n s = none
   | 0, _, _ => rfl
-  | n + 1, s, h => by simp only [Var.read]; rw [if_neg (h n)]; exact Var.read_none h
+  | n + 1, s, h => by simp only [Var.read]; rw [ite_eq_right (h n)]; exact Var.read_none h
 
 /-! ## Terms round-trip -/
 
@@ -446,7 +446,7 @@ mutual
           dsimp only
           rw [Effect4.Codegen.Classes.printTerms_restTerms, htail, ok_bind, ← hnames, ← hvalues,
             hct]
-          exact if_pos rfl
+          exact ite_eq_left rfl
         · next hcls => rw [hw] at hcls; exact nomatch hcls
       | none =>
         dsimp only
@@ -1017,7 +1017,7 @@ theorem readRowCall_request {sig : Signature Op} {spell : String → List RowArg
 
 theorem readable_row_unit {row : Row} {n : Nat} {r : Term} (hshape : row.shape = .call)
     (hreq : row.request = Ty.unit) (h : requestReadable row n r = true) : r = .lit .unit := by
-  simp only [requestReadable, hshape, hreq, if_true, Bool.and_eq_true, decide_eq_true_eq] at h; exact h.2
+  simp only [requestReadable, hshape, hreq, ite_true, Bool.and_eq_true, decide_eq_true_eq] at h; exact h.2
 
 theorem readable_row_value {row : Row} {n : Nat} {r : Term} (hshape : row.shape = .value)
     (h : requestReadable row n r = true) : r = .lit .unit := by
@@ -1025,7 +1025,7 @@ theorem readable_row_value {row : Row} {n : Nat} {r : Term} (hshape : row.shape 
 
 theorem readable_row_request {row : Row} {n : Nat} {r : Term} (hshape : row.shape = .call)
     (hreq : row.request ≠ Ty.unit) (h : requestReadable row n r = true) : r.scoped n = true := by
-  simp only [requestReadable, hshape, hreq, if_false, Bool.and_eq_true] at h; exact h.2
+  simp only [requestReadable, hshape, hreq, ite_false, Bool.and_eq_true] at h; exact h.2
 
 /-- The tuple reading of a row: two arguments that are not trailing names, then the row's
 trailing arguments, read through `readTupleArgs`. -/
@@ -1142,24 +1142,24 @@ theorem readRowCall_methodArgs {sig : Signature Op} {spell : String → List Row
         some (.ok (rowAnswer (sig.rowOf op) (sig.face op) args)) := by
   have hm := methodLawful hl
   rcases methodArgsRow_shape (sig.rowOf op) with hs | hs
-  · simp only [hs, reduceCtorEq, if_false] at h
+  · simp only [hs, reduceCtorEq, ite_false] at h
     by_cases ht : (methodArgsRow (sig.rowOf op)).request = Ty.unit
-    · simp only [ht, if_true, decide_eq_true_eq] at h
+    · simp only [ht, ite_true, decide_eq_true_eq] at h
       subst args
-      simp only [printMethodArgs, hs, reduceCtorEq, if_false, ht, if_true]
+      simp only [printMethodArgs, hs, reduceCtorEq, ite_false, ht, ite_true]
       have result := readRowCall_unit (classes := classes) (n := n) hm op hd hs ht hta
       dsimp +instances only [methodSignature, methodArgsRow, rowAnswer] at result ⊢
       exact result
-    · simp only [ht, if_false] at h
-      simp only [printMethodArgs, hs, reduceCtorEq, if_false, ht]
+    · simp only [ht, ite_false] at h
+      simp only [printMethodArgs, hs, reduceCtorEq, ite_false, ht]
       have result :=
         readRowCall_request (classes := classes) (n := n) hm op hd args hs ht hstr hta
       rw [readTerm_printTerm args h hc hu] at result
       simp only [map_ok] at result
       dsimp +instances only [methodSignature, methodArgsRow, rowAnswer] at result ⊢
       exact result
-  · simp only [hs, if_true] at h
-    simp only [printMethodArgs, hs, if_true]
+  · simp only [hs, ite_true] at h
+    simp only [printMethodArgs, hs, ite_true]
     have result :=
       readRowCall_printTupleArgs (classes := classes) (n := n) hm op hd hs hstr args h hc hu
         hta
@@ -1182,7 +1182,7 @@ theorem readRowMethod_print {sig : Signature Op} {spell : String → List RowArg
         (.app "pair" (.cons receiver (.cons args .nil)))) := by
   simp only [readRowMethod, readTerm_printTerm receiver hr hcr hur, ok_bind,
     readRowCall_methodArgs hl op hd hstr args ha hca hua hta, Option.getD_some]
-  simp only [rowAnswer, addReceiver, hl.face_shape, hs, if_true]
+  simp only [rowAnswer, addReceiver, hl.face_shape, hs, ite_true]
 
 /-- The signature at the faces: no operation carries a binder term or a type argument, so a
 `perform` prints as its row's call alone (`printPerform`). The face reader (`readPerformFace`)
@@ -1248,11 +1248,11 @@ theorem read_printRow {sig : Signature Op} {spell : String → List RowArg → O
     by_cases hreq : (sig.rowOf op).request = Ty.unit
     · have hr := readable_row_unit hshape hreq h
       subst r
-      simp only [hreq, if_true, Except.ok.injEq] at hp
+      simp only [hreq, ite_true, Except.ok.injEq] at hp
       subst x
       exact readPerform_printRowHead op _ _ hhead hta
         (readRowCall_unit hl.toLawfulKeys op hd hshape hreq hta) hprint
-    · simp only [hreq, if_false, Except.ok.injEq] at hp
+    · simp only [hreq, ite_false, Except.ok.injEq] at hp
       subst x
       have hstr := hl.literalClear hd (by simp only [Row.printsRequest, hshape, hreq,
         decide_false, Bool.not_false])
@@ -1562,19 +1562,19 @@ theorem readRowCall_typeArgs_ne {sig : Signature Op} {spell : String → List Ro
   split at h
   · simp only [Option.some.injEq] at h
     split at h
-    · next hc => rw [if_neg fun hc' => hne (Option.some.inj (hc'.2.2.symm.trans hc.2.2))]
+    · next hc => rw [ite_eq_right fun hc' => hne (Option.some.inj (hc'.2.2.symm.trans hc.2.2))]
     · exact nomatch h
   · split at h
     · split at h
       · simp only [Option.some.injEq] at h
         split at h
-        · next hc => rw [if_neg fun hc' => hne (Option.some.inj (hc'.2.2.symm.trans hc.2.2))]
+        · next hc => rw [ite_eq_right fun hc' => hne (Option.some.inj (hc'.2.2.symm.trans hc.2.2))]
         · exact nomatch h
       · split at h
         · split at h
           · simp only [Option.some.injEq] at h
             split at h
-            · next hc => rw [if_neg fun hc' => hne (Option.some.inj (hc'.2.symm.trans hc.2))]
+            · next hc => rw [ite_eq_right fun hc' => hne (Option.some.inj (hc'.2.symm.trans hc.2))]
             · exact nomatch h
           · exact nomatch h
         · exact nomatch h
@@ -1606,8 +1606,8 @@ theorem readPerformFace_bare_error {sig : Signature Op}
       cases hhead : headOf s with
       | some head =>
         by_cases hprog : s ∈ programHeads
-        · exact ⟨callRefusal head args, by simp only [readPerformFace, hhead, hprog, if_true]⟩
-        · exact ⟨.unknownHead s, by simp only [readPerformFace, hhead, hprog, if_false]⟩
+        · exact ⟨callRefusal head args, by simp only [readPerformFace, hhead, hprog, ite_true]⟩
+        · exact ⟨.unknownHead s, by simp only [readPerformFace, hhead, hprog, ite_false]⟩
       | none => exact ⟨.arity s, by simp only [readPerformFace, hhead, hbare, Option.getD_some]⟩
   · next receiver s target rest args =>
     cases hsplit
@@ -1658,7 +1658,7 @@ theorem readCall_printCall {sig : Signature Op} {spell : String → List RowArg 
     have hfree : (readPerformFace classes sig spell n x).bind (typeFree sig) =
         .ok (.perform (sig.withTerm op (.lit .unit)) r) := by
       rw [hface]
-      simp only [Except.bind, rowAnswer, typeFree, hnil, List.isEmpty_nil, if_true]
+      simp only [Except.bind, rowAnswer, typeFree, hnil, List.isEmpty_nil, ite_true]
       rw [hterm]
     unfold readCall
     cases hsplit : splitHeadTypes x with
@@ -1692,7 +1692,7 @@ theorem readCall_printCall {sig : Signature Op} {spell : String → List RowArg 
           rw [hsplit]
           dsimp only
           rw [hface]
-          simp only [rowAnswer, installTypeArgs, harity, if_true, hback]
+          simp only [rowAnswer, installTypeArgs, harity, ite_true, hback]
           rw [← htys, hl.withTypeArgs_face]
     · exact nomatch hp
 
@@ -1792,7 +1792,7 @@ theorem readRowCall_method_parts {sig : Signature Op} {spell : String → List R
       obtain ⟨hs, htr⟩ := hl.row_of_spell _ _ _ hsp
       refine ⟨op, .lit .unit, rfl, hs, hc.2.2, ?_⟩
       rw [rowArgs?_exact hn]
-      simp only [printMethodArgs, hc.1, reduceCtorEq, if_false, hc.2.1, if_true, htr]
+      simp only [printMethodArgs, hc.1, reduceCtorEq, ite_false, hc.2.1, ite_true, htr]
     · cases h
   · split at h
     · split at h
@@ -1806,7 +1806,7 @@ theorem readRowCall_method_parts {sig : Signature Op} {spell : String → List R
           obtain ⟨hs, htr⟩ := hl.row_of_spell _ _ _ hsp
           refine ⟨_, r, rfl, hs, hc.2.2, ?_⟩
           rw [rowArgs?_exact hn]
-          simp only [printMethodArgs, hc.1, reduceCtorEq, if_false, hc.2.1, htr,
+          simp only [printMethodArgs, hc.1, reduceCtorEq, ite_false, hc.2.1, htr,
             readTerm_exact _ hr]
         · cases h
       · split at h
@@ -1821,7 +1821,7 @@ theorem readRowCall_method_parts {sig : Signature Op} {spell : String → List R
               obtain ⟨hs, htr⟩ := hl.row_of_spell _ _ _ hsp
               refine ⟨_, r, rfl, hs, hc.2, ?_⟩
               rw [rowArgs?_exact hn]
-              simp only [printMethodArgs, hc.1, if_true, htr, readTupleArgs_exact hr,
+              simp only [printMethodArgs, hc.1, ite_true, htr, readTupleArgs_exact hr,
                 List.cons_append, List.nil_append]
             · cases h
           · cases h

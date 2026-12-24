@@ -124,7 +124,7 @@ theorem dock_bar (attachment : Dock) (key : Key) (x0 x1 y : Int) (point : Placed
     (dock attachment (.bar key x0 x1 y) point).y = y ∧
     x0 ≤ Laid.middle (dock attachment (.bar key x0 x1 y) point) ∧
     Laid.middle (dock attachment (.bar key x0 x1 y) point) ≤ x1 := by
-  simp only [dock, hn, Option.isSome_none, Bool.false_eq_true, if_false, Laid.middle,
+  simp only [dock, hn, Option.isSome_none, Bool.false_eq_true, ite_false, Laid.middle,
     Int.sub_add_cancel, true_and]
   exact ⟨Int.le_max_left _ _, Int.max_le.mpr ⟨ordered, Int.min_le_left _ _⟩⟩
 
@@ -135,7 +135,7 @@ theorem dock_diamond (attachment : Dock) (key : Key) (x y : Int) (point : Placed
     (dock attachment (.diamond key x y) point).node = none ∧
     (dock attachment (.diamond key x y) point).y = y ∧
     Laid.middle (dock attachment (.diamond key x y) point) = x := by
-  simp only [dock, hn, Option.isSome_none, Bool.false_eq_true, if_false, Laid.middle,
+  simp only [dock, hn, Option.isSome_none, Bool.false_eq_true, ite_false, Laid.middle,
     Int.sub_add_cancel, true_and]
 
 end Tools.View.GraphAttachmentMotion

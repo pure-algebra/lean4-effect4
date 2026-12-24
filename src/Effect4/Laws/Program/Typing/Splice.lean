@@ -113,7 +113,7 @@ theorem Table.splice_append_out_right {a : List Nat} {Y Z sub : List Table.Entry
     cases Z with
     | nil => rfl
     | cons z Z => exact List.dropWhile_cons_of_neg (by rw [hZ z List.mem_cons_self]; exact Bool.false_ne_true)
-  rw [List.takeWhile_append, if_neg htake, List.dropWhile_append, hdrop, if_neg Bool.false_ne_true,
+  rw [List.takeWhile_append, ite_eq_right htake, List.dropWhile_append, hdrop, ite_eq_right Bool.false_ne_true,
     List.dropWhile_append]
   split
   · rename_i hnil
@@ -351,7 +351,7 @@ theorem tableAt_splice {s : Signature Op} :
     have hτ : τ.env = .env env := by simpa only [Node.envAt, Option.some.injEq] using henv
     have hn' : n' = .eff q' := by
       have hidx : (Node.eff q').ctorIdx = (Node.eff q).ctorIdx := rfl
-      simp only [Node.replaceAt, if_pos hidx, Option.some.injEq] at hrep
+      simp only [Node.replaceAt, ite_eq_left hidx, Option.some.injEq] at hrep
       exact hrep.symm
     subst hn'
     rw [hτ, List.append_nil]

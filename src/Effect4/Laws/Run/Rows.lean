@@ -179,9 +179,9 @@ theorem applied_selects : AppliedSelects := by
             split at h
             · rename_i removed
               refine ⟨selected, rfl, ?_, ?_⟩
-              · rw [if_neg allowed, if_pos removed]
+              · rw [ite_eq_right allowed, ite_eq_left removed]
                 rfl
-              · rw [if_neg allowed, if_pos removed]
+              · rw [ite_eq_right allowed, ite_eq_left removed]
                 rfl
             · cases h
 

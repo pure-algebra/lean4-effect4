@@ -52,7 +52,7 @@ theorem namedPairs_map (f : Ty → Ty) :
     simp only [List.map_cons, namedPairs]
     cases o with
     | true =>
-      rw [if_pos rfl, if_pos rfl]
+      rw [ite_eq_left rfl, ite_eq_left rfl]
       exact namedPairs_map f cs [] []
     | false => rfl
   | (_, _, _) :: _, [], _ :: _ => rfl
@@ -70,7 +70,7 @@ theorem namedPairs_map (f : Ty → Ty) :
         | none => rfl
       · cases o with
         | true =>
-          rw [if_pos rfl, if_pos rfl]
+          rw [ite_eq_left rfl, ite_eq_left rfl]
           exact namedPairs_map f cs (.str m :: ns) (x :: xs)
         | false => rfl
     | _ => rfl

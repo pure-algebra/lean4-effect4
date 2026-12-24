@@ -413,7 +413,7 @@ theorem Ty.sub_instantiate_polarity : ∀ (t : Ty) (σ σ' : Ty.Subst),
       (Ty.sub (σ'.at i) (σ.at i)) = true) →
     Ty.sub (Ty.instantiate σ t) (Ty.instantiate σ' t) = true
   | .var j, σ, σ', h => by
-    have hpol : (Ty.var j).polarity .sub j = Var4.co := if_pos rfl
+    have hpol : (Ty.var j).polarity .sub j = Var4.co := ite_eq_left rfl
     have hj := h j
     rw [hpol, Var4.select_co] at hj
     exact hj

@@ -1255,7 +1255,7 @@ def emitArmLemmas (rs : List Row) (table : Bool := false) : List String := Id.ru
         -- with the leaf table, `sub` consults `leafRule` before its rows: a variable head is no
         -- leaf head, so the table's line is `false` there (`leafRule_of_left_none`)
         (if table then
-          [ s!"    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.{c.name} {lhsA}) (.{c.name} {rhsA}) rfl)]",
+          [ s!"    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.{c.name} {lhsA}) (.{c.name} {rhsA}) rfl)]",
             "    simp only [hh, Bool.true_and, argsBelow, args, List.zip_map, List.all_map," ]
          else
           [ "    simp only [h, ↓reduceIte, hh, Bool.true_and, argsBelow, args, List.zip_map, List.all_map," ]) ++
@@ -1284,7 +1284,7 @@ def emitArmLemmas (rs : List Row) (table : Bool := false) : List String := Id.ru
         "  · rw [h, sub_refl, argsBelow_refl]",
         "  · conv => lhs; unfold sub" ] ++
       (if table then
-        [ s!"    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none {lhs} {rhs} rfl)]",
+        [ s!"    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none {lhs} {rhs} rfl)]",
           "    simp only [argsBelow, args, Variance.holds, List.zip, List.zipWith," ]
        else
         [ "    simp only [h, ↓reduceIte, argsBelow, args, Variance.holds, List.zip, List.zipWith," ]) ++

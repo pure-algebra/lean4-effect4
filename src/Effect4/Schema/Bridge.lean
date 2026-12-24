@@ -617,8 +617,8 @@ private theorem ofSchema_tuple (ann : Annotations) (elements : List Element)
           readElement element.isOptional element.annotations (ofSchema element.type)).map Ty.tuple
       else none := by
     by_cases ha : normAnn ann = none
-    · rw [if_pos ⟨ha, hx⟩, if_pos ha]
-    · rw [if_neg (fun h => ha h.1), if_neg ha]
+    · rw [ite_eq_left ⟨ha, hx⟩, ite_eq_left ha]
+    · rw [ite_eq_right (fun h => ha h.1), ite_eq_right ha]
   cases elements with
   | nil =>
     rw [ofSchema.eq_def]
@@ -660,7 +660,7 @@ theorem ofSchema_schema (t : Ty) (h : t.closed = true) (hr : reservedFree t = tr
       (if target = "effect/schema/TypeParameter" then none
         else if target = uint8ArrayId then some Ty.bytes else some (Ty.handle target))
       else none) = _
-    rw [if_pos (show normAnn none = none from rfl), if_neg hne.1, if_neg hne.2]
+    rw [ite_eq_left (show normAnn none = none from rfl), ite_eq_right hne.1, ite_eq_right hne.2]
   | var _ => exact Bool.noConfusion h
   | null => rw [ofSchema.eq_def]; rfl
   | undefined => rw [ofSchema.eq_def]; rfl
@@ -680,11 +680,11 @@ theorem ofSchema_schema (t : Ty) (h : t.closed = true) (hr : reservedFree t = tr
             (List.all_eq_true.mp h _ hf) (List.all_eq_true.mp hr _ hf)
           change (if false = false ∧ normAnn none = none then
             (ofSchema (schema ty)).map (fun t => (name, optional, t)) else none) = _
-          rw [if_pos ⟨rfl, rfl⟩, ht]
+          rw [ite_eq_left ⟨rfl, rfl⟩, ht]
           rfl)
     rw [schema_record, Schema.struct, ofSchema.eq_def]
     dsimp only
-    rw [if_pos (show normAnn none = none from rfl), hread]
+    rw [ite_eq_left (show normAnn none = none from rfl), hread]
     rfl
   | map key value _ ihv =>
     rw [reservedFree_map, Bool.and_eq_true] at hr
@@ -694,7 +694,7 @@ theorem ofSchema_schema (t : Ty) (h : t.closed = true) (hr : reservedFree t = tr
     change ofSchema (.objects none [] [] [⟨.string none [], schema value⟩]) = _
     rw [ofSchema.eq_def]
     dsimp only
-    rw [if_pos (show normAnn none = none ∧ normAnn none = none from ⟨rfl, rfl⟩),
+    rw [ite_eq_left (show normAnn none = none ∧ normAnn none = none from ⟨rfl, rfl⟩),
       ihv h.2 hr.2]
     rfl
   | tuple items ih =>
@@ -708,9 +708,9 @@ theorem ofSchema_schema (t : Ty) (h : t.closed = true) (hr : reservedFree t = tr
         intro item hi
         have ht := ih item hi (List.all_eq_true.mp h _ hi) (List.all_eq_true.mp hr.2 _ hi)
         change (if false = false ∧ normAnn none = none then ofSchema (schema item) else none) = _
-        rw [if_pos ⟨rfl, rfl⟩, ht])
+        rw [ite_eq_left ⟨rfl, rfl⟩, ht])
     rw [schema_tuple, Schema.tuple, ofSchema_tuple _ _ (by simpa only [List.length_map] using hne),
-      if_pos (show normAnn none = none from rfl), hread]
+      ite_eq_left (show normAnn none = none from rfl), hread]
     rfl
   | option a ih =>
     show ofSchema (.declaration ⟨"effect/schema/Option", .null⟩ none [schema a] []) = _
@@ -730,7 +730,7 @@ theorem ofSchema_schema (t : Ty) (h : t.closed = true) (hr : reservedFree t = tr
     show ofSchema (.arrays none [] [⟨false, schema a, none⟩, ⟨false, schema b, none⟩] []) = _
     rw [ofSchema.eq_def]
     dsimp only
-    rw [if_pos ⟨rfl, rfl, rfl⟩, iha h.1 hr'.1, ihb h.2 hr'.2]
+    rw [ite_eq_left ⟨rfl, rfl, rfl⟩, iha h.1 hr'.1, ihb h.2 hr'.2]
     rfl
   | except e a ihe iha =>
     rw [Ty.closed, Bool.and_eq_true] at h
@@ -839,14 +839,14 @@ theorem ofSchema_exact (r : Representation) : ∀ t, ofSchema r = some t → nor
   case case7 ann checks hann hchecks =>
     simp only [List.attach_map_val] at hchecks
     intro t h
-    rw [if_pos hchecks] at h
+    rw [ite_eq_left hchecks] at h
     cases h
     rw [normS_number, hann, hchecks]
     rfl
   case case8 ann checks hann hnot hchecks =>
     simp only [List.attach_map_val] at hnot hchecks
     intro t h
-    rw [if_neg hnot, if_pos hchecks] at h
+    rw [ite_eq_right hnot, ite_eq_left hchecks] at h
     cases h
     rw [normS_number, hann, hchecks]
     rfl
@@ -858,7 +858,7 @@ theorem ofSchema_exact (r : Representation) : ∀ t, ofSchema r = some t → nor
   case case10 ann checks _ hnot hnot' hne =>
     simp only [List.attach_map_val] at hnot hnot'
     intro t h
-    rw [if_neg hnot, if_neg hnot', if_neg hne] at h
+    rw [ite_eq_right hnot, ite_eq_right hnot', ite_eq_right hne] at h
     exact nomatch h
   case case11 => intro t h; exact nomatch h
   case case12 ann hann => intro t h; cases h; rw [normS_string, hann]; rfl

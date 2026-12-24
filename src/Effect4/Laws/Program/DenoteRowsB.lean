@@ -448,7 +448,7 @@ theorem denoteRowsB_looped_leaf (table : RowTable) (k : Nat) (e : NativeEff) (en
     (hc : composite e = false) (hs : Straight e = true)
     (hrow : denoteRowsB table k e env = some <$> denoteRows table e env) :
     denoteRowsB table k e env = Effects.Program.inl (T := RowSig table) (denoteB k e env) := by
-  rw [hrow, denoteB_leaf k e env hc, leafB, if_pos hs, inl_map, denoteRows_straight table e env hs]
+  rw [hrow, denoteB_leaf k e env hc, leafB, ite_eq_left hs, inl_map, denoteRows_straight table e env hs]
 
 /-- **On `Looped` the budgeted meaning is `denoteB`, injected on the left** (Q1): a host-free
 loop calls no row. The left injection commutes with each arm (`inl_thenOpt`, `inl_iter`,

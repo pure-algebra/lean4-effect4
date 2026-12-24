@@ -68,7 +68,7 @@ theorem join (q : List Nat) (root : NativeEff) (table : RowTable) (m : NativeMac
       unfold IterDebit
       simp only [evaluatePrim, current, park, found, exited, RunMachine.emit_trace,
         List.countP_append, List.countP_cons, List.countP_nil, ReleaseTrace.releaseAt,
-        ReleaseTrace.registeredAt, Bool.false_eq_true, if_false,
+        ReleaseTrace.registeredAt, Bool.false_eq_true, ite_false,
         List.map_nil, List.sum_nil, Nat.add_zero, fiberCredits, RunFiber.park, stackCredits,
         futureCredits, full, Nat.zero_add]
       exact Nat.le_refl _

@@ -37,10 +37,10 @@ private theorem firstAgainst_none_iff (a : IBox) : ∀ j bs,
   | nil => exact ⟨fun _ _ h => False.elim (List.not_mem_nil h), fun _ => rfl⟩
   | cons b bs ih =>
       by_cases h : a.Disjoint b
-      · rw [firstAgainst, if_pos h, ih]
+      · rw [firstAgainst, ite_eq_left h, ih]
         exact ⟨fun tail c hc => (List.mem_cons.mp hc).elim (fun e => e ▸ h) (tail c),
           fun all c hc => all c (List.mem_cons_of_mem b hc)⟩
-      · rw [firstAgainst, if_neg h]
+      · rw [firstAgainst, ite_eq_right h]
         constructor
         · intro impossible
           cases impossible
@@ -172,12 +172,12 @@ theorem fallback_growth_le (t : Nat) :
     | .old g | .new g => g ≤ 1000
     | .hidden => True := by
   by_cases h : t < 400
-  · rw [fallback, if_pos h]
+  · rw [fallback, ite_eq_left h]
     exact Nat.sub_le _ _
   · by_cases h' : t ≤ 600
-    · rw [fallback, if_neg h, if_pos h']
+    · rw [fallback, ite_eq_right h, ite_eq_left h']
       trivial
-    · rw [fallback, if_neg h, if_neg h']
+    · rw [fallback, ite_eq_right h, ite_eq_right h']
       exact Nat.min_le_left _ _
 
 /-- Conservative visible node envelopes; the integration must hide all other scene content too. -/
@@ -195,14 +195,14 @@ theorem fallback_endpoint_family (phase : FallbackPhase) (old new : List IBox) :
   | old g =>
       change (if g = 0 then [] else old) = [] ∨ (if g = 0 then [] else old) = old ∨ _
       by_cases h : g = 0
-      · exact .inl (if_pos h)
-      · exact .inr (.inl (if_neg h))
+      · exact .inl (ite_eq_left h)
+      · exact .inr (.inl (ite_eq_right h))
   | hidden => exact .inl rfl
   | new g =>
       change (if g = 0 then [] else new) = [] ∨ _ ∨ (if g = 0 then [] else new) = new
       by_cases h : g = 0
-      · exact .inl (if_pos h)
-      · exact .inr (.inr (if_neg h))
+      · exact .inl (ite_eq_left h)
+      · exact .inr (.inr (ite_eq_right h))
 
 /-- Disjoint endpoint envelope families give disjoint visible fallback envelopes. -/
 theorem fallback_clear (phase : FallbackPhase) (old new : List IBox)

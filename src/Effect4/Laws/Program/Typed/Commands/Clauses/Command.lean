@@ -175,19 +175,19 @@ theorem configTyped_shrinkAll {root : ProgramSource} {rootTy : EffTy} {w : World
         apply List.map_congr_left
         intro y hy
         show (if y.id = x.id then _ else y) = y
-        rw [if_neg (fun hid => disj y.id (List.mem_map_of_mem hy) x.id List.mem_cons_self hid)]
+        rw [ite_eq_right (fun hid => disj y.id (List.mem_map_of_mem hy) x.id List.mem_cons_self hid)]
       have hpost : post.map (fun y => if y.id = x.id then { x with observers := obs x } else y) =
           post := by
         conv => rhs; rw [← List.map_id post]
         apply List.map_congr_left
         intro y hy
         show (if y.id = x.id then _ else y) = y
-        rw [if_neg (fun (hid : y.id = x.id) => xPost (by rw [← hid]; exact List.mem_map_of_mem hy))]
+        rw [ite_eq_right (fun (hid : y.id = x.id) => xPost (by rw [← hid]; exact List.mem_map_of_mem hy))]
       unfold RunMachine.update
       rw [hM, List.map_append, List.map_cons, hpre, hpost, List.map_append, List.map_singleton,
         List.append_assoc, List.singleton_append]
       show _ ++ (if x.id = x.id then _ else x) :: post = _
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
     have next := ih (pre ++ [x]) _ hM' step
     rw [List.append_assoc, List.singleton_append] at next
     exact next
@@ -316,7 +316,7 @@ theorem linkScope_open {s : Stores} {key : Nat} (hentry : M.state.scopes.entryAt
   unfold linkScope linkScopeEdits
   rw [scopeStatus_entry root hentry, hopen]
   simp only [ht]
-  rw [if_neg hx, hlink]
+  rw [ite_eq_right hx, hlink]
   simp only [applyFiberEdits, List.foldl, applyFiberEdit, RunMachine.observe, List.nil_append]
   rw [RunMachine.modify_emit]
   show ((({ M with state := s } : RState).modify target fun t =>
@@ -396,7 +396,7 @@ theorem clause_runIn (root : ProgramSource) (rootTy : EffTy) (target : FiberId) 
     rw [ht0]
     dsimp only
     by_cases exited : t0.exit.isSome = true
-    · rw [if_pos exited]
+    · rw [ite_eq_left exited]
       have out : FiberAction.outcomeOf m false = .continue_ := by
         unfold FiberAction.outcomeOf
         rw [ev.live]
@@ -405,7 +405,7 @@ theorem clause_runIn (root : ProgramSource) (rootTy : EffTy) (target : FiberId) 
       exact ev.settle_continue _ (ev.answer_typed hc (by rw [hc]; rfl)
         (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
         (fun _ _ _ h => nomatch h) .unit (fun _ _ _ => rfl) (fun _ => rfl))
-    · rw [if_neg exited]
+    · rw [ite_eq_right exited]
       obtain ⟨skip, hlink⟩ := scopeLinkFiber_open root .fiberRunIn scope target m.state hentry
       let s : Stores := {m.state with
         scopes := (m.state.scopes.addFinalizer scope m.state.nextName (.interruptFiber target skip)).1

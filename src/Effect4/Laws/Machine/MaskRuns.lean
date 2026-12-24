@@ -413,7 +413,7 @@ theorem getCont_unanswered_stack (f : FrameFiber ν σ β ε δ ι α) (demand :
   split at unanswered
   · cases unanswered
   · rename_i popping
-    rw [if_neg popping]
+    rw [ite_eq_right popping]
     exact popFrom_unanswered_stack demand skip f.stack _ rfl unanswered
 
 /-- `getCont` from a chain that answers nothing ends at the base: `popFrom_unanswered_flag` at
@@ -640,12 +640,12 @@ theorem MaskAged.trans {a b c : RunMachine ν σ β ε δ ι α χ St} (h : Mask
         exact Nat.lt_of_lt_of_le upper le'
       · intro live
         dsimp only
-        rw [later.1, if_pos upper]
+        rw [later.1, ite_eq_left upper]
         exact later.2.2 live _ (chain (later.2.1 live))
   · refine Or.inr ⟨Nat.le_trans le lower, upper, ?_⟩
     intro live
     dsimp only
-    rw [if_neg (Nat.not_lt.mpr lower)]
+    rw [ite_eq_right (Nat.not_lt.mpr lower)]
     exact chain live
 
 /-- An edit of one fiber keeps the allocator. A step of `maskRuns_decisionLift`. -/
@@ -746,7 +746,7 @@ theorem MaskAged.born {m m₁ : RunMachine ν σ β ε δ ι α χ St} (h : Mask
     · refine Or.inr ⟨lower, by rw [next]; exact Nat.lt_succ_of_lt upper, ?_⟩
       intro live
       dsimp only
-      rw [if_neg (Nat.ne_of_lt upper)]
+      rw [ite_eq_right (Nat.ne_of_lt upper)]
       exact chain live
   · have same : e = child := List.mem_singleton.mp new
     subst same
@@ -758,7 +758,7 @@ theorem MaskAged.born {m m₁ : RunMachine ν σ β ε δ ι α χ St} (h : Mask
     · intro _
       rw [id]
       dsimp only
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       exact start
 
 /-- A fiber that `RunFiber.make` starts at the next id is born at its start flag: `FiberCore.start`
@@ -1426,9 +1426,9 @@ theorem exitFiber_keepsMask {m : RunMachine ν σ β ε δ ι α χ St}
               intro g memg sameId
               obtain ⟨g₀, -, rfl⟩ := List.mem_map.mp memg
               by_cases matched : g₀.id = (f.publish exit).id
-              · rw [if_pos matched]
+              · rw [ite_eq_left matched]
                 rfl
-              · rw [if_neg matched] at sameId
+              · rw [ite_eq_right matched] at sameId
                 exact absurd sameId matched
             · rcases List.mem_cons.mp other with drain | none
               · cases drain
@@ -1620,9 +1620,9 @@ theorem fireObserver_keepsMask (interp : RunInterp ν σ β ε δ ι α χ St) (
         -- the guard: a firing whose record waits on another fiber only emits its event
         by_cases hg : p.waitingOn = some id
         case neg =>
-          rw [if_neg hg]
+          rw [ite_eq_right hg]
           exact ⟨MaskAged.refl _, fun clear => clear⟩
-        rw [if_pos hg]
+        rw [ite_eq_left hg]
         have step := interruptEach_if_keepsMask interp waiter (interp.stackAnnotations waiter)
           p.remaining (m := acc.1)
           (acc.1.emit [RunEvent.observerFired id (Observer.countdown waiter token)], [])
@@ -2113,7 +2113,7 @@ theorem driveStep_maskRuns (interp : RunInterp ν σ β ε δ ι α χ St)
       intro g mem
       obtain ⟨g₀, mem₀, rfl⟩ := List.mem_map.mp mem
       by_cases matched : g₀.id = (f.cleared interp).id
-      · rw [if_pos matched]
+      · rw [ite_eq_left matched]
         obtain ⟨base, entry, valid⟩ := kept.2 f (RunMachine.mem_of_fiber? found)
         refine ⟨base, entry, fun live => (cleared_maskChain_iff base interp f).mpr ?_⟩
         have live' : f.exit = none := live
@@ -2125,7 +2125,7 @@ theorem driveStep_maskRuns (interp : RunInterp ν σ β ε δ ι α χ St)
           exact chain
         · rw [RunMachine.id_of_fiber? found, atBase] at entry
           exact Option.some.inj entry
-      · rw [if_neg matched]
+      · rw [ite_eq_right matched]
         exact kept.2 g₀ mem₀
   | _ =>
     exact kept.aged (driveStep_keepsMask interp evaluates m _ rest (fun f mem => kept.bound mem)

@@ -25,8 +25,8 @@ theorem toDigitsCore_append (fuel : Nat) : ∀ (n : Nat) (ds : List Char), n < f
     intro n ds hn
     simp only [Nat.toDigitsCore]
     by_cases h0 : n / 10 = 0
-    · simp only [h0, if_true, List.cons_append, List.nil_append]
-    · simp only [h0, if_false]
+    · simp only [h0, ite_true, List.cons_append, List.nil_append]
+    · simp only [h0, ite_false]
       rw [ih (n / 10) (Nat.digitChar (n % 10) :: ds) (by omega),
         ih (n / 10) [Nat.digitChar (n % 10)] (by omega), List.append_assoc]
       rfl
@@ -40,12 +40,12 @@ theorem decodeBytes_toDigitsCore (fuel : Nat) : ∀ n, n < fuel →
     have hm : n % 10 < 10 := Nat.mod_lt _ (by decide)
     simp only [Nat.toDigitsCore]
     by_cases h0 : n / 10 = 0
-    · simp only [h0, if_true, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+    · simp only [h0, ite_true, List.flatMap_cons, List.flatMap_nil, List.append_nil,
         utf8_digitChar _ hm]
       simp only [decodeBytes, List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add,
         digitOfByte_digit _ hm]
       omega
-    · simp only [h0, if_false]
+    · simp only [h0, ite_false]
       rw [toDigitsCore_append fuel (n / 10) [Nat.digitChar (n % 10)] (by omega),
         List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
         utf8_digitChar _ hm, decodeBytes_append, ih (n / 10) (by omega), digitOfByte_digit _ hm]
@@ -67,10 +67,10 @@ theorem digits_not_minus (fuel : Nat) : ∀ n, n < fuel →
     have hm : n % 10 < 10 := Nat.mod_lt _ (by decide)
     simp only [Nat.toDigitsCore] at hb
     by_cases h0 : n / 10 = 0
-    · simp only [h0, if_true, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+    · simp only [h0, ite_true, List.flatMap_cons, List.flatMap_nil, List.append_nil,
         utf8_digitChar _ hm, List.mem_singleton] at hb
       exact hb ▸ digit _ hm
-    · simp only [h0, if_false] at hb
+    · simp only [h0, ite_false] at hb
       rw [toDigitsCore_append fuel (n / 10) [Nat.digitChar (n % 10)] (by omega),
         List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
         utf8_digitChar _ hm, List.mem_append, List.mem_singleton] at hb

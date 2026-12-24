@@ -63,10 +63,10 @@ theorem PendingFrom.store {receipts : List Reply} {slots : List ReplySlot}
   intro slot hs reply hr
   obtain ⟨old, hold, rfl⟩ := List.mem_map.mp hs
   by_cases hk : old.key = r.key
-  · rw [if_pos hk] at hr ⊢
+  · rw [ite_eq_left hk] at hr ⊢
     cases hr
     exact ⟨List.mem_append_right _ (List.mem_singleton_self _), hk.symm⟩
-  · rw [if_neg hk] at hr ⊢
+  · rw [ite_eq_right hk] at hr ⊢
     exact ⟨List.mem_append_left _ (h old hold reply hr).1, (h old hold reply hr).2⟩
 
 /-- The payload ledger reads the run's journal rather than future replies. -/
@@ -189,7 +189,7 @@ theorem application_payload (s : Run) (reached : Run.Reached s) (key : Key)
               refine ⟨reply, bound, member, sameKey, rfl, rfl, hpre, ?_⟩
               change (applyReply s.session key s.budget.fuel).session.machine = _
               rw [hfuel]
-              simp only [applyReply, hfind, hread, hpre, if_neg protocol, if_pos gone]
+              simp only [applyReply, hfind, hread, hpre, ite_eq_right protocol, ite_eq_left gone]
               rfl
             · cases applied
 
@@ -209,7 +209,7 @@ theorem steppedBy_answer_stuck (program : NativeEff) (fuel : Nat) (table : RowTa
   | zero => rfl
   | succ fuel =>
     unfold steppedBy
-    simp only [stepDecisionState, prepareAsyncAnswer, stuck, if_true, stepDecisionState.loop]
+    simp only [stepDecisionState, prepareAsyncAnswer, stuck, ite_true, stepDecisionState.loop]
     letI := evaluatorFor program table
     exact congrArg Prod.fst (driveState_stuck _ _ _ _ stuck)
 

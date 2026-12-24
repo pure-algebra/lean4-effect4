@@ -1019,7 +1019,7 @@ theorem frame_at {s : Ty} (e : Step Γ s) :
     cases same
     have spine : (if a.spine = b.spine then a.spine else Option.none) = Option.some x.index := hs
     by_cases equal : a.spine = b.spine
-    · rw [if_pos equal] at spine
+    · rw [ite_eq_left equal] at spine
       have outside : g.name ∉ c.writes ++ a.writes ++ b.writes := hw
       rw [List.mem_append, List.mem_append, not_or, not_or] at outside
       have ha := iha vs x g rfl spine outside.1.2
@@ -1032,7 +1032,7 @@ theorem frame_at {s : Ty} (e : Step Γ s) :
         · exact hb
         · exact ha
       exact chosen (c.eval L vs)
-    · rw [if_neg equal] at spine
+    · rw [ite_eq_right equal] at spine
       exact nomatch spine
   case setCase =>
     intro Γ fields u r f v ihr _ vs fs x t g same hs hw

@@ -287,19 +287,19 @@ theorem insert_extends {K A : Type} [DecidableEq K] (table : K → Option A) (ke
   by_cases same : query = key
   · rw [same, fresh] at h
     cases h
-  · rw [if_neg same]
+  · rw [ite_eq_right same]
     exact h
 
 theorem insert_here {K A : Type} [DecidableEq K] (table : K → Option A) (key : K) (value : A) :
     tableInsert table key value key = some value := by
   unfold tableInsert
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
 
 theorem insert_other {K A : Type} [DecidableEq K] (table : K → Option A) (key other : K)
     (value : A) (different : other ≠ key) :
     tableInsert table key value other = table other := by
   unfold tableInsert
-  rw [if_neg different]
+  rw [ite_eq_right different]
 
 theorem order_refl (w : World) : w.le w :=
   ⟨Effect4.Machine.World.le_refl _, table_refl _, table_refl _, table_refl _,
@@ -349,14 +349,14 @@ theorem park_extension (w : World) (id : FiberId) (token : Nat) (ty : EffTy)
     · subst target
       change TableExtends (w.Θ id) (fun query =>
         (if id = id then tableInsert (w.Θ id) token ty else w.Θ id) query)
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       exact insert_extends _ _ _ fresh
     · change TableExtends (w.Θ target) (fun query =>
         (if target = id then tableInsert (w.Θ target) token ty else w.Θ target) query)
-      rw [if_neg same]
+      rw [ite_eq_right same]
       exact table_refl _
   · change (if id = id then tableInsert (w.Θ id) token ty else w.Θ id) token = some ty
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     exact insert_here _ _ _
 
 theorem heap_typed_at_mono (w newer : World) (key : RefKey) (ty : Ty) :

@@ -171,11 +171,11 @@ theorem acceptLoop_single (room : Option Nat) (ms : List Nat) (os : List Offer)
   | cons o os ih =>
     rw [acceptLoop]
     by_cases hr : room = some 0
-    · rw [if_pos hr, hr]
+    · rw [ite_eq_left hr, hr]
       have none_fit : fit (some 0) (o :: os).length = 0 := Nat.zero_min _
       rw [none_fit]
       simp only [List.take_zero, List.drop_zero, List.flatMap_nil, List.map_nil, List.append_nil]
-    · rw [if_neg hr]
+    · rw [ite_eq_right hr]
       dsimp only
       obtain ⟨plain, one⟩ := single o (List.mem_cons_self ..)
       have fits : fit room o.rest.length = 1 := by
@@ -189,7 +189,7 @@ theorem acceptLoop_single (room : Option Nat) (ms : List Nat) (os : List Offer)
       have spent : (o.rest.drop 1).isEmpty = true := by
         rw [List.drop_eq_nil_of_le (Nat.le_of_eq one)]
         rfl
-      rw [fits, if_pos spent, whole, ih _ _ fun x hx => single x (List.mem_cons_of_mem _ hx)]
+      rw [fits, ite_eq_left spent, whole, ih _ _ fun x hx => single x (List.mem_cons_of_mem _ hx)]
       have count : fit room (o :: os).length = fit (room.map (· - 1)) os.length + 1 :=
         fit_succ os.length hr
       rw [count, List.take_succ_cons, List.drop_succ_cons, List.flatMap_cons, List.map_cons,

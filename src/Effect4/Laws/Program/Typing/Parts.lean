@@ -296,20 +296,20 @@ theorem lookup_filterMap_pair {β : Type} (f : List Nat → Option β) (o : List
     · subst hoa
       cases hf : f o with
       | none =>
-        rw [List.filterMap_cons, hf, Option.map_none, ih, if_pos List.mem_cons_self]
+        rw [List.filterMap_cons, hf, Option.map_none, ih, ite_eq_left List.mem_cons_self]
         split
         · exact hf
         · rfl
       | some c =>
         -- `List.lookup_cons_self` reaches `Classical.choice` through its `ReflBEq` instance
         have hself : (o == o) = true := beq_iff_eq.mpr rfl
-        rw [List.filterMap_cons, hf, Option.map_some, if_pos List.mem_cons_self]
+        rw [List.filterMap_cons, hf, Option.map_some, ite_eq_left List.mem_cons_self]
         simp only [List.lookup, hself]
     · have hb : (o == a) = false := beq_eq_false_iff_ne.mpr hoa
       have rhs : (if o ∈ a :: l then f o else none) = (if o ∈ l then f o else none) := by
         by_cases hl : o ∈ l
-        · rw [if_pos (List.mem_cons_of_mem a hl), if_pos hl]
-        · rw [if_neg (fun h => hl ((List.mem_cons.mp h).resolve_left hoa)), if_neg hl]
+        · rw [ite_eq_left (List.mem_cons_of_mem a hl), ite_eq_left hl]
+        · rw [ite_eq_right (fun h => hl ((List.mem_cons.mp h).resolve_left hoa)), ite_eq_right hl]
       rw [rhs, ← ih]
       cases hf : f a with
       | none => rw [List.filterMap_cons, hf, Option.map_none]

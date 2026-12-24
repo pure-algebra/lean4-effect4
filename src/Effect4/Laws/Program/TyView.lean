@@ -548,7 +548,7 @@ theorem sub_args_option (x0 y0 : Ty) :
   by_cases h : Ty.option x0 = Ty.option y0
   · rw [h, sub_refl, argsBelow_refl]
   · conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.option x0) (.option y0) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.option x0) (.option y0) rfl)]
     simp only [argsBelow, args, Variance.holds, List.zip, List.zipWith,
       List.all_cons, List.all_nil, Bool.and_true]
 
@@ -557,7 +557,7 @@ theorem sub_args_list (x0 y0 : Ty) :
   by_cases h : Ty.list x0 = Ty.list y0
   · rw [h, sub_refl, argsBelow_refl]
   · conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.list x0) (.list y0) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.list x0) (.list y0) rfl)]
     simp only [argsBelow, args, Variance.holds, List.zip, List.zipWith,
       List.all_cons, List.all_nil, Bool.and_true]
 
@@ -566,7 +566,7 @@ theorem sub_args_prod (x0 x1 y0 y1 : Ty) :
   by_cases h : Ty.prod x0 x1 = Ty.prod y0 y1
   · rw [h, sub_refl, argsBelow_refl]
   · conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.prod x0 x1) (.prod y0 y1) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.prod x0 x1) (.prod y0 y1) rfl)]
     simp only [argsBelow, args, Variance.holds, List.zip, List.zipWith,
       List.all_cons, List.all_nil, Bool.and_true]
 
@@ -575,7 +575,7 @@ theorem sub_args_except (x0 x1 y0 y1 : Ty) :
   by_cases h : Ty.except x0 x1 = Ty.except y0 y1
   · rw [h, sub_refl, argsBelow_refl]
   · conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.except x0 x1) (.except y0 y1) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.except x0 x1) (.except y0 y1) rfl)]
     simp only [argsBelow, args, Variance.holds, List.zip, List.zipWith,
       List.all_cons, List.all_nil, Bool.and_true]
 
@@ -584,7 +584,7 @@ theorem sub_args_exitOf (x0 x1 y0 y1 : Ty) :
   by_cases h : Ty.exitOf x0 x1 = Ty.exitOf y0 y1
   · rw [h, sub_refl, argsBelow_refl]
   · conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.exitOf x0 x1) (.exitOf y0 y1) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.exitOf x0 x1) (.exitOf y0 y1) rfl)]
     simp only [argsBelow, args, Variance.holds, List.zip, List.zipWith,
       List.all_cons, List.all_nil, Bool.and_true]
 
@@ -593,7 +593,7 @@ theorem sub_args_causeOf (x0 y0 : Ty) :
   by_cases h : Ty.causeOf x0 = Ty.causeOf y0
   · rw [h, sub_refl, argsBelow_refl]
   · conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.causeOf x0) (.causeOf y0) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.causeOf x0) (.causeOf y0) rfl)]
     simp only [argsBelow, args, Variance.holds, List.zip, List.zipWith,
       List.all_cons, List.all_nil, Bool.and_true]
 
@@ -602,7 +602,7 @@ theorem sub_args_fiberOf (x0 x1 y0 y1 : Ty) :
   by_cases h : Ty.fiberOf x0 x1 = Ty.fiberOf y0 y1
   · rw [h, sub_refl, argsBelow_refl]
   · conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.fiberOf x0 x1) (.fiberOf y0 y1) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.fiberOf x0 x1) (.fiberOf y0 y1) rfl)]
     simp only [argsBelow, args, Variance.holds, List.zip, List.zipWith,
       List.all_cons, List.all_nil, Bool.and_true]
 
@@ -611,7 +611,7 @@ theorem sub_args_refOf (x0 y0 : Ty) :
   by_cases h : Ty.refOf x0 = Ty.refOf y0
   · rw [h, sub_refl, argsBelow_refl]
   · conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.refOf x0) (.refOf y0) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.refOf x0) (.refOf y0) rfl)]
     simp only [argsBelow, args, Variance.holds, List.zip, List.zipWith,
       List.all_cons, List.all_nil, Bool.and_true]
 
@@ -620,7 +620,7 @@ theorem sub_args_deferredOf (x0 x1 y0 y1 : Ty) :
   by_cases h : Ty.deferredOf x0 x1 = Ty.deferredOf y0 y1
   · rw [h, sub_refl, argsBelow_refl]
   · conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.deferredOf x0 x1) (.deferredOf y0 y1) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.deferredOf x0 x1) (.deferredOf y0 y1) rfl)]
     simp only [argsBelow, args, Variance.holds, List.zip, List.zipWith,
       List.all_cons, List.all_nil, Bool.and_true, Bool.and_assoc]
 
@@ -634,7 +634,7 @@ theorem sub_args_record (fs gs : List (String × Bool × Ty))
   · rw [h, sub_refl, argsBelow_refl]
   · simp only [sameHead] at hh
     conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.record fs) (.record gs) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.record fs) (.record gs) rfl)]
     simp only [hh, Bool.true_and, argsBelow, args, List.zip_map, List.all_map,
       Function.comp_def, Prod.map, Variance.holds]
     exact all_attach_eq _ (fun (pq : (String × Bool × Ty) × (String × Bool × Ty)) => sub pq.1.2.2 pq.2.2.2)
@@ -644,7 +644,7 @@ theorem sub_args_map (x0 x1 y0 y1 : Ty) :
   by_cases h : Ty.map x0 x1 = Ty.map y0 y1
   · rw [h, sub_refl, argsBelow_refl]
   · conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.map x0 x1) (.map y0 y1) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.map x0 x1) (.map y0 y1) rfl)]
     simp only [argsBelow, args, Variance.holds, List.zip, List.zipWith,
       List.all_cons, List.all_nil, Bool.and_true, Bool.and_assoc]
 
@@ -658,7 +658,7 @@ theorem sub_args_tuple (xs ys : List Ty)
   · rw [h, sub_refl, argsBelow_refl]
   · simp only [sameHead] at hh
     conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.tuple xs) (.tuple ys) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.tuple xs) (.tuple ys) rfl)]
     simp only [hh, Bool.true_and, argsBelow, args, List.zip_map, List.all_map,
       Function.comp_def, Prod.map, Variance.holds]
     exact all_attach_eq _ (fun (pq : Ty × Ty) => sub pq.1 pq.2)
@@ -673,7 +673,7 @@ theorem sub_args_app (n1 : String) (xs : List Ty) (n2 : String) (ys : List Ty)
   · rw [h, sub_refl, argsBelow_refl]
   · simp only [sameHead] at hh
     conv => lhs; unfold sub
-    rw [if_neg h, ite_leafRule_false (leafRule_of_left_none (.app n1 xs) (.app n2 ys) rfl)]
+    rw [ite_eq_right h, ite_leafRule_false (leafRule_of_left_none (.app n1 xs) (.app n2 ys) rfl)]
     simp only [hh, Bool.true_and, argsBelow, args, List.zip_map, List.all_map,
       Function.comp_def, Prod.map, Variance.holds_eq_select]
     exact all_attach_eq _ (fun (pq : (Ty × Nat) × (Ty × Nat)) =>

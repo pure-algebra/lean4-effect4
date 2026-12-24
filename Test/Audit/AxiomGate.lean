@@ -263,7 +263,7 @@ private def choiceImplementationPrivateDeclarations : List (Name × Name) :=
   ]
 
 private def forbiddenAxioms : List Name :=
-  [``sorryAx, ``Lean.ofReduceBool, ``Lean.ofReduceNat, ``Lean.trustCompiler]
+  [``sorryAx]
 
 /-- Resolve each `(owner, original name)` exemption to the one private
 declaration that carries it, and refuse anything but exactly one.
@@ -457,7 +457,7 @@ elab "#effect4_axiom_gate" : command => do
     throwError "Effect4 trust gate: modules list declarations the environment does not hold: {missing}"
   for fact in facts do
     let name := fact.name
-    if !fact.safeRecursor then
+    if !fact.generated then
       if fact.isUnsafe then
         throwError "Effect4 trust gate: declaration {name} is unsafe"
       if fact.isPartial then

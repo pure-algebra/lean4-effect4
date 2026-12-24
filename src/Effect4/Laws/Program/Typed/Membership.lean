@@ -624,11 +624,11 @@ theorem namedFit_witness :
       | str k =>
         simp only [NamedFit] at h
         by_cases hk : k = n
-        · rw [if_pos hk] at h
+        · rw [ite_eq_left hk] at h
           rcases List.mem_cons.mp hq with rfl | hq
           · exact Or.inr ⟨x, h.1⟩
           · exact namedFit_witness l ns xs h.2 q hq
-        · rw [if_neg hk] at h
+        · rw [ite_eq_right hk] at h
           rcases List.mem_cons.mp hq with rfl | hq
           · exact Or.inl h.1
           · exact namedFit_witness l (.str k :: ns) (x :: xs) h.2 q hq
@@ -657,7 +657,7 @@ theorem namedFit_skip (n : String) (o : Bool) (P : Val → Prop)
     cases v0 with
     | str k =>
       simp only [NamedFit]
-      rw [if_neg (hfresh k List.mem_cons_self)]
+      rw [ite_eq_right (hfresh k List.mem_cons_self)]
       exact ⟨ho, h⟩
     | _ => cases ps <;> exact h.elim
 
@@ -666,7 +666,7 @@ theorem namedFit_cons_eq (n : String) (o : Bool) (P : Val → Prop)
     (ps : List (String × Bool × (Val → Prop))) (ns xs : List Val) (y : Val) :
     NamedFit ((n, o, P) :: ps) (.str n :: ns) (y :: xs) ↔ P y ∧ NamedFit ps ns xs := by
   simp only [NamedFit]
-  rw [if_pos trivial]
+  rw [ite_eq_left trivial]
 
 /-- The named read along a payload map: each field's predicate implies its image's. -/
 theorem namedFit_map {β : Type} (P Q : β → Val → Prop) :
@@ -691,9 +691,9 @@ theorem namedFit_map {β : Type} (P Q : β → Val → Prop) :
       | str k =>
         simp only [List.map_cons, NamedFit] at h ⊢
         by_cases hk : k = n
-        · rw [if_pos hk] at h ⊢
+        · rw [ite_eq_left hk] at h ⊢
           exact ⟨ht x h.1, namedFit_map P Q l ns xs hl h.2⟩
-        · rw [if_neg hk] at h ⊢
+        · rw [ite_eq_right hk] at h ⊢
           exact ⟨h.1, namedFit_map P Q l (.str k :: ns) (x :: xs) hl h.2⟩
       | _ => exact h.elim
 
@@ -958,7 +958,7 @@ theorem namedPairs_of_namedFit (P : Ty → Val → Prop) :
     obtain ⟨hb, hr⟩ := h
     obtain ⟨ps, hps, hall⟩ := namedPairs_of_namedFit P cs [] [] hr
     refine ⟨ps, ?_, fun p hp => ?_⟩
-    · rw [namedPairs, if_pos hb]
+    · rw [namedPairs, ite_eq_left hb]
       exact hps
     · obtain ⟨⟨c, hc, hce⟩, hP⟩ := hall p hp
       exact ⟨⟨c, List.mem_cons_of_mem _ hc, hce⟩, hP⟩
@@ -969,20 +969,20 @@ theorem namedPairs_of_namedFit (P : Ty → Val → Prop) :
     | str m =>
       simp only [List.map_cons, NamedFit] at h
       by_cases hm : m = n
-      · rw [if_pos hm] at h
+      · rw [ite_eq_left hm] at h
         obtain ⟨hx, hr⟩ := h
         obtain ⟨ps, hps, hall⟩ := namedPairs_of_namedFit P cs ns xs hr
         refine ⟨(x, t) :: ps, ?_, fun p hp => ?_⟩
-        · simp only [namedPairs, if_pos hm, hps, Option.map_some]
+        · simp only [namedPairs, ite_eq_left hm, hps, Option.map_some]
         · rcases List.mem_cons.mp hp with rfl | hp
           · exact ⟨⟨(n, b, t), List.mem_cons_self, rfl⟩, hx⟩
           · obtain ⟨⟨c, hc, hce⟩, hP⟩ := hall p hp
             exact ⟨⟨c, List.mem_cons_of_mem _ hc, hce⟩, hP⟩
-      · rw [if_neg hm] at h
+      · rw [ite_eq_right hm] at h
         obtain ⟨hb, hr⟩ := h
         obtain ⟨ps, hps, hall⟩ := namedPairs_of_namedFit P cs (.str m :: ns) (x :: xs) hr
         refine ⟨ps, ?_, fun p hp => ?_⟩
-        · simp only [namedPairs, if_neg hm, hb, if_true]
+        · simp only [namedPairs, ite_eq_right hm, hb, ite_true]
           exact hps
         · obtain ⟨⟨c, hc, hce⟩, hP⟩ := hall p hp
           exact ⟨⟨c, List.mem_cons_of_mem _ hc, hce⟩, hP⟩
@@ -1175,7 +1175,7 @@ theorem fitsAt_memberIn {decls : TyDecls} {w : World} {o : String → Val → Pr
         (PV := fun x => FitsAt decls w o x t) k t es he
       refine .step rfl (ps := ps) ?_ fun q hq => ?_
       · unfold Val.obligations
-        simp only [hs, if_true]
+        simp only [hs, ite_true]
         exact hps
       · rcases hall q hq with ⟨he, hq⟩ | ⟨he, hq⟩
         · rw [he]
@@ -1408,7 +1408,7 @@ theorem namedFit_live {w : World} :
       | str k =>
         simp only [NamedFit] at h
         by_cases hk : k = n
-        · rw [if_pos hk] at h
+        · rw [ite_eq_left hk] at h
           obtain ⟨hns, hxs⟩ := namedFit_live ps ns xs hp' h.2
           refine ⟨fun y hy => ?_, fun y hy => ?_⟩
           · rcases List.mem_cons.mp hy with rfl | hy
@@ -1417,7 +1417,7 @@ theorem namedFit_live {w : World} :
           · rcases List.mem_cons.mp hy with rfl | hy
             · exact hP y h.1
             · exact hxs y hy
-        · rw [if_neg hk] at h
+        · rw [ite_eq_right hk] at h
           exact namedFit_live ps (.str k :: ns) (x :: xs) hp' h.2
       | _ => exact h.elim
 
@@ -1750,9 +1750,9 @@ theorem namedFit_mono :
       | str k =>
         simp only [NamedFit] at h ⊢
         by_cases hk : k = n
-        · rw [if_pos hk] at h ⊢
+        · rw [ite_eq_left hk] at h ⊢
           exact ⟨hPQ x h.1, namedFit_mono ps qs ns xs hrest hpt' h.2⟩
-        · rw [if_neg hk] at h ⊢
+        · rw [ite_eq_right hk] at h ⊢
           exact ⟨hop h.1, namedFit_mono ps qs (.str k :: ns) (x :: xs) hrest hpt' h.2⟩
       | _ => exact h.elim
 
@@ -3991,7 +3991,7 @@ theorem atomFits (a : NativeAtom) : AtomFits a := by
       obtain ⟨k', rfl, _⟩ := fits_refOf_inv hy
       have hv' : (if (2 : UInt8) = 2 then some (Val.bool (decide (k.index = k'.index)))
           else none) = some v := hv
-      rw [if_pos rfl] at hv'
+      rw [ite_eq_left rfl] at hv'
       cases hv'
       trivial
     · cases hty
@@ -4000,7 +4000,7 @@ theorem atomFits (a : NativeAtom) : AtomFits a := by
       obtain ⟨k', rfl, _⟩ := fits_deferredOf_inv hy
       have hv' : (if (3 : UInt8) = 3 then some (Val.bool (decide (k.index = k'.index)))
           else none) = some v := hv
-      rw [if_pos rfl] at hv'
+      rw [ite_eq_left rfl] at hv'
       cases hv'
       trivial
     · exact nomatch hty
@@ -4985,7 +4985,7 @@ theorem fits_tagPayload {w : World} {c : Ty} {v p : Val} {tag : String} {P : Ty}
         obtain ⟨rfl, rfl⟩ := hxy
         have ht : tag = t := hx
         subst ht
-        exact ⟨b, if_pos rfl, hy⟩
+        exact ⟨b, ite_eq_left rfl, hy⟩
       | _ => exact Bool.noConfusion hcm
     | unit | nat | string | bool | lit _ => exact hvm.elim
     | int => exact Bool.noConfusion hvm

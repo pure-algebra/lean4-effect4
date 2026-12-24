@@ -268,7 +268,7 @@ theorem flush_Myield_receipt (root : NativeEff) (hroot : PlainHooks root) :
           fuel (Myield (fiberOf cur K i) s k tr t ctx) Api.root).2 with
       | false =>
         simp only [flushAllState, Myield_armed, Myield_stuck, Option.isSome_none,
-          Bool.false_eq_true, if_false, hr] at h
+          Bool.false_eq_true, ite_false, hr] at h
       | true => rfl
     have hround : flushAllState (evaluator := evaluatorFor root table) (interpOf root table)
         fuel (rounds + 1) (Myield (fiberOf cur K i) s k tr t ctx) =
@@ -276,7 +276,7 @@ theorem flush_Myield_receipt (root : NativeEff) (hroot : PlainHooks root) :
           (fireState (evaluator := evaluatorFor root table) (interpOf root table)
             fuel (Myield (fiberOf cur K i) s k tr t ctx) Api.root).1 := by
       simp only [flushAllState, Myield_armed, Myield_stuck, Option.isSome_none,
-        Bool.false_eq_true, if_false, hfire, if_true]
+        Bool.false_eq_true, ite_false, hfire, ite_true]
     cases fuel with
     | zero => cases hfire
     | succ fuel =>
@@ -605,7 +605,7 @@ theorem localRunC_ofExit_nil {σ : Type} {host : Effects.Comodel (RowSig table) 
     (ex : ExitV) (i : Bool) (s : Stores) (r : σ) (n : Nat) (ctx : Ctx := emptyCtx) :
     localRunC host root (n + 1) (fiberOf (Prim.ofExit ex) [] i) s r ctx = some (.exit ex s r) := by
   have hc : IsCall (fiberOf (Prim.ofExit ex) [] i).current = false := by cases ex <;> rfl
-  simp only [localRunC, localStepC, hc, Bool.false_eq_true, if_false]
+  simp only [localRunC, localStepC, hc, Bool.false_eq_true, ite_false]
   rw [contextStep_fallback root _ s ctx (by intro t ht; cases ex <;> cases ht), step_exit_empty]
 
 /-- The compile's frontier steps to itself. -/
@@ -625,7 +625,7 @@ theorem localRunC_frontier {σ : Type} {host : Effects.Comodel (RowSig table) σ
   | 0, _, _, _, _ => rfl
   | n + 1, _, s, r, ⟨q, K, i, hq, rfl⟩ => by
     have hnc : IsCall (fiberOf (frontier q) K i).current = false := rfl
-    simp only [localRunC, localStepC, hnc, Bool.false_eq_true, if_false]
+    simp only [localRunC, localStepC, hnc, Bool.false_eq_true, ite_false]
     rw [contextStep_fallback root _ s ctx (by intro t ht; cases ht), localStep_frontier root hq K i s]
     exact localRunC_frontier n s r ⟨{ q with completed := [] }, K, i, hq, rfl⟩
 

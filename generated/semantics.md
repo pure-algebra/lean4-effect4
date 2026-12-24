@@ -7890,8 +7890,8 @@ flowchart TB
   n8 --> n4
   n8 --> n1
   n8 --> n0
-  n7 --> n3
   n7 --> n0
+  n7 --> n3
   n7 --> n4
   n4 --> n1
 ```
@@ -8030,7 +8030,7 @@ flowchart TB
 | `scopeParams_layer_below` | proved | — | — |
 | `satisfies_union` | proved | — | — |
 | `withParams_serviceTy` | proved | — | — |
-| `countdown_parks_positional` | proved | — | `order_refl`, `fits_mono`, `order_trans`, `mono`, `satisfies_empty`, `fits_subN`, `close_typed` |
+| `countdown_parks_positional` | proved | — | `satisfies_empty`, `order_refl`, `fits_mono`, `order_trans`, `mono`, `fits_subN`, `close_typed` |
 | `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
 | `invoke_arm` | proved | — | `normalize_idem`, `fits_mono`, `fits_subN`, `order_trans`, `at_child`, `scopeParams_below`, `evalTerm_progress`, `scopeParams_body`, `withParams_defOf` |
 | `exitOf_upper` | proved | — | `exit_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `extendAll_upper` |
@@ -8589,8 +8589,8 @@ flowchart TB
   n6 --> n0
   n7 --> n0
   n7 --> n9
-  n5 --> n3
   n5 --> n0
+  n5 --> n3
   n5 --> n7
   n7 --> n4
 ```
@@ -8855,7 +8855,7 @@ flowchart TB
 | `scopeParams_layer_below` | proved | — | — |
 | `satisfies_union` | proved | — | — |
 | `withParams_serviceTy` | proved | — | — |
-| `countdown_parks_positional` | proved | — | `order_refl`, `fits_mono`, `order_trans`, `mono`, `satisfies_empty`, `fits_subN`, `close_typed` |
+| `countdown_parks_positional` | proved | — | `satisfies_empty`, `order_refl`, `fits_mono`, `order_trans`, `mono`, `fits_subN`, `close_typed` |
 | `provideLayerArm` | proved | — | `fits_subN`, `subN_refl`, `fits_normalize`, `fiberTy_upper`, `scopeParams_child`, `at_child`, `solve_lookup_of_mem`, `hom_eq_cata_ty`, `normal_normalize`, `subN_trans`, `matchB_sound`, `syncRow_typed`, `withParams_of_none`, `evalTerm_progress`, `normalize_idem`, `errOf_payload`, `isPayload_of_hasTy_record`, `satisfies_weaken`, `subN_never`, `fits_mono`, `order_trans`, `fits_scope_inv` |
 | `invoke_arm` | proved | — | `normalize_idem`, `fits_mono`, `fits_subN`, `order_trans`, `at_child`, `scopeParams_below`, `evalTerm_progress`, `scopeParams_body`, `withParams_defOf` |
 | `fits_iff_membersIn` | proved | — | `fits_unfold`, `fits_normalize` |
@@ -9115,8 +9115,8 @@ flowchart TB
   n6["Scope Lifetime & Finalization<br/>proved · 4 nodes"]
   n7["Exact Codecs<br/>proved · 1 nodes"]
   n0 --> n3
-  n1 --> n2
   n1 --> n0
+  n1 --> n2
   n1 --> n3
   n2 --> n4
   n2 --> n0
@@ -9144,18 +9144,18 @@ flowchart TB
 | --- | --- | --- | --- |
 | `m7_proved` | proved | — | `decision_preserves`, `loadsTyped`, `m7_of_ledger` |
 | `m7_admitted` | proved | — | `m7_proved`, `lawfulSig_of_admitted` |
-| `countdown_parks_positional` | proved | — | `order_refl`, `fits_mono`, `order_trans`, `mono`, `satisfies_empty`, `fits_subN`, `close_typed` |
+| `countdown_parks_positional` | proved | — | `satisfies_empty`, `order_refl`, `fits_mono`, `order_trans`, `mono`, `fits_subN`, `close_typed` |
 | `evalTerm_progress` | proved | — | `_mutual` |
 | `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `normal_normalize`, `causeInputError_upper`, `matchArgsB_sound` |
 | `decision_preserves` | proved | — | `fits_subN`, `satisfies_empty`, `order_refl`, `fits_mono`, `order_trans`, `mono`, `normal_normalize`, `subN_trans`, `configTyped_frame`, `memberIn_mono`, `hasTyIn_iff`, `hom_eq_cata_ty`, `cata_val_related`, `wake_preserves`, `close_typed`, `seq_typed`, `registrationDone_preserves`, `launch_preserves`, `subN_never`, `guardBind_typed`, `deliver_preserves`, `loop_preserves`, `driveState_lift` |
 | `loadsTyped` | proved | — | `denotesTyped`, `checkModule_eq_check`, `check_complete`, `checkModule_sound`, `satisfies_empty` |
 | `m7_of_ledger` | proved | — | `at_snoc`, `order_trans`, `order_refl` |
 | `lawfulSig_of_admitted` | proved | — | `admitSig_ok_iff` |
+| `satisfies_empty` | proved | — | — |
 | `order_refl` | proved | — | — |
 | `fits_mono` | proved | — | — |
 | `order_trans` | proved | — | — |
 | `mono` | proved | — | `order_trans` |
-| `satisfies_empty` | proved | — | — |
 | `fits_subN` | proved | — | `normal_normalize`, `subN_trans`, `fits_normalize` |
 | `close_typed` | proved | — | — |
 | `list_eliminator` | proved | — | `subN_list_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
@@ -9812,7 +9812,7 @@ flowchart TB
 | `noPush_counts` | proved | — | — |
 | `passEvents_no_push` | proved | — | — |
 | `passPushed_no_push` | proved | — | `passEvents_no_push` |
-| `popFrom_no_push` | proved | — | `joinPushed_no_push`, `noPush_append`, `passEvents_no_push` |
+| `popFrom_no_push` | proved | — | `joinPushed_no_push`, `passEvents_no_push`, `noPush_append` |
 | `push_onSuccess` | proved | — | `stack_before_push` |
 | `registrations_append` | proved | — | — |
 | `resumeCause_counts` | proved | — | `armE_counts`, `registrations_append`, `starts_append`, `finalizerEvents_no_push`, `getCont_no_push`, `noPush_counts` |
@@ -9849,7 +9849,7 @@ flowchart TB
 | `scoped_exit_returned` | proved | — | `returned_clean`, `exit_pop_noAdd` |
 | `step_frame_template` | proved | — | `noAdd_empty`, `returned_clean`, `frame_step_template` |
 | `armA` | proved | — | `iterator_future`, `interp_iter`, `interp_loopResume`, `exit_credits`, `after_add_code_credits`, `stack_credits_bounded`, `interp_contA` |
-| `getCont_value` | proved | — | `failure_stack_le`, `value_cap` |
+| `getCont_value` | proved | — | `value_cap`, `failure_stack_le` |
 | `resumeValue` | proved | — | `armA`, `getCont_value` |
 | `value_cap` | proved | — | `stack_credits_bounded`, `response_credits_bounded` |
 | `answerOf_clean` | proved | — | — |
@@ -10358,7 +10358,7 @@ flowchart TB
 | `undoItems_program` | proved | — | `bind_value`, `fillAt_of_replaceAt`, `SourceSession.feed_keeps`, `replaceAt_eff` |
 | `undoItems_restores` | proved | — | `bind_value`, `record_restores`, `record_reverse`, `restores_append` |
 | `EditSession.Coherent.ext` | proved | — | — |
-| `EditSession.feed_coherent` | proved | — | `table_omit`, `table_fill`, `effTy_of_check`, `check_sound`, `check_eq`, `typedAt_table`, `typedAt_table_nil`, `Sketch.annotate_eq_table` |
+| `EditSession.feed_coherent` | proved | — | `table_omit`, `Sketch.annotate_eq_table`, `table_fill`, `effTy_of_check`, `check_sound`, `check_eq`, `typedAt_table`, `typedAt_table_nil` |
 | `feed_edit` | proved | — | `feed_omit_sketch`, `EditSession.feed_keeps` |
 | `EditSession.feed_keeps` | proved | — | — |
 | `feed_omit_sketch` | proved | — | — |

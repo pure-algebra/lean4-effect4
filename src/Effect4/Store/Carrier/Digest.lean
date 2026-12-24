@@ -103,32 +103,32 @@ theorem hexDigit_lt (n : Nat) (h : n < 16) : hexDigit n < 128 := by
 theorem hexVal_some {c n : Nat} (h : hexVal c = some n) : n < 16 ∧ lowerHex c = hexDigit n := by
   unfold hexVal at h
   by_cases h1 : 48 ≤ c ∧ c ≤ 57
-  · rw [if_pos h1] at h
+  · rw [ite_eq_left h1] at h
     injection h with h
     subst h
     refine ⟨by omega, ?_⟩
     unfold lowerHex hexDigit
-    rw [if_neg (by omega), if_pos (by omega)]
+    rw [ite_eq_right (by omega), ite_eq_left (by omega)]
     omega
-  · rw [if_neg h1] at h
+  · rw [ite_eq_right h1] at h
     by_cases h2 : 97 ≤ c ∧ c ≤ 102
-    · rw [if_pos h2] at h
+    · rw [ite_eq_left h2] at h
       injection h with h
       subst h
       refine ⟨by omega, ?_⟩
       unfold lowerHex hexDigit
-      rw [if_neg (by omega), if_neg (by omega)]
+      rw [ite_eq_right (by omega), ite_eq_right (by omega)]
       omega
-    · rw [if_neg h2] at h
+    · rw [ite_eq_right h2] at h
       by_cases h3 : 65 ≤ c ∧ c ≤ 70
-      · rw [if_pos h3] at h
+      · rw [ite_eq_left h3] at h
         injection h with h
         subst h
         refine ⟨by omega, ?_⟩
         unfold lowerHex hexDigit
-        rw [if_pos h3, if_neg (by omega)]
+        rw [ite_eq_left h3, ite_eq_right (by omega)]
         omega
-      · rw [if_neg h3] at h
+      · rw [ite_eq_right h3] at h
         exact nomatch h
 
 theorem hexCodes_lt (bs : Bytes) : ∀ n ∈ hexCodes bs, n < 128 := by
@@ -284,7 +284,7 @@ theorem ofHex?_hex (d : Digest) : ofHex? d.hex = some d := by
     unfold ofHex?
     rw [hex_bytes, bytesOfHexCodes_hexCodes]
     show (if h : bs.length = 32 then some (Digest.mk bs h) else none) = some (Digest.mk bs hl)
-    rw [dif_pos hl]
+    rw [dite_eq_left hl]
 
 /-- Exactness up to case: a string that reads as a digest is that digest's spelling with its
 digits lowercased. -/
@@ -334,7 +334,7 @@ theorem Digest.ofBytes?_bytes (d : Digest) : Digest.ofBytes? d.bytes = some d :=
   cases d with
   | mk bs hl =>
     show (if h : bs.length = 32 then some (Digest.mk bs h) else none) = some (Digest.mk bs hl)
-    rw [dif_pos hl]
+    rw [dite_eq_left hl]
 
 theorem Digest.ofBytes?_exact {bs : Bytes} {d : Digest} (h : Digest.ofBytes? bs = some d) :
     d.bytes = bs := by

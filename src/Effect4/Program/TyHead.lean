@@ -153,7 +153,7 @@ theorem Ty.mem_headMembers_iff {decls : TyDecls} {seen : List String} {t x : Ty}
         cases hn
       · rw [hu] at hu'
         cases hu'
-        rw [dif_neg (by rw [hs]; exact Bool.false_ne_true)]
+        rw [dite_eq_right (by rw [hs]; exact Bool.false_ne_true)]
         exact h
   · rename_i hu
     constructor
@@ -353,7 +353,7 @@ theorem Record.checkIn_of_check {decls : TyDecls} {fields : Record.Fields}
     split at h
     · rename_i hc
       obtain ⟨hf, hn, ha⟩ := hc
-      rw [if_pos ⟨hf, hn, Record.argumentsFitIn_of_argumentsFit ha⟩]
+      rw [ite_eq_left ⟨hf, hn, Record.argumentsFitIn_of_argumentsFit ha⟩]
       exact h
     · cases h
 

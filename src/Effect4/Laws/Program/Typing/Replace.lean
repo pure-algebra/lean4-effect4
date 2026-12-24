@@ -554,7 +554,7 @@ theorem NodeHasTy.replace_envAt {s : Signature Op} (path : List Nat) {n : Node O
     | eff hq =>
       refine ⟨_, _, rfl, hq, fun {s' q' n'} _ hq' hrep => ?_⟩
       have hidx : (Node.eff q').ctorIdx = (Node.eff q).ctorIdx := rfl
-      simp only [Node.replaceAt, if_pos hidx, Option.some.injEq] at hrep
+      simp only [Node.replaceAt, ite_eq_left hidx, Option.some.injEq] at hrep
       subst hrep
       exact .eff hq'
   | cons i rest ih =>

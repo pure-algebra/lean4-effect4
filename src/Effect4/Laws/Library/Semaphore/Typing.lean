@@ -95,7 +95,7 @@ theorem empty_checkTy :
   unfold Record.check
   show (if _ then some (Ty.normalize (.record Semaphore.cellFields)) else none) = _
   have named : (["permits", "taken", "waiters", "next"] : List String).Nodup := by decide
-  rw [if_pos ⟨named, named, fits⟩]
+  rw [ite_eq_left ⟨named, named, fits⟩]
   rfl
 
 section Builders

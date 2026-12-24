@@ -26,7 +26,7 @@ run_cmd liftTermElabM do
     unless axioms.isEmpty do throwError "{name}: real axioms {axioms}"
   let some (.thmInfo info) := env.find? ``polymorphic | throwError "polymorphic is not a theorem"
   unless info.levelParams == [`u] do throwError "polymorphic lost its universe"
-  unless (← findDocString? env ``pending) == some "A planned goal with binders. " do
+  unless (← findDocString? env ``pending) == some "A planned goal with binders." do
     throwError "pending lost its docstring"
 
 end Test.Obligations

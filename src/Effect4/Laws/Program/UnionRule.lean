@@ -1058,12 +1058,12 @@ theorem liftOne_eq_some_iff (rule : Ty → Option α) {t : Ty} {a : α} :
   constructor
   · intro typed
     by_cases one : t.normalize.members.length ≤ 1
-    · rw [if_pos one] at typed
+    · rw [ite_eq_left one] at typed
       exact ⟨one, typed⟩
-    · rw [if_neg one] at typed
+    · rw [ite_eq_right one] at typed
       exact nomatch typed
   · rintro ⟨one, typed⟩
-    rw [if_pos one]
+    rw [ite_eq_left one]
     exact typed
 
 /-- **The guarded rule implies the lifted rule's answer.** Each law whose premise is an answer
@@ -1082,7 +1082,7 @@ theorem liftOne_some {rule : Ty → Option α} {t : Ty} {a : α}
 @[semantics "subtyping-algebra" (requirement := R14)]
 theorem liftOne_eq (rule : Ty → Option α) {t : Ty}
     (one : t.normalize.members.length ≤ 1) : liftOne rule t = lift rule t :=
-  if_pos one
+  ite_eq_left one
 
 /-- **The guarded rule refuses a proper union.** A target whose normal form has two union
 members or more has no answer, whatever the member rule is. A step of the claim
@@ -1091,7 +1091,7 @@ is the guard's own refusal: the lifted rule can answer at such a target. -/
 @[semantics "subtyping-algebra" (requirement := R14)]
 theorem liftOne_two (rule : Ty → Option α) {t : Ty}
     (two : 1 < t.normalize.members.length) : liftOne rule t = none :=
-  if_neg (Nat.not_le.mpr two)
+  ite_eq_right (Nat.not_le.mpr two)
 
 /-- **The guarded rule reads the normal form.** Two types with one normal form have one answer.
 A step of the claim `union-rule-extend`, as `lift_congr` under the guard. Its consumers

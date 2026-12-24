@@ -1317,7 +1317,7 @@ theorem rootCode_typed (root : ProgramSource) (rootTy : EffTy) (compileFuel : Na
           (fun _ h => nomatch h), stackTyped_nil _ _ _⟩ _ covers (ambientStackTyped_nil _ _ _ _)
   · -- no block: the root point, checked at the tables' signature
     have hsig : root.signature = root.sig.signature := ProgramSource.signature_of_defsOf_nil hnil
-    rw [typeOfProgram_eq_if_refsWF, if_pos hwf.refs,
+    rw [typeOfProgram_eq_if_refsWF, ite_eq_left hwf.refs,
       checkModule_eq_check _ (e := root.program.expandRefs)
         (Eff.expandIn_ne_defs root.program hne)] at checked
     have hcheck : Checker.check root.signature [] (rootPoint compileFuel).path

@@ -124,7 +124,7 @@ theorem drive_stuck (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : N
   | succ fuel =>
     cases cmds with
     | nil => rfl
-    | cons cmd rest => rw [drive_succ_cons, if_pos h]
+    | cons cmd rest => rw [drive_succ_cons, ite_eq_left h]
 
 theorem driveState_zero (interp : RunInterp ν σ β ε δ ι α χ St κ)
     (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (cmds : List (Cmd ν σ β ε δ ι α κ)) :
@@ -150,7 +150,7 @@ theorem driveState_stuck (interp : RunInterp ν σ β ε δ ι α χ St κ) (fue
   | succ fuel =>
     cases cmds with
     | nil => rfl
-    | cons cmd rest => rw [driveState_succ_cons, if_pos h]
+    | cons cmd rest => rw [driveState_succ_cons, ite_eq_left h]
 
 /-- `drive` is the machine half of `driveState`. -/
 theorem drive_eq_driveState (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
@@ -173,9 +173,9 @@ theorem driveState_add (interp : RunInterp ν σ β ε δ ι α χ St κ) (a b :
     | cons cmd rest =>
       rw [driveState_succ_cons, driveState_succ_cons]
       cases hs : m.stuck.isSome
-      · simp only [Bool.false_eq_true, if_false]
+      · simp only [Bool.false_eq_true, ite_false]
         exact ih _ _
-      · simp only [if_true, driveState_stuck interp b m (cmd :: rest) hs]
+      · simp only [ite_true, driveState_stuck interp b m (cmd :: rest) hs]
 
 /-- A decision's public machine is the machine in its receipt. -/
 theorem stepDecision_eq_state (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
@@ -984,7 +984,7 @@ theorem fireTasks_stopped (interp : RunInterp ν σ β ε δ ι α χ St κ) (fu
   induction tasks with
   | nil => rfl
   | cons task tasks ih =>
-    simpa only [List.foldl_cons, fireStep, Bool.false_eq_true, if_false] using ih
+    simpa only [List.foldl_cons, fireStep, Bool.false_eq_true, ite_false] using ih
 
 theorem fire_eq_fireState (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
     (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (owner : FiberId) :
@@ -1008,7 +1008,7 @@ theorem fireTasks_stable (interp : RunInterp ν σ β ε δ ι α χ St κ) (fue
     cases b with
     | false => rw [fireTasks_stopped, fireTasks_stopped]
     | true =>
-      simp only [List.foldl_cons, fireStep, if_true] at h ⊢
+      simp only [List.foldl_cons, fireStep, ite_true] at h ⊢
       cases hs : settled (driveState interp fuel (m₀.emit [RunEvent.ranTask owner task]) (taskCmds task))
       · rw [hs, fireTasks_false] at h
         cases h
@@ -1055,21 +1055,21 @@ theorem flushAllState_stable (interp : RunInterp ν σ β ε δ ι α χ St κ) 
       | cons owner rest =>
         rw [ha] at h
         simp only [List.isEmpty_cons, Bool.false_or] at h
-        simp only [flushAllState, ha, h, if_true, List.isEmpty_cons, Bool.false_or]
+        simp only [flushAllState, ha, h, ite_true, List.isEmpty_cons, Bool.false_or]
   | succ rounds ih =>
     rw [Nat.succ_add]
     cases ha : m.armed with
     | nil => simp only [flushAllState, ha]
     | cons owner rest =>
       cases hs : m.stuck.isSome
-      · simp only [flushAllState, ha, hs, Bool.false_eq_true, if_false] at h ⊢
+      · simp only [flushAllState, ha, hs, Bool.false_eq_true, ite_false] at h ⊢
         cases hr : (fireState interp fuel m owner).2
-        · simp only [hr, Bool.false_eq_true, if_false] at h
-        · simp only [hr, if_true] at h
+        · simp only [hr, Bool.false_eq_true, ite_false] at h
+        · simp only [hr, ite_true] at h
           rw [fireState_stable interp fuel m owner hr k]
-          simp only [hr, if_true]
+          simp only [hr, ite_true]
           exact ih _ h j
-      · simp only [flushAllState, ha, hs, if_true]
+      · simp only [flushAllState, ha, hs, ite_true]
 
 theorem flushAll_stable (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel rounds : Nat)
     (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (h : (flushAllState interp fuel rounds m).2 = true) :
@@ -1093,7 +1093,7 @@ theorem advanceState_stable (interp : RunInterp ν σ β ε δ ι α χ St κ) (
     rw [Nat.succ_add]
     unfold advanceState at h ⊢
     cases hs : m.stuck.isSome
-    · simp only [hs, Bool.false_eq_true, if_false] at h ⊢
+    · simp only [hs, Bool.false_eq_true, ite_false] at h ⊢
       rcases hc : interp.clockStep millis m.state with ⟨o, st⟩
       rw [hc] at h
       cases o with
@@ -1103,16 +1103,16 @@ theorem advanceState_stable (interp : RunInterp ν σ β ε δ ι α χ St κ) (
         split at h
         · rename_i hsd
           rw [driveState_settled_add interp fuel _ _ hsd k]
-          simp only [hsd, if_true]
+          simp only [hsd, ite_true]
           split at h
           · rename_i hf
             rw [flushAllState_stable interp fuel fuel _ hf k k]
-            simp only [hf, if_true]
+            simp only [hf, ite_true]
             exact advanceState_stable interp fuel millis rounds _ h k j
           · rename_i hf
             exact absurd h hf
         · simp at h
-    · simp only [if_true]
+    · simp only [ite_true]
 
 theorem flushRootState_stable (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat) (root : FiberId)
     (rounds : Nat) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
@@ -1130,21 +1130,21 @@ theorem flushRootState_stable (interp : RunInterp ν σ β ε δ ι α χ St κ)
       | none => simp only [flushRootState, hf]
       | some o =>
         simp only [flushRootState, hf] at h
-        simp only [flushRootState, hf, h, if_true]
+        simp only [flushRootState, hf, h, ite_true]
   | succ rounds ih =>
     rw [Nat.succ_add]
     cases hf : m.fiber? root with
     | none => simp only [flushRootState, hf]
     | some o =>
       cases hb : o.dispatcher.buckets.isEmpty || m.stuck.isSome
-      · simp only [flushRootState, hf, hb, Bool.false_eq_true, if_false] at h ⊢
+      · simp only [flushRootState, hf, hb, Bool.false_eq_true, ite_false] at h ⊢
         cases hr : (fireState interp fuel m root).2
-        · simp only [hr, Bool.false_eq_true, if_false] at h
-        · simp only [hr, if_true] at h
+        · simp only [hr, Bool.false_eq_true, ite_false] at h
+        · simp only [hr, ite_true] at h
           rw [fireState_stable interp fuel m root hr k]
-          simp only [hr, if_true]
+          simp only [hr, ite_true]
           exact ih _ h j
-      · simp only [flushRootState, hf, hb, if_true]
+      · simp only [flushRootState, hf, hb, ite_true]
 
 theorem flushRoot_stable (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat) (root : FiberId)
     (rounds : Nat) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
@@ -1175,7 +1175,7 @@ theorem stepDecisionState_stable (interp : RunInterp ν σ β ε δ ι α χ St 
       cases k with
       | zero => rfl
       | succ k =>
-        simp only [stepDecisionState, prepareAsyncAnswer, h, if_true, stepDecisionState.loop]
+        simp only [stepDecisionState, prepareAsyncAnswer, h, ite_true, stepDecisionState.loop]
         rw [driveState_stuck interp _ m _ h]
         simp [settled, h]
     | succ fuel =>
@@ -1190,9 +1190,9 @@ theorem stepDecisionState_stable (interp : RunInterp ν σ β ε δ ι α χ St 
     · rfl
     · rename_i f _
       cases ha : (interruptRecord interp interruptor annotations f).2
-      · simp only [Bool.false_eq_true, if_false]
+      · simp only [Bool.false_eq_true, ite_false]
       · rw [ha] at h
-        simp only [if_true] at h ⊢
+        simp only [ite_true] at h ⊢
         rw [driveState_settled_add interp fuel _ _ h k]
   | yieldVerdict id verdict => rfl
   | installMiddleware => rfl
@@ -1220,7 +1220,7 @@ theorem fireTasks_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fu
     cases b with
     | false => rw [fireTasks_stopped, fireTasks_stopped]; exact Extends.refl _
     | true =>
-      simp only [List.foldl_cons, fireStep, if_true]
+      simp only [List.foldl_cons, fireStep, ite_true]
       cases hs : settled (driveState interp fuel (m.emit [RunEvent.ranTask owner task]) (taskCmds task))
       · rw [fireTasks_stopped]
         have hd : Extends
@@ -1262,19 +1262,19 @@ theorem flushAll_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fue
     | nil => simp only [flushAllState, ha]; exact Extends.refl _
     | cons owner rest =>
       cases hs : m.stuck.isSome
-      · simp only [flushAllState, ha, hs, Bool.false_eq_true, if_false]
+      · simp only [flushAllState, ha, hs, Bool.false_eq_true, ite_false]
         have hfire : Extends (fireState interp fuel m owner).1 (fireState interp (fuel + k) m owner).1 := by
           simpa only [stepDecision.fire] using fire_trace_mono interp fuel k m owner
         cases hr : (fireState interp fuel m owner).2
-        · simp only [Bool.false_eq_true, if_false]
+        · simp only [Bool.false_eq_true, ite_false]
           cases hr' : (fireState interp (fuel + k) m owner).2
-          · simpa only [Bool.false_eq_true, if_false] using hfire
-          · simp only [if_true]
+          · simpa only [Bool.false_eq_true, ite_false] using hfire
+          · simp only [ite_true]
             exact Extends.trans hfire flushAll_extends
         · rw [fireState_stable interp fuel m owner hr k]
-          simp only [hr, if_true]
+          simp only [hr, ite_true]
           exact ih _ j
-      · simp only [flushAllState, ha, hs, if_true]; exact Extends.refl _
+      · simp only [flushAllState, ha, hs, ite_true]; exact Extends.refl _
 
 /-! ## Sufficiency along a tape, and stability -/
 
@@ -1305,8 +1305,8 @@ theorem Suffices_of_replay_terminal (interp : RunInterp ν σ β ε δ ι α χ 
     | none =>
       simp only [replayEval, hs] at h
       cases hr : (stepDecisionState interp fuel m decision).2
-      · simp only [hr, Bool.false_eq_true, if_false, ReplayResult.terminal] at h
-      · simp only [hr, if_true] at h
+      · simp only [hr, Bool.false_eq_true, ite_false, ReplayResult.terminal] at h
+      · simp only [hr, ite_true] at h
         simp only [Suffices, hs, hr, ih _ h, Bool.true_and]
 
 /-- Compatibility: under `Suffices`, every larger fuel replays to the same result. -/
@@ -1326,7 +1326,7 @@ theorem replay_stable (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel :
       obtain ⟨hr, hrest⟩ := Bool.and_eq_true_iff.mp h
       dsimp only
       rw [stepDecisionState_stable interp fuel m decision hr k]
-      simp only [hr, if_true]
+      simp only [hr, ite_true]
       exact ih _ hrest
 
 /-- A sufficient fuel stays sufficient. -/
@@ -1382,7 +1382,7 @@ theorem advance_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fuel
     rw [Nat.succ_add]
     unfold advanceState
     cases hs : m.stuck.isSome
-    · simp only [Bool.false_eq_true, if_false]
+    · simp only [Bool.false_eq_true, ite_false]
       rcases hc : interp.clockStep millis m.state with ⟨o, st⟩
       cases o with
       | none => exact Extends.refl _
@@ -1392,7 +1392,7 @@ theorem advance_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fuel
         have hd := drive_trace_mono interp (Nat.le_add_right fuel k) R.1 (R.2 ++ [Cmd.drainDue])
         rw [drive_eq_driveState interp fuel, drive_eq_driveState interp (fuel + k)] at hd
         cases hsd : settled (driveState interp fuel R.1 (R.2 ++ [Cmd.drainDue]))
-        · simp only [Bool.false_eq_true, if_false]
+        · simp only [Bool.false_eq_true, ite_false]
           refine Extends.trans hd ?_
           split
           · split
@@ -1400,9 +1400,9 @@ theorem advance_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fuel
             · exact flushAll_extends
           · exact Extends.refl _
         · rw [driveState_settled_add interp fuel _ _ hsd k]
-          simp only [hsd, if_true]
+          simp only [hsd, ite_true]
           cases hf : (flushAllState interp fuel fuel (driveState interp fuel R.1 (R.2 ++ [Cmd.drainDue])).1).2
-          · simp only [Bool.false_eq_true, if_false]
+          · simp only [Bool.false_eq_true, ite_false]
             have hfl : Extends (flushAllState interp fuel fuel
                   (driveState interp fuel R.1 (R.2 ++ [Cmd.drainDue])).1).1
                 (flushAllState interp (fuel + k) (fuel + k)
@@ -1413,9 +1413,9 @@ theorem advance_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fuel
             · exact advance_extends
             · exact Extends.refl _
           · rw [flushAllState_stable interp fuel fuel _ hf k k]
-            simp only [hf, if_true]
+            simp only [hf, ite_true]
             exact advance_trace_mono interp fuel millis rounds _ k j
-    · simp only [if_true]; exact Extends.refl _
+    · simp only [ite_true]; exact Extends.refl _
 
 /-- More fuel on a single-loop decision extends the trace. -/
 theorem stepDecision_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) {n n' : Nat} (h : n ≤ n')
@@ -1482,18 +1482,18 @@ theorem replay_obs_mono (interp : RunInterp ν σ β ε δ ι α χ St) {n n' : 
     | none =>
       simp only [replayEval, hs]
       cases hr : (stepDecisionState interp n m decision).2
-      · simp only [Bool.false_eq_true, if_false]
+      · simp only [Bool.false_eq_true, ite_false]
         have hd : Extends (stepDecisionState interp n m decision).1
             (stepDecisionState interp (n + k) m decision).1 := by
           rw [← stepDecision_eq_state, ← stepDecision_eq_state]
           exact stepDecision_trace_mono_all interp (Nat.le_add_right n k) m decision
         cases hr' : (stepDecisionState interp (n + k) m decision).2
-        · simp only [Bool.false_eq_true, if_false]
+        · simp only [Bool.false_eq_true, ite_false]
           exact hd
-        · simp only [if_true]
+        · simp only [ite_true]
           exact Extends.trans hd replayEval_extends
       · rw [stepDecisionState_stable interp n m decision hr k]
-        simp only [hr, if_true]
+        simp only [hr, ite_true]
         exact ih _
 
 /-- A single-loop decision that halted is the same decision at every larger fuel. -/
@@ -1517,7 +1517,7 @@ theorem stepDecision_stuck_stable (interp : RunInterp ν σ β ε δ ι α χ St
       | zero => rfl
       | succ k =>
         simp only [stepDecision, stepDecisionState, stepDecisionState.loop,
-          prepareAsyncAnswer, hs, if_true]
+          prepareAsyncAnswer, hs, ite_true]
         simpa only [drive_eq_driveState] using
           drive_stuck interp (Nat.add 0 k + 1) m
             [Cmd.resume id token (interp.answerCode answer), Cmd.drainDue] hs
@@ -1534,9 +1534,9 @@ theorem stepDecision_stuck_stable (interp : RunInterp ν σ β ε δ ι α χ St
     · rfl
     · rename_i f _
       cases ha : (interruptRecord interp interruptor annotations f).2
-      · simp only [Bool.false_eq_true, if_false]
+      · simp only [Bool.false_eq_true, ite_false]
       · rw [ha] at hs
-        simp only [if_true] at hs ⊢
+        simp only [ite_true] at hs ⊢
         exact drive_stable_of_stuck interp fuel _ _ hs k
 
 /-- The frontier half of monotonicity on a one-decision tape: a frontier at fuel `n` is

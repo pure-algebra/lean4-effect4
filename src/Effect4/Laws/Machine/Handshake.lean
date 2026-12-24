@@ -69,14 +69,14 @@ theorem drive_resume_unchanged_of_lookup_not_guard
         intro same
         apply notGuard
         simpa only [same] using parked
-      simp only [driveStep, lookup, parked, if_neg different]
+      simp only [driveStep, lookup, parked, ite_eq_right different]
   cases fuel with
   | zero => exact drive_zero interp m _
   | succ fuel =>
     rw [drive_succ_cons]
     by_cases stuck : m.stuck.isSome = true
-    · rw [if_pos stuck]
-    · rw [if_neg stuck, step]
+    · rw [ite_eq_left stuck]
+    · rw [ite_eq_right stuck, step]
       exact drive_nil interp fuel m
 
 theorem inert_of_lookup_not_guard

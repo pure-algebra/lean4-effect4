@@ -59,7 +59,7 @@ theorem moduleHasTy_of_typeOf {root : ProgramSource} {rootTy : EffTy} {decls : L
   have hexpand : root.program.expandRefs =
       .defs decls bodies' (Eff.expandIn root.program main) (LayerTerms.expandIn root.program layers) := by
     rw [← Eff.expandIn_self, ← hexp, ← hprog]
-  rw [typeOfProgram_eq_if_refsWF, if_pos wf, hexpand] at checked
+  rw [typeOfProgram_eq_if_refsWF, ite_eq_left wf, hexpand] at checked
   have hm := checkModule_sound _ _ _ (Effect4.Laws.Auto.toOption_eq_some.mp checked)
   rw [ProgramSource.signature_defs hprog]
   cases hm with
@@ -88,7 +88,7 @@ theorem bodiesTyped_of_typeOf {root : ProgramSource} {rootTy : EffTy}
     refine ⟨0 :: List.replicate k 1 ++ [0], body, tb, ?_, ?_,
       Conform.Effect4.Typing.check_complete _ _ _ _ htyped _, hformed, hadmits⟩
     · rw [hprog]
-      exact if_pos hlt
+      exact ite_eq_left hlt
     · rw [hprog]
       show Node.at_ (.effs bodies) (List.replicate k 1 ++ [0]) = _
       rw [Node.at_effs_body, hbody]
@@ -873,7 +873,7 @@ theorem catchIf_miss_fits {w : World} {env : List Val} {test : Term} {be he : Ty
       rw [hvalue] at hmiss
       change (if evalTerm (env ++ [value]) (.lit (.bool true)) = some (.bool true) then some value
         else none) = none at hmiss
-      rw [if_pos (show evalTerm (env ++ [value]) (.lit (.bool true)) = some (.bool true) from rfl)]
+      rw [ite_eq_left (show evalTerm (env ++ [value]) (.lit (.bool true)) = some (.bool true) from rfl)]
         at hmiss
       exact nomatch hmiss
   · split
@@ -893,7 +893,7 @@ theorem catchIf_miss_fits {w : World} {env : List Val} {test : Term} {be he : Ty
           have hfalse : NativeAtom.tagHit tag value = false := by
             cases h : NativeAtom.tagHit tag value
             · rfl
-            · rw [h, if_pos rfl] at hmiss
+            · rw [h, ite_eq_left rfl] at hmiss
               exact nomatch hmiss
           have hbad := fits_diffTag ((fits_normalize w be value).mpr hv) hfalse
           rw [hnever] at hbad
@@ -3049,13 +3049,13 @@ theorem inlineYield_typed {root : ProgramSource} {w : World} (htie : Tied root w
   | zero =>
     intro p e ty ex hfuel _ _ hinline
     unfold inlineYield at hinline
-    rw [if_pos hfuel] at hinline
+    rw [ite_eq_left hfuel] at hinline
     exact nomatch hinline
   | succ f ih =>
     intro p e ty ex hfuel hat hpt hinline
     have hpos : p.fuel ≠ 0 := by rw [hfuel]; exact Nat.succ_ne_zero f
     unfold inlineYield at hinline
-    rw [if_neg hpos] at hinline
+    rw [ite_eq_right hpos] at hinline
     cases e with
     | succeed t =>
       obtain ⟨env, hcheck, henv, _, hstack⟩ := hpt.at_node hat

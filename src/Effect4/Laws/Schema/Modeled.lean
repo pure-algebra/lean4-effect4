@@ -160,7 +160,7 @@ theorem member_fields : (fs : List (String × Bool × Ty)) →
         namedHasTy (Val.fieldCheckers rest alloc) ((rest.map (·.1)).map .str)
           ((columnsOf (cata_pos_list_prod_string_prod_bool_ty alg rest)).2.toVals x.2)
       else false && _) = true
-    rw [if_pos rfl, member t ht.1 x.1 alloc, member_fields rest ht.2 x.2 alloc]
+    rw [ite_eq_left rfl, member t ht.1 x.1 alloc, member_fields rest ht.2 x.2 alloc]
     rfl
   | (_, true, _) :: _, h, _, _ => nomatch h
 end

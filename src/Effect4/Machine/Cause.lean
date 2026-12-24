@@ -1,5 +1,6 @@
 module
 
+public import Effect4.Data.Equality
 public import Std
 
 /-!
@@ -104,9 +105,9 @@ private theorem map_fst_annotate {α : Type u} (entries : List (String × α))
     rw [List.map_cons, List.map_cons, List.map_cons, ih]
     congr 1
     by_cases hov : overwrite = true
-    · rw [if_pos hov]
+    · rw [ite_eq_left hov]
       split <;> rfl
-    · rw [if_neg hov]
+    · rw [ite_eq_right hov]
 
 private theorem map_fst_filter {α : Type u} (entries : List (String × α))
     (keys : List String) :
@@ -176,8 +177,8 @@ theorem annotate_empty {α : Type u} (self : ReasonAnnotations α) (overwrite : 
       else entry) = entry := by
     intro entry
     by_cases hov : overwrite = true
-    · rw [if_pos hov, lookup_empty]
-    · rw [if_neg hov]
+    · rw [ite_eq_left hov, lookup_empty]
+    · rw [ite_eq_right hov]
   have hmap : forall entries : List (String × α),
       entries.map (fun entry =>
         if overwrite = true then
@@ -222,9 +223,9 @@ private theorem find_annotate {α : Type u} (entries : List (String × α))
         | none => head
       else head).fst = head.fst := by
       by_cases hov : overwrite = true
-      · rw [if_pos hov]
+      · rw [ite_eq_left hov]
         split <;> rfl
-      · rw [if_neg hov]
+      · rw [ite_eq_right hov]
     by_cases hhead : head.fst = key
     · rw [List.map_cons,
         List.find?_cons_of_pos
@@ -286,9 +287,9 @@ private theorem lookup_annotate_cases {α : Type u} (self extra : ReasonAnnotati
         | none => some entry.snd
       else some entry.snd
     by_cases hov : overwrite = true
-    · rw [if_pos hov, if_pos hov]
+    · rw [ite_eq_left hov, ite_eq_left hov]
       split <;> rfl
-    · rw [if_neg hov, if_neg hov]
+    · rw [ite_eq_right hov, ite_eq_right hov]
   | none =>
     have hkey : key ∉ self.keys := by
       intro hmem
@@ -333,7 +334,7 @@ theorem lookup_annotate_overwrite {α : Type u} (self extra : ReasonAnnotations 
         | some value => some value
         | none => some entry.snd
       else some entry.snd) = some value
-    rw [if_pos rfl, hextra]
+    rw [ite_eq_left rfl, hextra]
   | none => exact hextra
 
 /-- A key absent from both maps stays absent. census: cause.annotations -/
@@ -455,9 +456,9 @@ def annotate {ε δ ι α : Type u} :
     interrupt interruptor (stored.annotate extra overwrite)
 
 /-- The host `WeakMap` identity memory is refused, not modelled. census: cause.annotations -/
-theorem host_memory_refused {ε α : Type u} (recall : ε -> ReasonAnnotations α)
-    (left right : ε) (h : left = right) : recall left = recall right :=
-  congrArg recall h
+theorem host_memory_refused {ε α : Type u} (remembered : ε -> ReasonAnnotations α)
+    (left right : ε) (h : left = right) : remembered left = remembered right :=
+  congrArg remembered h
 
 /-- A `Fail` reason tags as `fail`. census: cause.reason-fail -/
 theorem tag_fail {ε δ ι α : Type u} (error : ε) (stored : ReasonAnnotations α) :
@@ -859,7 +860,7 @@ private theorem combine_eq {ε δ ι α : Type u} [DecidableEq ε] [DecidableEq 
 theorem combine_empty_left {ε δ ι α : Type u} [DecidableEq ε] [DecidableEq δ]
     [DecidableEq ι] [DecidableEq α] (that : Cause ε δ ι α) :
     combine empty that = that := by
-  rw [combine_eq, if_pos empty_reasons]
+  rw [combine_eq, ite_eq_left empty_reasons]
 
 /-- The empty cause is a right identity. census: cause.combine-union -/
 theorem combine_empty_right {ε δ ι α : Type u} [DecidableEq ε] [DecidableEq δ]
@@ -867,9 +868,9 @@ theorem combine_empty_right {ε δ ι α : Type u} [DecidableEq ε] [DecidableEq
     combine self empty = self := by
   rw [combine_eq]
   by_cases h : self.reasons = []
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     exact ext h.symm
-  · rw [if_neg h, if_pos empty_reasons]
+  · rw [ite_eq_right h, ite_eq_left empty_reasons]
 
 /-- The definition-level union law for two nonempty causes.
 census: cause.combine-union -/
@@ -877,7 +878,7 @@ theorem combine_reasons {ε δ ι α : Type u} [DecidableEq ε] [DecidableEq δ]
     [DecidableEq ι] [DecidableEq α] (self that : Cause ε δ ι α)
     (hself : self.reasons ≠ []) (hthat : that.reasons ≠ []) :
     (combine self that).reasons = dedup (self.reasons ++ that.reasons) := by
-  rw [combine_eq, if_neg hself, if_neg hthat]
+  rw [combine_eq, ite_eq_right hself, ite_eq_right hthat]
 
 /-- Combining is a union of the operands' reasons. census: cause.combine-union -/
 theorem mem_combine {ε δ ι α : Type u} [DecidableEq ε] [DecidableEq δ]
@@ -886,7 +887,7 @@ theorem mem_combine {ε δ ι α : Type u} [DecidableEq ε] [DecidableEq δ]
     reason ∈ (combine self that).reasons <->
       reason ∈ self.reasons \/ reason ∈ that.reasons := by
   by_cases hself : self.reasons = []
-  · rw [combine_eq, if_pos hself, hself]
+  · rw [combine_eq, ite_eq_left hself, hself]
     constructor
     · exact Or.inr
     · intro h
@@ -894,7 +895,7 @@ theorem mem_combine {ε δ ι α : Type u} [DecidableEq ε] [DecidableEq δ]
       | inl hmem => exact absurd hmem List.not_mem_nil
       | inr hmem => exact hmem
   · by_cases hthat : that.reasons = []
-    · rw [combine_eq, if_neg hself, if_pos hthat, hthat]
+    · rw [combine_eq, ite_eq_right hself, ite_eq_left hthat, hthat]
       constructor
       · exact Or.inl
       · intro h
@@ -932,13 +933,13 @@ theorem combine_order {ε δ ι α : Type u} [DecidableEq ε] [DecidableEq δ]
       self.reasons ++
         that.reasons.filter (fun reason => decide (reason ∉ self.reasons)) := by
   by_cases hnil : self.reasons = []
-  · rw [combine_eq, if_pos hnil, hnil, List.nil_append]
+  · rw [combine_eq, ite_eq_left hnil, hnil, List.nil_append]
     exact (List.filter_eq_self.mpr (by
       intro reason _
       simp only [decide_eq_true_eq]
       exact List.not_mem_nil)).symm
   · by_cases hthatNil : that.reasons = []
-    · rw [combine_eq, if_neg hnil, if_pos hthatNil, hthatNil]
+    · rw [combine_eq, ite_eq_right hnil, ite_eq_left hthatNil, hthatNil]
       exact (List.append_nil _).symm
     · rw [combine_reasons self that hnil hthatNil, dedup_append _ _ hself hthat]
 
@@ -949,10 +950,10 @@ theorem combine_nodup {ε δ ι α : Type u} [DecidableEq ε] [DecidableEq δ]
     (hself : self.reasons.Nodup) (hthat : that.reasons.Nodup) :
     (combine self that).reasons.Nodup := by
   by_cases hnil : self.reasons = []
-  · rw [combine_eq, if_pos hnil]
+  · rw [combine_eq, ite_eq_left hnil]
     exact hthat
   · by_cases hthatNil : that.reasons = []
-    · rw [combine_eq, if_neg hnil, if_pos hthatNil]
+    · rw [combine_eq, ite_eq_right hnil, ite_eq_left hthatNil]
       exact hself
     · rw [combine_reasons self that hnil hthatNil]
       exact dedup_nodup _

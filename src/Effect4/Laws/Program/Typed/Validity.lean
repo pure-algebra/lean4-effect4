@@ -187,9 +187,9 @@ theorem initial_world_valid_at (rootTy : EffTy) (serviceTy : ServiceKey → Opti
     change (tableInsert (fun _ => none) Api.root rootTy id).isSome = true ↔ id ∈ [Api.root]
     simp only [tableInsert, List.mem_singleton]
     by_cases same : id = Api.root
-    · rw [if_pos same]
+    · rw [ite_eq_left same]
       exact ⟨fun _ => same, fun _ => rfl⟩
-    · rw [if_neg same]
+    · rw [ite_eq_right same]
       exact ⟨fun h => Bool.noConfusion h, fun h => False.elim (same h)⟩
   · intro key
     change false = true ↔ key.index < 0

@@ -76,10 +76,10 @@ theorem ascribe_check (S T : Ty) :
     some (Ty.normalize (.record (ascribeFields T))) else none) = _
   rw [fit]
   by_cases below : Ty.subN S T = true
-  · rw [if_pos below]
-    exact if_pos ⟨distinct, distinct, below⟩
-  · rw [if_neg below]
-    exact if_neg fun accepted => below accepted.2.2
+  · rw [ite_eq_left below]
+    exact ite_eq_left ⟨distinct, distinct, below⟩
+  · rw [ite_eq_right below]
+    exact ite_eq_right fun accepted => below accepted.2.2
 
 /-- **The record's check at one declared field under a table is the fold**: the supplied type
 is below the declared type, or, at a declared name, below the name's body
@@ -106,10 +106,10 @@ theorem ascribe_checkIn (decls : TyDecls) (S T : Ty) :
     some (Ty.normalize (.record (ascribeFields T))) else none) = _
   rw [fit]
   by_cases below : Record.fieldAdmitsIn decls S T = true
-  · rw [if_pos below]
-    exact if_pos ⟨distinct, distinct, below⟩
-  · rw [if_neg below]
-    exact if_neg fun accepted => below accepted.2.2
+  · rw [ite_eq_left below]
+    exact ite_eq_left ⟨distinct, distinct, below⟩
+  · rw [ite_eq_right below]
+    exact ite_eq_right fun accepted => below accepted.2.2
 
 /-! ## The typing rule -/
 
@@ -130,7 +130,7 @@ theorem types_ascribe {e : TermSrc} {S T : Ty} (canonical : T.normalize = T)
   have normal := ascribeFields_normal canonical
   have checked : Record.check (ascribeFields T) ["v"] [S] =
       some (Ty.normalize (.record (ascribeFields T))) := by
-    rw [ascribe_check, if_pos below]
+    rw [ascribe_check, ite_eq_left below]
   have built : Types sig (record (ascribeFields T) [("v", e)]) env path types false
       (.record (ascribeFields T)) :=
     (types_record (present := [("v", e)]) formed

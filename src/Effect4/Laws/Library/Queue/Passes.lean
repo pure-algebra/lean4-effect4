@@ -96,9 +96,9 @@ theorem fitting_eval {Γ : List Ty} (A : Ty) (room : Step Γ .nat)
   let n : Nat := (os.eval Leaves.deferredKeys vs).length
   change (if decide (r < n) then r else n) = Nat.min r n
   by_cases less : r < n
-  · rw [decide_eq_true less, if_pos rfl]
+  · rw [decide_eq_true less, ite_eq_left rfl]
     exact (Nat.min_eq_left (Nat.le_of_lt less)).symm
-  · rw [decide_eq_false less, if_neg (by decide)]
+  · rw [decide_eq_false less, ite_eq_right (by decide)]
     exact (Nat.min_eq_right (Nat.le_of_not_lt less)).symm
 
 end Effect4.Queue.Data

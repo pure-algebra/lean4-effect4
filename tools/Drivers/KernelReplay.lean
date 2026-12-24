@@ -4,7 +4,7 @@ import Lean.Util.Path
 /-!
 The kernel rung (`make check-kernel`, the sweep tier). Every compiled declaration of this
 repository's own modules in the import closure of the given roots is replayed through the kernel
-(`Lean.Environment.replay`) into an environment that holds only their dependencies. One
+(`Lean.Kernel.Environment.replay`) into an environment that holds only their dependencies. One
 environment and one pass, in safe Lean: the shape the 2026-10-04 environment scout proposed
 (`docs/research/2026-10-04-reference-scout/environment.md` §3.1) instead of a bare `leanchecker`,
 which holds one imported environment per core and runs this machine out of memory.
@@ -79,7 +79,7 @@ def run (roots : Array Name) : IO UInt32 := do
   let constants ← ownConstants own
   let base ← importModules (deps.map fun m => { module := m }) {} 0
   try
-    discard <| base.replay constants
+    discard <| base.toKernelEnv.replay constants
   catch e =>
     IO.eprintln s!"kernel replay: refused: {e}"
     return 1
@@ -93,7 +93,7 @@ def selfTest : IO UInt32 := do
     { name := `Drivers.KernelReplay.forged, levelParams := [], type := mkConst ``False,
       value := mkConst ``True.intro, all := [`Drivers.KernelReplay.forged] }
   let refused ← try
-      discard <| base.replay (({} : Std.HashMap Name ConstantInfo).insert forged.name forged)
+      discard <| base.toKernelEnv.replay (({} : Std.HashMap Name ConstantInfo).insert forged.name forged)
       pure false
     catch _ => pure true
   if refused then

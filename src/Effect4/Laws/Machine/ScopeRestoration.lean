@@ -144,7 +144,7 @@ theorem resumeClosedScope_failure_pending (interp : PrimInterp ν τ β ε δ ι
         ++ continued.2)
   simp only [FrameFiber.resumeCause, hpop, FrameFiber.passOn, Prim.passEvents,
     Prim.hasArm, Prim.arms, Option.map_some, Option.getD_some, FramePop.deliveredExit, hcarried,
-    show [Arm.contAll].contains Arm.contAll = true from rfl, if_true]
+    show [Arm.contAll].contains Arm.contAll = true from rfl, ite_true]
   split
   · rfl
   · rfl

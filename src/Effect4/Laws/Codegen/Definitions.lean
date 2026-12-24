@@ -66,7 +66,7 @@ theorem findIdx_name : ∀ {defs : List DefDecl}, (defs.map (·.name)).Nodup →
     cases k with
     | zero =>
       have same : (d.name == (d :: ds)[0].name) = true := beq_iff_eq.mpr rfl
-      rw [if_pos same]
+      rw [ite_eq_left same]
     | succ j =>
       have hj : j < ds.length := Nat.lt_of_succ_lt_succ hk
       have ne : (d.name == ds[j].name) = false := by
@@ -76,7 +76,7 @@ theorem findIdx_name : ∀ {defs : List DefDecl}, (defs.map (·.name)).Nodup →
           exact absurd (List.mem_map.mpr ⟨ds[j], List.getElem_mem hj, (beq_iff_eq.mp h).symm⟩)
             notIn
       simp only [List.getElem_cons_succ]
-      rw [if_neg (by rw [ne]; exact Bool.false_ne_true), findIdx_name rest hj]
+      rw [ite_eq_right (by rw [ne]; exact Bool.false_ne_true), findIdx_name rest hj]
       rfl
 
 /-- A name the block spells is a definition's name, at the index it answers. -/
@@ -500,7 +500,7 @@ theorem findIdx_param : ∀ {ps : List ParamDecl}, (ps.map (·.name)).Nodup →
     cases k with
     | zero =>
       have same : (q.name == (q :: qs)[0].name) = true := beq_iff_eq.mpr rfl
-      rw [if_pos same]
+      rw [ite_eq_left same]
     | succ j =>
       have hj : j < qs.length := Nat.lt_of_succ_lt_succ hk
       have ne : (q.name == qs[j].name) = false := by
@@ -510,7 +510,7 @@ theorem findIdx_param : ∀ {ps : List ParamDecl}, (ps.map (·.name)).Nodup →
           exact absurd (List.mem_map.mpr ⟨qs[j], List.getElem_mem hj, (beq_iff_eq.mp h).symm⟩)
             notIn
       simp only [List.getElem_cons_succ]
-      rw [if_neg (by rw [ne]; exact Bool.false_ne_true), findIdx_param rest hj]
+      rw [ite_eq_right (by rw [ne]; exact Bool.false_ne_true), findIdx_param rest hj]
       rfl
 
 /-- A name a body spells is a parameter's name, at the index it answers. A step of

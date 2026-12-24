@@ -45,12 +45,20 @@ def isGeneratedSafeRecursor (env : Environment) (name : Name) : Bool :=
       | none => false
       | _ => false
 
+/-- The compiled form that Lean gives the constructor index of each inductive type,
+`T.ctorIdx._impl`: unsafe, and Lean's own registered implementation of `T.ctorIdx` (since 4.36). -/
+def isGeneratedConstructorIndex (env : Environment) : Name → Bool
+  | name@(.str index@(.str inductiveName "ctorIdx") "_impl") =>
+      (env.find? inductiveName).any (· matches .inductInfo _) &&
+        Compiler.getImplementedBy? env index == some name
+  | _ => false
+
 /-- What the trust gate rules on, for one declaration. -/
 structure Facts where
   name : Name
   module : Name
-  /-- a compiler-generated safe twin, which the trust rulings skip -/
-  safeRecursor : Bool
+  /-- a helper that the compiler generates, which the trust rulings skip -/
+  generated : Bool
   isUnsafe : Bool
   isPartial : Bool
   isAxiom : Bool
@@ -66,12 +74,12 @@ structure Facts where
 def factsOf (env : Environment) (module : Name) (info : ConstantInfo) : Facts :=
   let name := info.name
   { name, module
-    safeRecursor := isGeneratedSafeRecursor env name
+    generated := isGeneratedSafeRecursor env name || isGeneratedConstructorIndex env name
     isUnsafe := info.isUnsafe
     isPartial := info.isPartial
     isAxiom := info matches .axiomInfo _
     isExtern := isExtern env name
-    implementedBy := (Compiler.getImplementedBy? env name).isSome
+    implementedBy := (Compiler.getImplementedBy? env name).any (!isGeneratedConstructorIndex env ·)
     bodilessOpaque := match info with
       | .opaqueInfo opaqueInfo => isSynthesizedOpaqueBody opaqueInfo.value
       | _ => false

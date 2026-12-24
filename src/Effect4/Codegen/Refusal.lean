@@ -1,5 +1,7 @@
 module
 
+public import Effect4.Data.Equality
+
 /-!
 # Codegen.Refusal — the codegen's refusal alphabets: the printer's, the class table's, the reader's
 

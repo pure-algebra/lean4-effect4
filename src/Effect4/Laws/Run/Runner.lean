@@ -38,7 +38,7 @@ theorem Reactor.queue_spec :
       rw [name] at h
       contradiction
     unfold Reactor.queue
-    rw [if_neg notNext, if_pos h]
+    rw [ite_eq_right notNext, ite_eq_left h]
 
 /-- Helper of queue-reactor, read on the to-do session rows: a left answer retains right state. -/
 @[semantics "host-session-protocol" (requirement := R13)]

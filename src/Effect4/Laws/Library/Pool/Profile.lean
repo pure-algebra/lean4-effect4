@@ -144,9 +144,9 @@ theorem freed_borrowed {it : Item} {i l : Nat}
     it.borrowed = true ∧
       (if it.heldBy i l = true then { it with borrowed := false } else it).lease = it.lease := by
   by_cases holds : it.heldBy i l = true
-  · rw [if_pos holds] at held
+  · rw [ite_eq_left holds] at held
     exact absurd held Bool.false_ne_true
-  · rw [if_neg holds] at held ⊢
+  · rw [ite_eq_right holds] at held ⊢
     exact ⟨held, rfl⟩
 
 /-! ## Three ways a transition changes a state -/
@@ -176,13 +176,13 @@ theorem Profile.leaseFront {s : State} (h : Profile s) {i : Nat} {rest : List Na
     obtain ⟨it, inside, named, idleNow⟩ :=
       h.idle j (by rw [front]; exact List.mem_cons_of_mem i member)
     have other : ¬ it.stamp = i := fun same => fresh (by rw [← same, named]; exact member)
-    exact ⟨it, List.mem_map.mpr ⟨it, inside, if_neg other⟩, named, idleNow⟩
+    exact ⟨it, List.mem_map.mpr ⟨it, inside, ite_eq_right other⟩, named, idleNow⟩
   · intro it' member idleNow
     obtain ⟨it, inside, rfl⟩ := List.mem_map.mp member
     by_cases same : it.stamp = i
-    · rw [if_pos same] at idleNow
+    · rw [ite_eq_left same] at idleNow
       exact absurd idleNow (Bool.noConfusion)
-    · rw [if_neg same] at idleNow ⊢
+    · rw [ite_eq_right same] at idleNow ⊢
       have was := h.unheld it inside idleNow
       rw [front] at was
       rcases List.mem_cons.mp was with head | tail
@@ -199,22 +199,22 @@ theorem Profile.leaseFront {s : State} (h : Profile s) {i : Nat} {rest : List Na
     by_cases sa : a.stamp = i
     · by_cases sb : b.stamp = i
       · exact absurd (sa.trans sb.symm) differ
-      · rw [if_pos sa]
-        rw [if_neg sb] at heldB ⊢
+      · rw [ite_eq_left sa]
+        rw [ite_eq_right sb] at heldB ⊢
         exact Nat.ne_of_gt (h.below b hb heldB)
     · by_cases sb : b.stamp = i
-      · rw [if_neg sa] at heldA ⊢
-        rw [if_pos sb]
+      · rw [ite_eq_right sa] at heldA ⊢
+        rw [ite_eq_left sb]
         exact Nat.ne_of_lt (h.below a ha heldA)
-      · rw [if_neg sa] at heldA ⊢
-        rw [if_neg sb] at heldB ⊢
+      · rw [ite_eq_right sa] at heldA ⊢
+        rw [ite_eq_right sb] at heldB ⊢
         exact old heldA heldB
   · intro it' member held
     obtain ⟨it, inside, rfl⟩ := List.mem_map.mp member
     by_cases same : it.stamp = i
-    · rw [if_pos same]
+    · rw [ite_eq_left same]
       exact Nat.lt_succ_self _
-    · rw [if_neg same] at held ⊢
+    · rw [ite_eq_right same] at held ⊢
       exact Nat.lt_succ_of_lt (h.below it inside held)
 
 /-- **A return of a lease that holds its item.** The item is idle again, and its stamp joins
@@ -231,18 +231,18 @@ theorem Profile.returnFront {s : State} (h : Profile s) {i l : Nat} {it0 : Item}
   · intro j member
     rcases List.mem_cons.mp member with head | tail
     · exact ⟨{ it0 with borrowed := false },
-        List.mem_map.mpr ⟨it0, inside0, if_pos holds0⟩, stamp0.trans head.symm, rfl⟩
+        List.mem_map.mpr ⟨it0, inside0, ite_eq_left holds0⟩, stamp0.trans head.symm, rfl⟩
     · obtain ⟨it, inside, named, idleNow⟩ := h.idle j tail
       have notHeld : ¬ it.heldBy i l = true := fun holds => by
         rw [(heldBy_iff.mp holds).2.1] at idleNow
         exact Bool.noConfusion idleNow
-      exact ⟨it, List.mem_map.mpr ⟨it, inside, if_neg notHeld⟩, named, idleNow⟩
+      exact ⟨it, List.mem_map.mpr ⟨it, inside, ite_eq_right notHeld⟩, named, idleNow⟩
   · intro it' member idleNow
     obtain ⟨it, inside, rfl⟩ := List.mem_map.mp member
     by_cases holds : it.heldBy i l = true
-    · rw [if_pos holds]
+    · rw [ite_eq_left holds]
       exact List.mem_cons.mpr (Or.inl (heldBy_iff.mp holds).1)
-    · rw [if_neg holds] at idleNow ⊢
+    · rw [ite_eq_right holds] at idleNow ⊢
       exact List.mem_cons_of_mem i (h.unheld it inside idleNow)
   · refine List.nodup_cons.mpr ⟨fun already => ?_, h.once⟩
     obtain ⟨it, inside, named, idleNow⟩ := h.idle i already
@@ -450,13 +450,13 @@ theorem lease_waiters (s : State) (id : Nat) :
   unfold lease
   cases closed : s.closing with
   | true =>
-    rw [if_pos rfl, if_neg fun both => Bool.noConfusion both.1]
+    rw [ite_eq_left rfl, ite_eq_right fun both => Bool.noConfusion both.1]
     rfl
   | false =>
-    rw [if_neg Bool.false_ne_true]
+    rw [ite_eq_right Bool.false_ne_true]
     cases front : s.available with
-    | nil => rw [if_pos ⟨rfl, rfl⟩]
-    | cons i rest => rw [if_neg fun both => List.cons_ne_nil i rest both.2]
+    | nil => rw [ite_eq_left ⟨rfl, rfl⟩]
+    | cons i rest => rw [ite_eq_right fun both => List.cons_ne_nil i rest both.2]
 
 /-- **The enrolment rule.** Lease or enrol adds a waiter only when the pool is open and no
 item is idle: on a state of the profile, the request is enrolled after the step exactly when
@@ -469,9 +469,9 @@ theorem lease_enrols_iff {s : State} (h : Profile s) (id : Nat) :
     id ∈ (lease s id).1.waiters ↔ s.closing = false ∧ ∀ it ∈ s.items, it.borrowed = true := by
   rw [lease_waiters, ← h.none_idle_iff]
   by_cases enrols : s.closing = false ∧ s.available = []
-  · rw [if_pos enrols]
+  · rw [ite_eq_left enrols]
     exact ⟨fun _ => enrols, fun _ => List.mem_append_right _ List.mem_cons_self⟩
-  · rw [if_neg enrols]
+  · rw [ite_eq_right enrols]
     exact ⟨fun member => absurd rfl (mem_without.mp member).2, fun both => absurd both enrols⟩
 
 /-! ## One selection -/
@@ -498,10 +498,10 @@ theorem freed_not_held (items : List Item) (i l : Nat) :
   refine List.any_eq_false.mpr fun it _ => ?_
   show ¬ (if it.heldBy i l = true then { it with borrowed := false } else it).heldBy i l = true
   by_cases holds : it.heldBy i l = true
-  · rw [if_pos holds]
+  · rw [ite_eq_left holds]
     intro again
     exact Bool.noConfusion (heldBy_iff.mp again).2.1
-  · rw [if_neg holds]
+  · rw [ite_eq_right holds]
     exact holds
 
 /-- **A return puts its item at the front, and it keeps every item.** Where the lease holds
@@ -517,14 +517,14 @@ theorem giveBack_front {s : State} {i l : Nat} (held : s.items.any (·.heldBy i 
         s.items.map (fun it => (it.stamp, it.resource)) ∧
       (giveBack s i l).1.items.any (·.heldBy i l) = false := by
   unfold giveBack
-  rw [if_pos held]
+  rw [ite_eq_left held]
   exact ⟨rfl, rfl, map_keeps fun it => by split <;> rfl, freed_not_held s.items i l⟩
 
 /-- A return of a lease that holds nothing changes nothing, and it owes no wake. -/
 theorem giveBack_stale {s : State} {i l : Nat} (none : s.items.any (·.heldBy i l) = false) :
     giveBack s i l = (s, false, false) := by
   unfold giveBack
-  rw [if_neg (by rw [none]; exact Bool.false_ne_true)]
+  rw [ite_eq_right (by rw [none]; exact Bool.false_ne_true)]
 
 /-- **A lease returns at most once.** After a return of a lease, a second return of the same
 lease changes nothing and owes no wake, whatever the first one did. Consumer: the proposed
@@ -546,7 +546,7 @@ changes. -/
 theorem lease_closed {s : State} (closed : s.closing = true) (id : Nat) :
     lease s id = (withdraw s id, true, none) := by
   unfold lease
-  rw [if_pos closed]
+  rw [ite_eq_left closed]
 
 /-- No transition opens a closing pool. -/
 theorem step_closing (s : State) (op : Op) (closed : s.closing = true) :
@@ -612,14 +612,14 @@ theorem leases_nil_iff (s : State) : leases s = [] ↔ s.items.any (·.borrowed)
 theorem drain_enrols {s : State} (id : Nat) (held : s.items.any (·.borrowed) = true) :
     drain s id = ({ s with waiters := without s.waiters id ++ [id] }, false) := by
   unfold drain
-  rw [if_pos held]
+  rw [ite_eq_left held]
 
 /-- Where no lease is outstanding, the closer's step answers true, and no entry of the closer
 stays. -/
 theorem drain_drained {s : State} (id : Nat) (none : s.items.any (·.borrowed) = false) :
     drain s id = (withdraw s id, true) := by
   unfold drain
-  rw [if_neg (by rw [none]; exact Bool.false_ne_true)]
+  rw [ite_eq_right (by rw [none]; exact Bool.false_ne_true)]
 
 /-- **The closer's step answers true exactly where no lease is outstanding** (decisions rows
 268 and 276, point 2). It enrols the closer exactly otherwise: the closer's own entry leaves

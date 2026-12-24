@@ -36,7 +36,7 @@ def runNative (T : Target) (W : World) (natives : Array Native.TypeNative)
   let lims := Native.checkLimits T.name Native.limits natives
   let L := Native.limits
   ({ tool := s!"conform.layout[{T.name}]"
-     pins := [⟨"lean", "4.33.1"⟩, ⟨"target", T.name⟩,
+     pins := [⟨"lean", Lean.versionString⟩, ⟨"target", T.name⟩,
               ⟨"maxCtorFields", toString L.maxCtorFields⟩,
               ⟨"maxCtorScalarsSize", toString L.maxCtorScalarsSize⟩,
               ⟨"maxCtorTag", toString L.maxCtorTag⟩,

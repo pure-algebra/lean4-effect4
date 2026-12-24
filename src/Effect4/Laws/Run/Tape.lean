@@ -106,7 +106,7 @@ theorem applyReply_applied_machine {program : Api.Program} {app : SigApp}
             split at h
             · rename_i removed
               refine ⟨reply, rfl, ?_⟩
-              rw [if_neg allowed, if_pos removed, ← shape]
+              rw [ite_eq_right allowed, ite_eq_left removed, ← shape]
               rfl
             · cases h
 
@@ -236,7 +236,7 @@ theorem tapeFrom_frontier (s : Run) (c : Command) (rest : List Command)
     (hfront : ((Api.Runner.result s.runner c).phase == Phase.frontier) = true) :
     tapeFrom s (c :: rest) = ([], c :: rest) := by
   rw [tapeFrom]
-  exact if_pos hfront
+  exact ite_eq_left hfront
 
 /-- Step of `tape_replays`: the tape passes a row that gives no decision. -/
 theorem tapeFrom_skip (s : Run) (c : Command) (rest : List Command)
@@ -244,7 +244,7 @@ theorem tapeFrom_skip (s : Run) (c : Command) (rest : List Command)
     (hdec : decisionOf s c (Api.Runner.result s.runner c).phase = none) :
     tapeFrom s (c :: rest) = tapeFrom (s.step c) rest := by
   rw [tapeFrom]
-  simp only [hfront, Bool.false_eq_true, if_false, hdec]
+  simp only [hfront, Bool.false_eq_true, ite_false, hdec]
 
 /-- Step of `tape_replays`: the tape takes a decision that the raw replay reads past. -/
 theorem tapeFrom_take (s : Run) (c : Command) (rest : List Command) (decision : Api.Decision)
@@ -254,7 +254,7 @@ theorem tapeFrom_take (s : Run) (c : Command) (rest : List Command) (decision : 
     tapeFrom s (c :: rest) =
       (⟨decision, s.step c⟩ :: (tapeFrom (s.step c) rest).1, (tapeFrom (s.step c) rest).2) := by
   rw [tapeFrom]
-  simp only [hfront, Bool.false_eq_true, if_false, hdec, hreads, if_true]
+  simp only [hfront, Bool.false_eq_true, ite_false, hdec, hreads, ite_true]
 
 /-- Step of `tape_replays`: the tape stops at a decision that the raw replay does not read
 past. -/
@@ -264,7 +264,7 @@ theorem tapeFrom_stop (s : Run) (c : Command) (rest : List Command) (decision : 
     (hreads : readsOn s decision = false) :
     tapeFrom s (c :: rest) = ([], c :: rest) := by
   rw [tapeFrom]
-  simp only [hfront, Bool.false_eq_true, if_false, hdec, hreads]
+  simp only [hfront, Bool.false_eq_true, ite_false, hdec, hreads]
 
 /-- **A journal's machine is the raw replay of its tape.** When the tape reads every row, the
 machine that the journal leaves is the machine that the raw frame replay leaves on the tape's
@@ -356,7 +356,7 @@ theorem tapeFrom_append (s : Run) (a b : List Command) :
     cases hfront : ((Api.Runner.result s.runner c).phase == Phase.frontier) with
     | true =>
       rw [tapeFrom_frontier s c (rest ++ b) hfront, tapeFrom_frontier s c rest hfront]
-      exact (if_neg (List.cons_ne_nil c rest)).symm
+      exact (ite_eq_right (List.cons_ne_nil c rest)).symm
     | false =>
       cases hdec : decisionOf s c (Api.Runner.result s.runner c).phase with
       | none =>
@@ -367,7 +367,7 @@ theorem tapeFrom_append (s : Run) (a b : List Command) :
         | false =>
           rw [tapeFrom_stop s c (rest ++ b) decision hfront hdec hreads,
             tapeFrom_stop s c rest decision hfront hdec hreads]
-          exact (if_neg (List.cons_ne_nil c rest)).symm
+          exact (ite_eq_right (List.cons_ne_nil c rest)).symm
         | true =>
           rw [tapeFrom_take s c (rest ++ b) decision hfront hdec hreads,
             tapeFrom_take s c rest decision hfront hdec hreads, ih (s.step c)]

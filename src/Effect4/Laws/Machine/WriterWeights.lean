@@ -201,7 +201,7 @@ theorem fork_bound (model : FrameWeights.Model ν σ β ε δ ι α)
     all_goals unfold LocalBound outside FrameWeights.frame
     all_goals dsimp only [evaluatePrim.withFiber, spawn, start, RunMachine.emit, RunMachine.arm,
       RunFiber.make, FrameFiber.start]
-    all_goals simp only [List.isEmpty_cons, Bool.false_eq_true, if_false, if_true,
+    all_goals simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, ite_true,
       List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
       ControlWeights.omitted, same, FrameFiber.start, successes, Nat.add_zero, Nat.zero_add]
     all_goals omega

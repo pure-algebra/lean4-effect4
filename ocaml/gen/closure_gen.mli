@@ -1424,6 +1424,14 @@ and stmt_ty =
   | StmtTy_ret of
       (Eff_types.Ty.t, (Z.t list, type_reason) Eff_types.Located.t) result
   | StmtTy_pass
+and leaf_head =
+    LeafHead_lit
+  | LeafHead_string
+  | LeafHead_nat
+  | LeafHead_int
+  | LeafHead_number
+  | LeafHead_undefined
+  | LeafHead_unit
 and cause_typing_reason =
     CauseTypingReason_record of
       (Z.t list, record_typing_reason) Eff_types.Located.t
@@ -1619,14 +1627,6 @@ and ('r_term, 'r_terms) term_algebra = {
   terms_nil : 'r_terms;
   terms_cons : 'r_term -> 'r_terms -> 'r_terms;
 }
-and leaf_head =
-    LeafHead_lit
-  | LeafHead_string
-  | LeafHead_nat
-  | LeafHead_int
-  | LeafHead_number
-  | LeafHead_undefined
-  | LeafHead_unit
 and variance = Variance_co | Variance_contra | Variance_inv
 and effect4_program_formation_site = {
   path : string list;
@@ -2440,9 +2440,7 @@ val program_authoring_str :
 val program_authoring_bool :
   bool -> (Eff_types.Term.t, (Z.t list, reason) Eff_types.Located.t) result
 val program_authoring_unit :
-  env ->
-  Z.t list ->
-  (Eff_types.Term.t, (Z.t list, reason) Eff_types.Located.t) result
+  'a -> (Eff_types.Term.t, (Z.t list, reason) Eff_types.Located.t) result
 val program_authoring_app :
   string ->
   (env ->

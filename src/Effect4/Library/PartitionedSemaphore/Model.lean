@@ -1,5 +1,7 @@
 module
 
+public import Effect4.Data.Equality
+
 /-! Scalar bookkeeping for finite natural counts, including zero.
 The source is `vendor/effect-4.0.1/src/PartitionedSemaphore.ts`.
 `Counts` is a scalar subrecord, without request identities or partition queues.

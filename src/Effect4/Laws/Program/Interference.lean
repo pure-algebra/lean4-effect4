@@ -221,11 +221,11 @@ theorem Interferes.trans {m m' m'' : NativeMachine} (a : Interferes m m') (b : I
       · rw [w'.id]
         exact Nat.lt_of_lt_of_le upper b.nextId
       · dsimp only
-        rw [w'.id, if_pos upper]
+        rw [w'.id, ite_eq_left upper]
         exact born.trans w'
   · refine .inr ⟨Nat.le_trans a.nextId lower, upper, ?_⟩
     dsimp only
-    rw [if_neg (Nat.not_lt.mpr lower)]
+    rw [ite_eq_right (Nat.not_lt.mpr lower)]
     exact born
 
 /-- Replacing a fiber of the machine by an edit of it allocates no birth. -/

@@ -120,9 +120,9 @@ theorem assignTable_go (h : Nat → Int) (incoming : Tools.Graph.Index Edge) (st
     rw [Tools.Graph.Index.bucket_push]
     by_cases hv : v = i
     · subst hv
-      simp only [if_true, List.head?_cons, Option.getD_some, heightAt]
+      simp only [ite_true, List.head?_cons, Option.getD_some, heightAt]
     · have hi : i ≠ v := fun e => hv e.symm
-      simp only [hv, if_false, ht i, heightAt, hi]
+      simp only [hv, ite_false, ht i, heightAt, hi]
 
 /-- **The heights' table assigns as the list does**: `assignTable` is `assignHeightsIndexed` from
 no height. A connector of the live view's slice LV-3; it serves `preparePlacement_height`, so the
@@ -142,10 +142,10 @@ theorem firstHeight (fallback : Int) : ∀ (hs : List (Nat × Int)) (i : Nat),
   | (p, y) :: rest, i => by
     by_cases h : p = i
     · subst h
-      simp only [List.filter_cons, decide_true, if_true, List.head?_cons, Option.map_some,
+      simp only [List.filter_cons, decide_true, ite_true, List.head?_cons, Option.map_some,
         Option.getD_some, heightAt]
     · have hi : i ≠ p := fun e => h e.symm
-      simp only [List.filter_cons, h, decide_false, Bool.false_eq_true, if_false, heightAt, hi]
+      simp only [List.filter_cons, h, decide_false, Bool.false_eq_true, ite_false, heightAt, hi]
       exact firstHeight fallback rest i
 
 /-- **The table of a newest-first list answers `heightAt`**: a position's newest height, or the
@@ -181,8 +181,8 @@ theorem relax_ge_start (h : Nat → Int) (y : Nat → Int) (v : Nat) :
   | e :: l, m => by
     refine Int.le_trans ?_ (relax_ge_start h y v l _)
     by_cases hv : e.to = v
-    · simp only [hv, if_true]; omega
-    · simp only [hv, if_false]; omega
+    · simp only [hv, ite_true]; omega
+    · simp only [hv, ite_false]; omega
 
 theorem relax_ge_term (h : Nat → Int) (y : Nat → Int) (v : Nat) {e : Edge} (hv : e.to = v) :
     ∀ (l : List Edge) (m : Int), e ∈ l →
@@ -192,7 +192,7 @@ theorem relax_ge_term (h : Nat → Int) (y : Nat → Int) (v : Nat) {e : Edge} (
   | d :: l, m, he => by
     rcases List.mem_cons.mp he with rfl | he
     · refine Int.le_trans ?_ (relax_ge_start h y v l _)
-      simp only [hv, if_true]; omega
+      simp only [hv, ite_true]; omega
     · exact relax_ge_term h y v hv l _ he
 
 theorem assign_not_mem (h : Nat → Int) (es : List Edge) (start : Int) :
@@ -202,7 +202,7 @@ theorem assign_not_mem (h : Nat → Int) (es : List Edge) (start : Int) :
     simp only [List.mem_cons, not_or] at hv
     show assign h es start ws (fun k => if k = w then relax h es y start w else y k) v = y v
     rw [assign_not_mem h es start ws _ v hv.2]
-    simp only [hv.1, if_false]
+    simp only [hv.1, ite_false]
 
 theorem assign_append (h : Nat → Int) (es : List Edge) (start : Int) :
     ∀ (as bs : List Nat) (y : Nat → Int), assign h es start (as ++ bs) y = assign h es start bs (assign h es start as y)
@@ -226,7 +226,7 @@ theorem assign_meets {h : Nat → Int} {es : List Edge} {start : Int} {ord : Lis
     exact h1
   have hfr : e.fr ∈ ord.take j := by
     apply List.mem_of_getElem? (i := i)
-    rw [List.getElem?_take, if_pos hij, hi]
+    rw [List.getElem?_take, ite_eq_left hij, hi]
   rw [hsplit] at nd
   have nd' := List.nodup_append.mp nd
   have hto_post : e.to ∉ ord.drop (j + 1) := (List.nodup_cons.mp nd'.2.1).1
@@ -236,7 +236,7 @@ theorem assign_meets {h : Nat → Int} {es : List Edge} {start : Int} {ord : Lis
   show assign h es start (ord.drop (j + 1)) _ e.fr + h e.fr + VGAP + e.pad ≤
     assign h es start (ord.drop (j + 1)) _ e.to
   rw [assign_not_mem h es start _ _ _ hfr_post, assign_not_mem h es start _ _ _ hto_post]
-  simp only [hfr_ne, if_false, if_true]
+  simp only [hfr_ne, ite_false, ite_true]
   exact relax_ge_term h _ e.to rfl es start he
 
 /-! ## A well-formed part
@@ -734,9 +734,9 @@ theorem withBranches_spec (ported : Bool) (k : Key) :
       by_cases hj1 : j < s1.items.length
       · have hs1 := s1len
         by_cases hp : ported = true
-        · rw [if_pos hp] at hs1
+        · rw [ite_eq_left hp] at hs1
           exact ⟨_, List.mem_cons_self, .inl ⟨hp, by show j + 1 = s1.items.length; omega⟩⟩
-        · rw [if_neg hp] at hs1
+        · rw [ite_eq_right hp] at hs1
           omega
       · by_cases hj2 : j < s1.items.length + b.items.length
         · exact ⟨_, List.mem_cons_self, .inr ⟨by omega, by
@@ -813,32 +813,32 @@ theorem parTop_fine {how : Branching} {k : Key} {slots : List (Nat × Box)} {J :
   intro e he
   unfold parTop at he
   by_cases hc : (how != .choice) = true
-  · rw [if_pos hc] at he
+  · rw [ite_eq_left hc] at he
     obtain ⟨sl, hsl, he⟩ := List.mem_flatMap.mp he
     have hs := h sl hsl
     unfold SlotOk at hs
-    rw [if_pos hc] at hs
+    rw [ite_eq_left hc] at hs
     simp only [List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl <;> (simp only; exact ⟨by omega, by omega, by omega⟩)
-  · rw [if_neg hc] at he
+  · rw [ite_eq_right hc] at he
     obtain ⟨sl, hsl, rfl⟩ := List.mem_map.mp he
     have hs := h sl hsl
     unfold SlotOk at hs
-    rw [if_neg hc] at hs
+    rw [ite_eq_right hc] at hs
     simp only; exact ⟨by omega, by omega, by omega⟩
 
 theorem parTop_links_ported {how : Branching} {k : Key} {slots : List (Nat × Box)} (hc : (how != .choice) = true)
     {sl : Nat × Box} (hsl : sl ∈ slots) :
     Link (parTop how k slots).1 0 (sl.1 - 1) ∧ Link (parTop how k slots).1 (sl.1 - 1) (sl.1 + sl.2.src) := by
   unfold parTop
-  rw [if_pos hc]
+  rw [ite_eq_left hc]
   exact ⟨⟨_, List.mem_flatMap.mpr ⟨sl, hsl, List.mem_cons_self⟩, rfl, rfl⟩,
          ⟨_, List.mem_flatMap.mpr ⟨sl, hsl, List.mem_cons_of_mem _ List.mem_cons_self⟩, rfl, rfl⟩⟩
 
 theorem parTop_link_choice {how : Branching} {k : Key} {slots : List (Nat × Box)} (hc : ¬ (how != .choice) = true)
     {sl : Nat × Box} (hsl : sl ∈ slots) : Link (parTop how k slots).1 0 (sl.1 + sl.2.src) := by
   unfold parTop
-  rw [if_neg hc]
+  rw [ite_eq_right hc]
   exact ⟨_, List.mem_map_of_mem hsl, rfl, rfl⟩
 
 /-- The exit's position of a parallel part of `J` items before its bottom. -/
@@ -846,17 +846,17 @@ theorem parBottom_snk (how : Branching) (k : Key) (mid : Int) (ends : Bool) (J :
     (parBottom how k mid ends J slots).1 = if how = .spawn then J else J + slots.length := by
   unfold parBottom
   by_cases hs : how = .spawn
-  · rw [if_pos hs, if_pos hs]
-  · rw [if_neg hs, if_neg hs]
+  · rw [ite_eq_left hs, ite_eq_left hs]
+  · rw [ite_eq_right hs, ite_eq_right hs]
 
 theorem parBottom_items (how : Branching) (k : Key) (mid : Int) (ends : Bool) (J : Nat) (slots : List (Nat × Box)) :
     NoNode (parBottom how k mid ends J slots).2.1 ∧
       (parBottom how k mid ends J slots).2.1.length = if how = .spawn then 1 else slots.length + 1 := by
   unfold parBottom
   by_cases hs : how = .spawn
-  · rw [if_pos hs, if_pos hs]
+  · rw [ite_eq_left hs, ite_eq_left hs]
     exact ⟨noNode_pointAt _ _, rfl⟩
-  · rw [if_neg hs, if_neg hs]
+  · rw [ite_eq_right hs, ite_eq_right hs]
     refine ⟨?_, by simp only [List.length_append, List.length_map, List.length_zipIdx, List.length_singleton]⟩
     intro p hp hn
     rcases List.mem_append.mp hp with hp | hp
@@ -872,19 +872,19 @@ theorem parBottom_fine {how : Branching} {k : Key} {mid : Int} {ends : Bool} {J 
   intro e he
   unfold parBottom at he
   by_cases hs : how = .spawn
-  · rw [if_pos hs] at he
-    rw [if_pos hs]
+  · rw [ite_eq_left hs] at he
+    rw [ite_eq_left hs]
     rcases List.mem_append.mp he with he | he
     · obtain ⟨⟨sl, t⟩, hst, rfl⟩ := List.mem_map.mp he
       have := h sl (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hst))
       unfold SlotOk at this
       simp only; exact ⟨by omega, by omega, by omega⟩
     · by_cases he0 : slots.isEmpty = true
-      · rw [if_pos he0, List.mem_singleton] at he
+      · rw [ite_eq_left he0, List.mem_singleton] at he
         subst he; simp only; exact ⟨by omega, by omega, by omega⟩
-      · rw [if_neg he0] at he; exact absurd he List.not_mem_nil
-  · rw [if_neg hs] at he
-    rw [if_neg hs]
+      · rw [ite_eq_right he0] at he; exact absurd he List.not_mem_nil
+  · rw [ite_eq_right hs] at he
+    rw [ite_eq_right hs]
     simp only [List.mem_append] at he
     rcases he with ((he | he) | he) | he
     · obtain ⟨t, ht, he⟩ := List.mem_flatMap.mp he
@@ -903,19 +903,19 @@ theorem parBottom_fine {how : Branching} {k : Key} {mid : Int} {ends : Bool} {J 
       have hg := List.mem_zipIdx_iff_getElem?.mp hst
       have ht : t < slots.length := (List.getElem?_eq_some_iff.mp hg).1
       by_cases hch : how = .choice
-      · simp only [hch, if_true]; exact ⟨by omega, by omega, by omega⟩
-      · simp only [hch, if_false]; exact ⟨by omega, by omega, by omega⟩
+      · simp only [hch, ite_true]; exact ⟨by omega, by omega, by omega⟩
+      · simp only [hch, ite_false]; exact ⟨by omega, by omega, by omega⟩
     · by_cases he0 : slots.isEmpty = true
-      · rw [if_pos he0, List.mem_singleton] at he
+      · rw [ite_eq_left he0, List.mem_singleton] at he
         subst he; simp only; exact ⟨by omega, by omega, by omega⟩
-      · rw [if_neg he0] at he; exact absurd he List.not_mem_nil
+      · rw [ite_eq_right he0] at he; exact absurd he List.not_mem_nil
 
 theorem parBottom_links_spawn {how : Branching} {k : Key} {mid : Int} {ends : Bool} {J : Nat}
     {slots : List (Nat × Box)} (hs : how = .spawn) :
     (∀ sl ∈ slots, Link (parBottom how k mid ends J slots).2.2.1 (sl.1 + sl.2.snk) J) ∧
       (slots = [] → Link (parBottom how k mid ends J slots).2.2.1 0 J) := by
   unfold parBottom
-  rw [if_pos hs]
+  rw [ite_eq_left hs]
   refine ⟨fun sl hsl => ?_, fun he => ?_⟩
   · obtain ⟨t, ht⟩ := mem_zipIdx_of_mem hsl
     exact ⟨_, List.mem_append_left _ (List.mem_map_of_mem ht), rfl, rfl⟩
@@ -928,16 +928,16 @@ theorem parBottom_links {how : Branching} {k : Key} {mid : Int} {ends : Bool} {J
       (∀ t, t < slots.length → Link (parBottom how k mid ends J slots).2.2.1 (J + t) (J + slots.length)) ∧
       (slots = [] → Link (parBottom how k mid ends J slots).2.2.1 0 J) := by
   unfold parBottom
-  rw [if_neg hs]
+  rw [ite_eq_right hs]
   refine ⟨fun sl hsl t ht => ?_, fun t ht => ?_, fun he => ?_⟩
   · exact ⟨_, List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
       (List.mem_flatMap.mpr ⟨t, List.mem_range.mpr ht, List.mem_map_of_mem hsl⟩))), rfl, rfl⟩
   · have hm : (slots[t], t) ∈ slots.zipIdx := List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem ht)
     by_cases hch : how = .choice
     · exact ⟨_, List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm)),
-        by simp only [hch, if_true], by simp only [hch, if_true]⟩
+        by simp only [hch, ite_true], by simp only [hch, ite_true]⟩
     · exact ⟨_, List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm)),
-        by simp only [hch, if_false], by simp only [hch, if_false]⟩
+        by simp only [hch, ite_false], by simp only [hch, ite_false]⟩
   · subst he
     exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), rfl, rfl⟩
 
@@ -1034,9 +1034,9 @@ theorem good_parAround {how : Branching} {k : Key} {W : Int} {ends : Bool} {s0 :
     rw [Fsnk, parBottom_snk]
     have hn : 0 < r.2.length := List.length_pos_of_mem hsl
     by_cases hs : how = .spawn
-    · rw [if_pos hs]
+    · rw [ite_eq_left hs]
       exact (((parBottom_links_spawn (k := k) (mid := W / 2 - CELL) (ends := ends) (J := r.1.items.length) hs).1 sl hsl).mono botSub).reach
-    · rw [if_neg hs]
+    · rw [ite_eq_right hs]
       have ⟨l1, l2, _⟩ := parBottom_links (k := k) (mid := W / 2 - CELL) (ends := ends) (J := r.1.items.length) (slots := r.2) hs
       exact ((l1 sl hsl 0 hn).mono botSub).reach.trans ((l2 0 hn).mono botSub).reach
   have hsnkv := parBottom_snk how k (W / 2 - CELL) ends r.1.items.length r.2
@@ -1069,8 +1069,8 @@ theorem good_parAround {how : Branching} {k : Key} {W : Int} {ends : Bool} {s0 :
   · intro _; rw [Fsrc, Flen]; omega
   · intro _; rw [Flen, Fsnk, hsnkv]
     by_cases hs : how = .spawn
-    · rw [if_pos hs, if_pos hs]; omega
-    · rw [if_neg hs, if_neg hs]; omega
+    · rw [ite_eq_left hs, ite_eq_left hs]; omega
+    · rw [ite_eq_right hs, ite_eq_right hs]; omega
   -- the entry reaches every item
   · intro i hi
     rw [Fsrc]
@@ -1087,7 +1087,7 @@ theorem good_parAround {how : Branching} {k : Key} {W : Int} {ends : Bool} {s0 :
         rw [Nat.add_sub_cancel' h1] at this
         exact (R0 sl hsl).trans this
     · by_cases hs : how = .spawn
-      · rw [if_pos hs] at hi
+      · rw [ite_eq_left hs] at hi
         have hiJ : i = r.1.items.length := by omega
         subst hiJ
         have ⟨l1, l2⟩ := parBottom_links_spawn (k := k) (mid := W / 2 - CELL) (ends := ends) (J := r.1.items.length) (slots := r.2) hs
@@ -1095,7 +1095,7 @@ theorem good_parAround {how : Branching} {k : Key} {W : Int} {ends : Bool} {s0 :
         · exact ((l2 hsl).mono botSub).reach
         · obtain ⟨sl0, h0m⟩ := List.exists_mem_of_ne_nil _ hsl
           exact (RS sl0 h0m).trans ((l1 sl0 h0m).mono botSub).reach
-      · rw [if_neg hs] at hi
+      · rw [ite_eq_right hs] at hi
         have ⟨l1, l2, l3⟩ := parBottom_links (k := k) (mid := W / 2 - CELL) (ends := ends) (J := r.1.items.length) (slots := r.2) hs
         obtain ⟨t, rfl⟩ : ∃ t, i = r.1.items.length + t := ⟨i - r.1.items.length, by omega⟩
         by_cases hsl : r.2 = []
@@ -1117,9 +1117,9 @@ theorem good_parAround {how : Branching} {k : Key} {W : Int} {ends : Bool} {s0 :
       by_cases hsl : r.2 = []
       · rw [Fsnk, hsnkv]
         by_cases hs : how = .spawn
-        · rw [if_pos hs]
+        · rw [ite_eq_left hs]
           exact (((parBottom_links_spawn (k := k) (mid := W / 2 - CELL) (ends := ends) (J := r.1.items.length) (slots := r.2) hs).2 hsl).mono botSub).reach
-        · rw [if_neg hs]
+        · rw [ite_eq_right hs]
           have := (((parBottom_links (k := k) (mid := W / 2 - CELL) (ends := ends) (J := r.1.items.length) (slots := r.2) hs).2.2 hsl).mono botSub).reach
           rw [hsl, List.length_nil, Nat.add_zero]
           rw [hsl] at this
@@ -1138,10 +1138,10 @@ theorem good_parAround {how : Branching} {k : Key} {W : Int} {ends : Bool} {s0 :
         exact this.trans (RT sl hsl)
     · rw [Fsnk, hsnkv]
       by_cases hs : how = .spawn
-      · rw [if_pos hs] at hi ⊢
+      · rw [ite_eq_left hs] at hi ⊢
         have : i = r.1.items.length := by omega
         subst this; exact .refl _
-      · rw [if_neg hs] at hi ⊢
+      · rw [ite_eq_right hs] at hi ⊢
         obtain ⟨t, rfl⟩ : ∃ t, i = r.1.items.length + t := ⟨i - r.1.items.length, by omega⟩
         by_cases ht : t < r.2.length
         · exact (((parBottom_links (k := k) (mid := W / 2 - CELL) (ends := ends) (J := r.1.items.length) (slots := r.2) hs).2.1 t ht).mono botSub).reach
@@ -1174,9 +1174,9 @@ theorem good_sideBySide (how : Branching) (k : Key) (bs : List Box) (h : ∀ b �
     obtain ⟨⟨b0, i⟩, hbi, rfl⟩ := List.mem_map.mp hb
     have hb0 : b0 ∈ bs := List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hbi)
     by_cases he : b0.empty = true
-    · simp only [he, if_true]
+    · simp only [he, ite_true]
       exact ⟨good_point _, List.cons_ne_nil _ _⟩
-    · simp only [he, if_false, Bool.false_eq_true]
+    · simp only [he, ite_false, Bool.false_eq_true]
       refine ⟨h b0 hb0, fun hn => he ?_⟩
       simp only [Box.empty, hn, List.isEmpty_nil]
   let W : Int := if bs1.isEmpty then CELL * GAP else span bs1
@@ -1184,10 +1184,10 @@ theorem good_sideBySide (how : Branching) (k : Key) (bs : List Box) (h : ∀ b �
   have hW : 0 ≤ W ∧ span bs1 ≤ W := by
     by_cases he : bs1.isEmpty = true
     · have hnil : bs1 = [] := List.isEmpty_iff.mp he
-      have : W = CELL * GAP := if_pos he
+      have : W = CELL * GAP := ite_eq_left he
       rw [this, hnil]
       exact ⟨pointWidth_nonneg, pointWidth_nonneg⟩
-    · have : W = span bs1 := if_neg he
+    · have : W = span bs1 := ite_eq_right he
       rw [this]; exact ⟨hspan, Int.le_refl _⟩
   let L := bs1.zipIdx
   have hL : ∀ bi ∈ L, Good bi.1 ∧ bi.1.items ≠ [] := fun bi hbi =>
@@ -1235,8 +1235,8 @@ theorem good_shares {how : Branching} {bs : List Box} (h : ∀ b ∈ bs, Good b)
   intro b hb
   unfold shares at hb
   by_cases hc : how = .choice
-  · rw [if_pos hc] at hb; exact h b hb
-  · rw [if_neg hc] at hb
+  · rw [ite_eq_left hc] at hb; exact h b hb
+  · rw [ite_eq_right hc] at hb
     obtain ⟨b0, hb0, rfl⟩ := List.mem_map.mp hb
     exact good_reshare (h b0 hb0) _
 
@@ -1276,13 +1276,13 @@ theorem before_spec : ∀ (ord : List Nat) (a b : Nat), before ord a b = true �
   | x :: xs, a, b, h => by
     unfold before at h
     by_cases hb : x = b
-    · rw [if_pos hb] at h; exact absurd h Bool.false_ne_true
-    · rw [if_neg hb] at h
+    · rw [ite_eq_left hb] at h; exact absurd h Bool.false_ne_true
+    · rw [ite_eq_right hb] at h
       by_cases ha : x = a
-      · rw [if_pos ha] at h
+      · rw [ite_eq_left ha] at h
         obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp (of_decide_eq_true h)
         exact ⟨0, j + 1, Nat.succ_pos _, by rw [ha]; rfl, hj⟩
-      · rw [if_neg ha] at h
+      · rw [ite_eq_right ha] at h
         obtain ⟨i, j, hij, hi, hj⟩ := before_spec xs a b h
         exact ⟨i + 1, j + 1, by omega, hi, hj⟩
 
@@ -1305,9 +1305,9 @@ theorem firstPos : ∀ (l : List Nat) (k v : Nat),
   | x :: xs, k, v => by
     by_cases h : x = v
     · subst h
-      simp only [List.zipIdx_cons, List.filter_cons, decide_true, if_true, List.head?_cons,
+      simp only [List.zipIdx_cons, List.filter_cons, decide_true, ite_true, List.head?_cons,
         Option.map_some, posFrom]
-    · simp only [List.zipIdx_cons, List.filter_cons, h, decide_false, Bool.false_eq_true, if_false,
+    · simp only [List.zipIdx_cons, List.filter_cons, h, decide_false, Bool.false_eq_true, ite_false,
         posFrom]
       exact firstPos xs (k + 1) v
 
@@ -1322,9 +1322,9 @@ theorem posFrom_ge : ∀ (l : List Nat) (k v i : Nat), posFrom l k v = some i �
   | [], _, _, _, h => by cases h
   | x :: xs, k, v, i, h => by
     by_cases hx : x = v
-    · simp only [posFrom, hx, if_true, Option.some.injEq] at h
+    · simp only [posFrom, hx, ite_true, Option.some.injEq] at h
       exact Nat.le_of_eq h
-    · simp only [posFrom, hx, if_false] at h
+    · simp only [posFrom, hx, ite_false] at h
       exact Nat.le_of_succ_le (posFrom_ge xs (k + 1) v i h)
 
 /-- A value has a first position exactly when it stands in the order. A step of
@@ -1335,9 +1335,9 @@ theorem posFrom_isSome : ∀ (l : List Nat) (k v : Nat), (posFrom l k v).isSome 
     exact (decide_eq_false List.not_mem_nil).symm
   | x :: xs, k, v => by
     by_cases hx : x = v
-    · simp only [posFrom, hx, if_true, Option.isSome_some]
+    · simp only [posFrom, hx, ite_true, Option.isSome_some]
       exact (decide_eq_true (List.mem_cons.mpr (Or.inl rfl))).symm
-    · simp only [posFrom, hx, if_false, posFrom_isSome xs (k + 1) v]
+    · simp only [posFrom, hx, ite_false, posFrom_isSome xs (k + 1) v]
       by_cases hm : v ∈ xs
       · rw [decide_eq_true hm, decide_eq_true (List.mem_cons_of_mem x hm)]
       · have hn : v ∉ x :: xs := fun hv => (List.mem_cons.mp hv).elim (fun e => hx e.symm) hm
@@ -1355,19 +1355,19 @@ theorem before_posFrom : ∀ (ord : List Nat) (k a b : Nat),
     have hpb : posFrom (x :: xs) k b = if x = b then some k else posFrom xs (k + 1) b := rfl
     rw [hdef, hpa, hpb]
     by_cases hb : x = b
-    · rw [if_pos hb, if_pos hb]
+    · rw [ite_eq_left hb, ite_eq_left hb]
       by_cases ha : x = a
-      · rw [if_pos ha]
+      · rw [ite_eq_left ha]
         exact (decide_eq_false (Nat.lt_irrefl k)).symm
-      · rw [if_neg ha]
+      · rw [ite_eq_right ha]
         cases hs : posFrom xs (k + 1) a with
         | none => rfl
         | some i =>
           have hi := posFrom_ge xs (k + 1) a i hs
           exact (decide_eq_false (Nat.not_lt.mpr (Nat.le_of_succ_le hi))).symm
-    · rw [if_neg hb, if_neg hb]
+    · rw [ite_eq_right hb, ite_eq_right hb]
       by_cases ha : x = a
-      · rw [if_pos ha, if_pos ha]
+      · rw [ite_eq_left ha, ite_eq_left ha]
         have hm := posFrom_isSome xs (k + 1) b
         cases hs : posFrom xs (k + 1) b with
         | none =>
@@ -1378,7 +1378,7 @@ theorem before_posFrom : ∀ (ord : List Nat) (k a b : Nat),
           rw [hs, Option.isSome_some] at hm
           rw [← hm]
           exact (decide_eq_true (Nat.lt_of_succ_le hj)).symm
-      · rw [if_neg ha, if_neg ha]
+      · rw [ite_eq_right ha, ite_eq_right ha]
         exact before_posFrom xs (k + 1) a b
 
 /-- A list's entries from `k` have positions `k` at least. A step of `ordersTable_eq`. -/
@@ -1438,13 +1438,13 @@ theorem nodup_posFrom : ∀ (l : List Nat) (k : Nat),
       have hge := zipIdx_ge xs (k + 1) y hy
       by_cases h : x = y.1
       · have hne : posFrom (x :: xs) k y.1 ≠ some y.2 := by
-          simp only [posFrom, h, if_true, ne_eq, Option.some.injEq]
+          simp only [posFrom, h, ite_true, ne_eq, Option.some.injEq]
           exact Nat.ne_of_lt hge
         rw [decide_eq_false hne, decide_eq_true h]
         rfl
-      · simp only [posFrom, h, if_false, decide_false, Bool.not_false, Bool.true_and]
+      · simp only [posFrom, h, ite_false, decide_false, Bool.not_false, Bool.true_and]
     have hself : decide (posFrom (x :: xs) k x = some k) = true := by
-      simp only [posFrom, if_true, decide_true]
+      simp only [posFrom, ite_true, decide_true]
     rw [List.zipIdx_cons, List.all_cons, hself, hstep, all_and, all_ne, ← nodup_posFrom xs (k + 1)]
     by_cases hx : x ∈ xs
     · have hn : ¬ (x :: xs).Nodup := fun hd => (List.nodup_cons.mp hd).1 hx
@@ -1482,8 +1482,8 @@ theorem acceptWaits_keeps (n : Nat) (es : List Edge) (c : List (Nat × Nat)) :
       intro acc h
       refine ih _ ?_
       by_cases hr : reaches acc.1 (n + 1) [x.2] [x.2] x.1 = true
-      · simp only [hr, if_true]; exact h
-      · simp only [hr, if_false, Bool.false_eq_true]
+      · simp only [hr, ite_true]; exact h
+      · simp only [hr, ite_false, Bool.false_eq_true]
         exact fun e he => List.mem_append_left _ (h e he)
   exact key c (es, [], []) (fun e he => he)
 
@@ -1505,10 +1505,10 @@ theorem orderFor_serves {n : Nat} {own dag : List Edge} (hsub : ∀ e ∈ own, e
     (∀ e ∈ own, e ∈ (orderFor n own dag).1) ∧ Serves (orderFor n own dag).1 (orderFor n own dag).2 := by
   unfold orderFor
   by_cases h : ordersTable (kahnTable n dag) dag = true
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     rw [ordersTable_eq] at h
     exact ⟨hsub, orders_serves h⟩
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     refine ⟨fun e he => he, nodup_range' n, fun e he => ⟨e.fr, e.to, (hfwd e he).1, ?_, ?_⟩⟩
     · rw [List.getElem?_range (by have := hfwd e he; omega)]
     · rw [List.getElem?_range (hfwd e he).2]
@@ -1516,8 +1516,8 @@ theorem orderFor_serves {n : Nat} {own dag : List Edge} (hsub : ∀ e ∈ own, e
 theorem itemH_nonneg (p : Placed) : 0 ≤ itemH p := by
   unfold itemH
   by_cases h : p.node.isSome = true
-  · rw [if_pos h]; decide
-  · rw [if_neg h]; exact Int.le_refl _
+  · rw [ite_eq_left h]; decide
+  · rw [ite_eq_right h]; exact Int.le_refl _
 
 theorem hAt_nonneg (items : List Placed) (i : Nat) : 0 ≤ hAt items i := by
   unfold hAt
@@ -1596,7 +1596,7 @@ theorem place_apart {width : GNode → Int} (hw : ∀ n, 0 ≤ width n) (f : Flo
     intro k r hk hn
     unfold hAt itemH
     rw [hk]
-    simp only [Option.map_some, Option.getD_some, hn, if_true]
+    simp only [Option.map_some, Option.getD_some, hn, ite_true]
   rcases Nat.lt_or_gt_of_ne hij with h | h
   · rcases hb.sep i j p0 q0 h hp0 hq0 hpn hqn with hx | r
     · unfold XApart at hx

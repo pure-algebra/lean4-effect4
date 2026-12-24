@@ -256,7 +256,7 @@ private def badName (site kind : String) (ok : String → Bool) (n : String) : L
 /-- A constructor is declared, and applied at its arity. A qualified name is checked when its
 module is one the checker reads in full (`Env.known`: `Eff.Succeed`); any other qualified name
 names something in another compilation unit and is not checked. -/
-def checkCtorUse (env : Env) (site : String) (n : String) (given : Nat) : List Diag :=
+def checkCtorUse (env : Env) (site : String) (n : String) («given» : Nat) : List Diag :=
   match env.ctorArity n with
   | some want =>
       if want == given then []

@@ -123,7 +123,7 @@ theorem resume (root : NativeEff) (table : RowTable) (q : List Nat) (m : NativeM
       · subst actual
         exact resume_command root table q m id token answer rest fiber found parked unique
           (stable fiber found parked) held
-      · simpa only [driveStep, found, parked, if_neg keyEqual] using tail q m _ rest held
+      · simpa only [driveStep, found, parked, ite_eq_right keyEqual] using tail q m _ rest held
 
 /-- An interrupt command records at most the old fiber's credit. -/
 theorem interrupt (root : NativeEff) (table : RowTable) (q : List Nat) (m : NativeMachine)

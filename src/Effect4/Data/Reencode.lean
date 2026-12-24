@@ -1,5 +1,7 @@
 module
 
+public import Effect4.Data.Equality
+
 /-!
 # Data.Reencode — a reader made exact by re-encoding what it read
 

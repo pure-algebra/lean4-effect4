@@ -38,20 +38,20 @@ theorem acceptLoop_length_le (r : Nat) (ms : List Nat) (os : List Offer) :
   | cons o os ih =>
     rw [acceptLoop]
     by_cases hr : (some r : Option Nat) = some 0
-    · rw [if_pos hr]
+    · rw [ite_eq_left hr]
       exact Nat.le_add_right _ _
-    · rw [if_neg hr]
+    · rw [ite_eq_right hr]
       dsimp only
       have hfit : fit (some r) o.rest.length ≤ r := Nat.min_le_left r o.rest.length
       generalize fit (some r) o.rest.length = k at hfit ⊢
       have takeBound := List.length_take_le k o.rest
       by_cases hl : (List.drop k o.rest).isEmpty = true
-      · rw [if_pos hl]
+      · rw [ite_eq_left hl]
         dsimp only [Option.map_some]
         have bound := ih (r - k) (ms ++ o.rest.take k)
         rw [List.length_append] at bound
         omega
-      · rw [if_neg hl, List.length_append]
+      · rw [ite_eq_right hl, List.length_append]
         omega
 
 /-! ## One step keeps the configuration and the bound

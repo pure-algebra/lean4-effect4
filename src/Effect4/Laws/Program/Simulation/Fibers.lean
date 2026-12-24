@@ -395,9 +395,9 @@ theorem listRel_updateRace {l₁ : List FRace} {l₂ : List RRace}
     show RaceMeans _ (if a.id = r₁.id then r₁ else a) (if b.id = r₂.id then r₂ else b)
     by_cases hx : a.id = r₁.id
     · have hy : b.id = r₂.id := by rw [← raceMeans_id hab, ← raceMeans_id hr]; exact hx
-      rw [if_pos hx, if_pos hy]; exact hr
+      rw [ite_eq_left hx, ite_eq_left hy]; exact hr
     · have hy : ¬ (b.id = r₂.id) := by rw [← raceMeans_id hab, ← raceMeans_id hr]; exact hx
-      rw [if_neg hx, if_neg hy]; exact hab
+      rw [ite_eq_right hx, ite_eq_right hy]; exact hab
 
 theorem BMeans.updateRace (h : BMeans root m₁ m₂) {r₁ : FRace} {r₂ : RRace}
     (hr : RaceMeans (CodeMeans root) r₁ r₂) : BMeans root (m₁.updateRace r₁) (m₂.updateRace r₂) :=

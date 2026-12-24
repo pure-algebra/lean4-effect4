@@ -489,9 +489,9 @@ theorem fields?_normJ (j : Json) (names : List String) :
   | obj es =>
     rw [normJ_obj, fields?_obj, fields?_obj, (sortE_perm _).length_eq, List.length_map]
     by_cases hlen : (es.length != names.length) = true
-    · rw [if_pos hlen, if_pos hlen]
+    · rw [ite_eq_left hlen, ite_eq_left hlen]
       rfl
-    · rw [if_neg hlen, if_neg hlen, ← mapM_map_option]
+    · rw [ite_eq_right hlen, ite_eq_right hlen, ← mapM_map_option]
       congr 1
       funext name
       exact pick_normJ es name
@@ -527,9 +527,9 @@ theorem tagPattern_normJ (tag : String) : ∀ l : List Json,
     | str a =>
       show (if a = tag then some (normJ y) else none) = (if a = tag then some y else none).map normJ
       by_cases h : a = tag
-      · rw [if_pos h, if_pos h]
+      · rw [ite_eq_left h, ite_eq_left h]
         rfl
-      · rw [if_neg h, if_neg h]
+      · rw [ite_eq_right h, ite_eq_right h]
         rfl
     | arr _ => rfl
     | obj _ => rfl
@@ -766,11 +766,11 @@ theorem objectRead_normJ (dec : String → Json → Option Val)
         (sortE_perm (es.map (fun e => (e.1, normJ e.2)))).map Prod.fst
     simp only [objectRead]
     by_cases hnd : (es.map Prod.fst).Nodup
-    · rw [if_pos (hkeys.nodup_iff.mpr hnd), if_pos hnd]
+    · rw [ite_eq_left (hkeys.nodup_iff.mpr hnd), ite_eq_left hnd]
       rw [Field.canonBy_perm Field.bytesKey_injective (sortE_perm _)
         (hkeys.nodup_iff.mpr hnd), Field.canonBy_map]
       exact objectValues_normJ dec hdec _
-    · rw [if_neg (fun h => hnd (hkeys.nodup_iff.mp h)), if_neg hnd]
+    · rw [ite_eq_right (fun h => hnd (hkeys.nodup_iff.mp h)), ite_eq_right hnd]
   | arr js => rw [normJ_arr]; rfl
   | _ => rfl
 
@@ -794,9 +794,9 @@ theorem named_normJ : ∀ (fields : List (String × (Json → Option Val))),
   | f :: fields, h, key, j => by
     simp only [named, Field.firstOf]
     by_cases hk : f.1 = key
-    · rw [if_pos hk, Option.bind_some, Option.bind_some]
+    · rw [ite_eq_left hk, Option.bind_some, Option.bind_some]
       exact h f (List.mem_cons_self ..) j
-    · rw [if_neg hk]
+    · rw [ite_eq_right hk]
       exact named_normJ fields (fun f hf => h f (List.mem_cons_of_mem _ hf)) key j
 
 /-- The natural wire reads a datum and its normal form alike, under its bound: `normJ` keeps a
@@ -830,8 +830,8 @@ theorem decodeRaw_normJ (names : KeyNames) :
     intro j
     rw [decodeRaw_option, decodeRaw_option]
     by_cases hn : fields? j ["_tag"] = some [.str "None"]
-    · rw [if_pos ((fields?_tag_normJ j "None").mpr hn), if_pos hn]
-    · rw [if_neg (fun h => hn ((fields?_tag_normJ j "None").mp h)), if_neg hn, payload?_normJ]
+    · rw [ite_eq_left ((fields?_tag_normJ j "None").mpr hn), ite_eq_left hn]
+    · rw [ite_eq_right (fun h => hn ((fields?_tag_normJ j "None").mp h)), ite_eq_right hn, payload?_normJ]
       cases payload? j "Some" "value" with
       | none => rfl
       | some p =>
@@ -912,8 +912,8 @@ theorem decodeRaw_normJ (names : KeyNames) :
     intro j
     rw [decodeRaw_map, decodeRaw_map]
     by_cases hk : key = .string
-    · rw [if_pos hk, if_pos hk, objectRead_normJ _ (fun _ => ih)]
-    · rw [if_neg hk, if_neg hk]
+    · rw [ite_eq_left hk, ite_eq_left hk, objectRead_normJ _ (fun _ => ih)]
+    · rw [ite_eq_right hk, ite_eq_right hk]
   | tuple items ih =>
     intro j
     rw [decodeRaw_tuple, decodeRaw_tuple]
@@ -970,7 +970,7 @@ theorem natVal?_exact {j : Json} {v : Val} (h : natVal? j = some v) : natJson v 
   · next hbound =>
     cases hv
     rw [nat?_exact hn]
-    simp only [natJson, if_pos hbound]
+    simp only [natJson, ite_eq_left hbound]
   · exact nomatch hv
 
 /-! ## Exactness of the two wires of the integers packet (slice 3): `int` and `number` -/
@@ -1010,7 +1010,7 @@ theorem int?_exact {j : Json} {v : Val} (h : int? j = some v) : intJson v = some
       · next hbound =>
         cases hle
         have hj := nat?_exact hm
-        simp only [intJson, if_pos hbound, hj]
+        simp only [intJson, ite_eq_left hbound, hj]
       · exact nomatch hle
     · next hhigh =>
       obtain ⟨m, hm, hneg⟩ := Option.bind_eq_some_iff.mp h
@@ -1025,7 +1025,7 @@ theorem int?_exact {j : Json} {v : Val} (h : int? j = some v) : intJson v = some
           exact Nat.le_of_not_lt fun hlt => hok (.inr hlt)
         have hm' : nat? (.number ⟨UInt64.ofNat (f.bits.toNat - signBit)⟩) = some (m - 1 + 1) := by
           rw [hm, hcancel]
-        simp only [intJson, if_pos hbound, negJson_of_nat? hhigh hm']
+        simp only [intJson, ite_eq_left hbound, negJson_of_nat? hhigh hm']
   | _ => exact nomatch h
 
 /-- **Exactness of the number wire**: a datum that reads as a number is that number's image.
@@ -1045,12 +1045,12 @@ theorem number?_exact {j : Json} {v : Val} (h : number? j = some v) : numberJson
       · next hframe =>
         cases h
         have hsame : (⟨f.bits⟩ : Float64) = f := rfl
-        simp only [numberJson, hframe, hsame, hfin, Bool.and_self, if_true]
+        simp only [numberJson, hframe, hsame, hfin, Bool.and_self, ite_true]
       · split at h
         · obtain ⟨n, hn, rfl⟩ := Option.map_eq_some_iff.mp h
           have hj := nat?_exact hn
           simp only [numberJson]
-          rw [← hj, if_pos hn]
+          rw [← hj, ite_eq_left hn]
         · next hhigh =>
           obtain ⟨m, hm, hneg⟩ := Option.bind_eq_some_iff.mp h
           split at hneg
@@ -1063,7 +1063,7 @@ theorem number?_exact {j : Json} {v : Val} (h : number? j = some v) : numberJson
               rw [hm, hcancel]
             have hj := nat?_exact hm'
             simp only [numberJson]
-            rw [← hj, if_pos hm', negJson_of_nat? hhigh hm']
+            rw [← hj, ite_eq_left hm', negJson_of_nat? hhigh hm']
   | _ => exact nomatch h
 /-- `fields?` succeeds on an object of the expected length whose every name is picked. -/
 theorem fields?_some {j : Json} {names : List String} {l : List Json} (h : fields? j names = some l) :
@@ -1336,7 +1336,7 @@ theorem decodeDefect_exact (names : KeyNames) {j : Json} {d : Defect}
     · rename_i hb
       cases h
       refine ⟨Arch.Json.ofNat n, ?_, ?_⟩
-      · simp only [encodeDefect, if_pos hb]
+      · simp only [encodeDefect, ite_eq_left hb]
       · rw [show Arch.Json.ofNat n = j from decodeErr_exact hn]
     · exact nomatch h
   · exact nomatch h
@@ -1426,9 +1426,9 @@ theorem insertE_eq_insertBy (e : String × Json) :
       else f :: insertE e fs) = _
     rw [Field.insertBy]
     by_cases hl : Field.ltKey (Field.bytesKey e.1) (Field.bytesKey f.1) = true
-    · rw [if_pos hl, if_pos hl]
-    · rw [if_neg hl, if_neg hl,
-        if_neg (fun he => hn (Field.bytesKey_injective _ _ he)), insertE_eq_insertBy e fs ht]
+    · rw [ite_eq_left hl, ite_eq_left hl]
+    · rw [ite_eq_right hl, ite_eq_right hl,
+        ite_eq_right (fun he => hn (Field.bytesKey_injective _ _ he)), insertE_eq_insertBy e fs ht]
 
 /-- The JSON key sort is field canonicalization only when no key repeats.
 The duplicate-retaining normalizer itself remains unchanged. -/
@@ -1496,10 +1496,10 @@ theorem named_exact {α : Type} (dec : α → Json → Option Val) (enc : α →
   | f :: fields, hex, key, j, v, h => by
     simp only [List.map_cons, named, Field.firstOf] at h ⊢
     by_cases hk : f.1 = key
-    · rw [if_pos hk, Option.bind_some] at h
-      rw [if_pos hk, Option.bind_some]
+    · rw [ite_eq_left hk, Option.bind_some] at h
+      rw [ite_eq_left hk, Option.bind_some]
       exact hex f (List.mem_cons_self ..) j v h
-    · rw [if_neg hk] at h ⊢
+    · rw [ite_eq_right hk] at h ⊢
       exact named_exact dec enc fields (fun f hf => hex f (List.mem_cons_of_mem _ hf)) key j v h
 
 /-- Positional decoding reconstructs an equally long encoder image. -/
@@ -1528,7 +1528,7 @@ theorem positions_exact {α : Type} (dec : α → Json → Option Val) (enc : α
 theorem entries_frame (es : List (String × Val)) (h : (es.map Prod.fst).Nodup) :
     Record.entries (Record.frame es) = some es := by
   simp only [Record.entries, Record.frame, Program.recordParts?, Option.bind_eq_bind,
-    Option.bind_some, Typed.readColumns_frame, if_pos h]
+    Option.bind_some, Typed.readColumns_frame, ite_eq_left h]
 
 /-- Object decoding supplies both frame validity and the encoder's normalized object image. -/
 theorem objectRead_exact (dec : String → Json → Option Val) (enc : String → Val → Option Json)
@@ -1540,7 +1540,7 @@ theorem objectRead_exact (dec : String → Json → Option Val) (enc : String �
     change (if (es.map Prod.fst).Nodup then
       objectValues dec (Field.canonBy Field.bytesKey es) else none) = some vs at h
     by_cases hnd : (es.map Prod.fst).Nodup
-    · rw [if_pos hnd] at h
+    · rw [ite_eq_left hnd] at h
       have hk := objectValues_keys dec _ _ h
       obtain ⟨js, he, hn⟩ := objectValues_exact dec enc hex _ _ h
       refine ⟨?_, js, he, ?_⟩
@@ -1548,7 +1548,7 @@ theorem objectRead_exact (dec : String → Json → Option Val) (enc : String �
         exact Field.canonBy_names_nodup (key := Field.bytesKey) es
       · rw [normJ, hn]
         exact normJ_canonBy es hnd
-    · rw [if_neg hnd] at h
+    · rw [ite_eq_right hnd] at h
       exact nomatch h
   | _ => exact nomatch h
 
@@ -1741,14 +1741,14 @@ theorem decodeRaw_exact (names : KeyNames) : ∀ (t : Ty) (j : Json) (v : Val),
       obtain ⟨j', he, hn⟩ := iha j w hdw
       refine ⟨j', ?_, hn⟩
       rw [encodeRaw_union]
-      rw [if_pos hmem]
+      rw [ite_eq_left hmem]
       exact he
     · obtain ⟨hdv, hmem⟩ := Option.filter_eq_some_iff.mp h
       rw [Bool.and_eq_true, Bool.not_eq_true'] at hmem
       obtain ⟨j', he, hn⟩ := ihb j v hdv
       refine ⟨j', ?_, hn⟩
       rw [encodeRaw_union]
-      rw [if_neg (by rw [hmem.2]; exact Bool.false_ne_true), if_pos hmem.1]
+      rw [ite_eq_right (by rw [hmem.2]; exact Bool.false_ne_true), ite_eq_left hmem.1]
       exact he
   | record fields ih =>
     intro j v h
@@ -1767,14 +1767,14 @@ theorem decodeRaw_exact (names : KeyNames) : ∀ (t : Ty) (j : Json) (v : Val),
     intro j v h
     rw [decodeRaw_map] at h
     by_cases hk : key = .string
-    · rw [if_pos hk] at h
+    · rw [ite_eq_left hk] at h
       obtain ⟨es, hes, rfl⟩ := Option.map_eq_some_iff.mp h
       obtain ⟨_, js, he, hn⟩ := objectRead_exact
         (fun _ => decodeRaw names value) (fun _ => encodeRaw names value) (fun _ => ih) j es hes
       refine ⟨.obj js, ?_, hn⟩
-      rw [encodeRaw_map, if_pos hk, Map.read_write, Option.bind_eq_bind, Option.bind_some, he]
+      rw [encodeRaw_map, ite_eq_left hk, Map.read_write, Option.bind_eq_bind, Option.bind_some, he]
       rfl
-    · rw [if_neg hk] at h
+    · rw [ite_eq_right hk] at h
       exact nomatch h
   | tuple items ih =>
     intro j v h
@@ -1865,10 +1865,10 @@ theorem encode_of_decode {names : KeyNames} {t : Ty} {j : Json} {v : Val}
         | some j =>
           if Codec.decodeRaw names (Codec.layout t.normalize) j = some v then some j else none)
     else none) = some j'
-  rw [if_pos hv, he]
+  rw [ite_eq_left hv, he]
   show (if Codec.decodeRaw names (Codec.layout t.normalize) j' = some v then some j' else none) =
     some j'
-  rw [if_pos hround]
+  rw [ite_eq_left hround]
 
 /-- **The JSON pair is an exact embedding modulo `N_J`** (decisions row 128; `AGENTS.md`'s exact
 embedding with the normaliser `Codec.normJ`): a JSON decodes to a value exactly when it is that

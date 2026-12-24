@@ -153,7 +153,7 @@ theorem dueMin_none_of_late (target : ClockMillis) :
     | none =>
       simp only [dueMin, hr] at h
       rcases List.mem_cons.mp hx with rfl | hx
-      · exact Nat.lt_of_not_le (by intro hle; rw [if_pos (show x.payload ≤ target from hle)] at h; cases h)
+      · exact Nat.lt_of_not_le (by intro hle; rw [ite_eq_left (show x.payload ≤ target from hle)] at h; cases h)
       · exact dueMin_none_of_late target rest hr x hx
     | some m =>
       simp only [dueMin, hr] at h
@@ -239,10 +239,10 @@ theorem dueMin_first (target : ClockMillis) (w : Waiter ClockMillis) (rest : Lis
     (hw : w.payload ≤ target) (hrest : ∀ x ∈ rest, w.payload ≤ x.payload) :
     dueMin target (w :: rest) = some w := by
   cases hr : dueMin target rest with
-  | none => simp only [dueMin, hr, if_pos hw]
+  | none => simp only [dueMin, hr, ite_eq_left hw]
   | some m =>
     rw [dueMin, hr]
-    apply if_pos
+    apply ite_eq_left
     rw [Bool.and_eq_true]
     exact ⟨decide_eq_true hw,
       decide_eq_true (hrest m (dueMin_mem target rest m hr))⟩

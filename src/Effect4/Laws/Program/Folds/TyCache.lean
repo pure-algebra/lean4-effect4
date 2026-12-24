@@ -272,7 +272,7 @@ theorem lookup_append_isSome {R : Type u} {first : Entries R} (second : Entries 
       split
       next => rfl
       next different =>
-        rw [if_neg different] at found
+        rw [ite_eq_right different] at found
         exact ih found
 
 /-- Two covered lists of entries, one after the other, are covered. A step of
@@ -363,7 +363,7 @@ D6: a memoized fold that answers at every type. It says nothing of the cost. -/
 theorem answer_eq {R : Type u} [DecidableEq R] (layer : TyCtor → List (TyArgF R) → R) (t : Ty) :
     answer layer t = some (cata_ty (TyAlgebra.ofLayer layer) t) := by
   unfold answer prepare admit
-  rw [dif_pos (check_produce layer t)]
+  rw [dite_eq_left (check_produce layer t)]
   simp only [Option.bind_some, CheckedCache.query]
   rw [produce_entries]
   simp only [lookup, ↓reduceIte]

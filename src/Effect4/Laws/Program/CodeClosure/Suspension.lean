@@ -28,8 +28,12 @@ theorem suspend_body_at (root : NativeEff) (fragment : SourceScope.Fragment root
   generalize argument : EffThunk.body p = thunk
   revert p
   fun_cases suspendBodyAt root thunk
+  case case3 =>
+    intro p argument held
+    cases argument
+    exact contract.selected _ _ _ held
   all_goals intro p argument held
   all_goals cases argument
-  all_goals aesop (add norm simp [SourceScope.directHead]) (add safe apply [contract.compiled, contract.frontier, contract.child, contract.selected, contract.loop, contract.badShape]) (add safe forward [SourceScope.Fragment.at])
+  all_goals aesop (add norm simp [SourceScope.directHead]) (add safe apply [contract.compiled, contract.frontier, contract.child, contract.loop, contract.badShape]) (add safe forward [SourceScope.Fragment.at])
 
 end Effect4.Program.CodeClosure

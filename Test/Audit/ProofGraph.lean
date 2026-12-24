@@ -91,13 +91,21 @@ The seat's audit of named modules applies no admission: the walk module's own me
 `Classical.choice`, which the gate admits for that module, and the command names each of them. -/
 
 /--
-error: #axiom_audit: 5 of 43 declarations reach axioms outside [propext, Quot.sound]:
+error: #axiom_audit: 8 of 43 declarations reach axioms outside [propext, Quot.sound]:
+  ProofGraph.AxiomMemo reaches [Classical.choice]
+  ProofGraph.reachedAxiomsMany.match_3 reaches [Classical.choice]
+  ProofGraph.reachedAxiomsMany.match_1 reaches [Classical.choice]
   ProofGraph.reachedAxioms reaches [Classical.choice]
   ProofGraph.exactAxioms reaches [Classical.choice]
   ProofGraph.reachedAxiomsMany reaches [Classical.choice]
   _private.ProofGraph.Axioms.0.ProofGraph.deps reaches [Classical.choice]
   _private.ProofGraph.Axioms.0.ProofGraph.selfAxiom reaches [Classical.choice]
-2 of them stand under no other; each one's path to its axiom:
+3 of them stand under no other; each one's path to its axiom:
+  ProofGraph.AxiomMemo  (ProofGraph.Axioms)
+  → Std.HashMap  (Std.Data.HashMap.Basic)
+  → ⋯ 12 more toolchain constants
+  → Classical.propDecidable  (Init.Classical)
+  → Classical.choice  (Init.Prelude)
   _private.ProofGraph.Axioms.0.ProofGraph.deps  (ProofGraph.Axioms)
   → Lean.Environment  (Lean.Environment)
   → ⋯ 12 more toolchain constants

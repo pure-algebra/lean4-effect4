@@ -221,7 +221,7 @@ def ofLit (s : String) : Val → Option Unit
 def lit (s : String) : Image Unit where
   toVal _ := .str s
   ofVal := ofLit s
-  ofVal_toVal _ := if_pos rfl
+  ofVal_toVal _ := ite_eq_left rfl
   ofVal_exact := by
     intro v a h
     unfold ofLit at h
@@ -287,7 +287,7 @@ def subtype (p : α → Prop) [DecidablePred p] : Image {a // p a} where
       | none => none) = some s
     rw [I.ofVal_toVal]
     show (if h : p s.val then some (⟨s.val, h⟩ : {a // p a}) else none) = some s
-    rw [dif_pos s.property]
+    rw [dite_eq_left s.property]
   ofVal_exact := by
     intro v s h
     split at h
@@ -432,7 +432,7 @@ def ctor1 (i : Nat) : Image α where
   ofVal := ofCtor1 I i
   ofVal_toVal a := by
     show (if i = i then I.ofVal (I.toVal a) else none) = some a
-    rw [if_pos rfl, I.ofVal_toVal]
+    rw [ite_eq_left rfl, I.ofVal_toVal]
   ofVal_exact := by
     intro v a h
     unfold ofCtor1 at h
@@ -464,7 +464,7 @@ def ctor2 (i : Nat) : Image (α × β) where
       | some x, some y => some (x, y)
       | _, _ => none
       else none) = some p
-    rw [if_pos rfl, I.ofVal_toVal, J.ofVal_toVal]
+    rw [ite_eq_left rfl, I.ofVal_toVal, J.ofVal_toVal]
   ofVal_exact := by
     intro v p h
     unfold ofCtor2 at h
@@ -501,7 +501,7 @@ def ctor3 (i : Nat) : Image (α × β × γ) where
       | some x, some y, some z => some (x, y, z)
       | _, _, _ => none
       else none) = some p
-    rw [if_pos rfl, I.ofVal_toVal, J.ofVal_toVal, K.ofVal_toVal]
+    rw [ite_eq_left rfl, I.ofVal_toVal, J.ofVal_toVal, K.ofVal_toVal]
   ofVal_exact := by
     intro v p h
     unfold ofCtor3 at h

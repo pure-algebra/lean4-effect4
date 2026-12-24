@@ -141,7 +141,7 @@ theorem raceCancel_preserves (root : ProgramSource) (rootTy : EffTy) (raceId : N
     | some race =>
       dsimp only
       by_cases live : t ∈ race.state.live
-      · rw [if_pos live]
+      · rw [ite_eq_left live]
         have walk := toWalk more (visited ++ [t]) fun id hid => by
           rw [List.append_assoc, List.singleton_append] at hid
           exact hid
@@ -152,7 +152,7 @@ theorem raceCancel_preserves (root : ProgramSource) (rootTy : EffTy) (raceId : N
           (fun _ _ _ _ _ h => nomatch h) (fun _ _ h => nomatch h) (fun _ _ h => nomatch h)
         intro o owner
         cases owner
-      · rw [if_neg live]
+      · rw [ite_eq_right live]
         exact toWalk more visited fun id hid => by
           rcases List.mem_append.mp hid with h | h
           · exact List.mem_append_left _ h
@@ -214,7 +214,7 @@ theorem enrollRace_preserves (root : ProgramSource) (rootTy : EffTy) (raceId : N
             by rw [← cid]; exact (tail.machine.fiber hcmem).below⟩
       have m1 := configTyped_updateRace tail hr' rfl rfl rfl (fun _ h => h) (new := new) payload' liveNew
       have hr1 : (m.updateRace new).race? raceId = some new := by
-        rw [rrace?_updateRace, hr, Option.map_some, if_pos rfl]
+        rw [rrace?_updateRace, hr, Option.map_some, ite_eq_left rfl]
       cases hx : c.exit with
       | some exit =>
         dsimp only

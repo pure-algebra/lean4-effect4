@@ -201,7 +201,7 @@ theorem serviceTy_code (app : SigApp) {key key' : ServiceKey} (hcode : key.servi
     (hres' : nativeReservedServiceTypes.find? (fun entry => entry.1 == key') = none) :
     app.serviceTy key = app.serviceTy key' := by
   unfold serviceTy
-  rw [hres, hres', if_neg (Nat.not_lt.mpr hfree), if_neg (Nat.not_lt.mpr hfree'), hcode]
+  rw [hres, hres', ite_eq_right (Nat.not_lt.mpr hfree), ite_eq_right (Nat.not_lt.mpr hfree'), hcode]
 
 
 /-- A declaration appended at a code that neither the application nor the built-in table
@@ -224,7 +224,7 @@ theorem services_append (app : SigApp) (s' : List (ServiceKey × Ty))
   · split at hk
     · cases hk
     · rename_i hfree
-      rw [if_neg hfree]
+      rw [ite_eq_right hfree]
       have happ : (SigApp.mk app.rows (app.services ++ s') app.types).codeTy key.service =
           (app.codeTy key.service).or
             ((s'.find? (fun entry => entry.1.service == key.service)).map Prod.snd) := by
@@ -437,9 +437,9 @@ theorem firstDup_eq_none_iff {α : Type} [DecidableEq α] :
     unfold firstDup
     rw [List.nodup_cons]
     by_cases hx : x ∈ xs
-    · rw [if_pos hx]
+    · rw [ite_eq_left hx]
       exact ⟨fun h => (nomatch h), fun h => absurd hx h.1⟩
-    · rw [if_neg hx, firstDup_eq_none_iff xs]
+    · rw [ite_eq_right hx, firstDup_eq_none_iff xs]
       exact ⟨fun h => ⟨hx, h⟩, fun h => h.2⟩
 
 /-- `firstConflict` (`Program/SigApp.lean`) names no name exactly when no name has two bodies.
@@ -452,13 +452,13 @@ theorem firstConflict_eq_none_iff :
     rw [List.pairwise_cons]
     cases h : rest.any (fun e => e.1 == d.1 && e.2 != d.2) with
     | true =>
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       refine ⟨fun hn => (nomatch hn), fun hp => ?_⟩
       obtain ⟨e, he, hbad⟩ := List.any_eq_true.mp h
       rw [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hbad
       exact absurd (hp.1 e he hbad.1.symm).symm hbad.2
     | false =>
-      rw [if_neg Bool.false_ne_true, firstConflict_eq_none_iff rest]
+      rw [ite_eq_right Bool.false_ne_true, firstConflict_eq_none_iff rest]
       refine ⟨fun hr => ⟨fun e he hde => ?_, hr⟩, fun hp => hp.2⟩
       have hno := List.any_eq_false.mp h e he
       cases hb : (e.2 == d.2) with

@@ -313,7 +313,7 @@ theorem findIn_map_none {w : Word} {d : Digest} (h : (w.any fun c => c.digest = 
   | nil => rfl
   | cons c w ih =>
     simp only [List.any_cons, Bool.or_eq_false_iff, decide_eq_false_iff_not] at h
-    simp only [List.map_cons, findIn, if_neg h.1]
+    simp only [List.map_cons, findIn, ite_eq_right h.1]
     exact ih h.2
 
 /-- A binding's digest is found in the word's store. -/
@@ -677,7 +677,7 @@ theorem closureGo_complete (s : Store) (hs : s.Sound) {rank : Digest → Nat} (h
         simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨hbd, by rw [← hbn]; exact hk⟩
       unfold emit
-      rw [if_pos hadm]
+      rw [ite_eq_left hadm]
       exact ⟨⟨d, n⟩, List.mem_append_right _ (List.Mem.head _), rfl⟩
 
 /-- The closure of a reference in a sound, ranked store replays from nothing into a closed store
@@ -764,7 +764,7 @@ theorem built_invariant {l : LocalFirst} (h : l.Built) :
       obtain ⟨hnwf, hv, hm, hres, hd, hcase⟩ := putNode_ok hps
       have hm2 := putNode_ok_handleFree hps
       rcases hcase with ⟨rfl, hf, rfl⟩ | ⟨rfl, _, rfl⟩ | ⟨k, rfl, _, _, rfl⟩
-      · rw [if_pos rfl]
+      · rw [ite_eq_left rfl]
         refine ⟨?_, ?_⟩
         · rw [hloc]
           simp only [Word.toStore, List.map_append, List.map_cons, List.map_nil]
@@ -786,9 +786,9 @@ theorem built_invariant {l : LocalFirst} (h : l.Built) :
           · have hr := putNode_ok_result hps
             rw [hloc] at hr
             exact hr
-      · rw [if_neg (fun h => nomatch h)]
+      · rw [ite_eq_right (fun h => nomatch h)]
         exact ⟨hloc, hwf⟩
-      · rw [if_neg (fun h => nomatch h)]
+      · rw [ite_eq_right (fun h => nomatch h)]
         exact ⟨hloc, hwf⟩
     · exact nomatch hp
 

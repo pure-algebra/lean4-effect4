@@ -131,7 +131,7 @@ def Transition.at (tr : Transition) (t : Nat) : Int :=
 /-- A transition is done at its end. -/
 theorem Transition.at_end (tr : Transition) (t : Nat) (h : tr.delay + tr.duration ≤ t) :
     tr.at t = 1000 := by
-  simp only [Transition.at, h, if_true]
+  simp only [Transition.at, h, ite_true]
 
 /-- A transition held inside its step: it starts by the step's end and ends by it. -/
 def Transition.within (tr : Transition) : Transition :=

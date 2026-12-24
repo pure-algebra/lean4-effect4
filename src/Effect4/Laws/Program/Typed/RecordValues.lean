@@ -41,9 +41,9 @@ theorem namedFit_lengths :
     | str m =>
       simp only [NamedFit] at h
       by_cases hm : m = n
-      · rw [if_pos hm] at h
+      · rw [ite_eq_left hm] at h
         exact congrArg Nat.succ (namedFit_lengths ps ns xs h.2)
-      · rw [if_neg hm] at h
+      · rw [ite_eq_right hm] at h
         exact namedFit_lengths ps (.str m :: ns) (x :: xs) h.2
     | _ => exact h.elim
 
@@ -69,14 +69,14 @@ theorem namedFit_required_pair :
       | str m =>
         simp only [NamedFit] at h
         by_cases hm : m = n
-        · rw [if_pos hm] at h
+        · rw [ite_eq_left hm] at h
           rcases List.mem_cons.mp hq with rfl | hq
           · refine ⟨x, ?_, h.1⟩
             rw [hm]
             exact List.mem_cons_self
           · obtain ⟨y, hy, hfit⟩ := namedFit_required_pair ps ns xs h.2 q hq hrequired
             exact ⟨y, List.mem_cons_of_mem _ hy, hfit⟩
-        · rw [if_neg hm] at h
+        · rw [ite_eq_right hm] at h
           rcases List.mem_cons.mp hq with rfl | hq
           · exact Bool.noConfusion (hrequired.symm.trans h.1)
           · exact namedFit_required_pair ps (.str m :: ns) (x :: xs) h.2 q hq hrequired
@@ -99,10 +99,10 @@ theorem namedFit_columns :
     | str m =>
       simp only [NamedFit] at h
       by_cases hm : m = n
-      · rw [if_pos hm] at h
+      · rw [ite_eq_left hm] at h
         obtain ⟨es, rfl, rfl⟩ := namedFit_columns ps ns xs h.2
         exact ⟨(m, x) :: es, rfl, rfl⟩
-      · rw [if_neg hm] at h
+      · rw [ite_eq_right hm] at h
         exact namedFit_columns ps (.str m :: ns) (x :: xs) h.2
     | _ => exact h.elim
 
@@ -119,10 +119,10 @@ theorem namedFit_names_sublist :
   | (n, o, P) :: ps, (m, x) :: es, h => by
     simp only [List.map_cons, NamedFit] at h
     by_cases hm : m = n
-    · rw [if_pos hm] at h
+    · rw [ite_eq_left hm] at h
       subst m
       exact (namedFit_names_sublist ps es h.2).cons_cons n
-    · rw [if_neg hm] at h
+    · rw [ite_eq_right hm] at h
       exact (namedFit_names_sublist ps ((m, x) :: es) h.2).cons _
 
 
@@ -155,7 +155,7 @@ theorem namedFit_lookup :
     have hn := List.nodup_cons.mp hnd
     simp only [List.map_cons, NamedFit] at hfit
     by_cases hm : m = n
-    · rw [if_pos hm] at hfit
+    · rw [ite_eq_left hm] at hfit
       rcases List.mem_cons.mp hq with rfl | hq
       · simp only [Field.firstOf, hm]
         exact hfit.1
@@ -163,9 +163,9 @@ theorem namedFit_lookup :
           intro heq
           have hmem : q.1 ∈ ps.map Prod.fst := List.mem_map.mpr ⟨q, hq, rfl⟩
           exact hn.1 ((heq.symm.trans hm) ▸ hmem)
-        simp only [Field.firstOf, if_neg hmq]
+        simp only [Field.firstOf, ite_eq_right hmq]
         exact namedFit_lookup ps es hn.2 hfit.2 q hq
-    · rw [if_neg hm] at hfit
+    · rw [ite_eq_right hm] at hfit
       rcases List.mem_cons.mp hq with rfl | hq
       · have hsub := namedFit_names_sublist ps ((m, x) :: es) hfit.2
         have absent : Field.firstOf n ((m, x) :: es) = none :=
@@ -243,7 +243,7 @@ theorem namedFit_of_sublist_lookup :
     have hn := List.nodup_cons.mp hnd
     by_cases hm : m = n
     · have hhead := hall (n, o, P) List.mem_cons_self
-      simp only [Field.firstOf, if_pos hm] at hhead
+      simp only [Field.firstOf, ite_eq_left hm] at hhead
       have htail : ∀ q ∈ ps, match Field.firstOf q.1 es with
           | none => q.2.1 = true
           | some value => q.2.2 value := by
@@ -253,8 +253,8 @@ theorem namedFit_of_sublist_lookup :
           have hmem : q.1 ∈ ps.map Prod.fst := List.mem_map.mpr ⟨q, hq, rfl⟩
           exact hn.1 ((heq.symm.trans hm) ▸ hmem)
         have h := hall q (List.mem_cons_of_mem _ hq)
-        simpa only [Field.firstOf, if_neg hmq] using h
-      simp only [List.map_cons, NamedFit, if_pos hm]
+        simpa only [Field.firstOf, ite_eq_right hmq] using h
+      simp only [List.map_cons, NamedFit, ite_eq_left hm]
       exact ⟨hhead, namedFit_of_sublist_lookup ps es hn.2 hsub.of_cons_cons htail⟩
     · have hsub' : List.Sublist (((m, x) :: es).map Prod.fst) (ps.map Prod.fst) := by
         rcases List.sublist_cons_iff.mp hsub with h | ⟨r, heq, _⟩
@@ -265,7 +265,7 @@ theorem namedFit_of_sublist_lookup :
           (he ▸ hsub'.subset (List.mem_map.mpr ⟨p, hp, rfl⟩)))
       have hhead := hall (n, o, P) List.mem_cons_self
       rw [hnone] at hhead
-      simp only [List.map_cons, NamedFit, if_neg hm]
+      simp only [List.map_cons, NamedFit, ite_eq_right hm]
       exact ⟨hhead, namedFit_of_sublist_lookup ps ((m, x) :: es) hn.2 hsub'
         (fun q hq => hall q (List.mem_cons_of_mem _ hq))⟩
 
@@ -279,12 +279,12 @@ theorem firstOf_filter_other {α : Type} (removed name : String) (hne : removed 
   | nil => rfl
   | cons field fields ih =>
     by_cases hp : field.1 ≠ removed
-    · simp only [List.filter_cons, decide_eq_true_eq, if_pos hp, Field.firstOf]
+    · simp only [List.filter_cons, decide_eq_true_eq, ite_eq_left hp, Field.firstOf]
       rw [ih]
     · have heq : field.1 = removed := Decidable.of_not_not hp
       simp only [List.filter_cons, decide_eq_true_eq]
-      rw [if_neg hp]
-      simp only [Field.firstOf, heq, if_neg hne, ih]
+      rw [ite_eq_right hp]
+      simp only [Field.firstOf, heq, ite_eq_right hne, ih]
 
 /-- The named read: the proposition implies the check. -/
 theorem namedFit_hasTy :
@@ -317,11 +317,11 @@ theorem namedFit_hasTy :
         simp only [NamedFit] at h
         simp only [namedHasTy]
         by_cases hk : k = n
-        · rw [if_pos hk] at h
-          rw [if_pos hk, Bool.and_eq_true]
+        · rw [ite_eq_left hk] at h
+          rw [ite_eq_left hk, Bool.and_eq_true]
           exact ⟨hc x h.1, namedFit_hasTy ps cs ns xs hrest hpt' h.2⟩
-        · rw [if_neg hk] at h
-          rw [if_neg hk, Bool.and_eq_true]
+        · rw [ite_eq_right hk] at h
+          rw [ite_eq_right hk, Bool.and_eq_true]
           exact ⟨h.1, namedFit_hasTy ps cs (.str k :: ns) (x :: xs) hrest hpt' h.2⟩
       | _ => exact h.elim
 
@@ -354,11 +354,11 @@ theorem namedFit_of_namedHasTy {β : Type} (P : β → Val → Prop) (c : β →
         simp only [List.map_cons, namedHasTy] at h
         simp only [List.map_cons, NamedFit]
         by_cases hk : k = n
-        · rw [if_pos hk, Bool.and_eq_true] at h
-          rw [if_pos hk]
+        · rw [ite_eq_left hk, Bool.and_eq_true] at h
+          rw [ite_eq_left hk]
           exact ⟨ht x h.1, namedFit_of_namedHasTy P c l ns xs hl h.2⟩
-        · rw [if_neg hk, Bool.and_eq_true] at h
-          rw [if_neg hk]
+        · rw [ite_eq_right hk, Bool.and_eq_true] at h
+          rw [ite_eq_right hk]
           exact ⟨h.1, namedFit_of_namedHasTy P c l (.str k :: ns) (x :: xs) hl h.2⟩
       | _ => exact Bool.noConfusion h
 
@@ -381,8 +381,8 @@ theorem namedFit_check_iff (cs : List (String × Bool × (Val → Bool))) (ns xs
       cases value with
       | str m =>
         by_cases h : m = n
-        · simp only [List.map_cons, NamedFit, namedHasTy, if_pos h, Bool.and_eq_true, ih]
-        · simp only [List.map_cons, NamedFit, namedHasTy, if_neg h, Bool.and_eq_true, ih]
+        · simp only [List.map_cons, NamedFit, namedHasTy, ite_eq_left h, Bool.and_eq_true, ih]
+        · simp only [List.map_cons, NamedFit, namedHasTy, ite_eq_right h, Bool.and_eq_true, ih]
       | _ => simp only [List.map_cons, NamedFit, namedHasTy, Bool.false_eq_true]
 
 end Effect4.Program.Typed

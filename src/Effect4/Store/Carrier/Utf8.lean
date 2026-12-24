@@ -69,14 +69,14 @@ theorem encodeChar_one (c : Char) (h : c.toNat ≤ 0x7f) :
     String.utf8EncodeChar c = [UInt8.ofNat c.toNat] := by
   unfold String.utf8EncodeChar
   simp only [Char.toNat_val]
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 theorem encodeChar_two (c : Char) (h1 : ¬ c.toNat ≤ 0x7f) (h2 : c.toNat ≤ 0x7ff) :
     String.utf8EncodeChar c =
       [UInt8.ofNat (c.toNat / 64 % 0x20 + 0xc0), UInt8.ofNat (c.toNat % 0x40 + 0x80)] := by
   unfold String.utf8EncodeChar
   simp only [Char.toNat_val]
-  rw [if_neg h1, if_pos h2]
+  rw [ite_eq_right h1, ite_eq_left h2]
 
 theorem encodeChar_three (c : Char) (h2 : ¬ c.toNat ≤ 0x7ff) (h3 : c.toNat ≤ 0xffff) :
     String.utf8EncodeChar c =
@@ -84,7 +84,7 @@ theorem encodeChar_three (c : Char) (h2 : ¬ c.toNat ≤ 0x7ff) (h3 : c.toNat �
         UInt8.ofNat (c.toNat % 0x40 + 0x80)] := by
   unfold String.utf8EncodeChar
   simp only [Char.toNat_val]
-  rw [if_neg (by omega), if_neg h2, if_pos h3]
+  rw [ite_eq_right (by omega), ite_eq_right h2, ite_eq_left h3]
 
 theorem encodeChar_four (c : Char) (h3 : ¬ c.toNat ≤ 0xffff) :
     String.utf8EncodeChar c =
@@ -92,7 +92,7 @@ theorem encodeChar_four (c : Char) (h3 : ¬ c.toNat ≤ 0xffff) :
         UInt8.ofNat (c.toNat / 64 % 0x40 + 0x80), UInt8.ofNat (c.toNat % 0x40 + 0x80)] := by
   unfold String.utf8EncodeChar
   simp only [Char.toNat_val]
-  rw [if_neg (by omega), if_neg (by omega), if_neg h3]
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right h3]
 
 /-! ## The reader -/
 
@@ -105,20 +105,20 @@ theorem contBits_eq_some {b : UInt8} {c : Nat} (h : contBits b = some c) :
     0x80 ≤ b.toNat ∧ b.toNat < 0xC0 ∧ c = b.toNat - 0x80 := by
   unfold contBits at h
   by_cases h1 : b.toNat < 0x80
-  · rw [if_pos h1] at h
+  · rw [ite_eq_left h1] at h
     exact nomatch h
-  · rw [if_neg h1] at h
+  · rw [ite_eq_right h1] at h
     by_cases h2 : 0xC0 ≤ b.toNat
-    · rw [if_pos h2] at h
+    · rw [ite_eq_left h2] at h
       exact nomatch h
-    · rw [if_neg h2] at h
+    · rw [ite_eq_right h2] at h
       injection h with h
       exact ⟨by omega, by omega, by omega⟩
 
 theorem contBits_of_range (b : UInt8) (h1 : 0x80 ≤ b.toNat) (h2 : b.toNat < 0xC0) :
     contBits b = some (b.toNat - 0x80) := by
   unfold contBits
-  rw [if_neg (by omega), if_neg (by omega)]
+  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
 
 /-- Strict UTF-8: shortest forms only, no surrogates, at most `0x10FFFF`; the Wire's reader
 (`Wire.lean:215-252`) with its `do` blocks written as matches. Fuel is the byte count: a
@@ -171,7 +171,7 @@ theorem utf8Chars_nil (fuel : Nat) : utf8Chars fuel [] = some [] := by
 theorem utf8Chars_one (fuel v : Nat) (hv : v ≤ 0x7f) (rest : Bytes) :
     utf8Chars (fuel + 1) (UInt8.ofNat v :: rest) = (utf8Chars fuel rest).map (Char.ofNat v :: ·) := by
   have hx : (UInt8.ofNat v).toNat = v := UInt8.toNat_ofNat_of_lt' (by show v < 256; omega)
-  simp only [utf8Chars, hx, if_pos (show v < 0x80 by omega)]
+  simp only [utf8Chars, hx, ite_eq_left (show v < 0x80 by omega)]
 
 theorem utf8Chars_two (fuel v : Nat) (h1 : 0x80 ≤ v) (h2 : v ≤ 0x7ff) (rest : Bytes) :
     utf8Chars (fuel + 1)
@@ -185,10 +185,10 @@ theorem utf8Chars_two (fuel v : Nat) (h1 : 0x80 ≤ v) (h2 : v ≤ 0x7ff) (rest 
     omega
   have hc1 : contBits (UInt8.ofNat (v % 0x40 + 0x80)) = some (v % 64) := by
     unfold contBits
-    rw [hx1, if_neg (by omega), if_neg (by omega), Nat.add_sub_cancel]
+    rw [hx1, ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel]
   have hn : (v / 64 + 0xc0 - 0xc0) * 64 + v % 64 = v := by omega
-  simp only [utf8Chars, hx0, if_neg (show ¬ v / 64 + 0xc0 < 0x80 by omega),
-    if_neg (show ¬ v / 64 + 0xc0 < 0xC2 by omega), if_pos (show v / 64 + 0xc0 < 0xE0 by omega),
+  simp only [utf8Chars, hx0, ite_eq_right (show ¬ v / 64 + 0xc0 < 0x80 by omega),
+    ite_eq_right (show ¬ v / 64 + 0xc0 < 0xC2 by omega), ite_eq_left (show v / 64 + 0xc0 < 0xE0 by omega),
     hc1, hn]
 
 theorem utf8Chars_three (fuel v : Nat) (h1 : 0x800 ≤ v) (h2 : v ≤ 0xffff)
@@ -208,16 +208,16 @@ theorem utf8Chars_three (fuel v : Nat) (h1 : 0x800 ≤ v) (h2 : v ≤ 0xffff)
     omega
   have hc1 : contBits (UInt8.ofNat (v / 64 % 0x40 + 0x80)) = some (v / 64 % 64) := by
     unfold contBits
-    rw [hx1, if_neg (by omega), if_neg (by omega), Nat.add_sub_cancel]
+    rw [hx1, ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel]
   have hc2 : contBits (UInt8.ofNat (v % 0x40 + 0x80)) = some (v % 64) := by
     unfold contBits
-    rw [hx2, if_neg (by omega), if_neg (by omega), Nat.add_sub_cancel]
+    rw [hx2, ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel]
   have hn : (v / 4096 + 0xe0 - 0xe0) * 4096 + v / 64 % 64 * 64 + v % 64 = v := by omega
-  simp only [utf8Chars, hx0, if_neg (show ¬ v / 4096 + 0xe0 < 0x80 by omega),
-    if_neg (show ¬ v / 4096 + 0xe0 < 0xC2 by omega),
-    if_neg (show ¬ v / 4096 + 0xe0 < 0xE0 by omega),
-    if_pos (show v / 4096 + 0xe0 < 0xF0 by omega), hc1, hc2, hn,
-    if_pos (show 0x800 ≤ v ∧ (v < 0xD800 ∨ 0xDFFF < v) from ⟨h1, hs⟩)]
+  simp only [utf8Chars, hx0, ite_eq_right (show ¬ v / 4096 + 0xe0 < 0x80 by omega),
+    ite_eq_right (show ¬ v / 4096 + 0xe0 < 0xC2 by omega),
+    ite_eq_right (show ¬ v / 4096 + 0xe0 < 0xE0 by omega),
+    ite_eq_left (show v / 4096 + 0xe0 < 0xF0 by omega), hc1, hc2, hn,
+    ite_eq_left (show 0x800 ≤ v ∧ (v < 0xD800 ∨ 0xDFFF < v) from ⟨h1, hs⟩)]
 
 theorem utf8Chars_four (fuel v : Nat) (h1 : 0x10000 ≤ v) (h2 : v < 0x110000) (rest : Bytes) :
     utf8Chars (fuel + 1)
@@ -238,21 +238,21 @@ theorem utf8Chars_four (fuel v : Nat) (h1 : 0x10000 ≤ v) (h2 : v < 0x110000) (
     omega
   have hc1 : contBits (UInt8.ofNat (v / 4096 % 0x40 + 0x80)) = some (v / 4096 % 64) := by
     unfold contBits
-    rw [hx1, if_neg (by omega), if_neg (by omega), Nat.add_sub_cancel]
+    rw [hx1, ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel]
   have hc2 : contBits (UInt8.ofNat (v / 64 % 0x40 + 0x80)) = some (v / 64 % 64) := by
     unfold contBits
-    rw [hx2, if_neg (by omega), if_neg (by omega), Nat.add_sub_cancel]
+    rw [hx2, ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel]
   have hc3 : contBits (UInt8.ofNat (v % 0x40 + 0x80)) = some (v % 64) := by
     unfold contBits
-    rw [hx3, if_neg (by omega), if_neg (by omega), Nat.add_sub_cancel]
+    rw [hx3, ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel]
   have hn : (v / 262144 + 0xf0 - 0xf0) * 262144 + v / 4096 % 64 * 4096 + v / 64 % 64 * 64 + v % 64
       = v := by omega
-  simp only [utf8Chars, hx0, if_neg (show ¬ v / 262144 + 0xf0 < 0x80 by omega),
-    if_neg (show ¬ v / 262144 + 0xf0 < 0xC2 by omega),
-    if_neg (show ¬ v / 262144 + 0xf0 < 0xE0 by omega),
-    if_neg (show ¬ v / 262144 + 0xf0 < 0xF0 by omega),
-    if_pos (show v / 262144 + 0xf0 < 0xF5 by omega), hc1, hc2, hc3, hn,
-    if_pos (show 0x10000 ≤ v ∧ v ≤ 0x10FFFF from ⟨h1, by omega⟩)]
+  simp only [utf8Chars, hx0, ite_eq_right (show ¬ v / 262144 + 0xf0 < 0x80 by omega),
+    ite_eq_right (show ¬ v / 262144 + 0xf0 < 0xC2 by omega),
+    ite_eq_right (show ¬ v / 262144 + 0xf0 < 0xE0 by omega),
+    ite_eq_right (show ¬ v / 262144 + 0xf0 < 0xF0 by omega),
+    ite_eq_left (show v / 262144 + 0xf0 < 0xF5 by omega), hc1, hc2, hc3, hn,
+    ite_eq_left (show 0x10000 ≤ v ∧ v ≤ 0x10FFFF from ⟨h1, by omega⟩)]
 
 /-- The reader reads back one encoded character in front of anything, at one unit of fuel. -/
 theorem utf8Chars_encodeChar (c : Char) (fuel : Nat) (rest : Bytes) :
@@ -426,17 +426,17 @@ theorem utf8Chars_sound : ∀ (fuel : Nat) (b : Bytes) (cs : List Char),
     | cons b0 rest =>
       simp only [utf8Chars] at h
       by_cases hx0 : b0.toNat < 0x80
-      · rw [if_pos hx0] at h
+      · rw [ite_eq_left hx0] at h
         obtain ⟨cs', hcs', hc⟩ := Option.map_eq_some_iff.mp h
         rw [← hc, utf8Bytes_cons, ih rest cs' hcs', bytes_one b0 hx0, List.cons_append,
           List.nil_append]
-      · rw [if_neg hx0] at h
+      · rw [ite_eq_right hx0] at h
         by_cases hx1 : b0.toNat < 0xC2
-        · rw [if_pos hx1] at h
+        · rw [ite_eq_left hx1] at h
           exact nomatch h
-        · rw [if_neg hx1] at h
+        · rw [ite_eq_right hx1] at h
           by_cases hx2 : b0.toNat < 0xE0
-          · rw [if_pos hx2] at h
+          · rw [ite_eq_left hx2] at h
             cases rest with
             | nil => exact nomatch h
             | cons b1 rest' =>
@@ -447,9 +447,9 @@ theorem utf8Chars_sound : ∀ (fuel : Nat) (b : Bytes) (cs : List Char),
                 obtain ⟨cs', hcs', hc⟩ := Option.map_eq_some_iff.mp h
                 rw [← hc, utf8Bytes_cons, ih rest' cs' hcs', bytes_two b0 b1 c1 (by omega) hx2 hc1,
                   List.cons_append, List.cons_append, List.nil_append]
-          · rw [if_neg hx2] at h
+          · rw [ite_eq_right hx2] at h
             by_cases hx3 : b0.toNat < 0xF0
-            · rw [if_pos hx3] at h
+            · rw [ite_eq_left hx3] at h
               match rest, h with
               | [], h => exact nomatch h
               | [_], h => exact nomatch h
@@ -468,9 +468,9 @@ theorem utf8Chars_sound : ∀ (fuel : Nat) (b : Bytes) (cs : List Char),
                         bytes_three b0 b1 b2 c1 c2 (by omega) hx3 hc1 hc2 hg, List.cons_append,
                         List.cons_append, List.cons_append, List.nil_append]
                     · exact nomatch h
-            · rw [if_neg hx3] at h
+            · rw [ite_eq_right hx3] at h
               by_cases hx4 : b0.toNat < 0xF5
-              · rw [if_pos hx4] at h
+              · rw [ite_eq_left hx4] at h
                 match rest, h with
                 | [], h => exact nomatch h
                 | [_], h => exact nomatch h
@@ -494,7 +494,7 @@ theorem utf8Chars_sound : ∀ (fuel : Nat) (b : Bytes) (cs : List Char),
                             List.cons_append, List.cons_append, List.cons_append,
                             List.cons_append, List.nil_append]
                         · exact nomatch h
-              · rw [if_neg hx4] at h
+              · rw [ite_eq_right hx4] at h
                 exact nomatch h
 
 /-- Soundness in the `List.utf8Encode` spelling. -/

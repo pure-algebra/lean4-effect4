@@ -72,7 +72,7 @@ operation's arguments, in its order; `answer`, `error` and `requires` are the de
 The parameter count must equal `Params.arity`; concrete declarations discharge this check
 automatically. Low-level `DefSrc` remains explicit, and invocation still resolves by name. -/
 def Def.of {F : Type} [Params F] (name : String) (params : List (String × Ty)) (answer : Ty)
-    (op : F) (error : Ty := .never) (requires : List Effect4.ServiceKey := [])
+    (op : F) (error : Ty := .never) («requires» : List Effect4.ServiceKey := [])
     (_arity : params.length = Params.arity (F := F) := by rfl) : Defined F :=
   { src := { name, params, answer, error, requires, body := Params.uncurry op }
     call := Params.curry (Def.invoke name) }

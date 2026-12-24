@@ -50,9 +50,9 @@ theorem driveState_lift_allowed (interp : RunInterp ν σ β ε δ ι α χ St �
     | cons head rest =>
       rw [driveState_succ_cons]
       by_cases stopped : machine.stuck.isSome = true
-      · rw [if_pos stopped]
+      · rw [ite_eq_left stopped]
         exact held
-      · rw [if_neg stopped]
+      · rw [ite_eq_right stopped]
         simp only [PrefixAllows, stopped] at permitted
         exact ih _ _ (step machine head rest (stuck_none_of_not stopped) permitted.1 held) permitted.2
 

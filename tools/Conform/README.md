@@ -70,9 +70,7 @@ program. The current diagnostic identifies the root request, not the first faili
 node. The assessment keeps value-model, target-representation, execution and host obligations
 visible. Removing a JSON entry cannot create a theorem. `checkTyping_spec` exposes both the
 success and refusal observations to `Std.Do`; the generated specifications and `mvcgen`
-compose the checker arms. `Effect4.Laws.Store.CanonicalSpec` applies the same standard
-Option/bind specifications to the existing list decoder, exposing exact reconstruction of
-the whole input without a second decoder. `Test.Program.TypingCheckContract` exercises this API.
+compose the checker arms. `Test.Program.TypingCheckContract` exercises this API.
 
 ## Module ownership and reusable patterns
 

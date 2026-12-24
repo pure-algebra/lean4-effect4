@@ -64,7 +64,7 @@ theorem List.filter_eq_nil_of_all_false {α : Type} {p : α → Bool} :
     ∀ {l : List α}, (∀ x ∈ l, p x = false) → l.filter p = []
   | [], _ => rfl
   | y :: l, h => by
-    rw [List.filter_cons, if_neg (by rw [h y List.mem_cons_self]; exact Bool.false_ne_true),
+    rw [List.filter_cons, ite_eq_right (by rw [h y List.mem_cons_self]; exact Bool.false_ne_true),
       List.filter_eq_nil_of_all_false fun x hx => h x (List.mem_cons_of_mem y hx)]
 
 /-! ## A proper prefix -/

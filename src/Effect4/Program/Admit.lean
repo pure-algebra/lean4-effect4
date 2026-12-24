@@ -252,23 +252,23 @@ envelope and nothing more. -/
 theorem acceptReply_of_envelope (app : SigApp) (m : NativeMachine) (r : RecordedReply)
     (h : Envelope app m r) :
     acceptReply app m r = some (.answerAsync r.fiber r.token r.completion) :=
-  if_pos h
+  ite_eq_left h
 
 /-- A reply recorded against a different table is refused, whatever else is right about it. -/
 theorem acceptReply_none_of_table (app : SigApp) (m : NativeMachine) (r : RecordedReply)
     (h : r.table ≠ app.rows) : acceptReply app m r = none :=
-  if_neg fun envelope => h envelope.1
+  ite_eq_right fun envelope => h envelope.1
 
 /-- A reply whose claimed row or request is not the parked one is refused. -/
 theorem acceptReply_none_of_request (app : SigApp) (m : NativeMachine) (r : RecordedReply)
     (h : requestOf m r.fiber r.token ≠ some (r.op, r.request)) : acceptReply app m r = none :=
-  if_neg fun envelope => h envelope.2.1
+  ite_eq_right fun envelope => h envelope.2.1
 
 /-- A reply this runner would refuse to admit is refused here first. -/
 theorem acceptReply_none_of_admit (app : SigApp) (m : NativeMachine) (r : RecordedReply)
     (h : admit app m (.answerAsync r.fiber r.token r.completion) ≠ none) :
     acceptReply app m r = none :=
-  if_neg fun envelope => h envelope.2.2
+  ite_eq_right fun envelope => h envelope.2.2
 
 /-- No park, no reply: a machine that is not holding that call at that token accepts nothing
 for it. This is what a stale token and a duplicate reply both come down to — `requestOf`

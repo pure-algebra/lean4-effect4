@@ -1,5 +1,7 @@
 module
 
+public import Effect4.Data.Equality
+
 /-!
 # Semaphore's abstract transition model (decisions rows 259 to 261 and 265)
 

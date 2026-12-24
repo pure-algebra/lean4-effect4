@@ -187,7 +187,7 @@ theorem fin_program_credits (q : List Nat) (fin : FinName) (exit : ExitV) :
     currentCredits q (embed (finProgram fin exit)) = credit q fin := by
   fun_cases finProgram fin exit <;>
     simp only [embed, currentCredits, opCredits, credit, foreignAt, Bool.false_eq_true,
-      if_false, Names.actionCredits, Names.contCredits, Nat.zero_add]
+      ite_false, Names.actionCredits, Names.contCredits, Nat.zero_add]
 
 /-- Interpreting every stored program constructor retains its residual credits.
 Consumer: the stored-suspension command custody clause of `Workers.Assertions.releases_step`. -/
@@ -258,7 +258,7 @@ theorem after_add_code_credits (root : NativeEff) (q : List Nat) (a : Val) (fin 
   · rfl
   · cases answer : exitOfVal value with
     | none => rfl
-    | some exit => simp only [Option.isSome_some, if_true, currentCredits, fin_program_credits]
+    | some exit => simp only [Option.isSome_some, ite_true, currentCredits, fin_program_credits]
 
 /-- The concrete custody assertion supplies the original trace debit observation.
 Consumer: `Workers.Assertions.releases_step`, through complete command preservation and admitted history. -/

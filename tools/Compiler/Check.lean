@@ -73,7 +73,7 @@ def certificate (b : Api.Built) : NatJson :=
   tree b.certificate
 
 /-- A column's text: the request, then its type (`Tools.Code.effTyText`). -/
-def columnText (request answer error : Ty) (requires : List ServiceKey) : String :=
+def columnText (request answer error : Ty) («requires» : List ServiceKey) : String :=
   s!"({request.render}) " ++ Tools.Code.effTyText ⟨answer, error, Requirement.ofList requires⟩
 
 /-- A header row's lines, or `none` for an empty list. -/

@@ -401,8 +401,7 @@ module Program :
            (Z.t list, Api_gen.reason) Eff_types.Located.t)
           result
         val unit :
-          Api_gen.env ->
-          Z.t list ->
+          'a ->
           (Eff_types.Term.t, (Z.t list, Api_gen.reason) Eff_types.Located.t)
           result
         val var :

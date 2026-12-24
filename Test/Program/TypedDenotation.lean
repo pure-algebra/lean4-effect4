@@ -168,7 +168,7 @@ theorem view_point_refused (ty : EffTy) : ¬ PointTyped awaitSrc w1 viewPoint ty
   obtain ⟨fty, hfty, ok⟩ := view (⟨1⟩, .success (Val.str "x")) (List.mem_singleton_self _)
   have same : fty = EffTy.pure .nat := by
     change (if (⟨1⟩ : FiberId) = ⟨1⟩ then some (EffTy.pure .nat) else none) = some fty at hfty
-    rw [if_pos rfl] at hfty
+    rw [ite_eq_left rfl] at hfty
     cases hfty
     rfl
   subst same

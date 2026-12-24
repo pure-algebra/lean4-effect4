@@ -82,7 +82,7 @@ Consumer: `after_add_unit`, then the delivery command custody clause of `release
 theorem after_add_unit_credit (q : List Nat) (fin : FinName) :
     afterAddCredits q fin Val.unit = 0 := by
   unfold afterAddCredits
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
 
 /-- A reified closing exit carries one residual release credit.
 Consumer: `after_add_exit`, then the delivery command custody clause of `releases_step`. -/
@@ -96,7 +96,7 @@ theorem after_add_exit_credit (q : List Nat) (fin : FinName) (exit : ExitV) :
     | success value => exact exitOfVal_exitOk value
     | failure cause => exact exitOfVal_exitErr cause
   unfold afterAddCredits
-  rw [if_neg notUnit, read]
+  rw [ite_eq_right notUnit, read]
   rfl
 
 /-- Actual native unit continuation consumes its response-dependent credit and answers the acquisition value.
@@ -122,7 +122,7 @@ theorem after_add_exit (root : NativeEff) (q : List Nat) (a : Val) (fin : FinNam
     | success value => exact exitOfVal_exitOk value
     | failure cause => exact exitOfVal_exitErr cause
   change (if reifyExitVal exit = Val.unit then _ else _) = _
-  rw [if_neg notUnit, read]
+  rw [ite_eq_right notUnit, read]
 
 /-- A foreign suspension transfers the registered capture to the actual release-start continuation.
 Consumer: the suspension and frame-push command custody clauses of `releases_step`. -/

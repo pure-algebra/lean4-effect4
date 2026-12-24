@@ -54,8 +54,8 @@ theorem readInteger_repr (i : Int) : readInteger (toString i) = some i := by
     unfold readInteger
     rw [text, bytes]
     dsimp only
-    rw [if_neg digit, value]
-    exact if_pos rfl
+    rw [ite_eq_right digit, value]
+    exact ite_eq_left rfl
   | negSucc n =>
     have text : (toString (Int.negSucc n)) = "-" ++ Nat.repr (n + 1) := rfl
     have bytes : ("-" ++ Nat.repr (n + 1)).toByteArray.data.toList =
@@ -65,8 +65,8 @@ theorem readInteger_repr (i : Int) : readInteger (toString i) = some i := by
     unfold readInteger
     rw [text, bytes]
     dsimp only
-    rw [if_pos rfl, Data.NatDecimal.decodeBytes_repr]
-    exact if_pos rfl
+    rw [ite_eq_left rfl, Data.NatDecimal.decodeBytes_repr]
+    exact ite_eq_left rfl
 
 /-- A global symbol's spelling reads back to its key. -/
 theorem readSymbol_text (key : GlobalSymbolKey) : readSymbol (symbolText key) = .ok key := by
@@ -90,8 +90,8 @@ theorem readPersistedNumber_written (v : Float64) :
     ∃ v', readPersistedNumber (persistedNumber v) = .ok v' ∧ persistedNumber v' = persistedNumber v := by
   unfold persistedNumber
   by_cases finite : v.isFinite = true
-  · rw [if_pos finite]; exact ⟨v, rfl, by rw [if_pos finite]⟩
-  · rw [if_neg finite]
+  · rw [ite_eq_left finite]; exact ⟨v, rfl, by rw [ite_eq_left finite]⟩
+  · rw [ite_eq_right finite]
     unfold nonFiniteName
     dsimp only
     split

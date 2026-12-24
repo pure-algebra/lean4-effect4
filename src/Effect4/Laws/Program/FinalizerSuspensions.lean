@@ -47,18 +47,18 @@ theorem suspended (root : NativeEff) (q : List Nat) (suspension : EffThunk)
   case case2 point n fuel body found =>
     refine ⟨resolve_at root q _ held, ?_⟩
     change _ ≤ if point.fuel = 0 then 0 else _
-    rw [if_neg (by omega)]
+    rw [ite_eq_right (by omega)]
     exact Nat.le_trans (resolve_le root q (point.child 0)) (SourceScope.Opportunities.child_le q point.path 0)
   case case3 point n fuel scrutinee decide yes no found first bound result =>
     have child := selected_child root q point (bif first then 0 else 1) bound held
     refine ⟨child.1, ?_⟩
     change _ ≤ if point.fuel = 0 then 0 else _
-    rw [if_neg (by omega)]
+    rw [ite_eq_right (by omega)]
     exact child.2
   case case5 point n fuel body found =>
     refine ⟨⟨⟨held, .nil⟩, trivial, trivial⟩, ?_⟩
     change FinalizerGenerator.remaining q (point.path ++ [0]) [] ≤ if point.fuel = 0 then 0 else _
-    rw [if_neg (by omega), FinalizerGenerator.remaining_start]
+    rw [ite_eq_right (by omega), FinalizerGenerator.remaining_start]
     exact SourceScope.Opportunities.child_le q point.path 0
   case case9 point n fuel key request found value path body evaluated =>
     refine ⟨resolve_at root q _ (empty_params q _ held), ?_⟩

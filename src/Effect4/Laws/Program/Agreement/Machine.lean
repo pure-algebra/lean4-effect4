@@ -2099,7 +2099,7 @@ theorem drive_loop_yield (root : NativeEff) (cur : NCode) (K : List NCode)
     rw [hidle, hcount]
     unfold injectYield
     dsimp only
-    rw [if_pos (by change (!false && !(stores.budgetOf ctx).2 && _) = true; rw [hp, hv]; rfl)]
+    rw [ite_eq_left (by change (!false && !(stores.budgetOf ctx).2 && _) = true; rw [hp, hv]; rfl)]
     rfl
   rw [show n + 2 = (n + 1) + 1 by omega]
   rw [driveState_succ_cons (evaluator := evaluatorFor root table)]

@@ -18,18 +18,18 @@ open Effect4.Store TypeScript
 
 theorem readByte_writeByte (b : UInt8) : readByte (writeByte b) = some b := by
   simp only [writeByte, readByte]
-  rw [if_pos (UInt8.toNat_lt b), UInt8.ofNat_toNat]
+  rw [ite_eq_left (UInt8.toNat_lt b), UInt8.ofNat_toNat]
 
 theorem readBytes_writeBytes (bs : Bytes) : readBytes (writeBytes bs) = some bs :=
   Constructive.List.mapM_retract fun b _ => readByte_writeByte b
 
 theorem readNat_writeNat (n : Nat) : readNat (writeNat n) = some n := by
   simp only [writeNat, readNat, readBytes_writeBytes, Option.bind_eq_bind, Option.bind_some]
-  rw [if_neg (natBytes_head n), natOfDigits_natBytes]
+  rw [ite_eq_right (natBytes_head n), natOfDigits_natBytes]
 
 theorem readBits_writeNat (bits : UInt64) : readBits (writeNat bits.toNat) = some bits := by
   simp only [readBits, readNat_writeNat, Option.bind_eq_bind, Option.bind_some]
-  rw [if_pos (UInt64.toNat_lt bits), UInt64.ofNat_toNat]
+  rw [ite_eq_left (UInt64.toNat_lt bits), UInt64.ofNat_toNat]
 
 theorem readByte_exact (e : Expr) (b : UInt8) (h : readByte e = some b) :
     writeByte b = e := by

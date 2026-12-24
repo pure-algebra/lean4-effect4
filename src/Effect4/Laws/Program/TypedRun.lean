@@ -78,7 +78,7 @@ and it is its own expansion. The checker's equation then reads `typeOf` at the p
 theorem typeOfProgram_looped (sig : Signature NativeOp) (e : NativeEff) (hl : Looped e = true) :
     typeOfProgram sig e = effTy sig [] e := by
   have hrefs := Looped.refSites_nil e [] hl
-  rw [typeOfProgram_eq_if_refsWF, if_pos (layerRefsWF_of_refSites_nil e hrefs),
+  rw [typeOfProgram_eq_if_refsWF, ite_eq_left (layerRefsWF_of_refSites_nil e hrefs),
     expandRefs_eq_self_of_refSites_nil e hrefs,
     Effect4.Program.checkModule_eq_check sig (fun _ _ _ _ heq => by subst heq; cases hl)]
   rfl

@@ -25,7 +25,7 @@ programs the deferred cells may hold, so that the term instance can read them ba
 the absence of `Resume.continueWith` parks, which no arm of the machine produces and the
 term instance has no reading of. The step obligation preserves it beside the book.
 
-Core v4.33.1 has no `List.Forall₂`; `Effect4.ListRel` owns the shared pairwise list relation.
+Core v4.36.0 has no `List.Forall₂`; `Effect4.ListRel` owns the shared pairwise list relation.
 -/
 
 set_option autoImplicit false
@@ -412,9 +412,9 @@ theorem listRel_update {l₁ : List (RunFiber ν σ β ε δ ι α χ κ₁ φ�
     show FiberMeans C S (if a.id = f₁.id then f₁ else a) (if b.id = f₂.id then f₂ else b)
     by_cases hx : a.id = f₁.id
     · have hy : b.id = f₂.id := by rw [← fiberMeans_id hab, ← fiberMeans_id hf]; exact hx
-      rw [if_pos hx, if_pos hy]; exact hf
+      rw [ite_eq_left hx, ite_eq_left hy]; exact hf
     · have hy : ¬ (b.id = f₂.id) := by rw [← fiberMeans_id hab, ← fiberMeans_id hf]; exact hx
-      rw [if_neg hx, if_neg hy]; exact hab
+      rw [ite_eq_right hx, ite_eq_right hy]; exact hab
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
 theorem book_update (h : BookMeans C S m₁ m₂) {f₁ : RunFiber ν σ β ε δ ι α χ κ₁ φ₁}
@@ -518,13 +518,13 @@ theorem listRel_insert (priority : Nat) {t₁ : Task ν σ β ε δ ι α κ₁}
         else b₂ :: Dispatcher.insert priority t₂ l₂)
     rw [← hb.1]
     by_cases hp : b₁.priority = priority
-    · rw [if_pos hp, if_pos hp]
+    · rw [ite_eq_left hp, ite_eq_left hp]
       exact ListRel.cons ⟨rfl, ListRel.append hb.2 (ListRel.cons ht ListRel.nil)⟩ hl
-    · rw [if_neg hp, if_neg hp]
+    · rw [ite_eq_right hp, ite_eq_right hp]
       by_cases hlt : priority < b₁.priority
-      · rw [if_pos hlt, if_pos hlt]
+      · rw [ite_eq_left hlt, ite_eq_left hlt]
         exact ListRel.cons ⟨rfl, ListRel.cons ht ListRel.nil⟩ (ListRel.cons hb hl)
-      · rw [if_neg hlt, if_neg hlt]
+      · rw [ite_eq_right hlt, ite_eq_right hlt]
         exact ListRel.cons hb ih
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
@@ -676,7 +676,7 @@ theorem book_driveState (hstep : StepAgrees i₁ i₂ StOk C S) :
           cases hsk : a.stuck with
           | none => rfl
           | some w => exact absurd (by rw [hsk]; rfl) hs'
-        rw [driveState_succ_cons, driveState_succ_cons, if_neg hs', if_neg hs]
+        rw [driveState_succ_cons, driveState_succ_cons, ite_eq_right hs', ite_eq_right hs]
         obtain ⟨hok', h', hc'⟩ := hstep a b x y l l' hsn hok h hxy hl
         exact ih _ _ _ _ hok' h' hc'
 
@@ -733,13 +733,13 @@ theorem book_fireStep (hstep : StepAgrees i₁ i₂ StOk C S) (fuel : Nat) (owne
   unfold fireStep
   rw [ha.2.2]
   by_cases hb : a₂.2 = true
-  · rw [if_pos hb, if_pos hb]
+  · rw [ite_eq_left hb, ite_eq_left hb]
     have hm := book_emit ha.2.1 [RunEvent.ranTask owner t₁] [RunEvent.ranTask owner t₂]
     have hmok := machineOk_emit ha.1 [RunEvent.ranTask owner t₁]
     exact ⟨(book_driveState i₁ i₂ hstep fuel _ _ _ _ hmok hm (taskCmds_rel ht)).1,
       (book_driveState i₁ i₂ hstep fuel _ _ _ _ hmok hm (taskCmds_rel ht)).2.1,
       book_settled i₁ i₂ hstep fuel hmok hm (taskCmds_rel ht)⟩
-  · rw [if_neg hb, if_neg hb]; exact ha
+  · rw [ite_eq_right hb, ite_eq_right hb]; exact ha
 
 theorem book_fireState (hstep : StepAgrees i₁ i₂ StOk C S) (fuel : Nat)
     {a : RunMachine ν σ β ε δ ι α χ St κ₁ φ₁ η₁} {b : RunMachine ν σ β ε δ ι α χ St κ₂ φ₂ η₂}
@@ -802,14 +802,14 @@ theorem book_flushAllState (hstep : StepAgrees i₁ i₂ StOk C S) (fuel : Nat) 
       simp only [h.armed.trans hb]
       by_cases hs : b.stuck.isSome = true
       · have hs' : a.stuck.isSome = true := by rw [h.stuck]; exact hs
-        rw [if_pos hs', if_pos hs]; exact ⟨hok, h, rfl⟩
+        rw [ite_eq_left hs', ite_eq_left hs]; exact ⟨hok, h, rfl⟩
       · have hs' : ¬ (a.stuck.isSome = true) := by rw [h.stuck]; exact hs
-        rw [if_neg hs', if_neg hs]
+        rw [ite_eq_right hs', ite_eq_right hs]
         have hfire := book_fireState i₁ i₂ hstep fuel hok h owner
         rw [hfire.2.2]
         by_cases hr : (fireState i₂ fuel b owner).2 = true
-        · rw [if_pos hr, if_pos hr]; exact ih _ _ hfire.1 hfire.2.1
-        · rw [if_neg hr, if_neg hr]; exact ⟨hfire.1, hfire.2.1, hfire.2.2⟩
+        · rw [ite_eq_left hr, ite_eq_left hr]; exact ih _ _ hfire.1 hfire.2.1
+        · rw [ite_eq_right hr, ite_eq_right hr]; exact ⟨hfire.1, hfire.2.1, hfire.2.2⟩
 
 theorem flushRootState_zero (i : RunInterp ν σ β ε δ ι α χ St κ₁) (fuel : Nat) (root : FiberId)
     (m : RunMachine ν σ β ε δ ι α χ St κ₁ φ₁ η₁) :
@@ -887,9 +887,9 @@ theorem book_advanceState (hstep : StepAgrees i₁ i₂ StOk C S)
     unfold advanceState
     by_cases hs : b.stuck.isSome = true
     · have hs' : a.stuck.isSome = true := by rw [h.stuck]; exact hs
-      rw [if_pos hs', if_pos hs]; exact ⟨hok, h, rfl⟩
+      rw [ite_eq_left hs', ite_eq_left hs]; exact ⟨hok, h, rfl⟩
     · have hs' : ¬ (a.stuck.isSome = true) := by rw [h.stuck]; exact hs
-      rw [if_neg hs', if_neg hs]
+      rw [ite_eq_right hs', ite_eq_right hs]
       obtain ⟨hcok, hceq, hcrel⟩ := hclock millis a.state hok.1
       rw [← h.state]
       rcases hc1 : i₁.clockStep millis a.state with ⟨o₁, st₁⟩
@@ -923,17 +923,17 @@ theorem book_advanceState (hstep : StepAgrees i₁ i₂ StOk C S)
           rw [hsettled]
           by_cases hsd : settled (driveState i₂ fuel (drainOwed { b with state := st₁ } [d₂]).1
               ((drainOwed { b with state := st₁ } [d₂]).2 ++ [Cmd.drainDue])) = true
-          · rw [if_pos hsd, if_pos hsd]
+          · rw [ite_eq_left hsd, ite_eq_left hsd]
             obtain ⟨hok3, h3, hf⟩ := book_flushAllState i₁ i₂ hstep fuel fuel _ _ hok2 h2
             rw [hf]
             by_cases hfr : (flushAllState i₂ fuel fuel (driveState i₂ fuel
                 (drainOwed { b with state := st₁ } [d₂]).1
                 ((drainOwed { b with state := st₁ } [d₂]).2 ++ [Cmd.drainDue])).1).2 = true
-            · rw [if_pos hfr, if_pos hfr]
+            · rw [ite_eq_left hfr, ite_eq_left hfr]
               exact book_advanceState hstep hclock fuel millis rounds _ _ hok3 h3
-            · rw [if_neg hfr, if_neg hfr]
+            · rw [ite_eq_right hfr, ite_eq_right hfr]
               exact ⟨hok3, h3, hf⟩
-          · rw [if_neg hsd, if_neg hsd]
+          · rw [ite_eq_right hsd, ite_eq_right hsd]
             exact ⟨hok2, h2, rfl⟩
 
 /-- The decision lemma, once for all eight decisions. -/
@@ -1023,21 +1023,21 @@ theorem book_stepDecisionState (hstep : StepAgrees i₁ i₂ StOk C S) (hooks : 
       rw [hd, hrun, hr.2]
       by_cases hc2 : (core₂.deferredInterrupt (interruptRecord i₂ interruptor annotations t₂).1.frame
           && (interruptRecord i₂ interruptor annotations t₂).1.running) = true
-      · rw [if_pos hc2, if_pos hc2]
+      · rw [ite_eq_left hc2, ite_eq_left hc2]
         by_cases hap : (interruptRecord i₂ interruptor annotations t₂).2 = true
-        · rw [if_pos hap, if_pos hap]
+        · rw [ite_eq_left hap, ite_eq_left hap]
           exact ⟨(book_driveState i₁ i₂ hstep fuel _ _ _ _ hbase2ok hbase2 hc).1,
             (book_driveState i₁ i₂ hstep fuel _ _ _ _ hbase2ok hbase2 hc).2.1,
             book_settled i₁ i₂ hstep fuel hbase2ok hbase2 hc⟩
-        · rw [if_neg hap, if_neg hap]
+        · rw [ite_eq_right hap, ite_eq_right hap]
           exact ⟨hbase2ok, hbase2, rfl⟩
-      · rw [if_neg hc2, if_neg hc2]
+      · rw [ite_eq_right hc2, ite_eq_right hc2]
         by_cases hap : (interruptRecord i₂ interruptor annotations t₂).2 = true
-        · rw [if_pos hap, if_pos hap]
+        · rw [ite_eq_left hap, ite_eq_left hap]
           exact ⟨(book_driveState i₁ i₂ hstep fuel _ _ _ _ hbase1ok hbase1 hc).1,
             (book_driveState i₁ i₂ hstep fuel _ _ _ _ hbase1ok hbase1 hc).2.1,
             book_settled i₁ i₂ hstep fuel hbase1ok hbase1 hc⟩
-        · rw [if_neg hap, if_neg hap]
+        · rw [ite_eq_right hap, ite_eq_right hap]
           exact ⟨hbase1ok, hbase1, rfl⟩
   | installMiddleware => exact ⟨machineOk_middleware hok, book_middleware h, rfl⟩
 
@@ -1096,8 +1096,8 @@ theorem book_replayEval (hstep : StepAgrees i₁ i₂ StOk C S) (hooks : HooksAg
     | none =>
       rw [book_finished h]
       by_cases hb : b.finished = true
-      · rw [if_pos hb, if_pos hb]; exact h
-      · rw [if_neg hb, if_neg hb]; exact ⟨rfl, h⟩
+      · rw [ite_eq_left hb, ite_eq_left hb]; exact h
+      · rw [ite_eq_right hb, ite_eq_right hb]; exact ⟨rfl, h⟩
   | cons d rest ih =>
     intro a b hok h
     rw [replayEval_cons, replayEval_cons, h.stuck]
@@ -1107,8 +1107,8 @@ theorem book_replayEval (hstep : StepAgrees i₁ i₂ StOk C S) (hooks : HooksAg
       have hd := book_stepDecisionState i₁ i₂ hstep hooks fuel hok h d
       rw [hd.2.2]
       by_cases hr : (stepDecisionState i₂ fuel b d).2 = true
-      · rw [if_pos hr, if_pos hr]; exact ih _ _ hd.1 hd.2.1
-      · rw [if_neg hr, if_neg hr]; exact ⟨rfl, hd.2.1⟩
+      · rw [ite_eq_left hr, ite_eq_left hr]; exact ih _ _ hd.1 hd.2.1
+      · rw [ite_eq_right hr, ite_eq_right hr]; exact ⟨rfl, hd.2.1⟩
 
 /-- The left instance's invariant holds of the whole replay's machine: what the step obligation
 keeps beside the book (`MachineOk StOk`), read at the end of the tape. -/

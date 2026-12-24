@@ -95,7 +95,7 @@ theorem noPush_counts (q : List Nat) (events : List Event) (held : noPush events
       exact held frame (equal ▸ List.mem_cons_self)
     simp only [starts, registrations, ReleaseTrace.releaseAt, ReleaseTrace.registeredAt] at restZero
     cases event <;> simp only [starts, registrations, List.countP_cons,
-      ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Bool.false_eq_true, if_false,
+      ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Bool.false_eq_true, ite_false,
       restZero, Nat.add_zero]
     case pushed frame => exact False.elim (head frame rfl)
     all_goals exact ⟨True.intro, True.intro⟩
@@ -290,11 +290,11 @@ theorem push_onSuccess (q : List Nat) (body : NCode) (name : EffName) (rest : Li
   rw [stack_before_push]
   cases name <;> simp only [starts, registrations, List.countP_cons, List.countP_nil,
     ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, currentCredits, stackCredits,
-    futureCredits, Nat.zero_add, Nat.add_zero, Bool.false_eq_true, if_false]
+    futureCredits, Nat.zero_add, Nat.add_zero, Bool.false_eq_true, ite_false]
   case afterScopeAdd a fin =>
-    cases fin <;> simp only [credit, foreignAt, Bool.false_eq_true, if_false, Nat.sub_zero]
+    cases fin <;> simp only [credit, foreignAt, Bool.false_eq_true, ite_false, Nat.sub_zero]
     case foreign capture =>
-      by_cases hit : (capture.path == q) = true <;> simp only [hit, if_true] <;> omega
+      by_cases hit : (capture.path == q) = true <;> simp only [hit, ite_true] <;> omega
     all_goals omega
   case releaseUnder p ctx exit =>
     omega
@@ -365,31 +365,31 @@ theorem step (q : List Nat) (root : NativeEff) (completed : List (FiberId × Exi
   case onSuccessConst body next =>
     simp only [FrameFiber.step, current, Pop.stepCredits, starts, registrations,
       List.countP_cons, List.countP_nil, ReleaseTrace.releaseAt, ReleaseTrace.registeredAt,
-      currentCredits, stackCredits, Bool.false_eq_true, if_false, Nat.zero_add, Nat.add_zero]
+      currentCredits, stackCredits, Bool.false_eq_true, ite_false, Nat.zero_add, Nat.add_zero]
     rw [Evaluation.constant_stack_credits]
     omega
   case onFailure body name =>
     simp only [FrameFiber.step, current, Pop.stepCredits, starts, registrations,
       List.countP_cons, List.countP_nil, ReleaseTrace.releaseAt, ReleaseTrace.registeredAt,
-      currentCredits, stackCredits, futureCredits, Bool.false_eq_true, if_false, Nat.zero_add, Nat.add_zero]
+      currentCredits, stackCredits, futureCredits, Bool.false_eq_true, ite_false, Nat.zero_add, Nat.add_zero]
     rw [stack_full q (.onFailure body name) fiber.stack (fun _ => rfl)]
     omega
   case onSuccessAndFailure body a e =>
     simp only [FrameFiber.step, current, Pop.stepCredits, starts, registrations,
       List.countP_cons, List.countP_nil, ReleaseTrace.releaseAt, ReleaseTrace.registeredAt,
-      currentCredits, stackCredits, futureCredits, Bool.false_eq_true, if_false, Nat.zero_add, Nat.add_zero]
+      currentCredits, stackCredits, futureCredits, Bool.false_eq_true, ite_false, Nat.zero_add, Nat.add_zero]
     rw [stack_full q (.onSuccessAndFailure body a e) fiber.stack (fun _ => rfl)]
     omega
   case exitFrame body =>
     simp only [FrameFiber.step, current, Pop.stepCredits, starts, registrations,
       List.countP_cons, List.countP_nil, ReleaseTrace.releaseAt, ReleaseTrace.registeredAt,
-      currentCredits, stackCredits, futureCredits, Bool.false_eq_true, if_false, Nat.zero_add, Nat.add_zero]
+      currentCredits, stackCredits, futureCredits, Bool.false_eq_true, ite_false, Nat.zero_add, Nat.add_zero]
     rw [stack_full q (.exitFrame body) fiber.stack (fun _ => rfl)]
     exact Nat.le_refl _
   case onExit body name flag =>
     simp only [FrameFiber.step, current, Pop.stepCredits, starts, registrations,
       List.countP_cons, List.countP_nil, ReleaseTrace.releaseAt, ReleaseTrace.registeredAt,
-      stackCredits, Bool.false_eq_true, if_false, Nat.zero_add, Nat.add_zero]
+      stackCredits, Bool.false_eq_true, ite_false, Nat.zero_add, Nat.add_zero]
     rw [stack_full q (.onExit body name flag) fiber.stack (fun _ => rfl)]
     cases name
     case store name =>
@@ -423,7 +423,7 @@ theorem step (q : List Nat) (root : NativeEff) (completed : List (FiberId × Exi
       simp only [Producers.loopCredits] at producer
       simp only [starts, registrations, List.countP_cons, List.countP_nil,
         ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Pop.stepCredits,
-        stackCredits, futureCredits, currentCredits, producer, Bool.false_eq_true, if_false, Nat.zero_add, Nat.add_zero]
+        stackCredits, futureCredits, currentCredits, producer, Bool.false_eq_true, ite_false, Nat.zero_add, Nat.add_zero]
       rw [stack_full q (.whileLoop name cursor) fiber.stack (fun _ => rfl)]
       exact Nat.le_refl _
     · rename_i body found

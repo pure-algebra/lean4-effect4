@@ -172,12 +172,12 @@ theorem memoMapOk_updateEntry {root : ProgramSource} {w : World} {e : Expect} {m
       obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hv
       have prev := (h old hmem).c0 u hu
       by_cases hk : u.1 = layer
-      · rw [if_pos hk]
+      · rw [ite_eq_left hk]
         refine ⟨?_⟩
         show FinNameOk (preds root) w e (g u.2).finalizer
         rw [keep]
         exact prev.c0
-      · rw [if_neg hk]
+      · rw [ite_eq_right hk]
         exact prev
     · exact h mm hmm
 

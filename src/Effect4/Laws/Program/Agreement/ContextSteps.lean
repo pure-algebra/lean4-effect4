@@ -73,17 +73,17 @@ theorem contextBracket_enter {table : RowTable} (root : NativeEff) (u : Env.Cont
     ReachesQ.trans (ReachesQ.trans (ReachesQ.trans (ReachesQ.trans (ReachesQ.trans
       (ReachesQ.trans h1 h2) h3) h4) h5) h6) h7
   by_cases hi : updateKeepsIdentity u old.services = true
-  · simp only [hi, if_true] at hstart
+  · simp only [hi, ite_true] at hstart
     have h8 : ReachesQ (table := table) root 1
         (fiberOf (.withFiber (.restoreRegion (.program q) i)) (maskStack i K) false) s
         (fiberOf (resolve root q) (contextBodyStack u q old K i) i) s old (provided u old) := by
-      simp only [provided, contextBodyStack, hi, if_true]
+      simp only [provided, contextBodyStack, hi, ite_true]
       cases i
       · exact ReachesQ.contextStep (contextStep_restoreRegion_false root q K false s old) rfl
       · exact ReachesQ.contextStep (contextStep_restoreRegion_true root q (maskStack true K) false s old) rfl
     exact ⟨_, ReachesQ.trans hstart h8⟩
   · have hi' : updateKeepsIdentity u old.services = false := Bool.eq_false_iff.mpr hi
-    simp only [hi', Bool.false_eq_true, if_false] at hstart
+    simp only [hi', Bool.false_eq_true, ite_false] at hstart
     let next := Ctx.withServices (u.apply old.services)
     let set : NCode := Prim.withFiber (EffThunk.setCtx next)
     let bodyName := EffName.bodyThen (.program q) old i
@@ -107,7 +107,7 @@ theorem contextBracket_enter {table : RowTable} (root : NativeEff) (u : Env.Cont
     have h12 : ReachesQ (table := table) root 1
         (fiberOf (.withFiber (.restoreRegion (.program q) i)) (restore :: maskStack i K) false) s
         (fiberOf (resolve root q) (contextBodyStack u q old K i) i) s next (provided u old) := by
-      simp only [provided, contextBodyStack, hi', Bool.false_eq_true, if_false]
+      simp only [provided, contextBodyStack, hi', Bool.false_eq_true, ite_false]
       cases i
       · exact ReachesQ.contextStep (contextStep_restoreRegion_false root q _ false s next) rfl
       · exact ReachesQ.contextStep (contextStep_restoreRegion_true root q _ false s next) rfl
@@ -123,7 +123,7 @@ theorem contextBracket_leave {table : RowTable} (root : NativeEff) (u : Env.Cont
       (fiberOf (Prim.ofExit ex) K i) s (provided u old) old := by
   by_cases hi : updateKeepsIdentity u old.services = true
   · refine ⟨0, ?_⟩
-    simp only [contextBodyStack, provided, hi, if_true]
+    simp only [contextBodyStack, provided, hi, ite_true]
     intro σ host st
     rw [hi]
     refine ReachesC.same s st ?_ (by cases ex <;> rfl) (by cases ex <;> rfl) ?_ ?_
@@ -134,7 +134,7 @@ theorem contextBracket_leave {table : RowTable} (root : NativeEff) (u : Env.Cont
     · intro t h
       cases ex <;> cases h
   · have hi' : updateKeepsIdentity u old.services = false := Bool.eq_false_iff.mpr hi
-    simp only [contextBodyStack, provided, hi', Bool.false_eq_true, if_false]
+    simp only [contextBodyStack, provided, hi', Bool.false_eq_true, ite_false]
     let next := Ctx.withServices (u.apply old.services)
     let set : NCode := Prim.withFiber (EffThunk.setCtx old)
     cases ex with

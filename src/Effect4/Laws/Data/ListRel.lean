@@ -1,8 +1,10 @@
+import Effect4.Data.Equality
+
 /-!
 # Effect4.Laws.Data.ListRel
 
 Owner: the one relation of two lists position by position, the relator of the list functor
-(`List.Forall₂` elsewhere; core v4.33.1 has none and this tree carries no Mathlib).
+(`List.Forall₂` elsewhere; core v4.36.0 has none and this tree carries no Mathlib).
 
 Concept: `initial-algebras-folds`. Every agreement fold over a carrier with list children relates
 the children with this relation, so it is the list case of each abstraction theorem.

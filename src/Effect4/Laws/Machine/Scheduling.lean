@@ -284,8 +284,8 @@ theorem arm_queue {m : RunMachine ν σ β ε δ ι α χ St} {owner : FiberId} 
   unfold QueueKeeps RunMachine.arm
   dsimp only
   by_cases hc : m.armed.contains owner = true
-  · rw [if_pos hc]; exact List.prefix_rfl
-  · rw [if_neg hc]; exact List.prefix_append _ _
+  · rw [ite_eq_left hc]; exact List.prefix_rfl
+  · rw [ite_eq_right hc]; exact List.prefix_append _ _
 
 /-- A post keeps the armed queue's prefix: a halt, or an arm behind the existing queue. -/
 theorem postTask_queue {m : RunMachine ν σ β ε δ ι α χ St} {owner : FiberId} {priority : Nat}
@@ -420,7 +420,7 @@ theorem fire_keeps_tail (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : 
       exact hn (heq ▸ hi)
     simp only [RunMachine.disarm, RunMachine.update, ← hs, List.cons_append,
       List.filter_cons, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true,
-      if_false, List.filter_append, hr]
+      ite_false, List.filter_append, hr]
     exact List.prefix_append _ _
 
 theorem flush_fair_prefix (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)

@@ -258,6 +258,8 @@ structure Ctx where
   decls : Std.HashMap Name (Decl .pure)
   /-- The primitives: the constants with no body. -/
   prims : PrimTable
+  /-- A constructor's number: what `getObjTagNat` gives of a value that it built. -/
+  indexOf : Name → Option Nat := fun _ => none
   /-- Names the caller wants treated as primitive even though they have a body — used to
   audit a target's builtin table against the bodies it short-circuits. -/
   shortCircuit : PrimTable := []
@@ -361,6 +363,13 @@ def evalLetValue (ctx : Ctx) : Nat → Env → LetValue .pure → Outcome
 def evalConst (ctx : Ctx) : Nat → Name → Array Value → Outcome
   | 0, _, _ => .outOfFuel
   | fuel + 1, n, vs =>
+    if n == ``getObjTagNat then
+      match vs.back? with
+      | some (.ctor c _) => match ctx.indexOf c with
+        | some index => .value (.nat index)
+        | none => .stuck s!"no constructor {c}"
+      | _ => .stuck s!"{n} of a value that no constructor built"
+    else
     -- a constructor: build the value, keeping exactly its fields
     match ctx.ctors[n]? with
     | some (numParams, numFields) =>
@@ -479,7 +488,10 @@ def Ctx.ofClosure (env : Environment) (names : Array Name) (prims : PrimTable)
     for c in ctorNames d do
       if let some (.ctorInfo ci) := env.find? c then
         ctors := ctors.insert c (ci.numParams, ci.numFields)
-  return { ctors, decls, prims, shortCircuit }
+  let indexOf (n : Name) : Option Nat := match env.find? n with
+    | some (.ctorInfo ci) => some ci.cidx
+    | _ => none
+  return { ctors, decls, prims, indexOf, shortCircuit }
 where
   ctorNames (d : Decl .pure) : Array Name :=
     match d.value with

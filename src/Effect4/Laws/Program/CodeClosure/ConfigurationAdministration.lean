@@ -190,9 +190,9 @@ theorem observer_at (model : Model) (root : NativeEff) (table : RowTable) (facts
         -- the guard: a firing whose record waits on another fiber only emits its event
         by_cases hg : p.waitingOn = some id
         case neg =>
-          rw [if_neg hg]
+          rw [ite_eq_right hg]
           exact ⟨base, pending⟩
-        rw [if_pos hg]
+        rw [ite_eq_left hg]
         have resumeAt := (configuration_fiber model m waiter old base oldFound).pending p
           (List.mem_of_find?_eq_some pendingFound)
         have changed :

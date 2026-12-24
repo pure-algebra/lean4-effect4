@@ -233,14 +233,14 @@ theorem acquireIn_ambient (root : ProgramSource) {w : World} (hwf : SourceWF roo
   simp only [seqR]
   have hval : Fits w3 aval a.answer := fits_mono o3 hfit
   rcases hu with hunit | hexit
-  · rw [fits_unit_inv hunit, if_pos rfl]
+  · rw [fits_unit_inv hunit, ite_eq_left rfl]
     exact .pure ⟨strongExit_success w3 _ aval hval, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
   · obtain ⟨ex, hex⟩ := exitOfVal_of_fits hexit
     have hne : u ≠ Val.unit := by
       intro hu
       rw [hu] at hex
       exact nomatch hex
-    rw [if_neg hne, hex]
+    rw [ite_eq_right hne, hex]
     -- the closed branch: the release now, under the captured context merged over the current
     -- one, then the acquired value
     exact ambient_seqGuard (mid := ⟨.unknown, .never, Env.Requirement.empty⟩)

@@ -1,3 +1,4 @@
+import Effect4.Data.Equality
 import TypeScript.Identifier
 
 /-!

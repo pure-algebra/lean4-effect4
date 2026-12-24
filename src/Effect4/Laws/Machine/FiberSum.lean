@@ -87,7 +87,7 @@ theorem update_bound (m : RunMachine ν σ β ε δ ι α χ St) (next : RunFibe
       calc
         _ = m.fibers.map id := List.map_congr_left fun g member => by
           have no := List.find?_eq_none.mp found g member
-          exact if_neg (fun equal => no (decide_eq_true equal))
+          exact ite_eq_right (fun equal => no (decide_eq_true equal))
         _ = m.fibers := List.map_id _
     change ((m.fibers.map fun g => if g.id = next.id then next else g).map w).sum +
       ((m.fiber? next.id).map w).getD 0 ≤ _

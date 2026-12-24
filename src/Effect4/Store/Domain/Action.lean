@@ -185,7 +185,7 @@ instance instContent : Content (Answered κ) := ⟨.result⟩
 /-- Every result node carries the common specification, whatever its input carrier. -/
 theorem specFor_eq (a : Answered κ) : specFor a = specOf (Answered Unit) := by
   unfold specFor
-  rw [if_neg (fun h => nomatch h.1)]
+  rw [ite_eq_right (fun h => nomatch h.1)]
   rfl
 
 end Answered
@@ -238,7 +238,7 @@ theorem Node.resultQuery?_eq_some_iff {node : Node} {query : Digest} :
     · exact nomatch h
   · rintro ⟨output, rfl⟩
     unfold Node.resultQuery?
-    rw [if_pos ⟨rfl, rfl, Answered.specFor_eq (⟨0, ⟨query⟩, output⟩ : Answered Unit)⟩]
+    rw [ite_eq_left ⟨rfl, rfl, Answered.specFor_eq (⟨0, ⟨query⟩, output⟩ : Answered Unit)⟩]
     simp only [nodeOf_payload, ofVal_toVal]
     rfl
 

@@ -431,7 +431,7 @@ instance instCanonicalUInt8 : Canonical UInt8 where
     | _ => none
   ofVal_toVal x := by
     show (if x.toNat < 256 then some (UInt8.ofNat x.toNat) else none) = some x
-    rw [if_pos (UInt8.toNat_lt x), UInt8.ofNat_toNat]
+    rw [ite_eq_left (UInt8.toNat_lt x), UInt8.ofNat_toNat]
   ofVal_exact := by
     intro v a h
     cases v
@@ -455,7 +455,7 @@ instance instCanonicalUInt64 : Canonical UInt64 where
     | _ => none
   ofVal_toVal x := by
     show (if x.toNat < 2 ^ 64 then some (UInt64.ofNat x.toNat) else none) = some x
-    rw [if_pos (UInt64.toNat_lt x), UInt64.ofNat_toNat]
+    rw [ite_eq_left (UInt64.toNat_lt x), UInt64.ofNat_toNat]
   ofVal_exact := by
     intro v a h
     cases v
@@ -483,7 +483,7 @@ instance instCanonicalDigest : Canonical Digest where
     cases d with
     | mk bs hl =>
       show (if h : bs.length = 32 then some (Digest.mk bs h) else none) = some (Digest.mk bs hl)
-      rw [dif_pos hl]
+      rw [dite_eq_left hl]
   ofVal_exact := by
     intro v a h
     cases v

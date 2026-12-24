@@ -107,7 +107,7 @@ theorem context_run_finish {σ : Type} {host : Effects.Comodel (RowSig table) σ
     (h : contextStep root fr s ctx = (.finished ex s', ctx'))
     (hc : IsCall fr.current = false) (r : σ) :
     localRunC host root 1 fr s r ctx = some (.exit ex s' r) := by
-  simp only [localRunC, localStepC, hc, Bool.false_eq_true, if_false, h]
+  simp only [localRunC, localStepC, hc, Bool.false_eq_true, ite_false, h]
 
 @[semantics "translation-simulation" (requirement := R6)]
 theorem context_receipt_finish (root : NativeEff) (fuel : Nat) (cur : NCode) (K : List NCode)

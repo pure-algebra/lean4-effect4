@@ -27,9 +27,9 @@ theorem leased_flatMap (items : List Item) (i l : Nat) :
   | cons x xs ih =>
     rw [List.flatMap_cons, List.filter_cons]
     by_cases same : x.stamp = i
-    · rw [if_pos same, decide_eq_true same, if_pos rfl]
+    · rw [ite_eq_left same, decide_eq_true same, ite_eq_left rfl]
       rfl
-    · rw [if_neg same, decide_eq_false same, if_neg Bool.false_ne_true, List.nil_append]
+    · rw [ite_eq_right same, decide_eq_false same, ite_eq_right Bool.false_ne_true, List.nil_append]
       exact ih
 
 abbrev ItemCarrier := Bool × Nat × Val × Nat × Unit
@@ -39,7 +39,7 @@ theorem lease_enrols {s : State} (id : Nat) (open_ : s.closing = false)
     (empty : s.available = []) :
     lease s id = ({ s with waiters := without s.waiters id ++ [id] }, false, none) := by
   unfold lease
-  rw [open_, if_neg Bool.false_ne_true, empty]
+  rw [open_, ite_eq_right Bool.false_ne_true, empty]
 
 theorem lease_takes {s : State} (id : Nat) {i : Nat} {rest : List Nat}
     (open_ : s.closing = false) (front : s.available = i :: rest) :
@@ -49,7 +49,7 @@ theorem lease_takes {s : State} (id : Nat) {i : Nat} {rest : List Nat}
           waiters := without s.waiters id, next := s.next + 1 },
         false, leased s.items i s.next) := by
   unfold lease
-  rw [open_, if_neg Bool.false_ne_true, front]
+  rw [open_, ite_eq_right Bool.false_ne_true, front]
 
 variable {Γ : List Ty}
 
@@ -144,8 +144,8 @@ theorem marked_eval (tb : Table) (res : Nat → Val) (s : State)
     itemC res (it.leasedAs s.next) else itemC res it) =
     itemC res (if it.stamp = s.available.headD 0 then it.leasedAs s.next else it)
   by_cases h : it.stamp = s.available.headD 0
-  · rw [decide_eq_true h, if_pos rfl, if_pos h]
-  · rw [decide_eq_false h, if_neg Bool.false_ne_true, if_neg h]
+  · rw [decide_eq_true h, ite_eq_left rfl, ite_eq_left h]
+  · rw [decide_eq_false h, ite_eq_right Bool.false_ne_true, ite_eq_right h]
 
 /-- The selected-lease pass evaluates on the independent model's items. -/
 theorem leasedOf_list_eval (tb : Table) (res : Nat → Val) (s : State)
@@ -170,9 +170,9 @@ theorem leasedOf_list_eval (tb : Table) (res : Nat → Val) (s : State)
   apply congrArg (fun f => s.items.flatMap f)
   funext it
   by_cases h : it.stamp = s.available.headD 0
-  · rw [decide_eq_true h, if_pos rfl, if_pos h]
+  · rw [decide_eq_true h, ite_eq_left rfl, ite_eq_left h]
     rfl
-  · rw [decide_eq_false h, if_neg Bool.false_ne_true, if_neg h]
+  · rw [decide_eq_false h, ite_eq_right Bool.false_ne_true, ite_eq_right h]
     rfl
 
 /-- The selected lease is the head of the pass's list. -/
@@ -219,7 +219,7 @@ theorem withdrawn_eval (tb : Table) (injective : tb.Injective) (res : Nat → Va
 theorem waiterC_renew {tb : Table} {i w : Nat} (other : w ≠ i) (hint : DeferredKey) :
     waiterC (tb.renew i hint) w = waiterC tb w := by
   change ((if w = i then hint else tb.hint w), (tb.handle w, ())) = _
-  rw [if_neg other]
+  rw [ite_eq_right other]
   rfl
 
 /-- Renewal frames every waiter remaining after removal. -/
@@ -258,7 +258,7 @@ theorem enrolled_eval (tb : Table) (injective : tb.Injective) (res : Nat → Val
   rw [List.map_append, waiterCs_without_renew, List.map_cons, List.map_nil]
   change _ = (s.available, (s.closing, (s.items.map (itemC res), (s.next,
     ((without s.waiters i).map (waiterC tb) ++ [(if i = i then hint else tb.hint i, (tb.handle i, ()))], ())))))
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
 
 /-- The returned-item operation evaluates to the independent return model. -/
 theorem giveBack_eval (tb : Table) (res : Nat → Val) (s : State) (i l : Nat) :
@@ -279,11 +279,11 @@ theorem giveBack_eval (tb : Table) (res : Nat → Val) (s : State) (i l : Nat) :
     else ((false, false), cellC tb res s)) = _
   rw [hfound, hf, List.length_map]
   cases h : s.items.any (fun it => it.heldBy i l) with
-  | false => rw [if_neg Bool.false_ne_true, giveBack_stale h]
+  | false => rw [ite_eq_right Bool.false_ne_true, giveBack_stale h]
   | true =>
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     unfold giveBack
-    rw [h, if_pos rfl, decide_length_zero]
+    rw [h, ite_eq_left rfl, decide_length_zero]
     rfl
 
 /-- The withdrawal operation evaluates to the independent withdrawal model. -/
@@ -315,8 +315,8 @@ theorem drain_eval (tb : Table) (injective : tb.Injective) (res : Nat → Val)
     else (true, cellC (tb.renew i hint) res (withdraw s i))) =
     ((drain s i).2, cellC (tb.renew i hint) res (drain s i).1)
   cases h : s.items.any (fun it => it.borrowed) with
-  | false => rw [if_neg Bool.false_ne_true, drain_drained i h]
-  | true => rw [if_pos rfl, drain_enrols i h]
+  | false => rw [ite_eq_right Bool.false_ne_true, drain_drained i h]
+  | true => rw [ite_eq_left rfl, drain_enrols i h]
 
 /-- The lease operation evaluates to the independent lease model and renewed table. -/
 theorem lease_eval (tb : Table) (injective : tb.Injective) (res : Nat → Val)
@@ -343,19 +343,19 @@ theorem lease_eval (tb : Table) (injective : tb.Injective) (res : Nat → Val)
       (gone.2.1, (markedItems, (s.next + 1, (gone.2.2.2.2.1, ()))))))) = _
   rw [hg, hm, hl, enrolled_eval tb injective res s i hint]
   cases closed : s.closing with
-  | true => rw [if_pos rfl, lease_closed closed i]
+  | true => rw [ite_eq_left rfl, lease_closed closed i]
             rfl
   | false =>
-    rw [if_neg Bool.false_ne_true]
+    rw [ite_eq_right Bool.false_ne_true]
     cases front : s.available with
     | nil =>
       have empty : decide (([] : List Nat).length = 0) = true := rfl
-      rw [empty, if_pos rfl, lease_enrols i closed front]
+      rw [empty, ite_eq_left rfl, lease_enrols i closed front]
       simp only [cellC, closed, front]
       rfl
     | cons stamp tail =>
       have nonempty : decide ((stamp :: tail).length = 0) = false := rfl
-      rw [nonempty, if_neg Bool.false_ne_true, lease_takes i closed front]
+      rw [nonempty, ite_eq_right Bool.false_ne_true, lease_takes i closed front]
       simp only [cellC, withdraw, closed, front]
       rfl
 

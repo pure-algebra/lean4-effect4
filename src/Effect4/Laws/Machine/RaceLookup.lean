@@ -32,7 +32,7 @@ theorem race?_updateRace_same (m : RunMachine ν σ β ε δ ι α χ St κ φ �
     by_cases hs : s.id = r.id
     · simp only [hs, ↓reduceIte]
     · simp only [hs, ↓reduceIte]
-  rw [same, h, Option.map_some, if_pos hid.symm]
+  rw [same, h, Option.map_some, ite_eq_left hid.symm]
 
 /-- The selected-key form retains the observed id rather than choosing a new lookup. -/
 theorem race?_updateRace_at (m : RunMachine ν σ β ε δ ι α χ St κ φ η)

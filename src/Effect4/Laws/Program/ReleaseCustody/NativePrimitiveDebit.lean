@@ -67,7 +67,7 @@ theorem finalizer (q : List Nat) (root : NativeEff) (completed) (table : RowTabl
         have noPush := FrameDebit.noPush_counts q _ (FrameDebit.getCont_no_push fiber.frame .contA false none)
         have counts := NativeAccounting.frame_counts q fiber.id (fiber.frame.getCont .contA false).events
         simp only [List.countP_cons, List.countP_nil,
-          ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Bool.false_eq_true, if_false, Nat.add_zero,
+          ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Bool.false_eq_true, ite_false, Nat.add_zero,
           counts.1, counts.2, noPush.1, noPush.2]
         change _ + outsideCredits q fiber.id m + _ + _ ≤ _ + outsideCredits q fiber.id m + _ + _
         omega
@@ -93,7 +93,7 @@ theorem finalizer (q : List Nat) (root : NativeEff) (completed) (table : RowTabl
         have noPush := FrameDebit.noPush_counts q _ (FrameDebit.getCont_no_push fiber.frame .contE true (some cause))
         have counts := NativeAccounting.frame_counts q fiber.id (fiber.frame.getCont .contE true (some cause)).events
         simp only [List.countP_cons, List.countP_nil,
-          ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Bool.false_eq_true, if_false, Nat.add_zero,
+          ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Bool.false_eq_true, ite_false, Nat.add_zero,
           counts.1, counts.2, noPush.1, noPush.2]
         change _ + outsideCredits q fiber.id m + _ + _ ≤ _ + outsideCredits q fiber.id m + _ + _
         omega
@@ -112,7 +112,7 @@ theorem yielding (q : List Nat) (root : NativeEff) (table : RowTable) (m : Nativ
   unfold IterDebit
   simp only [evaluatePrim, current, RunMachine.emit_trace, List.countP_append,
     List.countP_cons, List.countP_nil, ReleaseTrace.releaseAt, ReleaseTrace.registeredAt,
-    Bool.false_eq_true, if_false, List.map_nil, List.sum_nil, Nat.add_zero,
+    Bool.false_eq_true, ite_false, List.map_nil, List.sum_nil, Nat.add_zero,
     fiberCredits, RunFiber.park, Dispatcher.enqueue, currentCredits, full,
     CommandDebit.insert_zero q priority (.resume fiber.id m.nextToken (.success ((interpAt root m.completedExits table).voidValue))) rfl, RunMachine.arm]
   change _ + outsideCredits q fiber.id m + _ + _ ≤ _ + outsideCredits q fiber.id m + _ + _
@@ -234,7 +234,7 @@ theorem asynchronous (q : List Nat) (root : NativeEff) (table : RowTable) (m : N
       split
       all_goals
         simp only [RunMachine.emit, List.isEmpty_cons, List.countP_append, List.countP_cons, List.countP_nil,
-          ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Bool.false_eq_true, if_false,
+          ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Bool.false_eq_true, ite_false,
           List.map_nil, List.sum_nil, Nat.add_zero, outsideCredits, fiberCredits, RunFiber.park,
           scopes, noAdd_full q _ _ absent, stackCredits, futureCredits, currentCredits, Nat.zero_add]
         omega

@@ -1473,7 +1473,7 @@ theorem nodesFormed_option {T : Ty} (formed : NodesFormed T) : NodesFormed (.opt
 theorem nativeAtomTy_isSome (X : Ty) : nativeAtomTy "isSome" [.option X] = some .bool := by
   show NativeAtom.monoApply [.option .unknown] .bool [.option X] = some .bool
   unfold NativeAtom.monoApply
-  refine if_pos ⟨rfl, ?_⟩
+  refine ite_eq_left ⟨rfl, ?_⟩
   show (Ty.sub (.option X) (.option .unknown) && true) = true
   rw [Ty.sub_option, Ty.sub_unknown]
   rfl

@@ -1,3 +1,5 @@
+import Effect4.Data.Equality
+
 /-!
 # Laws.Auto.ListSubset — the decided inclusion of `++`/`::`/`[]` trees
 

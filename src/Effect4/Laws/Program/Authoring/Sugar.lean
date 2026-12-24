@@ -70,7 +70,7 @@ theorem OfNat.ofNat_scoped {n : Nat} : (OfNat.ofNat n : TermSrc).Scoped := nat_s
 
 theorem ite_scoped {Op : Type} [ScopedOp Op] (c : Prop) [Decidable c] {t e : Src Op}
     (ht : t.Scoped) (he : e.Scoped) : (if c then t else e).Scoped :=
-  if h : c then by rw [if_pos h]; exact ht else by rw [if_neg h]; exact he
+  if h : c then by rw [ite_eq_left h]; exact ht else by rw [ite_eq_right h]; exact he
 
 theorem flatMap_scoped {Op : Type} [ScopedOp Op] (answer : String) {first rest : Src Op}
     (h0 : first.Scoped) (h1 : rest.Scoped) : (flatMap answer first rest).Scoped :=

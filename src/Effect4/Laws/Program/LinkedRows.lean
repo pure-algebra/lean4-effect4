@@ -14,7 +14,6 @@ theorem externalRow_raw {table : RowTable} {i : Nat} {linked : Row}
   · have heq : raw.normalizeTypes = linked := by simpa [guard, hs] using hrest
     exact ⟨raw, hraw, hs.1, hs.2, heq.symm⟩
   · simp [guard, hs] at hrest
-    exact nomatch hrest
 
 theorem externalRow_signature {table : RowTable} {i : Nat} {linked : Row}
     (h : externalRow table i = some linked) :

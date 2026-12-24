@@ -128,7 +128,7 @@ theorem Ty.payload_hasTy (tag : String) (c : Ty) (v p : Val) (P : Ty) (allocated
     refine ⟨m, hm, ?_⟩
     rw [hmq]
     simp only [Ty.payloadOf]
-    exact if_pos trivial
+    exact ite_eq_left trivial
   have hne : c.members.filterMap (Ty.payloadOf tag) ≠ [] := fun h => by
     rw [h] at hq_mem
     exact List.not_mem_nil hq_mem

@@ -152,7 +152,7 @@ theorem exiting (q : List Nat) (root : NativeEff) (m : NativeMachine)
         simp only [RunMachine.emit, List.countP_append, List.map_nil, List.sum_nil,
           Nat.add_zero, fiberCredits, NativePrimitiveDebit.finalizer_code,
           noAdd_full q _ _ tail, Evaluation.exit_credits, List.countP_cons, List.countP_nil,
-          ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Bool.false_eq_true, if_false,
+          ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, Bool.false_eq_true, ite_false,
           counts.1, counts.2, noPush.1, noPush.2]
         simp only [Option.map_none, Option.map_some, Option.getD_none, Option.getD_some,
           Nat.add_zero] at transferred

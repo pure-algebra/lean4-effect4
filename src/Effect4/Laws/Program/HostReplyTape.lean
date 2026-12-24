@@ -84,7 +84,7 @@ theorem admitted_exit_tape {app : SigApp} {m : NativeMachine} {fiber : FiberId}
   | success value =>
     simp only [admitAnswer] at accepted
     cases converted : externalValue app.types row.answer m.state.externals.allocated value with
-    | none => simp only [converted, Option.isNone_none, if_true] at accepted; cases accepted
+    | none => simp only [converted, Option.isNone_none, ite_true] at accepted; cases accepted
     | some result =>
       have free := externalValue_input_handleFree _ _ _ result.1 value result.2 converted
       simp only [converted, Option.isSome_some, free, List.isEmpty_nil, Bool.and_self]
@@ -121,7 +121,7 @@ theorem instance_exit_tape {app : SigApp} (closed : ConcreteReplies app.rows)
     · next typed =>
       rw [answer] at typed
       dsimp only
-      rw [externalValue_unallocating noAllocation, if_pos typed]
+      rw [externalValue_unallocating noAllocation, ite_eq_left typed]
       simp only [Option.isSome_some, Bool.true_and]
       exact (Bool.and_eq_true_iff.mp typed).2
     · cases admitted

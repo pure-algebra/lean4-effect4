@@ -42,13 +42,13 @@ theorem fork (q : List Nat) (interp : Interp) (m : NativeMachine) (fiber : Contr
       unfold IterDebit outsideCredits outsideFiber fiberCredits
       dsimp only [evaluatePrim.withFiber, spawn, start, RunMachine.emit, RunMachine.arm,
         RunFiber.make, FrameFiber.start, Dispatcher.empty, currentCredits]
-      simp only [List.isEmpty_cons, Bool.false_eq_true, if_false, if_true]
+      simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, ite_true]
       rw [noAdd_full q (.success _) _ held, noAdd_full q fiber.frame.current _ held]
       simp only [List.countP_append, List.countP_cons, ReleaseTrace.releaseAt,
-        ReleaseTrace.registeredAt, List.countP_nil, Bool.false_eq_true, if_false,
+        ReleaseTrace.registeredAt, List.countP_nil, Bool.false_eq_true, ite_false,
         List.map_append, List.sum_append, List.map_cons, List.map_nil,
         List.sum_cons, List.sum_nil, commandCredits, Nat.add_zero, Nat.zero_add,
-        same, if_true, FrameFiber.start, stackCredits, Dispatcher.enqueue,
+        same, ite_true, FrameFiber.start, stackCredits, Dispatcher.enqueue,
         CommandDebit.insert_zero q 0 (.start _) rfl]
       omega
 
@@ -68,13 +68,13 @@ theorem forkIn (q : List Nat) (interp : Interp) (m : NativeMachine) (fiber : Con
       (commandCredits q)).sum = 0 := by
     cases immediate : options.startImmediately <;>
       simp only [evaluatePrim.withFiber, start, immediate, Bool.false_eq_true,
-        if_false, if_true, List.map_append, List.map_cons, List.map_nil,
+        ite_false, ite_true, List.map_append, List.map_cons, List.map_nil,
         List.sum_append, List.sum_cons, List.sum_nil, commandCredits, Nat.add_zero]
   have daemonZero : ((evaluatePrim.withFiber interp m fiber yielding (.fork program {options with daemon := true} site)).nested.map
       (commandCredits q)).sum = 0 := by
     cases immediate : options.startImmediately <;>
       simp only [evaluatePrim.withFiber, start, Bool.false_eq_true,
-        if_false, if_true, List.map_append, List.map_cons, List.map_nil,
+        ite_false, ite_true, List.map_append, List.map_cons, List.map_nil,
         List.sum_append, List.sum_cons, List.sum_nil, commandCredits, Nat.add_zero]
   unfold IterDebit at debit ⊢
   rw [machine, returned, zero]
@@ -151,7 +151,7 @@ theorem race (q : List Nat) (root : NativeEff) (table : RowTable) (m : NativeMac
     IterDebit q m fiber (beginRace (interpAt root m.completedExits table) m fiber yielding entrants site mode) := by
   unfold IterDebit beginRace outsideCredits fiberCredits
   dsimp only [RunMachine.emit]
-  simp only [List.isEmpty_cons, Bool.false_eq_true, if_false, List.countP_append,
+  simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, List.countP_append,
     List.countP_cons, List.countP_nil, ReleaseTrace.releaseAt, ReleaseTrace.registeredAt,
     List.map_append, List.sum_append, List.map_cons, List.map_nil,
     List.sum_cons, List.sum_nil, Nat.add_zero]
@@ -220,7 +220,7 @@ theorem countdown_plan (q : List Nat) (root : NativeEff) (table : RowTable) (m :
     simp only [RunMachine.emit_trace, List.countP_append, List.countP_cons, List.countP_nil,
       ReleaseTrace.releaseAt, ReleaseTrace.registeredAt, List.map_nil, List.sum_nil,
       Nat.add_zero, fiberCredits, RunFiber.park, stackCredits, futureCredits,
-      Nat.zero_add, Bool.false_eq_true, if_false, full]
+      Nat.zero_add, Bool.false_eq_true, ite_false, full]
     exact Nat.le_refl _
 
 /-- Native countdown parks add only observer metadata and an administrative cancellation frame.
@@ -431,9 +431,9 @@ theorem action (q : List Nat) (root : NativeEff) (table : RowTable) (m : NativeM
   case setContext context =>
     apply boundary
     · simp only [evaluatePrim.withFiber, RunMachine.emit_trace, List.countP_append,
-        List.countP_cons, List.countP_nil, ReleaseTrace.releaseAt, Bool.false_eq_true, if_false, Nat.add_zero]
+        List.countP_cons, List.countP_nil, ReleaseTrace.releaseAt, Bool.false_eq_true, ite_false, Nat.add_zero]
     · simp only [evaluatePrim.withFiber, RunMachine.emit_trace, List.countP_append,
-        List.countP_cons, List.countP_nil, ReleaseTrace.registeredAt, Bool.false_eq_true, if_false, Nat.add_zero]
+        List.countP_cons, List.countP_nil, ReleaseTrace.registeredAt, Bool.false_eq_true, ite_false, Nat.add_zero]
     · exact Nat.le_refl _
     · simp only [evaluatePrim.withFiber, fiberCredits, currentCredits, full]
       omega

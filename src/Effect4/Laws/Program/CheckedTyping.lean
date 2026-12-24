@@ -104,7 +104,7 @@ execution-expansion claim. -/
 theorem TypedProgram.hasTy (checked : TypedProgram sig program) :
     ModuleHasTy sig program.expandRefs checked.ty := by
   have typed := checked.typed
-  rw [typeOfProgram_eq_if_refsWF, if_pos checked.layerRefsWF] at typed
+  rw [typeOfProgram_eq_if_refsWF, ite_eq_left checked.layerRefsWF] at typed
   exact checkModule_sound sig _ _ (Effect4.Laws.Auto.toOption_eq_some.mp typed)
 
 /-- Conversely, well-formed references and the existing declarative judgment on the expanded
@@ -117,7 +117,7 @@ theorem checkTypedProgram_of_hasTy {ty : EffTy}
     (typed : ModuleHasTy sig program.expandRefs ty) :
     ∃ checked, checkTypedProgram sig program = some checked ∧ checked.ty = ty := by
   apply checkTypedProgram_complete
-  rw [typeOfProgram_eq_if_refsWF, if_pos references, checkModule_complete sig _ ty typed]
+  rw [typeOfProgram_eq_if_refsWF, ite_eq_left references, checkModule_complete sig _ ty typed]
   rfl
 
 /-- A completed runner certificate passes every retained admission check.

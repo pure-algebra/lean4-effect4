@@ -147,7 +147,7 @@ theorem ReachesC.contextStep {σ : Type} {host : Effects.Comodel (RowSig table) 
     (hc : IsCall fr.current = false) (r : σ) :
     ReachesC host root 1 fr s r fr' s' r ctx ctx' := by
   intro n
-  simp only [localRunC, localStepC, hc, Bool.false_eq_true, if_false, h]
+  simp only [localRunC, localStepC, hc, Bool.false_eq_true, ite_false, h]
 
 @[semantics "translation-simulation" (requirement := R6)]
 theorem ReachesQ.contextStep {root : NativeEff} {fr fr' : NFiber} {s s' : Stores}
@@ -179,7 +179,7 @@ theorem ReachesC.contextSame {σ : Type} {host : Effects.Comodel (RowSig table) 
   cases n with
   | zero => rfl
   | succ n =>
-    simp only [localRunC, localStepC, hc, hc', Bool.false_eq_true, if_false, h]
+    simp only [localRunC, localStepC, hc, hc', Bool.false_eq_true, ite_false, h]
     cases (Effect4.Program.Agreement.contextStep root fr' s ctx).1 <;> rfl
 
 @[semantics "translation-simulation" (requirement := R6)]
@@ -202,7 +202,7 @@ theorem ReachesC.answer {σ : Type} {host : Effects.Comodel (RowSig table) σ} {
     (ctx : Ctx := emptyCtx) :
     ReachesC host root 1 fr s st { fr with current := code } s' st' ctx ctx := by
   intro n
-  simp only [localRunC, localStepC, hc, if_true, ha, hp]
+  simp only [localRunC, localStepC, hc, ite_true, ha, hp]
 
 @[semantics "translation-simulation" (requirement := R6)]
 theorem localRunC_mono {σ : Type} {host : Effects.Comodel (RowSig table) σ} {root : NativeEff}
@@ -243,7 +243,7 @@ theorem localRunC_waits {σ : Type} {host : Effects.Comodel (RowSig table) σ} {
     (ha : hostAnswer host fr.current st = none) (s : Stores) (n : Nat)
     (ctx : Ctx := emptyCtx) :
     localRunC host root (n + 1) fr s st ctx = some (.waits fr.current s st ctx) := by
-  simp only [localRunC, localStepC, hc, if_true, ha]
+  simp only [localRunC, localStepC, hc, ite_true, ha]
 
 theorem isCall_ofExit (ex : ExitV) : IsCall (Prim.ofExit ex) = false := by cases ex <;> rfl
 
@@ -307,12 +307,12 @@ theorem localRunC_of_localRun {root : NativeEff} (hroot : ContextFreeHooks root)
     · rw [localRun_running hst] at hrun
       obtain ⟨cur₁, K₁, i₁, rfl, hpl₁, hK₁⟩ :=
         localStep_plain hroot cur K i s fr₁ s₁ hpl hK hst
-      simp only [localRunC, localStepC, hnc, Bool.false_eq_true, if_false,
+      simp only [localRunC, localStepC, hnc, Bool.false_eq_true, ite_false,
         contextStep_fallback root (fiberOf cur K i) s ctx hw, hst]
       exact ih hpl₁ hK₁ hrun
     · rw [localRun_finished hst, Option.some.injEq, Prod.mk.injEq] at hrun
       obtain ⟨rfl, rfl⟩ := hrun
-      simp only [localRunC, localStepC, hnc, Bool.false_eq_true, if_false,
+      simp only [localRunC, localStepC, hnc, Bool.false_eq_true, ite_false,
         contextStep_fallback root (fiberOf cur K i) s ctx hw, hst]
 
 /-- A run that has not stopped at one budget stops, if at all, at a larger one. -/
@@ -442,7 +442,7 @@ theorem localRunC_finish {σ : Type} {host : Effects.Comodel (RowSig table) σ} 
     (hstep : localStep root fr s = .finished ex s') (hc : IsCall fr.current = false)
     (hw : ∀ t, fr.current ≠ Prim.withFiber t) (r : σ) {ctx : Ctx} : localRunC host root 1 fr s r ctx = some (.exit ex s' r) := by
   show localRunC host root (0 + 1) fr s r ctx = _
-  simp only [localRunC, localStepC, hc, Bool.false_eq_true, if_false, contextStep_fallback root fr s ctx hw, hstep]
+  simp only [localRunC, localStepC, hc, Bool.false_eq_true, ite_false, contextStep_fallback root fr s ctx hw, hstep]
 
 /-- **What one evaluation segment owes**, from the running root at count `k` with `d` the next
 command (`cmdOf`). Within `c ≤ 2n + 2` commands the loop reaches one of three places, and the

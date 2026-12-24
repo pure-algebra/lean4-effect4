@@ -119,7 +119,7 @@ theorem guardState_fireObserver_countdown (p : NativeEff) (table : RowTable)
     | some pending =>
       by_cases hg : pending.waitingOn = some id
       case neg =>
-        simpa only [fireObserver, show m.emit _ = base from rfl, hw, hp, if_neg hg] using baseState
+        simpa only [fireObserver, show m.emit _ = base from rfl, hw, hp, ite_eq_right hg] using baseState
       let run := if pending.failFast && !exit.isSuccess && pending.collected.all Exit.isSuccess then
         interruptEach (interpOf p table) waiter ((interpOf p table).stackAnnotations waiter)
           pending.remaining (base, []) else (base, [])
@@ -131,7 +131,7 @@ theorem guardState_fireObserver_countdown (p : NativeEff) (table : RowTable)
         dsimp only [run]; split
         · exact reservedKeys_interruptEach p table waiter _ _ base [] _ baseKeys
         · exact baseKeys
-      simp only [fireObserver, show m.emit _ = base from rfl, hw, hp, if_pos hg]
+      simp only [fireObserver, show m.emit _ = base from rfl, hw, hp, ite_eq_left hg]
       cases hc : run.1.fiber? waiter with
       | none => exact runState
       | some current =>
@@ -217,7 +217,7 @@ theorem guardQueue_fireObserver_countdown (p : NativeEff) (table : RowTable)
     | some pending =>
       by_cases hg : pending.waitingOn = some id
       case neg =>
-        simpa only [fireObserver, show m.emit _ = base from rfl, hw, hp, if_neg hg] using baseQueue
+        simpa only [fireObserver, show m.emit _ = base from rfl, hw, hp, ite_eq_right hg] using baseQueue
       let run := if pending.failFast && !exit.isSuccess && pending.collected.all Exit.isSuccess then
         interruptEach (interpOf p table) waiter ((interpOf p table).stackAnnotations waiter)
           pending.remaining (base, []) else (base, [])
@@ -239,7 +239,7 @@ theorem guardQueue_fireObserver_countdown (p : NativeEff) (table : RowTable)
         dsimp only [run]; split
         · exact guardState_interruptEach p table waiter _ _ base [] baseState
         · exact baseState
-      simp only [fireObserver, show m.emit _ = base from rfl, hw, hp, if_pos hg]
+      simp only [fireObserver, show m.emit _ = base from rfl, hw, hp, ite_eq_left hg]
       cases hc : run.1.fiber? waiter with
       | none => exact runQueue
       | some current =>
@@ -371,9 +371,9 @@ theorem guardQueue_fireObserver (p : NativeEff) (table : RowTable)
           (guardQueue_updateRace p table updated hn { next with settled := true } rfl rfl)
           [RunEvent.raceSettled raceId accepted]
         by_cases registering : race.registering = true
-        · rw [if_pos registering, List.append_nil]
+        · rw [ite_eq_left registering, List.append_nil]
           exact settled
-        · rw [if_neg registering]
+        · rw [ite_eq_right registering]
           apply guardQueue_snoc_resume p table settled race.host race.token
           · exact reservedKeys_emit
               (reservedKeys_updateRace (reservedKeys_updateRace
@@ -414,7 +414,7 @@ theorem requestOf_fireObserver_countdown_subset (p : NativeEff) (table : RowTabl
     | some pending =>
       by_cases hg : pending.waitingOn = some id
       case neg =>
-        simpa only [fireObserver, show m.emit _ = base from rfl, hw, hp, if_neg hg] using hr
+        simpa only [fireObserver, show m.emit _ = base from rfl, hw, hp, ite_eq_right hg] using hr
       let run := if pending.failFast && !exit.isSuccess && pending.collected.all Exit.isSuccess then
         interruptEach (interpOf p table) waiter ((interpOf p table).stackAnnotations waiter)
           pending.remaining (base, []) else (base, [])
@@ -422,7 +422,7 @@ theorem requestOf_fireObserver_countdown_subset (p : NativeEff) (table : RowTabl
         dsimp only [run]; split
         · exact requestOf_interruptEach_subset p table waiter _ _ base []
         · exact fun _ _ _ h => h
-      simp only [fireObserver, show m.emit _ = base from rfl, hw, hp, if_pos hg] at hr
+      simp only [fireObserver, show m.emit _ = base from rfl, hw, hp, ite_eq_left hg] at hr
       cases hc : run.1.fiber? waiter with
       | none =>
         dsimp only [run] at hc
@@ -585,7 +585,7 @@ theorem requestOrInterrupted_fireObserver_countdown (p : NativeEff) (table : Row
     | some pending =>
       by_cases hg : pending.waitingOn = some id
       case neg =>
-        simpa only [fireObserver, show m.emit _ = base from rfl, hw, hp, if_neg hg] using Or.inl (b := InterruptedAt base fiber) baseRequest
+        simpa only [fireObserver, show m.emit _ = base from rfl, hw, hp, ite_eq_right hg] using Or.inl (b := InterruptedAt base fiber) baseRequest
       let run := if pending.failFast && !exit.isSuccess && pending.collected.all Exit.isSuccess then
         interruptEach (interpOf p table) waiter ((interpOf p table).stackAnnotations waiter)
           pending.remaining (base, []) else (base, [])
@@ -593,7 +593,7 @@ theorem requestOrInterrupted_fireObserver_countdown (p : NativeEff) (table : Row
         dsimp only [run]; split
         · exact requestOrInterrupted_interruptEach p table waiter _ _ base [] fiber offered request baseRequest
         · exact Or.inl baseRequest
-      simp only [fireObserver, show m.emit _ = base from rfl, hw, hp, if_pos hg]
+      simp only [fireObserver, show m.emit _ = base from rfl, hw, hp, ite_eq_left hg]
       cases hc : run.1.fiber? waiter with
       | none => exact runRequest
       | some current =>

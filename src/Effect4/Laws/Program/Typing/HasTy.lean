@@ -214,7 +214,7 @@ inductive HasTy (sig : Signature Op) : TyEnv → Eff Op → EffTy → Prop
   /-- `Effect.scoped` (`:3960`): discharge the supplied Scope requirement (DI-63). -/
   | scoped {env : TyEnv} {body : Eff Op} {t : EffTy} :
       HasTy sig env body t →
-      HasTy sig env (.scoped body) { t with requires := bodyRequires sig t }
+      HasTy sig env (.scoped body) { t with «requires» := bodyRequires sig t }
   /-- `Effect.acquireRelease` (`:3978`; `Effect.ts:12930`): the answer and the error are the
   **acquire's**; the release is typed at the acquired value and the scope's closing exit
   `Exit<unknown, unknown>` (decisions rows 46, 47), and its error column must be `never` — a

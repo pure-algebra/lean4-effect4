@@ -146,9 +146,9 @@ theorem interruptRecord_fields (root : ProgramSource) (who : Option FiberId)
     KeptFields (interruptRecord (interpR root.program) who extra t).1 t := by
   unfold interruptRecord interruptWithCause
   by_cases hx : t.exit.isSome = true
-  · rw [if_pos hx]
+  · rw [ite_eq_left hx]
     exact KeptFields.refl t
-  · rw [if_neg hx]
+  · rw [ite_eq_right hx]
     dsimp only
     split
     · split
@@ -209,19 +209,19 @@ theorem interruptView_rupdate {m : RState} {f g : RFiber} (hf : m.fiber? f.id = 
       rw [h0, Option.map_some] at h
       cases h
       by_cases hx : x.id = g.id
-      · rw [if_pos hx]
+      · rw [ite_eq_left hx]
         have same : x = f := rfiber?_same hf h0 (hx.trans kept.1)
         subst same
         exact ⟨x, rfl, kept⟩
-      · rw [if_neg hx]
+      · rw [ite_eq_right hx]
         exact ⟨x, rfl, KeptFields.refl x⟩
   · rw [rfiber?_update, h, Option.map_some]
     by_cases hx : x.id = g.id
-    · rw [if_pos hx]
+    · rw [ite_eq_left hx]
       have same : x = f := rfiber?_same hf h (hx.trans kept.1)
       subst same
       exact ⟨g, rfl, kept⟩
-    · rw [if_neg hx]
+    · rw [ite_eq_right hx]
       exact ⟨x, rfl, KeptFields.refl x⟩
   · rcases mem_rupdate h with rfl | ⟨hold, _⟩
     · exact ⟨f, rfiber?_mem hf, kept⟩
@@ -299,7 +299,7 @@ theorem configTyped_interruptEach (root : ProgramSource) (rootTy : EffTy) {w : W
       have h1 : (m.update g').fiber? id = some x' := h'
       rw [rfiber?_update, h0, Option.map_some] at h1
       by_cases hx : x.id = g'.id
-      · rw [if_pos hx] at h1
+      · rw [ite_eq_left hx] at h1
         cases h1
         have same : x = g := rfiber?_same hf h0 (hx.trans fields.1)
         subst same
@@ -311,9 +311,9 @@ theorem configTyped_interruptEach (root : ProgramSource) (rootTy : EffTy) {w : W
           rw [e2]
           unfold interruptRecord interruptWithCause
           by_cases hxe : x.exit.isSome = true
-          · rw [if_pos hxe]
+          · rw [ite_eq_left hxe]
             exact Or.inl rfl
-          · rw [if_neg hxe]
+          · rw [ite_eq_right hxe]
             dsimp only
             split
             · split
@@ -331,7 +331,7 @@ theorem configTyped_interruptEach (root : ProgramSource) (rootTy : EffTy) {w : W
           exact hp'
         · rw [empty] at hp'
           cases hp'
-      · rw [if_neg hx] at h1
+      · rw [ite_eq_right hx] at h1
         cases h1
         exact weak'
 
@@ -630,11 +630,11 @@ theorem configTyped_addObserver {root : ProgramSource} {rootTy : EffTy} {w : Wor
     | none => rfl
     | some x =>
       by_cases hx : x.id = t'.id
-      · rw [Option.map_some, if_pos hx]
+      · rw [Option.map_some, ite_eq_left hx]
         have xt : x = t := rfiber?_same ht h hx
         subst xt
         rfl
-      · rw [Option.map_some, if_neg hx]
+      · rw [Option.map_some, ite_eq_right hx]
   have newOf : ∀ o' ∈ t'.observers, o' ∈ t.observers ∨ o' = o := fun o' ho' => by
     rcases List.mem_append.mp ho' with h | h
     · exact Or.inl h
@@ -813,9 +813,9 @@ theorem observe_countdown (root : ProgramSource) (rootTy : EffTy) {w : World} {m
       -- the guard: a stale or duplicate firing changes nothing but the trace
       by_cases hg : p.waitingOn = some source
       case neg =>
-        rw [if_neg hg]
+        rw [ite_eq_right hg]
         exact t1
-      rw [if_pos hg]
+      rw [ite_eq_left hg]
       obtain ⟨done, cols, tt, payload⟩ := countdownAt_found obsOk.1 hw hp
       have toCome : ∀ t ∈ p.remaining, t ∈ p.waitingOn.toList ++ p.remaining :=
         fun t ht => List.mem_append_right _ ht
@@ -1004,7 +1004,7 @@ theorem observe_countdown (root : ProgramSource) (rootTy : EffTy) {w : World} {m
           obtain ⟨finalExits, finalResume⟩ := countdownPayload_finish payload hg fired walked hsplit
           rw [← exitsEq] at finalExits
           dsimp only
-          rw [singleY, List.map_cons, List.map_nil, if_pos ptokY]
+          rw [singleY, List.map_cons, List.map_nil, ite_eq_left ptokY]
           let p' : RPending := {p with waitingOn := none, remaining := [], collected := exits}
           let g : RFiber := {y with pending := [p']}
           have newPayload : ∃ done' cols' tt', CountdownPayload w waiter p' done' cols' tt' := by
@@ -1038,7 +1038,7 @@ theorem observe_countdown (root : ProgramSource) (rootTy : EffTy) {w : World} {m
             exact h
           have hsplit : p.remaining = visited ++ next :: rest' := hnext next rest' (by rw [hwalk])
           dsimp only
-          rw [singleY, List.map_cons, List.map_nil, if_pos ptokY]
+          rw [singleY, List.map_cons, List.map_nil, ite_eq_left ptokY]
           let p' : RPending := {p with waitingOn := some next, remaining := rest', collected := exits}
           let g : RFiber := {y with pending := [p']}
           have newPayload : ∃ done' cols' tt', CountdownPayload w waiter p' done' cols' tt' := by

@@ -124,7 +124,7 @@ theorem primitive_debit_of_drain {L : Ledger} {Free : NCode → Prop}
     have charged := events.administrative (.parkedOn fiber.id m.nextToken) rfl
     simp only [PlaceLedger.spent, PlaceLedger.issued]
     dsimp only [RunFiber.park, RunMachine.emit, RunMachine.arm]
-    simp only [List.isEmpty_cons, Bool.false_eq_true, if_false, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+    simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
     dsimp only [RunFiber.park] at returned dropped
     omega
   | asyncParked register signal cancel state selected produced =>
@@ -138,13 +138,13 @@ theorem primitive_debit_of_drain {L : Ledger} {Free : NCode → Prop}
         ⟨m.nextToken, none, [], [], .void, false⟩ fiber.dispatcher
       simp only [PlaceLedger.spent, PlaceLedger.issued]
       dsimp only [RunFiber.park, RunMachine.emit, RunMachine.arm]
-      simp only [List.isEmpty_cons, Bool.false_eq_true, if_false, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+      simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
       dsimp only [RunFiber.park] at returned pushed
       omega
     · have returned := parked fiber ⟨m.nextToken, none, [], [], .void, false⟩ fiber.dispatcher
       simp only [PlaceLedger.spent, PlaceLedger.issued]
       dsimp only [RunFiber.park, RunMachine.emit, RunMachine.arm]
-      simp only [List.isEmpty_cons, Bool.false_eq_true, if_false, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+      simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
       dsimp only [RunFiber.park] at returned
       omega
   | joinWaiting target mode other park found live =>
@@ -155,7 +155,7 @@ theorem primitive_debit_of_drain {L : Ledger} {Free : NCode → Prop}
     have charged := events.administrative (.parkedOn fiber.id m.nextToken) rfl
     simp only [PlaceLedger.spent, PlaceLedger.issued]
     dsimp only [RunFiber.park, RunMachine.emit, RunMachine.arm]
-    simp only [List.isEmpty_cons, Bool.false_eq_true, if_false, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+    simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
     dsimp only [RunFiber.park] at returned pushed
     omega
 

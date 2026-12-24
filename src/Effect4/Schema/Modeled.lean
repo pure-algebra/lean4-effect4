@@ -209,7 +209,7 @@ theorem refusal_record {fs : List (String × Bool × Ty)} (ascending : Field.Asc
   show (if Field.Ascending Field.bytesKey (cata_pos_list_prod_string_prod_bool_ty refusalAlg fs)
       then fieldsRefusal (cata_pos_list_prod_string_prod_bool_ty refusalAlg fs)
       else some "record fields out of canonical order") = none
-  rw [if_pos mapped]
+  rw [ite_eq_left mapped]
   exact fieldsRefusal_of_checked fs fields
 
 /-- A literal is in the checked domain: its carrier is the unit of its one string. -/

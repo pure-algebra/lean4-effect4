@@ -364,8 +364,8 @@ private theorem map_fst_replace [DecidableEq κ] (table : List (κ × φ)) (key 
   | cons head tail ih =>
     rw [List.map_cons, List.map_cons, List.map_cons, ih]
     by_cases hhead : head.fst = key
-    · rw [if_pos hhead, hhead]
-    · rw [if_neg hhead]
+    · rw [ite_eq_left hhead, hhead]
+    · rw [ite_eq_right hhead]
 
 /-- A new key is appended. census: scope.add-finalizer -/
 theorem tableInsert_new [DecidableEq κ] (table : List (κ × φ)) (key : κ) (finalizer : φ)
@@ -732,7 +732,7 @@ theorem removeUnsafe_inline_hit [DecidableEq κ] (self : Scope κ φ β ε δ ι
   rw [h]
   show (if key = key then ScopeState.openEmpty
     else ScopeState.openInline key finalizer) = _
-  rw [if_pos (rfl : key = key)]
+  rw [ite_eq_left (rfl : key = key)]
 
 /-- An inline slot under a different key is untouched: there is no map to delete
 from. census: scope.remove-finalizer -/
@@ -747,7 +747,7 @@ theorem removeUnsafe_inline_miss [DecidableEq κ] (self : Scope κ φ β ε δ �
     show (Scope.mk strategy
       (if existingKey = key then ScopeState.openEmpty
         else ScopeState.openInline existingKey finalizer) : Scope κ φ β ε δ ι α) = _
-    rw [if_neg hne]
+    rw [ite_eq_right hne]
 
 /-- A map deletion is `Map.delete`. census: scope.remove-finalizer -/
 theorem removeUnsafe_openMap [DecidableEq κ] (self : Scope κ φ β ε δ ι α)
@@ -797,9 +797,9 @@ theorem removeUnsafe_keys [DecidableEq κ] (self : Scope κ φ β ε δ ι α) (
     show key ∉ (if existingKey = key then ScopeState.openEmpty
       else ScopeState.openInline existingKey existing).entries.map Prod.fst
     by_cases hhit : existingKey = key
-    · rw [if_pos hhit]
+    · rw [ite_eq_left hhit]
       exact List.not_mem_nil
-    · rw [if_neg hhit]
+    · rw [ite_eq_right hhit]
       intro hmem
       rw [ScopeState.entries_openInline, List.map_cons, List.map_nil,
         List.mem_singleton] at hmem
@@ -826,9 +826,9 @@ theorem removeUnsafe_keys_nodup [DecidableEq κ] (self : Scope κ φ β ε δ ι
     show ((if existingKey = key then ScopeState.openEmpty
       else ScopeState.openInline existingKey existing).entries.map Prod.fst).Nodup
     by_cases hhit : existingKey = key
-    · rw [if_pos hhit]
+    · rw [ite_eq_left hhit]
       exact List.nodup_nil
-    · rw [if_neg hhit]
+    · rw [ite_eq_right hhit]
       exact nodup_singleton existingKey
 
 /-- Removal only removes: every registration the result still holds was already
@@ -846,9 +846,9 @@ theorem removeUnsafe_finalizers_sublist [DecidableEq κ] (self : Scope κ φ β 
     show (if existingKey = key then ScopeState.openEmpty
       else ScopeState.openInline existingKey existing).entries.Sublist _
     by_cases hhit : existingKey = key
-    · rw [if_pos hhit]
+    · rw [ite_eq_left hhit]
       exact List.nil_sublist _
-    · rw [if_neg hhit]
+    · rw [ite_eq_right hhit]
       exact List.Sublist.refl _
 
 /-! ### Closing -/
@@ -906,7 +906,7 @@ theorem closeState_state (self : Scope κ φ β ε δ ι α) (exit : Exit β ε 
     (closeState self exit).state = ScopeState.closed exit := by
   show (if self.isClosed then self
     else { strategy := self.strategy, state := ScopeState.closed exit }).state = _
-  rw [if_neg (not_isClosed h)]
+  rw [ite_eq_right (not_isClosed h)]
 
 /-- Closing does not change the close strategy. census: scope.close-state-first -/
 theorem closeState_strategy (self : Scope κ φ β ε δ ι α) (exit : Exit β ε δ ι α) :
@@ -914,8 +914,8 @@ theorem closeState_strategy (self : Scope κ φ β ε δ ι α) (exit : Exit β 
   show (if self.isClosed then self
     else { strategy := self.strategy, state := ScopeState.closed exit }).strategy = _
   by_cases h : self.isClosed = true
-  · rw [if_pos h]
-  · rw [if_neg h]
+  · rw [ite_eq_left h]
+  · rw [ite_eq_right h]
 
 /-- Closing drops the registration list. census: scope.close-state-first -/
 theorem closeState_finalizers (self : Scope κ φ β ε δ ι α) (exit : Exit β ε δ ι α) :
@@ -923,9 +923,9 @@ theorem closeState_finalizers (self : Scope κ φ β ε δ ι α) (exit : Exit �
   show (if self.isClosed then self
     else { strategy := self.strategy, state := ScopeState.closed exit }).finalizers = _
   by_cases h : self.isClosed = true
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     exact ScopeState.entries_of_isClosed self.state h
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     rfl
 
 /-- A closed scope reports closed. census: scope.close-state-first -/
@@ -934,9 +934,9 @@ theorem closeState_isClosed (self : Scope κ φ β ε δ ι α) (exit : Exit β 
   show (if self.isClosed then self
     else { strategy := self.strategy, state := ScopeState.closed exit }).isClosed = _
   by_cases h : self.isClosed = true
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     exact h
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     rfl
 
 /-- The state flip is idempotent: the first closing exit is kept.
@@ -945,7 +945,7 @@ theorem closeState_idempotent (self : Scope κ φ β ε δ ι α) (exit : Exit �
     (h : self.isClosed = true) : closeState self exit = self := by
   show (if self.isClosed then self
     else { strategy := self.strategy, state := ScopeState.closed exit }) = _
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 /-- The closed scope carries the exit it was closed with.
 census: scope.close-state-first -/
@@ -962,7 +962,7 @@ theorem close_idempotent (run : φ -> Exit β ε δ ι α -> Exit Unit ε δ ι 
     close run self exit = (self, Exit.void) := by
   have hresult : closeResult run self exit = Exit.void := by
     show (if self.isClosed then Exit.void else _) = _
-    rw [if_pos h]
+    rw [ite_eq_left h]
   show (closeState self exit, closeResult run self exit) = _
   rw [closeState_idempotent self exit h, hresult]
 
@@ -1035,8 +1035,8 @@ theorem closeResult_nil (run : φ -> Exit β ε δ ι α -> Exit Unit ε δ ι �
       | [only] => only
       | first :: second :: rest => Exit.asVoidAll (first :: second :: rest)) = _
   by_cases hclosed : self.isClosed = true
-  · rw [if_pos hclosed]
-  · rw [if_neg hclosed, hexits]
+  · rw [ite_eq_left hclosed]
+  · rw [ite_eq_right hclosed, hexits]
 
 /-- rc.112 short-circuits at `finalizers.size === 1` and returns that
 finalizer's own effect, unwrapped. census: scope.close-merge -/
@@ -1053,7 +1053,7 @@ theorem closeResult_single (run : φ -> Exit β ε δ ι α -> Exit Unit ε δ �
       | [] => Exit.void
       | [only] => only
       | first :: second :: rest => Exit.asVoidAll (first :: second :: rest)) = _
-  rw [if_neg (not_isClosed hclosed), hexits]
+  rw [ite_eq_right (not_isClosed hclosed), hexits]
 
 /-- Two or more finalizers reach `exitAsVoidAll`. census: scope.close-merge -/
 theorem closeResult_many (run : φ -> Exit β ε δ ι α -> Exit Unit ε δ ι α)
@@ -1067,7 +1067,7 @@ theorem closeResult_many (run : φ -> Exit β ε δ ι α -> Exit Unit ε δ ι 
       | [] => Exit.void
       | [only] => only
       | head :: next :: tail => Exit.asVoidAll (head :: next :: tail)) = _
-  rw [if_neg (not_isClosed hclosed), h]
+  rw [ite_eq_right (not_isClosed hclosed), h]
 
 /-- Every failure reason of every finalizer reaches the closing cause, in close
 order. census: scope.close-sequential -/
@@ -1080,7 +1080,7 @@ theorem closeResult_reasons (run : φ -> Exit β ε δ ι α -> Exit Unit ε δ 
       | [] => Exit.void
       | [only] => only
       | first :: second :: rest => Exit.asVoidAll (first :: second :: rest))).causeReasons = _
-  rw [if_neg (not_isClosed hclosed)]
+  rw [ite_eq_right (not_isClosed hclosed)]
   cases hexits : closeExits run self exit with
   | nil => rfl
   | cons first restExits =>
@@ -1093,7 +1093,7 @@ theorem closeResult_closed (run : φ -> Exit β ε δ ι α -> Exit Unit ε δ �
     (self : Scope κ φ β ε δ ι α) (exit : Exit β ε δ ι α) (h : self.isClosed = true) :
     closeResult run self exit = Exit.void := by
   show (if self.isClosed then Exit.void else _) = _
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 /-- The strategy label selects no observation this model exposes. The temporal
 difference between "sequential" and "parallel" belongs to the fiber machine,
@@ -1217,12 +1217,12 @@ private theorem removeState_addState [DecidableEq κ] (state : ScopeState κ φ 
   | empty =>
     show (if key = key then ScopeState.openEmpty
       else ScopeState.openInline key finalizer).entries = _
-    rw [if_pos (rfl : key = key)]
+    rw [ite_eq_left (rfl : key = key)]
     rfl
   | openEmpty =>
     show (if key = key then ScopeState.openEmpty
       else ScopeState.openInline key finalizer).entries = _
-    rw [if_pos (rfl : key = key)]
+    rw [ite_eq_left (rfl : key = key)]
   | openInline existingKey existing =>
     show tableRemove (tableInsert [(existingKey, existing)] key finalizer) key = _
     rw [tableInsert_new [(existingKey, existing)] key finalizer hkey,

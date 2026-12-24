@@ -40,9 +40,9 @@ theorem prepare_agree (root : NativeEff) (table : RowTable) (cur : Option NCode)
         (prepareAtR table (frameIndex cur) answer state).2 := by
   unfold prepareExternalAnswer prepareAtR
   by_cases ht : table.isEmpty = true
-  · rw [if_pos ht, if_pos ht]
+  · rw [ite_eq_left ht, ite_eq_left ht]
     exact ⟨rfl, answerCode_means (table := table) root answer⟩
-  · rw [if_neg ht, if_neg ht]
+  · rw [ite_eq_right ht, ite_eq_right ht]
     split
     · rename_i i _ _ _ _ value
       simp only [frameIndex]
@@ -83,10 +83,10 @@ theorem prepareAsync_agree (root : NativeEff) (table : RowTable) (a : FMachine) 
   unfold prepareAsyncAnswer
   by_cases hs : b.stuck.isSome = true
   · have hs' : a.stuck.isSome = true := by rw [h.stuck]; exact hs
-    rw [if_pos hs, if_pos hs']
+    rw [ite_eq_left hs, ite_eq_left hs']
     exact ⟨h.state, answerCode_means (table := table) root answer⟩
   · have hs' : ¬ a.stuck.isSome = true := by rw [h.stuck]; exact hs
-    rw [if_neg hs, if_neg hs', frame_prepareAnswer, term_prepareAnswer, h.state]
+    rw [ite_eq_right hs, ite_eq_right hs', frame_prepareAnswer, term_prepareAnswer, h.state]
     rcases book_fiber?_cases h id with ⟨h₁, h₂⟩ | ⟨f₁, f₂, h₁, h₂, hf⟩
     · rw [h₁, h₂]
       exact prepare_agree root table none answer b.state

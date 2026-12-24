@@ -1,5 +1,6 @@
 module
 
+public import Effect4.Data.Equality
 public import Std
 
 /-!

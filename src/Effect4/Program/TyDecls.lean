@@ -502,7 +502,7 @@ theorem Val.memberIn_handle (decls : TyDecls) (v : Val) (target : String)
         cases hv : Val.hasTy v (.handle target) allocated
         · rw [hv] at ho
           cases ho
-        · rw [hv, if_pos rfl] at ho
+        · rw [hv, ite_eq_left rfl] at ho
           cases ho
           rfl
       · rename_i ho
@@ -511,7 +511,7 @@ theorem Val.memberIn_handle (decls : TyDecls) (v : Val) (target : String)
         rw [hl] at ho
         cases hv : Val.hasTy v (.handle target) allocated
         · rfl
-        · rw [hv, if_pos rfl] at ho
+        · rw [hv, ite_eq_left rfl] at ho
           cases ho
 
 /-- A reason fits an error column under a table: a typed failure's value is a member of the

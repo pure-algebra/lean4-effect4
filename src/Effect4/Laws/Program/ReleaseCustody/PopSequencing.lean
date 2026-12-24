@@ -181,13 +181,13 @@ theorem popFrom_cause_kept {active : NCode} {frames : List NCode} (held : Kept a
     have clean := (popFrom_noAdd .contE true rest fiber cause tail (by rw [empty]; exact noAdd_empty)).1
     simpa only [FrameFiber.popFrom, Prim.ensure, Prim.answerOf, Prim.hasArm, Prim.arms,
       List.contains_cons, List.contains_nil, ea, eAll, Bool.or_false, Bool.false_or,
-      Bool.false_eq_true, Bool.true_and, Bool.false_and, if_false, if_true, FrameFiber.passOn, FrameFiber.joinPushed,
+      Bool.false_eq_true, Bool.true_and, Bool.false_and, ite_false, ite_true, FrameFiber.passOn, FrameFiber.joinPushed,
       FrameFiber.passPushed, empty, List.nil_append] using clean
   | constant priority phase held ih =>
     have clean := ih fiber cause empty
     simpa only [FrameFiber.popFrom, Prim.ensure, Prim.answerOf, Prim.hasArm, Prim.arms,
       List.contains_cons, List.contains_nil, ea, eAll, Bool.or_false, Bool.false_or,
-      Bool.false_eq_true, Bool.true_and, Bool.false_and, if_false, if_true, FrameFiber.passOn, FrameFiber.joinPushed,
+      Bool.false_eq_true, Bool.true_and, Bool.false_and, ite_false, ite_true, FrameFiber.passOn, FrameFiber.joinPushed,
       FrameFiber.passPushed, empty, List.nil_append] using clean
 
 /-- The actual cause pop discards all transient value callback positions.
@@ -195,7 +195,7 @@ Consumer: resumeCause_kept. -/
 @[semantics "scope-lifetime-finalization" (requirement := R11)]
 theorem getCont_cause_kept (fiber : Frame) (cause : CauseV) (held : Kept fiber.current fiber.stack) :
     NoAdd (fiber.getCont .contE true (some cause)).fiber.stack := by
-  simp only [FrameFiber.getCont, Bool.not_true, Bool.and_false, Bool.false_eq_true, if_false]
+  simp only [FrameFiber.getCont, Bool.not_true, Bool.and_false, Bool.false_eq_true, ite_false]
   exact popFrom_cause_kept held {fiber with stack := [], deferredInterrupt := false} (some cause) rfl
 
 /-- Actual failure continuation removal closes every Kept sequence case.
@@ -229,11 +229,11 @@ theorem popFrom_value_finalizer {active : NCode} {frames : List NCode}
     exact (popFrom_noAdd .contA false frames fiber none clean (by rw [empty]; exact noAdd_empty)).1
   | add active scope acquired fin rest clean phase =>
     simp only [FrameFiber.popFrom, Prim.ensure, Prim.answerOf, Prim.hasArm, Prim.arms,
-      List.contains_cons, List.contains_nil, aa, Bool.or_false, if_true] at found
+      List.contains_cons, List.contains_nil, aa, Bool.or_false, ite_true] at found
     cases found
   | constant priority phase held ih =>
     simp only [FrameFiber.popFrom, Prim.ensure, Prim.answerOf, Prim.hasArm, Prim.arms,
-      List.contains_cons, List.contains_nil, aa, Bool.or_false, if_true] at found
+      List.contains_cons, List.contains_nil, aa, Bool.or_false, ite_true] at found
     cases found
 
 /-- The actual continuation getter reaching a finalizer has no pending registration below it.
@@ -244,10 +244,10 @@ theorem getCont_value_finalizer (fiber : Frame) (held : Kept fiber.current fiber
     (found : (fiber.getCont .contA false).answer = .frame (.onExit body name flag)) :
     NoAdd (fiber.getCont .contA false).fiber.stack := by
   cases deferred : fiber.deferredInterrupt
-  · simp only [FrameFiber.getCont, deferred, Bool.false_and, Bool.false_eq_true, if_false] at found ⊢
+  · simp only [FrameFiber.getCont, deferred, Bool.false_and, Bool.false_eq_true, ite_false] at found ⊢
     exact popFrom_value_finalizer held {fiber with stack := [], deferredInterrupt := false}
       rfl body name flag found
-  · simp only [FrameFiber.getCont, deferred, Bool.not_false, Bool.true_and, if_true] at found
+  · simp only [FrameFiber.getCont, deferred, Bool.not_false, Bool.true_and, ite_true] at found
     cases found
 
 /-- The ordinary value pop closes every pending callback, mask and saved-yield case.
@@ -265,7 +265,7 @@ theorem resumeValue_kept_clear (root : NativeEff) (completed : List (FiberId × 
     exact resumeValue_clean root completed table fiber value provided (by rw [stack]; exact held)
   | add active scope a fin rest tail phase =>
     simp only [FrameFiber.resumeValue, FrameFiber.getCont, deferred, Bool.false_and,
-      Bool.false_eq_true, if_false, stack, FrameFiber.popFrom, Prim.ensure, Prim.answerOf,
+      Bool.false_eq_true, ite_false, stack, FrameFiber.popFrom, Prim.ensure, Prim.answerOf,
       Prim.hasArm, Prim.arms, List.contains_cons, List.contains_nil, Bool.or_false,
       Prim.armA, List.nil_append]
     exact .clean _ _ tail
@@ -289,7 +289,7 @@ theorem resumeValue_kept (root : NativeEff) (completed : List (FiberId × ExitV)
     | .finished _ => True := by
   cases deferred : fiber.deferredInterrupt
   · exact resumeValue_kept_clear root completed table value provided held fiber rfl deferred
-  · simp only [FrameFiber.resumeValue, FrameFiber.getCont, deferred, Bool.not_false, Bool.true_and, if_true]
+  · simp only [FrameFiber.resumeValue, FrameFiber.getCont, deferred, Bool.not_false, Bool.true_and, ite_true]
     exact interrupt held fiber.pendingCause
 
 /-- The saved constant retains the exact phase below its injected yield.

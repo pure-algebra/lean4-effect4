@@ -109,7 +109,7 @@ theorem readServiceDecls_decls :
   | d :: ds, rest => by
     obtain ⟨key, ns, hd, hk⟩ := d.isDecls_decls
     simp only [List.flatMap_cons, hd, List.map_cons, List.cons_append, List.nil_append,
-      readServiceDecls, hk, if_true]
+      readServiceDecls, hk, ite_true]
     exact readServiceDecls_decls ds rest
 
 /-- What the services' check accepts is exactly their declarations, two for each service. A step

@@ -83,7 +83,7 @@ theorem readBytes_digits (chars : List Char) (initial : Nat)
     have hchar : c.val.toNat ≤ 127 := by change c.toNat ≤ 127; omega
     have hencode : String.utf8EncodeChar c = [UInt8.ofNat c.toNat] := by
       unfold String.utf8EncodeChar
-      rw [if_pos hchar]
+      rw [ite_eq_left hchar]
       rfl
     have htail : ∀ x ∈ chars, x.isDigit = true := fun x hx => h x (List.mem_cons_of_mem c hx)
     simp only [List.flatMap_cons, hencode, List.cons_append, List.nil_append,
@@ -98,12 +98,12 @@ theorem readChars_core (fuel n : Nat) (tail : List Char) (h : n < fuel) :
     rw [Nat.toDigitsCore]
     have hd : n % 10 < 10 := Nat.mod_lt n (by decide)
     by_cases hn : n / 10 = 0
-    · rw [if_pos hn, Nat.ofDigitChars_cons]
+    · rw [ite_eq_left hn, Nat.ofDigitChars_cons]
       simp only [Char.reduceToNat]
       rw [Nat.toNat_digitChar_sub_48_of_lt_ten hd, Nat.mul_zero, Nat.zero_add]
       have hm : n % 10 = n := by have := Nat.div_add_mod n 10; omega
       rw [hm]
-    · rw [if_neg hn, ih (n / 10) _ (by omega), Nat.ofDigitChars_cons]
+    · rw [ite_eq_right hn, ih (n / 10) _ (by omega), Nat.ofDigitChars_cons]
       simp only [Char.reduceToNat]
       rw [Nat.toNat_digitChar_sub_48_of_lt_ten hd, Nat.div_add_mod]
 
@@ -116,7 +116,7 @@ theorem readBytes_repr (n : Nat) : readBytes (Nat.repr n).toByteArray.data.toLis
 end Decimal
 
 theorem ofDecimal_toDecimal (a : ClockMillis) : ofDecimal a.toDecimal = some a := by
-  simp only [ofDecimal, toDecimal, Decimal.readBytes_repr, if_true, ofNat_toNat]
+  simp only [ofDecimal, toDecimal, Decimal.readBytes_repr, ite_true, ofNat_toNat]
 
 theorem ofDecimal_exact {text : String} {a : ClockMillis} (h : ofDecimal text = some a) :
     text = a.toDecimal := by

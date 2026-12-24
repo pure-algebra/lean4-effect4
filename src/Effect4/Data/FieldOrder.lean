@@ -1,5 +1,6 @@
 module
 
+public import Effect4.Data.Equality
 public import Std
 import all Init.Data.String.Defs
 
@@ -152,15 +153,15 @@ theorem mem_insertBy {β : Type} {p x : String × β} {l : List (String × β)}
   | cons q qs ih =>
     unfold insertBy at h
     by_cases h1 : ltKey (key p.1) (key q.1) = true
-    · rw [if_pos h1] at h
+    · rw [ite_eq_left h1] at h
       rcases List.mem_cons.mp h with h | h
       · exact Or.inl h
       · exact Or.inr h
-    · rw [if_neg h1] at h
+    · rw [ite_eq_right h1] at h
       by_cases h2 : key p.1 = key q.1
-      · rw [if_pos h2] at h
+      · rw [ite_eq_left h2] at h
         exact Or.inr h
-      · rw [if_neg h2] at h
+      · rw [ite_eq_right h2] at h
         rcases List.mem_cons.mp h with h | h
         · exact Or.inr (List.mem_cons.mpr (Or.inl h))
         · rcases ih h with h | h
@@ -182,16 +183,16 @@ theorem insertBy_ascending {β : Type} (p : String × β) {l : List (String × �
     have hq := List.pairwise_cons.mp hl
     unfold insertBy
     by_cases h1 : ltKey (key p.1) (key q.1) = true
-    · rw [if_pos h1]
+    · rw [ite_eq_left h1]
       refine List.pairwise_cons.mpr ⟨fun y hy => ?_, hl⟩
       rcases List.mem_cons.mp hy with rfl | hy
       · exact h1
       · exact ltKey_trans h1 (hq.1 y hy)
-    · rw [if_neg h1]
+    · rw [ite_eq_right h1]
       by_cases h2 : key p.1 = key q.1
-      · rw [if_pos h2]
+      · rw [ite_eq_left h2]
         exact hl
-      · rw [if_neg h2]
+      · rw [ite_eq_right h2]
         have hqp : ltKey (key q.1) (key p.1) = true :=
           ltKey_total h2 (Bool.eq_false_iff.mpr h1)
         refine List.pairwise_cons.mpr ⟨fun y hy => ?_, ih hq.2⟩
@@ -239,13 +240,13 @@ theorem insertBy_map {β γ : Type} (f : β → γ) (p : String × β) (l : List
     rw [List.map_cons]
     unfold insertBy
     by_cases h1 : ltKey (key p.1) (key q.1) = true
-    · rw [if_pos h1, if_pos h1]
+    · rw [ite_eq_left h1, ite_eq_left h1]
       rfl
-    · rw [if_neg h1, if_neg h1]
+    · rw [ite_eq_right h1, ite_eq_right h1]
       by_cases h2 : key p.1 = key q.1
-      · rw [if_pos h2, if_pos h2]
+      · rw [ite_eq_left h2, ite_eq_left h2]
         rfl
-      · rw [if_neg h2, if_neg h2, ih]
+      · rw [ite_eq_right h2, ite_eq_right h2, ih]
         rfl
 
 theorem foldl_insertBy_map {β γ : Type} (f : β → γ) (xs acc : List (String × β)) :
@@ -287,7 +288,7 @@ theorem insertBy_last {β : Type} (p : String × β) (l : List (String × β))
       rw [he, ltKey_irrefl] at hq
       exact Bool.noConfusion hq
     unfold insertBy
-    rw [if_neg h1, if_neg h2, ih (fun r hr => h r (List.mem_cons_of_mem q hr)), List.cons_append]
+    rw [ite_eq_right h1, ite_eq_right h2, ih (fun r hr => h r (List.mem_cons_of_mem q hr)), List.cons_append]
 
 theorem foldl_insertBy_of_ascending {β : Type} (xs acc : List (String × β))
     (h : Ascending key (acc ++ xs)) :
@@ -345,11 +346,11 @@ theorem firstOf_mem {β : Type} {n : String} {b : β} :
   | (m, c) :: rest, h => by
     unfold firstOf at h
     by_cases hm : m = n
-    · rw [if_pos hm] at h
+    · rw [ite_eq_left hm] at h
       cases h
       rw [hm]
       exact List.mem_cons_self
-    · rw [if_neg hm] at h
+    · rw [ite_eq_right hm] at h
       exact List.mem_cons_of_mem _ (firstOf_mem h)
 
 theorem firstOf_eq_none {β : Type} {n : String} :
@@ -357,7 +358,7 @@ theorem firstOf_eq_none {β : Type} {n : String} :
   | [], _ => rfl
   | (m, c) :: rest, h => by
     unfold firstOf
-    rw [if_neg (h (m, c) List.mem_cons_self)]
+    rw [ite_eq_right (h (m, c) List.mem_cons_self)]
     exact firstOf_eq_none (fun p hp => h p (List.mem_cons_of_mem _ hp))
 
 theorem firstOf_of_nodup {β : Type} {n : String} {b : β} :
@@ -368,12 +369,12 @@ theorem firstOf_of_nodup {β : Type} {n : String} {b : β} :
     unfold firstOf
     rcases List.mem_cons.mp h with h | h
     · cases h
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
     · have hm : m ≠ n := by
         intro he
         subst he
         exact hnd.1 (List.mem_map.mpr ⟨(m, b), h, rfl⟩)
-      rw [if_neg hm]
+      rw [ite_eq_right hm]
       exact firstOf_of_nodup hnd.2 h
 
 /-- Two ascending lists with the same members are equal (the keyed `Row.ascending_list_ext`). -/
@@ -422,9 +423,9 @@ theorem firstOf_ne_none_of_mem {β : Type} {n : String} {q : String × β} :
   | (m, c) :: rest, hq, hqn => by
     unfold firstOf
     by_cases hm : m = n
-    · rw [if_pos hm]
+    · rw [ite_eq_left hm]
       exact Option.some_ne_none c
-    · rw [if_neg hm]
+    · rw [ite_eq_right hm]
       rcases List.mem_cons.mp hq with h | h
       · subst h
         exact absurd hqn hm
@@ -442,16 +443,16 @@ theorem firstOf_insertBy {β : Type} (n : String) (p : String × β) (l : List (
   | nil =>
     show (if pn = n then some pb else firstOf n []) = (firstOf n []).or (if pn = n then some pb else none)
     by_cases hp : pn = n
-    · rw [if_pos hp, if_pos hp]
+    · rw [ite_eq_left hp, ite_eq_left hp]
       rfl
-    · rw [if_neg hp, if_neg hp]
+    · rw [ite_eq_right hp, ite_eq_right hp]
       rfl
   | cons q qs ih =>
     obtain ⟨qn, qb⟩ := q
     have hq := List.pairwise_cons.mp hl
     unfold insertBy
     by_cases h1 : ltKey (key pn) (key qn) = true
-    · rw [if_pos h1]
+    · rw [ite_eq_left h1]
       -- the inserted field goes first; a field named `n` in the old list sits above it
       by_cases hp : pn = n
       · have hnone : firstOf n ((qn, qb) :: qs) = none := by
@@ -465,30 +466,30 @@ theorem firstOf_insertBy {β : Type} (n : String) (p : String × β) (l : List (
           exact Bool.noConfusion hlt
         rw [hnone]
         show (if pn = n then some pb else firstOf n ((qn, qb) :: qs)) = none.or (if pn = n then some pb else none)
-        rw [if_pos hp, if_pos hp]
+        rw [ite_eq_left hp, ite_eq_left hp]
         rfl
       · show (if pn = n then some pb else firstOf n ((qn, qb) :: qs)) =
           (firstOf n ((qn, qb) :: qs)).or (if pn = n then some pb else none)
-        rw [if_neg hp, if_neg hp, Option.or_none]
-    · rw [if_neg h1]
+        rw [ite_eq_right hp, ite_eq_right hp, Option.or_none]
+    · rw [ite_eq_right h1]
       by_cases h2 : key pn = key qn
-      · rw [if_pos h2]
+      · rw [ite_eq_left h2]
         have hpq : pn = qn := hinj _ _ h2
         by_cases hp : pn = n
         · have hqn : qn = n := hpq ▸ hp
           show (if qn = n then some qb else firstOf n qs) =
             (if qn = n then some qb else firstOf n qs).or (if pn = n then some pb else none)
-          rw [if_pos hqn, if_pos hp]
+          rw [ite_eq_left hqn, ite_eq_left hp]
           rfl
         · show firstOf n ((qn, qb) :: qs) = (firstOf n ((qn, qb) :: qs)).or (if pn = n then some pb else none)
-          rw [if_neg hp, Option.or_none]
-      · rw [if_neg h2]
+          rw [ite_eq_right hp, Option.or_none]
+      · rw [ite_eq_right h2]
         show (if qn = n then some qb else firstOf n (insertBy key (pn, pb) qs)) =
           (if qn = n then some qb else firstOf n qs).or (if pn = n then some pb else none)
         by_cases hqn : qn = n
-        · rw [if_pos hqn, if_pos hqn]
+        · rw [ite_eq_left hqn, ite_eq_left hqn]
           rfl
-        · rw [if_neg hqn, if_neg hqn, ih hq.2]
+        · rw [ite_eq_right hqn, ite_eq_right hqn, ih hq.2]
 
 theorem firstOf_foldl_insertBy {β : Type} (n : String) (xs acc : List (String × β))
     (hacc : Ascending key acc) :
@@ -502,9 +503,9 @@ theorem firstOf_foldl_insertBy {β : Type} (n : String) (xs acc : List (String �
     show ((firstOf n acc).or (if pn = n then some pb else none)).or (firstOf n ps) =
       (firstOf n acc).or (if pn = n then some pb else firstOf n ps)
     by_cases hp : pn = n
-    · rw [if_pos hp, if_pos hp, Option.or_assoc]
+    · rw [ite_eq_left hp, ite_eq_left hp, Option.or_assoc]
       rfl
-    · rw [if_neg hp, if_neg hp, Option.or_none]
+    · rw [ite_eq_right hp, ite_eq_right hp, Option.or_none]
 
 /-- **The first occurrence is the one kept**: on every name, the canonical list answers what
 the written list answers first. -/
@@ -560,11 +561,11 @@ theorem insertBy_ne_nil {β : Type} (p : String × β) (l : List (String × β))
   | cons q qs =>
     unfold insertBy
     by_cases h1 : ltKey (key p.1) (key q.1) = true
-    · rw [if_pos h1]; exact List.cons_ne_nil _ _
-    · rw [if_neg h1]
+    · rw [ite_eq_left h1]; exact List.cons_ne_nil _ _
+    · rw [ite_eq_right h1]
       by_cases h2 : key p.1 = key q.1
-      · rw [if_pos h2]; exact List.cons_ne_nil _ _
-      · rw [if_neg h2]; exact List.cons_ne_nil _ _
+      · rw [ite_eq_left h2]; exact List.cons_ne_nil _ _
+      · rw [ite_eq_right h2]; exact List.cons_ne_nil _ _
 
 theorem canonBy_eq_nil_iff {β : Type} (fs : List (String × β)) : canonBy key fs = [] ↔ fs = [] := by
   constructor
@@ -591,11 +592,11 @@ theorem sizeOf_insertBy_le {β : Type} [SizeOf β] (p : String × β) (l : List 
   | cons q qs ih =>
     unfold insertBy
     by_cases h1 : ltKey (key p.1) (key q.1) = true
-    · rw [if_pos h1]; simp only [List.cons.sizeOf_spec]; omega
-    · rw [if_neg h1]
+    · rw [ite_eq_left h1]; simp only [List.cons.sizeOf_spec]; omega
+    · rw [ite_eq_right h1]
       by_cases h2 : key p.1 = key q.1
-      · rw [if_pos h2]; simp only [List.cons.sizeOf_spec]; omega
-      · rw [if_neg h2]; simp only [List.cons.sizeOf_spec] at ih ⊢; omega
+      · rw [ite_eq_left h2]; simp only [List.cons.sizeOf_spec]; omega
+      · rw [ite_eq_right h2]; simp only [List.cons.sizeOf_spec] at ih ⊢; omega
 
 theorem sizeOf_foldl_insertBy_le {β : Type} [SizeOf β] (xs acc : List (String × β)) :
     sizeOf (xs.foldl (fun a p => insertBy key p a) acc) + 1 ≤ sizeOf acc + sizeOf xs := by
@@ -637,13 +638,13 @@ theorem firstRepeated_go_eq_none_iff {β : Type} :
   | seen, (n, b) :: rest => by
     unfold firstRepeated.go
     by_cases hn : n ∈ seen
-    · rw [if_pos hn]
+    · rw [ite_eq_left hn]
       constructor
       · intro h
         cases h
       · rintro ⟨_, hall⟩
         exact absurd hn (hall n List.mem_cons_self)
-    · rw [if_neg hn, firstRepeated_go_eq_none_iff (n :: seen) rest, List.map_cons, List.nodup_cons]
+    · rw [ite_eq_right hn, firstRepeated_go_eq_none_iff (n :: seen) rest, List.map_cons, List.nodup_cons]
       constructor
       · rintro ⟨hnd, hall⟩
         refine ⟨⟨fun hmem => hall n hmem List.mem_cons_self, hnd⟩, fun m hm => ?_⟩

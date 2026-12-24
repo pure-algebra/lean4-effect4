@@ -268,14 +268,14 @@ theorem acceptLoop_spent (r : Nat) (ms : List Nat) (os : List Offer) :
   | cons o os ih =>
     rw [acceptLoop]
     by_cases hr : (some r : Option Nat) = some 0
-    · rw [if_pos hr]
+    · rw [ite_eq_left hr]
       cases hr
       exact .inr rfl
-    · rw [if_neg hr]
+    · rw [ite_eq_right hr]
       dsimp only
       have least : fit (some r) o.rest.length = min r o.rest.length := rfl
       by_cases hl : (List.drop (fit (some r) o.rest.length) o.rest).isEmpty = true
-      · rw [if_pos hl]
+      · rw [ite_eq_left hl]
         dsimp only [Option.map_some]
         rcases ih (r - fit (some r) o.rest.length)
           (ms ++ o.rest.take (fit (some r) o.rest.length)) with drained | full
@@ -283,7 +283,7 @@ theorem acceptLoop_spent (r : Nat) (ms : List Nat) (os : List Offer) :
         · refine .inr ?_
           rw [full, List.length_append, List.length_take, least]
           omega
-      · rw [if_neg hl]
+      · rw [ite_eq_right hl]
         refine .inr ?_
         have more : fit (some r) o.rest.length < o.rest.length :=
           Nat.lt_of_not_le fun le => hl (List.isEmpty_iff.mpr (List.drop_eq_nil_iff.mpr le))
@@ -585,11 +585,11 @@ theorem first_step_inv (r : Run) (op : Op) (h : FirstRunInv r)
     exact bump_inv h profile bound (take_flags h.profile spent id)
   | offer id a =>
     by_cases pending : (r.s.offers.any fun o => o.id == id) = true
-    · have same : step .none r (.offer id a) = r := if_pos pending
+    · have same : step .none r (.offer id a) = r := ite_eq_left pending
       rw [same]
       exact h
     · have next : step .none r (.offer id a) =
-          bump r (offer r.s id a).1 none (offer r.s id a).2.2 := if_neg pending
+          bump r (offer r.s id a).1 none (offer r.s id a).2.2 := ite_eq_right pending
       rw [next] at profile bound ⊢
       refine bump_inv h profile bound
         (offer_flags h.profile spent id a (fun o stored same => pending ?_) requested)

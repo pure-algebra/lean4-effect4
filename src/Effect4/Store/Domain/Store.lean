@@ -93,9 +93,9 @@ theorem findIn_append_some {l₁ l₂ : List (Digest × Node)} {d : Digest} {n :
   | cons p rest ih =>
     obtain ⟨d', m⟩ := p
     by_cases hd : d' = d
-    · simp only [findIn, List.cons_append, if_pos hd] at h ⊢
+    · simp only [findIn, List.cons_append, ite_eq_left hd] at h ⊢
       exact h
-    · simp only [findIn, List.cons_append, if_neg hd] at h ⊢
+    · simp only [findIn, List.cons_append, ite_eq_right hd] at h ⊢
       exact ih h
 
 theorem findIn_append_none {l₁ l₂ : List (Digest × Node)} {d : Digest}
@@ -105,9 +105,9 @@ theorem findIn_append_none {l₁ l₂ : List (Digest × Node)} {d : Digest}
   | cons p rest ih =>
     obtain ⟨d', m⟩ := p
     by_cases hd : d' = d
-    · simp only [findIn, if_pos hd] at h
+    · simp only [findIn, ite_eq_left hd] at h
       exact nomatch h
-    · simp only [findIn, List.cons_append, if_neg hd] at h ⊢
+    · simp only [findIn, List.cons_append, ite_eq_right hd] at h ⊢
       exact ih h
 
 /-- What is found is a binding of the list. -/
@@ -118,11 +118,11 @@ theorem findIn_mem {l : List (Digest × Node)} {d : Digest} {n : Node} (h : find
   | cons p rest ih =>
     obtain ⟨d', m⟩ := p
     by_cases hd : d' = d
-    · simp only [findIn, if_pos hd] at h
+    · simp only [findIn, ite_eq_left hd] at h
       injection h with h
       subst hd h
       exact List.Mem.head _
-    · simp only [findIn, if_neg hd] at h
+    · simp only [findIn, ite_eq_right hd] at h
       exact List.Mem.tail _ (ih h)
 
 /-- A find in a list with one binding appended: the old answer, or the new binding when the old
@@ -231,7 +231,7 @@ theorem checkEdge_ok_iff (s : Store) (e : AnyRef) : s.checkEdge e = .ok () ↔ s
       · exact nomatch h
     · exact nomatch h
   · intro ⟨m, hm, hk⟩
-    simp only [hm, if_pos hk]
+    simp only [hm, ite_eq_left hk]
 
 theorem checkAll_ok_iff (s : Store) :
     ∀ es : List AnyRef, s.checkAll es = .ok () ↔ ∀ e ∈ es, s.Resolves e
@@ -315,9 +315,9 @@ theorem resultConflict_none_iff (nodes : List (Digest × Node)) (query : Digest)
     | some found =>
       simp only
       by_cases sameQuery : found = query
-      · rw [if_pos sameQuery]
+      · rw [ite_eq_left sameQuery]
         by_cases sameNode : other = node
-        · rw [if_pos sameNode, ih]
+        · rw [ite_eq_left sameNode, ih]
           constructor
           · intro all b member same
             rcases List.mem_cons.mp member with rfl | member
@@ -325,14 +325,14 @@ theorem resultConflict_none_iff (nodes : List (Digest × Node)) (query : Digest)
             · exact all b member same
           · intro all b member same
             exact all b (List.mem_cons_of_mem _ member) same
-        · rw [if_neg sameNode]
+        · rw [ite_eq_right sameNode]
           constructor
           · intro h
             exact nomatch h
           · intro all
             exact absurd (all (digest, other) List.mem_cons_self (by rw [answers, sameQuery]))
               sameNode
-      · rw [if_neg sameQuery, ih]
+      · rw [ite_eq_right sameQuery, ih]
         constructor
         · intro all b member same
           rcases List.mem_cons.mp member with rfl | member
@@ -403,7 +403,7 @@ theorem resultFault_none_iff (nodes : List (Digest × Node)) (n : Node) :
     resultFault nodes n = none ↔ ResultOnce nodes n := by
   unfold resultFault ResultOnce
   by_cases result : n.kind = .result
-  · rw [if_pos result]
+  · rw [ite_eq_left result]
     constructor
     · intro h _
       split at h
@@ -416,7 +416,7 @@ theorem resultFault_none_iff (nodes : List (Digest × Node)) (n : Node) :
       obtain ⟨query, answers, absent⟩ := h result
       rw [answers]
       simp only [absent]
-  · rw [if_neg result]
+  · rw [ite_eq_right result]
     exact ⟨fun _ isResult => absurd isResult result, fun _ => rfl⟩
 
 /-- A node that is not a result passes the result rule anywhere. -/
@@ -625,8 +625,8 @@ theorem putNode_fresh {s : Store} {n : Node} (hwf : n.payload.WF) (hv : n.versio
     (hf : s.find (sha256 n.encode) = none) :
     s.putNode n = .ok (.fresh, sha256 n.encode, { s with nodes := s.nodes ++ [(sha256 n.encode, n)] }) := by
   unfold Store.putNode
-  rw [if_pos hwf, if_pos hv, hm, if_neg Bool.false_ne_true, hm2,
-    if_neg Bool.false_ne_true, (checkEdges_ok_iff s n).mpr he, (resultFault_none_iff s.nodes n).mpr hr]
+  rw [ite_eq_left hwf, ite_eq_left hv, hm, ite_eq_right Bool.false_ne_true, hm2,
+    ite_eq_right Bool.false_ne_true, (checkEdges_ok_iff s n).mpr he, (resultFault_none_iff s.nodes n).mpr hr]
   simp only [hf]
 
 /-- The put of an admissible node already resident at its address: `duplicate`, unchanged. -/
@@ -636,9 +636,9 @@ theorem putNode_duplicate {s : Store} {n : Node} (hwf : n.payload.WF) (hv : n.ve
     (hf : s.find (sha256 n.encode) = some n) :
     s.putNode n = .ok (.duplicate, sha256 n.encode, s) := by
   unfold Store.putNode
-  rw [if_pos hwf, if_pos hv, hm, if_neg Bool.false_ne_true, hm2,
-    if_neg Bool.false_ne_true, (checkEdges_ok_iff s n).mpr he, (resultFault_none_iff s.nodes n).mpr hr]
-  simp only [hf, if_true]
+  rw [ite_eq_left hwf, ite_eq_left hv, hm, ite_eq_right Bool.false_ne_true, hm2,
+    ite_eq_right Bool.false_ne_true, (checkEdges_ok_iff s n).mpr he, (resultFault_none_iff s.nodes n).mpr hr]
+  simp only [hf, ite_true]
 
 /-- A put never removes or replaces a node: the store is grow-only. -/
 theorem putNode_sub {s : Store} {n : Node} {o : Outcome} {d : Digest} {s' : Store}

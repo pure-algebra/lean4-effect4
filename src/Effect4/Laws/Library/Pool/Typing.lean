@@ -179,7 +179,7 @@ theorem initial_checkTy :
   show (if _ then some (Ty.normalize (.record (Pool.cellFields A))) else none) = _
   have named : (["items", "available", "waiters", "closing", "next"] : List String).Nodup := by
     decide
-  rw [if_pos ⟨named, named, fits⟩, cellFields_normal canonical]
+  rw [ite_eq_left ⟨named, named, fits⟩, cellFields_normal canonical]
 
 end Records
 

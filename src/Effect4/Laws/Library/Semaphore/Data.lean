@@ -80,9 +80,9 @@ theorem takeIfAvailable_eval (tb : Table) (s : State) (n : Nat) :
   rw [Step.eval_ite, fits_eval]
   unfold takeIfAvailable
   by_cases fitsNow : n ≤ free s
-  · rw [decide_eq_true fitsNow, if_pos fitsNow]
+  · rw [decide_eq_true fitsNow, ite_eq_left fitsNow]
     rfl
-  · rw [decide_eq_false fitsNow, if_neg fitsNow]
+  · rw [decide_eq_false fitsNow, ite_eq_right fitsNow]
     rfl
 
 /-- **The release step's value is the model's transition.** -/
@@ -131,7 +131,7 @@ theorem withoutC_renew (tb : Table) (ws : List Waiter) (id : Nat) (hint : Deferr
   intro w member
   have other : w.id ≠ id := (mem_without.mp member).2
   change (if w.id = id then hint else tb.hint w.id, (tb.handle w.id, (w.need, (w.stamp, ())))) = _
-  rw [if_neg other]
+  rw [ite_eq_right other]
   rfl
 
 abbrev takeInputs (tb : Table) (s : State) (id n : Nat) (hint : DeferredKey) :
@@ -178,7 +178,7 @@ theorem take_eval (tb : Table) (s : State) (id n : Nat) (hint : DeferredKey)
   rw [condition]
   unfold take
   by_cases fitsNow : n ≤ free s
-  · rw [decide_eq_true fitsNow, if_pos fitsNow]
+  · rw [decide_eq_true fitsNow, ite_eq_left fitsNow]
     change (true, (s.next, (s.permits, (s.taken + n,
       ((Data.remove (.get (.var Data.takeCell) Data.waitersF) Data.takeId).eval
         Leaves.deferredKeys (takeInputs tb s id n hint), ()))))) = _
@@ -186,7 +186,7 @@ theorem take_eval (tb : Table) (s : State) (id n : Nat) (hint : DeferredKey)
     change (true, (s.next, (s.permits, (s.taken + n, ((without s.waiters id).map (waiterC tb), ()))))) =
       (true, (s.next, (s.permits, (s.taken + n, ((without s.waiters id).map (waiterC (tb.renew id hint)), ())))))
     rw [withoutC_renew]
-  · rw [decide_eq_false fitsNow, if_neg fitsNow]
+  · rw [decide_eq_false fitsNow, ite_eq_right fitsNow]
     change (false, (s.next + 1, (s.permits, (s.taken,
       ((waitersValue (Data.remove (.get (.var Data.takeCell) Data.waitersF) Data.takeId)
         (takeInputs tb s id n hint)) ++
@@ -201,7 +201,7 @@ theorem take_eval (tb : Table) (s : State) (id n : Nat) (hint : DeferredKey)
     change _ = (false, (s.next + 1, (s.permits, (s.taken,
       ((without s.waiters id).map (waiterC tb) ++
         [(if id = id then hint else tb.hint id, (tb.handle id, (n, (s.next, ()))))], ())))))
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
 
 /-- The live-scan fold computes the independent model's fitting suffix. -/
 theorem fromFirst_eval (tb : Table) (s : State) (cursor : Nat) :

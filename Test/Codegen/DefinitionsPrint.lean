@@ -479,7 +479,7 @@ def withService : NativeEff :=
   decide (Api.readModule m [] = .ok withService)) = some true
 
 /-- `withService`'s header, its requirement row replaced by a printed type. -/
-def headerWith (requires : TypeScript.TypeRef) : Option TypeScript.ConstDecl :=
+def headerWith («requires» : TypeScript.TypeRef) : Option TypeScript.ConstDecl :=
   (Api.printModule "main" withService).bind fun m => m.decls.head?.bind fun
     | .const c => match c.value with
       | .lambda ps body (some (.name ["Effect", "Effect"] [answer, error, _])) =>

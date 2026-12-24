@@ -1,5 +1,7 @@
 module
 
+public import Effect4.Data.Equality
+
 /-!
 # The cache's independent model
 

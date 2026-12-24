@@ -1243,11 +1243,11 @@ private theorem defBodyPath_lookup (root : NativeEff) (j : Nat) :
     cases hb : bodies.toList[j]? with
     | none =>
       have hbound := List.getElem?_eq_none_iff.mp hb
-      rw [if_neg (Nat.not_lt.mpr hbound)]
+      rw [ite_eq_right (Nat.not_lt.mpr hbound)]
       rfl
     | some body =>
       have hlt := (List.getElem?_eq_some_iff.mp hb).1
-      rw [if_pos hlt]
+      rw [ite_eq_left hlt]
       rfl
   | _ => rfl
 

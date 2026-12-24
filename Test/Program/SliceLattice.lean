@@ -108,13 +108,13 @@ theorem known_mono {k k' : List Site} (h : k ⊆ k') (site : TyPos → Site) :
   | .one, p => by
     unfold ToyTy.known
     split
-    · next hp => rw [if_pos (h hp)]; exact List.Subset.refl _
+    · next hp => rw [ite_eq_left (h hp)]; exact List.Subset.refl _
     · exact List.nil_subset _
   | .arrow a b, p => by
     unfold ToyTy.known
     split
     · next hp =>
-      rw [if_pos (h hp)]
+      rw [ite_eq_left (h hp)]
       have ha := known_mono h site a (p ++ [0])
       have hb := known_mono h site b (p ++ [1])
       sub_tac using ha, hb
@@ -123,7 +123,7 @@ theorem known_mono {k k' : List Site} (h : k ⊆ k') (site : TyPos → Site) :
     unfold ToyTy.known
     split
     · next hp =>
-      rw [if_pos (h hp)]
+      rw [ite_eq_left (h hp)]
       have ha := known_mono h site a (p ++ [0])
       have hb := known_mono h site b (p ++ [1])
       sub_tac using ha, hb
@@ -137,18 +137,18 @@ theorem synth_mono {k k' : List Site} (h : k ⊆ k') (env : List ToyTy) :
   | .lit, a => by
     unfold synth
     split
-    · next ha => rw [if_pos (h ha)]; exact List.Subset.refl _
+    · next ha => rw [ite_eq_left (h ha)]; exact List.Subset.refl _
     · exact List.nil_subset _
   | .var x, a => by
     unfold synth
     split
-    · next ha => rw [if_pos (h ha)]; exact known_mono h _ _ _
+    · next ha => rw [ite_eq_left (h ha)]; exact known_mono h _ _ _
     · exact List.nil_subset _
   | .pair l r, a => by
     unfold synth
     split
     · next ha =>
-      rw [if_pos (h ha)]
+      rw [ite_eq_left (h ha)]
       have hl := List.map_subset (0 :: ·) (synth_mono h env l (a ++ [0]))
       have hr := List.map_subset (1 :: ·) (synth_mono h env r (a ++ [1]))
       sub_tac using hl, hr
@@ -157,7 +157,7 @@ theorem synth_mono {k k' : List Site} (h : k ⊆ k') (env : List ToyTy) :
     unfold synth
     split
     · next ha =>
-      rw [if_pos (h ha)]
+      rw [ite_eq_left (h ha)]
       have ht := synth_mono h env t (a ++ [1])
       have he := synth_mono h env e (a ++ [2])
       sub_tac using ht, he
@@ -393,22 +393,22 @@ theorem known_drop {k : List Site} {x : Site} (site : TyPos → Site)
   | .one, q, hq => by
     unfold ToyTy.known
     by_cases hk : site q ∈ k
-    · rw [if_pos hk, if_pos ((mem_filter_ne hq).mpr hk)]
-    · rw [if_neg hk, if_neg fun h => hk ((mem_filter_ne hq).mp h)]
+    · rw [ite_eq_left hk, ite_eq_left ((mem_filter_ne hq).mpr hk)]
+    · rw [ite_eq_right hk, ite_eq_right fun h => hk ((mem_filter_ne hq).mp h)]
   | .arrow a b, q, hq => by
     unfold ToyTy.known
     by_cases hk : site q ∈ k
-    · rw [if_pos hk, if_pos ((mem_filter_ne hq).mpr hk),
+    · rw [ite_eq_left hk, ite_eq_left ((mem_filter_ne hq).mpr hk),
         known_drop site hstep a (q ++ [0]) (hstep q 0 hk),
         known_drop site hstep b (q ++ [1]) (hstep q 1 hk)]
-    · rw [if_neg hk, if_neg fun h => hk ((mem_filter_ne hq).mp h)]
+    · rw [ite_eq_right hk, ite_eq_right fun h => hk ((mem_filter_ne hq).mp h)]
   | .prod a b, q, hq => by
     unfold ToyTy.known
     by_cases hk : site q ∈ k
-    · rw [if_pos hk, if_pos ((mem_filter_ne hq).mpr hk),
+    · rw [ite_eq_left hk, ite_eq_left ((mem_filter_ne hq).mpr hk),
         known_drop site hstep a (q ++ [0]) (hstep q 0 hk),
         known_drop site hstep b (q ++ [1]) (hstep q 1 hk)]
-    · rw [if_neg hk, if_neg fun h => hk ((mem_filter_ne hq).mp h)]
+    · rw [ite_eq_right hk, ite_eq_right fun h => hk ((mem_filter_ne hq).mp h)]
 
 /-- A helper of `toy_noop`: the synthesis does not read the site `x`, when its recursion never
 stands at `x`. -/
@@ -422,28 +422,28 @@ theorem synth_drop {k : List Site} {x : Site} (env : List ToyTy)
   | .lit, b, hb => by
     unfold synth
     by_cases hk : Site.tm b ∈ k
-    · rw [if_pos hk, if_pos ((mem_filter_ne hb).mpr hk)]
-    · rw [if_neg hk, if_neg fun h => hk ((mem_filter_ne hb).mp h)]
+    · rw [ite_eq_left hk, ite_eq_left ((mem_filter_ne hb).mpr hk)]
+    · rw [ite_eq_right hk, ite_eq_right fun h => hk ((mem_filter_ne hb).mp h)]
   | .var w, b, hb => by
     unfold synth
     by_cases hk : Site.tm b ∈ k
-    · rw [if_pos hk, if_pos ((mem_filter_ne hb).mpr hk),
+    · rw [ite_eq_left hk, ite_eq_left ((mem_filter_ne hb).mpr hk),
         known_drop (Site.asm w) (hasm w) _ [] (hroot w)]
-    · rw [if_neg hk, if_neg fun h => hk ((mem_filter_ne hb).mp h)]
+    · rw [ite_eq_right hk, ite_eq_right fun h => hk ((mem_filter_ne hb).mp h)]
   | .pair l r, b, hb => by
     unfold synth
     by_cases hk : Site.tm b ∈ k
-    · rw [if_pos hk, if_pos ((mem_filter_ne hb).mpr hk),
+    · rw [ite_eq_left hk, ite_eq_left ((mem_filter_ne hb).mpr hk),
         synth_drop env htm hasm hroot l (b ++ [0]) (htm b 0 hk),
         synth_drop env htm hasm hroot r (b ++ [1]) (htm b 1 hk)]
-    · rw [if_neg hk, if_neg fun h => hk ((mem_filter_ne hb).mp h)]
+    · rw [ite_eq_right hk, ite_eq_right fun h => hk ((mem_filter_ne hb).mp h)]
   | .ite _ t e, b, hb => by
     unfold synth
     by_cases hk : Site.tm b ∈ k
-    · rw [if_pos hk, if_pos ((mem_filter_ne hb).mpr hk),
+    · rw [ite_eq_left hk, ite_eq_left ((mem_filter_ne hb).mpr hk),
         synth_drop env htm hasm hroot t (b ++ [1]) (htm b 1 hk),
         synth_drop env htm hasm hroot e (b ++ [2]) (htm b 2 hk)]
-    · rw [if_neg hk, if_neg fun h => hk ((mem_filter_ne hb).mp h)]
+    · rw [ite_eq_right hk, ite_eq_right fun h => hk ((mem_filter_ne hb).mp h)]
 
 /-- **The toy's second fact**, owed for the tree only: a site under an omitted parent changes
 nothing. The synthesis stands at a site only under its kept parent, so it never stands at

@@ -85,9 +85,9 @@ theorem driveState_lift_fuel (o : WorldOrder W) (interp : RunInterp ν σ β ε 
     | cons c rest =>
       rw [driveState_succ_cons]
       by_cases hs : m.stuck.isSome = true
-      · rw [if_pos hs]
+      · rw [ite_eq_left hs]
         exact ⟨w, o.refl w, lower _ _ _ _ h⟩
-      · rw [if_neg hs]
+      · rw [ite_eq_right hs]
         obtain ⟨w₁, le₁, h₁⟩ := step fuel w m c rest (stuck_none_of_not hs) h
         obtain ⟨w₂, le₂, h₂⟩ := ih w₁ _ _ h₁
         exact ⟨w₂, o.trans le₁ le₂, h₂⟩
@@ -475,7 +475,7 @@ theorem driveState_one (interp : RunInterp ν σ β ε δ ι α χ St κ)
     (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (c : Cmd ν σ β ε δ ι α κ)
     (rest : List (Cmd ν σ β ε δ ι α κ)) (hs : m.stuck = none) :
     driveState interp 1 m (c :: rest) = driveStep interp m c rest := by
-  rw [driveState_succ_cons, if_neg (not_isSome_of_none hs), driveState_zero]
+  rw [driveState_succ_cons, ite_eq_right (not_isSome_of_none hs), driveState_zero]
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core
   [FiberEvaluator ν σ β ε δ ι α χ St κ φ η] in
@@ -642,7 +642,7 @@ theorem LoopFoldLift.fireFold_lift {fuel : Nat} (h : LoopFoldLift fuel o interp 
           ((driveState interp fuel (acc.1.emit [RunEvent.ranTask owner t]) (taskCmds t)).1,
             settled (driveState interp fuel (acc.1.emit [RunEvent.ranTask owner t]) (taskCmds t))) := by
         unfold fireStep
-        rw [if_pos hb]
+        rw [ite_eq_left hb]
       rw [hstep]
       obtain ⟨w₁, le₁, hj₁, hi₁⟩ := h.loop ts w (acc.1.emit [RunEvent.ranTask owner t])
         (taskCmds t) (h.ran w acc.1 owner t hj) (fun hs => h.task w acc.1 owner t ts hj hs (ho hs))
@@ -653,7 +653,7 @@ theorem LoopFoldLift.fireFold_lift {fuel : Nat} (h : LoopFoldLift fuel o interp 
       exact ⟨w₂, o.trans le₁ le₂, hj₂⟩
     · have hstep : fireStep interp fuel owner acc t = acc := by
         unfold fireStep
-        rw [if_neg hb]
+        rw [ite_eq_right hb]
       rw [hstep]
       exact fireFold_lift h owner ts w acc hj (fun hs => h.skip w acc.1 t ts (ho hs))
 
@@ -825,7 +825,7 @@ theorem DecisionLift.toLoop (h : DecisionLift o interp J I O A) (budget : Nat) :
       show ∃ next, o.le w next ∧ J next (driveState interp (remaining + 1)
         {m with state := (prepareAsyncAnswer interp m id token answer).1}
         [Cmd.resume id token (prepareAsyncAnswer interp m id token answer).2, Cmd.drainDue]).1
-      rw [driveState_succ_cons, if_neg (not_isSome_of_none hs)]
+      rw [driveState_succ_cons, ite_eq_right (not_isSome_of_none hs)]
       obtain ⟨first, later, kept⟩ := h.answer w m id token answer hj hs ha
       obtain ⟨next, further, hjNext, rest⟩ := (FoldLift.ofDecisionLift h).loop_lift [] remaining first _ _ kept.1 kept.2
       exact ⟨next, o.trans later further, hjNext⟩
@@ -848,7 +848,7 @@ theorem LoopDecisionLift.stepDecisionState_lift {fuel : Nat} (h : LoopDecisionLi
       | succ remaining =>
         have unchanged : prepareAsyncAnswer interp m id token answer = (m.state, interp.answerCode answer) := by
           unfold prepareAsyncAnswer
-          rw [if_pos (isSome_of_ne_none hs)]
+          rw [ite_eq_left (isSome_of_ne_none hs)]
         show ∃ next, o.le w next ∧ J next (driveState interp (remaining + 1)
           {m with state := (prepareAsyncAnswer interp m id token answer).1}
           [Cmd.resume id token (prepareAsyncAnswer interp m id token answer).2, Cmd.drainDue]).1

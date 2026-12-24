@@ -1,3 +1,4 @@
+import Effect4.Data.Equality
 import Lean
 import ProofGraph.Population
 import ProofGraph.GoalTag

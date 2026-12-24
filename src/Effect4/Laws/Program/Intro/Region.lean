@@ -165,9 +165,9 @@ theorem scopeAdd_intro (root : NativeEff) (scope : Nat) (fin : FinName)
   rw [contAOf_afterScopeAdd]
   simp only [seqR]
   by_cases hw : w = Val.unit
-  · rw [if_pos hw, if_pos hw, prepareR_pure]
+  · rw [ite_eq_left hw, ite_eq_left hw, prepareR_pure]
     exact CodeMeans.success _
-  · rw [if_neg hw, if_neg hw]
+  · rw [ite_eq_right hw, ite_eq_right hw]
     cases hex : exitOfVal w with
     | some ex =>
       dsimp only

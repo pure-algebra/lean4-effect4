@@ -1,5 +1,7 @@
 module
 
+public import Effect4.Data.Equality
+
 /-!
 # Effect4.Data.Constructive — Choice-free standard library foundation
 
@@ -326,9 +328,9 @@ theorem foldl_keep {α : Type} (p : α → Prop) [DecidablePred p] :
   | x :: xs, kept => by
     rw [List.foldl_cons, foldl_keep p xs, List.filter_cons]
     by_cases holds : p x
-    · rw [if_pos holds, decide_eq_true holds]
+    · rw [ite_eq_left holds, decide_eq_true holds]
       rfl
-    · rw [if_neg holds, decide_eq_false holds, List.append_assoc]
+    · rw [ite_eq_right holds, decide_eq_false holds, List.append_assoc]
       rfl
 
 /-- A fold that appends what each element gives is the list with the elements' gifts. -/
@@ -372,9 +374,9 @@ theorem foldl_fromFirst {α : Type} (p : α → Bool) :
   | [], kept => by
     rw [List.foldl_nil, List.dropWhile_nil, List.append_nil]
     by_cases empty : kept.length = 0
-    · rw [if_pos empty]
+    · rw [ite_eq_left empty]
       exact List.eq_nil_of_length_eq_zero empty
-    · rw [if_neg empty]
+    · rw [ite_eq_right empty]
   | x :: xs, kept => by
     rw [List.foldl_cons, foldl_fromFirst p xs]
     by_cases empty : kept.length = 0
@@ -390,7 +392,7 @@ theorem foldl_fromFirst {α : Type} (p : α → Bool) :
       have more : ¬ (kept ++ [x]).length = 0 := by
         rw [List.length_append]
         exact Nat.succ_ne_zero _
-      rw [keeps, if_pos rfl, if_neg more, if_neg empty, List.append_assoc]
+      rw [keeps, ite_eq_left rfl, ite_eq_right more, ite_eq_right empty, List.append_assoc]
       rfl
 
 /-- What `dropWhile` keeps is no longer than the list. -/
@@ -400,9 +402,9 @@ theorem length_dropWhile_le {α : Type} (q : α → Bool) :
   | x :: xs => by
     rw [List.dropWhile_cons]
     by_cases drops : q x = true
-    · rw [if_pos drops]
+    · rw [ite_eq_left drops]
       exact Nat.le_succ_of_le (length_dropWhile_le q xs)
-    · rw [if_neg drops]
+    · rw [ite_eq_right drops]
       exact Nat.le_refl _
 
 /-- **The entries from the first one that satisfies a test, against `find?` and `erase`.** The
@@ -425,13 +427,13 @@ theorem fromFirst_find? {α : Type} [DecidableEq α] (p : α → Bool) :
     rw [List.dropWhile_cons, List.find?_cons]
     cases holds : p x with
     | true =>
-      rw [if_neg (by decide : ¬ ((!true) = true))]
+      rw [ite_eq_right (by decide : ¬ ((!true) = true))]
       refine ⟨rfl, ?_⟩
       show (x :: xs).take ((x :: xs).length - (x :: xs).length) ++ xs = (x :: xs).erase x
       rw [Nat.sub_self, List.take_zero, List.nil_append, List.erase_cons,
-        show (x == x) = true from decide_eq_true rfl, if_pos rfl]
+        show (x == x) = true from decide_eq_true rfl, ite_eq_left rfl]
     | false =>
-      rw [if_pos (by decide : (!false) = true)]
+      rw [ite_eq_left (by decide : (!false) = true)]
       refine ⟨head, ?_⟩
       have shorter := length_dropWhile_le (fun x => !p x) xs
       have longer : (x :: xs).length - (xs.dropWhile (fun x => !p x)).length =
@@ -448,7 +450,7 @@ theorem fromFirst_find? {α : Type} [DecidableEq α] (p : α → Bool) :
           cases fitsW
         show x :: xs.erase w = (x :: xs).erase w
         rw [List.erase_cons, show (x == w) = false from decide_eq_false other,
-          if_neg Bool.false_ne_true]
+          ite_eq_right Bool.false_ne_true]
 
 /-- Whether a list has no entry, as a step tests it: by its length. -/
 theorem decide_length_zero {α : Type} : ∀ (l : List α), decide (l.length = 0) = l.isEmpty

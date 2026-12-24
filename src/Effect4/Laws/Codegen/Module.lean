@@ -541,7 +541,7 @@ private theorem readLayerDecl_const {sig : Signature Op} {spell : String → Lis
     (named : LayerTerm.readRefName c.name = some t) (same : LayerTerm.refName t = c.name)
     (read : readLayer classes sig spell c.value = .ok l) :
     readLayerDecl classes sig spell (.const c) = .ok (t, l) := by
-  simp only [readLayerDecl, named, if_pos same, read, ok_bind]
+  simp only [readLayerDecl, named, ite_eq_left same, read, ok_bind]
 
 /-- The printed module layers read back, each at its path, when each layer reads back from its
 printing and each path's name decodes. -/
@@ -648,7 +648,7 @@ private theorem moduleLayersOf_split (layers : LayerTerms Op)
       layers.toList.zipIdx = layers.toList := by
     rw [show (Prod.snd ∘ fun p : LayerTerm Op × Nat => (Path.layerPath p.2, p.1)) = Prod.fst
       from rfl, List.zipIdx_map_fst]
-  rw [names, terms, if_pos rfl, LayerTerms.ofList_toList]
+  rw [names, terms, ite_eq_left rfl, LayerTerms.ofList_toList]
 
 /-- The shape of a successful declaration block, read off the printer itself: the layer
 declarations first, each plain and exported, then the one main declaration the declaration

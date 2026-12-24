@@ -43,7 +43,7 @@ theorem build_entries_image (L : Leaves) (fs : List (String × Bool × Ty))
   rw [zipNames_entries]
   change (if ((entriesAt L fs x).map Prod.fst).Nodup then
     some (Machine.Record.frame (Field.canonBy Field.bytesKey (entriesAt L fs x))) else none) = _
-  rw [if_pos (entries_nodup ascending x),
+  rw [ite_eq_left (entries_nodup ascending x),
     Field.canonBy_of_ascending _ (entries_ascending ascending x), image_record]
 
 /-- At exact declared field types, the record check answers the normal declaration. -/

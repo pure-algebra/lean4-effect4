@@ -1597,12 +1597,12 @@ theorem syncOpStep_memoObserved (o : SyncOp) (s s' : Stores) (v : Val) (hnodup :
         have hep : e₀ = p :=
           eq_of_nodup_keys (hnodup mm (MemoWorld.mapAt_mem hmm).1) he₀ hp' (hk.trans hpk.symm)
         subst hep
-        simp only [hk, if_true] at heq
+        simp only [hk, ite_true] at heq
         rw [← heq]
         show 0 < e₀.2.observers - 1
         rw [hsnd]
         omega
-      · simp only [hk, if_false] at heq
+      · simp only [hk, ite_false] at heq
         rw [← heq]
         exact hobs mm (MemoWorld.mapAt_mem hmm).1 e₀ he₀
     · exact hobs m hm' e he

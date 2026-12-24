@@ -885,12 +885,12 @@ theorem evaluate_rel (root : NativeEff) {m₁ : FMachine} {m₂ : RState} (hstuc
     dsimp only [evaluatePrim.withFiber, evaluateFiberR]
     by_cases h : target = f₁.id
     · have h₂ : target = g₂.id := by rw [← hf'.id]; exact h
-      rw [if_pos h, if_pos h₂]
+      rw [ite_eq_left h, ite_eq_left h₂]
       exact iterRel_answer hok hm hf' (answerRel_core root (codeMeans_of_deliversV root hk)) _ y _
     · have h₂ : ¬ target = g₂.id := by rw [← hf'.id]; exact h
-      rw [if_neg h, if_neg h₂]
+      rw [ite_eq_right h, ite_eq_right h₂]
       unfold FiberAction.interruptScoped
-      rw [if_neg (show ¬ target = (saveAnswerR g₂ (seqR k)).id from h₂)]
+      rw [ite_eq_right (show ¬ target = (saveAnswerR g₂ (seqR k)).id from h₂)]
       exact ⟨hok, hm, (hf'.saveAnswer hk).withFrame (means_answerWith (hf'.saveAnswer hk).means
         (interruptCode_means (table := table) root target)), rfl, rfl, ListRel.nil, rfl⟩
   | actInterruptAll t targets who k ht hk =>

@@ -306,7 +306,7 @@ theorem Sketch.hole_hasTy (app : SigApp) (holes : RowTable) (k : Nat) {name : St
     have hunit : Ty.sub Ty.unit.normalize Ty.unit.normalize.normalize = true := by decide +kernel
     have hsub : Ty.sub Ty.unit.normalize
         (Row.hole name answer error requires).normalizeTypes.request.normalize = true := hunit
-    rw [if_pos hsub]
+    rw [ite_eq_left hsub]
     show some (⟨answer.normalize.normalize, error.normalize.normalize,
       Requirement.ofList requires⟩ : EffTy) = _
     rw [Ty.normalize_idem, Ty.normalize_idem]
@@ -445,7 +445,7 @@ theorem Sketch.check_fill_focusAt (s : Sketch) (app : SigApp) {T : EffTy} {path 
       cases hd
     have hrep : (Node.eff s.program).replaceAt [] (.eff q') = some (.eff q') := by
       rw [Node.replaceAt]
-      exact if_pos (rfl : (Node.eff q').ctorIdx = (Node.eff s.program).ctorIdx)
+      exact ite_eq_left (rfl : (Node.eff q').ctorIdx = (Node.eff s.program).ctorIdx)
     refine ⟨_, Sketch.fillAt_of_replaceAt (s := { s with holes := s.holes ++ more }) hrep, ?_⟩
     show Checker.checkModule _ q' = _
     rw [checkModule_eq_check _ hnb]

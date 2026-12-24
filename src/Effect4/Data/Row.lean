@@ -93,7 +93,7 @@ private theorem mem_insertElems {α : Type u} [LT α] [DecidableEq α]
       · by_cases hEq : x = y
         · subst x
           simp [insertElems, hxy]
-        · simp only [insertElems, hxy, hEq, if_false, List.mem_cons, ih]
+        · simp only [insertElems, hxy, hEq, ite_false, List.mem_cons, ih]
           exact or_left_comm
 
 private theorem lt_of_not_lt_of_ne {α : Type u} [LE α] [LT α]
@@ -118,7 +118,7 @@ private theorem ascending_insertElems {α : Type u} [LE α] [LT α]
         (List.pairwise_cons.mp hxs).1
       have hTail : Ascending ys := (List.pairwise_cons.mp hxs).2
       by_cases hxy : x < y
-      · simp only [insertElems, hxy, if_pos]
+      · simp only [insertElems, hxy, ite_eq_left]
         apply List.Pairwise.cons
         · intro z hz
           rcases List.mem_cons.mp hz with rfl | hz
@@ -126,9 +126,9 @@ private theorem ascending_insertElems {α : Type u} [LE α] [LT α]
           · exact Std.lt_trans hxy (hHead z hz)
         · exact hxs
       · by_cases hEq : x = y
-        · rw [insertElems, if_neg hxy, if_pos hEq]
+        · rw [insertElems, ite_eq_right hxy, ite_eq_left hEq]
           exact hxs
-        · simp only [insertElems, hxy, hEq, if_false]
+        · simp only [insertElems, hxy, hEq, ite_false]
           apply List.Pairwise.cons
           · intro z hz
             rw [mem_insertElems] at hz

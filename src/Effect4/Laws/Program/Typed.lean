@@ -47,7 +47,7 @@ are retired, the ID kept.
 The cause/failed-exit error column is checked through the shared `causeAdmits` fold (DI-62):
 every typed failure has an image inhabiting `E`; defects and interruptions remain outside `E`.
 
-Two facts of this toolchain shape the spelling. Core v4.33.1 has no `List.Forall₂` and this
+Two facts of this toolchain shape the spelling. Core v4.36.0 has no `List.Forall₂` and this
 tree carries no Mathlib, so `Fits` is its own two-constructor inductive of that shape. And
 `Val.hasTy` recurses on the *type* — the exit, product, list and union arms all descend into
 the type, and the value is matched inside each arm — so it is structural in `Ty`; a closed
@@ -309,7 +309,7 @@ theorem hasTy_append (ty : Ty) (v : Val) (a added : List String)
 /-! ## Environments -/
 
 /-- A positional environment fits a typing environment: `List.Forall₂` of `hasTy` (plan §2.1,
-ENSURES 2), spelled as its own inductive of the same two constructors because core v4.33.1
+ENSURES 2), spelled as its own inductive of the same two constructors because core v4.36.0
 carries no `List.Forall₂` and this tree carries no Mathlib. -/
 inductive Fits : List Val → TyEnv → Prop
   | nil : Fits [] []
@@ -471,7 +471,7 @@ over it keeps its statement, and `Fits_iff_FitsIn_nil` is the bridge. Source: sc
 `FitsWith`/`FitsIn` (`git:9455bff50:docs/research/2026-09-09-scout-proof-statements.md` §5), reproved here. -/
 
 /-- A positional environment fits a typing environment at an arbitrary notion of membership.
-Core v4.33.1 carries no `List.Forall₂` and this tree carries no Mathlib, so this is its own
+Core v4.36.0 carries no `List.Forall₂` and this tree carries no Mathlib, so this is its own
 two-constructor inductive, exactly as `Fits` is. -/
 inductive FitsWith (holds : Val → Ty → Prop) : List Val → TyEnv → Prop
   | nil : FitsWith holds [] []
@@ -988,7 +988,7 @@ theorem sound (a : NativeAtom) : Sound a := by
     intro vs hall
     have hstr : ∀ v ∈ vs, ∃ s, v = Val.str s := fun v hv => Val.hasTy_string_inv (hall v hv)
     refine ⟨Val.list vs, ?_, ?_⟩
-    · rw [NativeAtom.eval, stringsAtom, if_pos]
+    · rw [NativeAtom.eval, stringsAtom, ite_eq_left]
       rw [List.all_eq_true]
       intro v hv
       obtain ⟨s, rfl⟩ := hstr v hv
@@ -1190,14 +1190,14 @@ theorem sound (a : NativeAtom) : Sound a := by
       obtain ⟨k', rfl⟩ := Val.hasTy_refOf_inv hy
       refine ⟨Val.bool (k.index = k'.index), ?_, rfl⟩
       show (if (2 : UInt8) = 2 then some (Val.bool (decide (k.index = k'.index))) else none) = _
-      exact if_pos rfl
+      exact ite_eq_left rfl
     · cases hty
       obtain ⟨x, y, rfl, hx, hy⟩ := hfit.pair_inv
       obtain ⟨k, rfl⟩ := Val.hasTy_deferredOf_inv hx
       obtain ⟨k', rfl⟩ := Val.hasTy_deferredOf_inv hy
       refine ⟨Val.bool (k.index = k'.index), ?_, rfl⟩
       show (if (3 : UInt8) = 3 then some (Val.bool (decide (k.index = k'.index))) else none) = _
-      exact if_pos rfl
+      exact ite_eq_left rfl
     · exact nomatch hty
 
 end NativeAtom
@@ -1299,9 +1299,9 @@ theorem zipNames_checked {values : List Val} {types : List Ty}
       · simp only [Record.zipNames, hes, Option.map_some]
       · intro name
         by_cases hn : n = name
-        · simp only [Field.firstOf, if_pos hn]
+        · simp only [Field.firstOf, ite_eq_left hn]
           exact hv
-        · simp only [Field.firstOf, if_neg hn]
+        · simp only [Field.firstOf, ite_eq_right hn]
           exact hrel name
 
 /-- An admitted construction returns a value accepted by its Boolean type check.
@@ -1366,7 +1366,7 @@ theorem build {fields : List (String × Bool × Ty)}
             simp only [hv] at hvalues
             exact has_subN hfield value hvalues
       refine ⟨Record.frame canonical, ?_, ?_⟩
-      · simp only [Record.build, hes, Option.bind_eq_bind, Option.bind_some, if_pos hchecks.2.1, canonical]
+      · simp only [Record.build, hes, Option.bind_eq_bind, Option.bind_some, ite_eq_left hchecks.2.1, canonical]
       · apply (has_normalize (.record fields) _).mpr
         apply (has_record (v := Record.frame canonical) rfl fields).mpr
         exact namedFit_of_sublist_lookup predicates canonical
@@ -1388,7 +1388,7 @@ theorem entries {v : Val} {fields : List (String × Bool × Ty)}
       Field.canonBy_names_nodup (key := Field.bytesKey) fields
   have hend := (namedFit_names_sublist _ es hnamed).nodup hnd
   refine ⟨es, ?_, hnamed⟩
-  simp only [Record.entries, hparts, Option.bind_eq_bind, Option.bind_some, readColumns_frame, if_pos hend]
+  simp only [Record.entries, hparts, Option.bind_eq_bind, Option.bind_some, readColumns_frame, ite_eq_left hend]
 
 /-- A declared field's actual lookup either returns its member or proves optional absence.
 The term evaluator consumes this bridge for both field-read modes. -/
@@ -1546,16 +1546,16 @@ theorem set {value replacement : Val}
         | some value => Has value q.2.2
       rw [Field.firstOf_canonBy Field.bytesKey_injective]
       by_cases hn : name = q.1
-      · simp only [Field.firstOf, if_pos hn, Option.some.injEq] at hqlookup
-        simp only [Field.firstOf, if_pos hn, ← hqlookup]
+      · simp only [Field.firstOf, ite_eq_left hn, Option.some.injEq] at hqlookup
+        simp only [Field.firstOf, ite_eq_left hn, ← hqlookup]
         exact hreplacement
-      · simp only [Field.firstOf, if_neg hn, firstOf_filter_other name q.1 hn] at hqlookup
+      · simp only [Field.firstOf, ite_eq_right hn, firstOf_filter_other name q.1 hn] at hqlookup
         have hfield : Field.firstOf q.1 (Ty.canon fields) = some q.2 := by
           rw [Field.firstOf_canonBy Field.bytesKey_injective]
           exact hqlookup
         obtain ⟨result, hlookup, hresult⟩ := lookup hfit hfield
         simp only [Record.lookup, hentries, Option.map_some, Option.some.injEq] at hlookup
-        simp only [Field.firstOf, if_neg hn, hlookup]
+        simp only [Field.firstOf, ite_eq_right hn, hlookup]
         exact hresult
 
 /-- The record-only overwrite rule returns the actual fitting value. -/

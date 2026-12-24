@@ -1,5 +1,7 @@
 module
 
+public import Effect4.Data.Equality
+
 /-!
 # The Queue's abstract transition model (decisions rows 219 to 222, 240 to 243 and 255)
 

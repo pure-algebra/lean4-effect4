@@ -269,10 +269,10 @@ private theorem popFrom_append (demand : Arm) (skip : Bool)
     | some answer =>
       cases skipped : (skip && (frame.ensure f).fst.interrupted) with
       | true =>
-        simp only [popFrom, answered, skipped, if_true]
+        simp only [popFrom, answered, skipped, ite_true]
         exact passOn_append demand skip frame _ _ rest below _ ih
       | false =>
-        simp only [popFrom, answered, skipped, Bool.false_eq_true, if_false]
+        simp only [popFrom, answered, skipped, Bool.false_eq_true, ite_false]
         rw [joinPop_of_answer _ _ _ (answerOf_ne_empty frame demand _ answer answered)]
         simp only [List.append_assoc]
 
@@ -339,11 +339,11 @@ theorem getCont_under_answered (f : FrameFiber ν σ β ε δ ι α)
   split at answered
   · rename_i deferred
     have same : ((f.under below).deferredInterrupt && !skip) = true := deferred
-    rw [if_pos same, if_pos deferred]
+    rw [ite_eq_left same, ite_eq_left deferred]
     rfl
   · rename_i popping
     have same : ¬ ((f.under below).deferredInterrupt && !skip) = true := popping
-    rw [if_neg same, if_neg popping]
+    rw [ite_eq_right same, ite_eq_right popping]
     exact popFrom_append_answered demand skip f.stack below _ cause answered
 
 /-- A `getCont` that no own frame answers goes on over the frames under the region, from the
@@ -372,7 +372,7 @@ theorem getCont_under_unanswered (f : FrameFiber ν σ β ε δ ι α)
   · cases unanswered
   · rename_i popping
     have same : ¬ ((f.under below).deferredInterrupt && !skip) = true := popping
-    rw [if_neg same, if_neg popping]
+    rw [ite_eq_right same, ite_eq_right popping]
     exact popFrom_append_unanswered demand skip f.stack below _ cause unanswered
 
 /-! ### The region's end -/
@@ -426,7 +426,7 @@ theorem getCont_unanswered_deferred (f : FrameFiber ν σ β ε δ ι α) (deman
   split at unanswered
   · cases unanswered
   · rename_i popping
-    rw [if_neg popping]
+    rw [ite_eq_right popping]
     exact popFrom_deferredInterrupt demand skip f.stack _
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
@@ -478,7 +478,7 @@ theorem getCont_regionEnd (f : FrameFiber ν σ β ε δ ι α) (below : List (P
       rw [calm]
       exact fun h => nomatch h
     unfold getCont
-    rw [if_neg quiet]
+    rw [ite_eq_right quiet]
     show popFrom demand skip ((f.getCont demand skip cause).fiber.stack ++ below)
       { (f.getCont demand skip cause).fiber.under below with
         stack := [], deferredInterrupt := false } _ = _

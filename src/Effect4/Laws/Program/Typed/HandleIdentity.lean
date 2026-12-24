@@ -45,7 +45,7 @@ theorem sameHandle_cells (k k' : RefKey) :
     decide_eq_decide.mpr
       ⟨fun h => by cases k; cases k'; exact congrArg RefKey.mk h, fun h => congrArg RefKey.index h⟩
   show (if (2 : UInt8) = 2 then some (Val.bool (decide (k.index = k'.index))) else none) = _
-  rw [if_pos rfl, hdec]
+  rw [ite_eq_left rfl, hdec]
 
 /-- On two Deferred cells the test decides the equality of the two keys. -/
 theorem sameHandle_promises (k k' : DeferredKey) :
@@ -56,7 +56,7 @@ theorem sameHandle_promises (k k' : DeferredKey) :
       ⟨fun h => by cases k; cases k'; exact congrArg DeferredKey.mk h,
         fun h => congrArg DeferredKey.index h⟩
   show (if (3 : UInt8) = 3 then some (Val.bool (decide (k.index = k'.index))) else none) = _
-  rw [if_pos rfl, hdec]
+  rw [ite_eq_left rfl, hdec]
 
 /-- **Total on two members of `refOf`**, at any two payload types: the test answers, and its
 answer decides the equality of the two keys. -/
@@ -81,7 +81,7 @@ theorem sameHandle_total_deferred {w : World} {a b : Val} {A E B F : Ty}
 theorem sameHandle_refl (kind : UInt8) (index : Nat) :
     NativeAtom.eval .sameHandle [.handle kind index, .handle kind index] =
       some (Val.bool true) := by
-  rw [sameHandle_eval, if_pos rfl, decide_eq_true rfl]
+  rw [sameHandle_eval, ite_eq_left rfl, decide_eq_true rfl]
 
 /-- **Symmetric**: the answer, a refusal of two kinds included, does not read the order. -/
 theorem sameHandle_symm (kind kind' : UInt8) (index index' : Nat) :
@@ -89,9 +89,9 @@ theorem sameHandle_symm (kind kind' : UInt8) (index index' : Nat) :
       NativeAtom.eval .sameHandle [.handle kind' index', .handle kind index] := by
   rw [sameHandle_eval, sameHandle_eval]
   by_cases hkind : kind = kind'
-  · rw [if_pos hkind, if_pos hkind.symm,
+  · rw [ite_eq_left hkind, ite_eq_left hkind.symm,
       (decide_eq_decide.mpr ⟨Eq.symm, Eq.symm⟩ : decide (index = index') = decide (index' = index))]
-  · rw [if_neg hkind, if_neg (fun h => hkind h.symm)]
+  · rw [ite_eq_right hkind, ite_eq_right (fun h => hkind h.symm)]
 
 /-- **The allocation supplies a fresh cell**: at typed cell columns, the cell that `refMake`
 answers is undeclared before the step. The key comes from the allocation itself, not from the

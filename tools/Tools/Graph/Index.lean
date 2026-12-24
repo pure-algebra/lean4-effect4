@@ -84,8 +84,8 @@ theorem bucket_push {E : Type} (k j : Nat) (e : E) (index : Index E) :
     cases k with
     | zero =>
       cases j with
-      | zero => simp only [push, bucket, values, if_true]
-      | succ m => simp only [push, bucket, values, left, right, Nat.zero_ne_add_one, if_false]
+      | zero => simp only [push, bucket, values, ite_true]
+      | succ m => simp only [push, bucket, values, left, right, Nat.zero_ne_add_one, ite_false]
     | succ n =>
       cases j with
       | zero =>
@@ -94,17 +94,17 @@ theorem bucket_push {E : Type} (k j : Nat) (e : E) (index : Index E) :
       | succ m =>
         by_cases hn : n % 2 = 0
         · by_cases hm : m % 2 = 0
-          · simp only [push, bucket, hn, hm, if_true, left]
+          · simp only [push, bucket, hn, hm, ite_true, left]
             rw [ih (n / 2) (by omega)]
             have same : n / 2 = m / 2 ↔ n = m :=
               ⟨(fun half => by omega), (fun equal => congrArg (· / 2) equal)⟩
             simp only [same, Nat.succ.injEq]
           · have different : n + 1 ≠ m + 1 := by omega
-            simp only [push, bucket, hn, hm, if_true, if_false, right, different]
+            simp only [push, bucket, hn, hm, ite_true, ite_false, right, different]
         · by_cases hm : m % 2 = 0
           · have different : n + 1 ≠ m + 1 := by omega
-            simp only [push, bucket, hn, hm, if_true, if_false, left, different]
-          · simp only [push, bucket, hn, hm, if_false, right]
+            simp only [push, bucket, hn, hm, ite_true, ite_false, left, different]
+          · simp only [push, bucket, hn, hm, ite_false, right]
             rw [ih (n / 2) (by omega)]
             have same : n / 2 = m / 2 ↔ n = m :=
               ⟨(fun half => by omega), (fun equal => congrArg (· / 2) equal)⟩

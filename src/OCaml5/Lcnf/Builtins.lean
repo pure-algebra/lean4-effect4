@@ -532,10 +532,8 @@ def builtins : List Builtin := [
     "`UInt8.ofNat` is `n % 256`: the low eight bits of the natural (`Z.logand`), as the `int` they fit.",
   row `UInt8.ofNatLT (.extern "lean_uint8_of_nat" (some (.uintOfNat 8))) (.library "Z.to_int") .exact "" none []
     "the argument is below 256, so it fits `int`.",
-  row `UInt8.ofNatTruncate .body u8Clamp .exact "" none ["u8-clamp"]
+  row `UInt8.ofNatClamp .body u8Clamp .exact "" none ["u8-clamp"]
     "Clamps at 255, matching Lean; the 256 counterexample is a permanent control.",
-  row `UInt8.ofNatClamp .body u8Clamp .exact "" none []
-    "The current spelling of the same clamping operation.",
   row `UInt8.toNat (.extern "lean_uint8_to_nat" (some .identity)) (.library "Z.of_int") .exact "" none []
     "the byte as a natural.",
   row `UInt8.toUInt64 (.extern "lean_uint8_to_uint64" (some .identity)) (.library "Z.of_int") .exact "" none []
@@ -597,7 +595,7 @@ def builtins : List Builtin := [
   row `String.length (.extern "lean_string_length" (some .strLength)) (countOf "Lcnf_string.utf8_length" "s")
     .exact "" none ["utf8-length"]
     "Counts the scalar values of a valid UTF-8 string (`Lcnf_string.utf8_length`), as a natural.",
-  row `String.toUTF8 (.extern "lean_string_to_utf8" (some .strToUTF8)) (.library "Lcnf_string.utf8_bytes") .exact "" none ["utf8-literal-bytes"]
+  row `String.toUTF8 .body (.library "Lcnf_string.utf8_bytes") .exact "" none ["utf8-literal-bytes"]
     "Emitted helper returns the actual encoded bytes, including non-ASCII keys.",
   row `ByteArray.data (.extern "lean_byte_array_data" (some .identity)) same .exact "" none []
     "a byte array and its data array are one `int Lcnf_array.t`.",
@@ -936,7 +934,7 @@ def problems : List String := problemsOf builtins support targetLibrary
 -- No reserved name is another's: an eta binder is not a name a call site must reach.
 #guard etaBinders.all fun b => !protectedNames.contains b && !(targetLibrary.map (·.name)).contains b
 #guard maxArity == 3
-#guard builtins.length == 117
+#guard builtins.length == 116
 -- The runtime library's modules that the table names: the five of `ocaml/lcnf`. Sorted, they are
 -- also in dependency order (`Lcnf_string` reads `Lcnf_array`, `Lcnf_nat` reads `Lcnf_crossing`),
 -- which a program that carries them in one file needs.
@@ -958,7 +956,7 @@ def problems : List String := problemsOf builtins support targetLibrary
 -- row but eleven (`Int`'s five, which `Store.Image.int` and a negative literal need; three the
 -- session's closure needs; `String.ofByteArray`, the inverse of the bytes it has no primitive
 -- for; `USize.add`; `panicCore`), and the target evaluator scans with two functions.
-#guard sourcePrims.length == 61
+#guard sourcePrims.length == 60
 #guard (builtins.filter fun b => b.runtime matches .extern _ none).map (·.lean) ==
   [`Int.ofNat, `Int.negSucc, `Int.decLt, `Int.natAbs, `Int.neg, `String.ofList, `String.ofByteArray,
     `USize.repr, `System.Platform.getNumBits, `USize.add, `panicCore]
@@ -1039,7 +1037,7 @@ private def refusingAt (c : Crossing) : List Name :=
 #guard refusingAt .index ==
   [`USize.ofBitVec, `USize.ofNat, `USize.ofNatLT, `USize.sub, `USize.add, `Array.replicate]
 #guard refusingAt .panic == [`panic, `panicCore]
-#guard (builtins.filter (·.fidelity == .exact)).length == 106
+#guard (builtins.filter (·.fidelity == .exact)).length == 105
 -- no row names the clock or the profile's arithmetic: both are translated from their bodies
 #guard builtins.all fun b => !(`Effect4.ClockMillis).isPrefixOf b.lean && b.lean != `Effect4.Program.Profile.grow
 
@@ -1080,7 +1078,7 @@ private def spelled (name : Name) (args : List Ml.Expr) : String :=
 -- which forms may take an expression in a parameter's place
 #guard (builtin? `Nat.sub).any (·.form.strict)
 #guard (builtin? `List.all).any (·.form.strict)
-#guard (builtin? `UInt8.ofNatTruncate).any (!·.form.strict)  -- `a` twice
+#guard (builtin? `UInt8.ofNatClamp).any (!·.form.strict)  -- `a` twice
 #guard (builtin? `Option.getD).any (·.form.strict)    -- each argument once, always
 #guard (builtin? `Bool.and).any (!·.form.strict)      -- the right operand is lazy
 #guard (builtin? `Array.mkEmpty).any (!·.form.strict)  -- the capacity is a hint, never read

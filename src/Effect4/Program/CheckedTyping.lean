@@ -55,7 +55,7 @@ theorem programRefusal_none_iff {Op : Type} (sig : Signature Op) (program : Eff 
   unfold programRefusal typeOfProgram
   cases h : program.firstRefFault with
   | none =>
-    rw [if_pos ((Eff.firstRefFault_eq_none program).mp h)]
+    rw [ite_eq_left ((Eff.firstRefFault_eq_none program).mp h)]
     show Checker.refusal _ = none ↔ Option.isSome (Except.toOption _) = true
     cases Checker.checkModule sig program.expandRefs with
     | ok _ => exact ⟨fun _ => rfl, fun _ => rfl⟩

@@ -101,7 +101,7 @@ theorem requestOf_Mcall_call (j : Nat) (v : Val) (w : List Nat) (K : List NCode)
   have hp : (callParkedAt (fiberOf (Prim.async (EffName.external (.external j) v w) false none) K i)
       n t ctx).parked = Parked.withGuard t := rfl
   unfold guard
-  rw [if_pos hp]
+  rw [ite_eq_left hp]
   rfl
 
 /-- **The machine with its root parked on a host call awaits that call alone**: the run's one
@@ -195,7 +195,7 @@ theorem rows_loop_frontier_host : H9FrontierLoopedRows := by
       rcases Nat.lt_or_ge j s.built.table.length with hj | hj
       · rw [hostAnswer_call host hj v w st']
         exact hno hj
-      · exact dif_neg (Nat.not_lt.mpr hj)
+      · exact dite_eq_right (Nat.not_lt.mpr hj)
     obtain ⟨lower, hlow⟩ := localWaitC_to_rowsB host s.built.program hfrag s.budget.compileFuel st st'
       hL hc hstop rfl
     refine ⟨lower, fun k hk => ?_⟩

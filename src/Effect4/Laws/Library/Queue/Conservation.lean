@@ -50,7 +50,7 @@ theorem take_jobs {s : State} (h : FirstProfile s) (id : Nat) :
       rfl
   | false =>
     refine .inr ?_
-    rw [take_eq h id, hc, if_neg Bool.false_ne_true]
+    rw [take_eq h id, hc, ite_eq_right Bool.false_ne_true]
     split
     · exact ⟨rfl, rfl⟩
     · exact ⟨rfl, rfl⟩

@@ -528,7 +528,7 @@ theorem unit_le_genAnswer (g : GenTy) (hc : g.completes = true) :
   unfold GenTy.genAnswer
   split
   · exact Ty.subN_refl _
-  · rw [hc, if_pos rfl]
+  · rw [hc, ite_eq_left rfl]
     exact Ty.subN_join_right _ .unit
 
 theorem answer_le_genAnswer (g : GenTy) : AnsBelow g.answer g.genAnswer := by

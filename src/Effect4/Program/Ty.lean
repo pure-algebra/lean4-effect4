@@ -840,8 +840,8 @@ theorem ite_leafRule_false {a b : Ty} {r : Bool} (h : leafRule a b = false) :
 theorem sub_of_leafRule {a b : Ty} (h : leafRule a b = true) : sub a b = true := by
   unfold sub
   by_cases hab : a = b
-  · rw [if_pos hab]
-  · rw [if_neg hab, if_pos h]
+  · rw [ite_eq_left hab]
+  · rw [ite_eq_right hab, ite_eq_left h]
 
 /-! ## Row templates (decisions rows 42 and 303)
 
@@ -1397,7 +1397,7 @@ def Canonical (t : Ty) : Prop := normalize t = t
 
 theorem sub_refl (t : Ty) : sub t t = true := by
   unfold sub
-  rw [if_pos rfl]
+  rw [ite_eq_left rfl]
 
 theorem sub_union_right (a b1 b2 : Ty) (ha : isMember a = true) :
     sub a (.union b1 b2) = (sub a b1 || sub a b2) := by
@@ -1405,7 +1405,7 @@ theorem sub_union_right (a b1 b2 : Ty) (ha : isMember a = true) :
     rintro rfl
     exact Bool.noConfusion ha
   conv => lhs; unfold sub
-  rw [if_neg hne, ite_leafRule_false (leafRule_of_right_none a (.union b1 b2) rfl)]
+  rw [ite_eq_right hne, ite_leafRule_false (leafRule_of_right_none a (.union b1 b2) rfl)]
   cases a
   case never => exact Bool.noConfusion ha
   case union => exact Bool.noConfusion ha
@@ -1414,7 +1414,7 @@ theorem sub_union_right (a b1 b2 : Ty) (ha : isMember a = true) :
 theorem sub_union_left (a1 a2 b : Ty) (hne : union a1 a2 ≠ b) :
     sub (union a1 a2) b = (sub a1 b && sub a2 b) := by
   conv => lhs; unfold sub
-  rw [if_neg hne, ite_leafRule_false (leafRule_of_left_none (.union a1 a2) b rfl)]
+  rw [ite_eq_right hne, ite_leafRule_false (leafRule_of_left_none (.union a1 a2) b rfl)]
 
 /-- The top (decisions row 46): every type is below `unknown`, a union memberwise. -/
 theorem sub_unknown (t : Ty) : sub t unknown = true := by
@@ -1425,7 +1425,7 @@ theorem sub_unknown (t : Ty) : sub t unknown = true := by
   | unknown => exact sub_refl _
   | _ =>
     unfold sub
-    rw [if_neg (fun h => Ty.noConfusion h), ite_leafRule_false (leafRule_of_right_none _ .unknown rfl)]
+    rw [ite_eq_right (fun h => Ty.noConfusion h), ite_leafRule_false (leafRule_of_right_none _ .unknown rfl)]
 
 /-- A literal is below `string`: the leaf table's first edge. -/
 theorem sub_lit_string (s : String) :

@@ -184,10 +184,10 @@ theorem takerK_renewed (tb : Table) (injective : tb.Injective) (id : Nat)
     ((if t.id = id then hint else tb.hint t.id), (tb.handle t.id, ()))
   by_cases same : t.id = id
   · have yes : decide (t.id = id) = true := decide_eq_true same
-    rw [yes, if_pos rfl, if_pos same, same]
-  · rw [if_neg same]
+    rw [yes, ite_eq_left rfl, ite_eq_left same, same]
+  · rw [ite_eq_right same]
     have no : decide (t.id = id) = false := decide_eq_false same
-    rw [no, if_neg (by decide)]
+    rw [no, ite_eq_right (by decide)]
 
 /-- Hint renewal maps to the independent model's renewed table. -/
 theorem renewHint_value {Γ : List Ty} (tb : Table) (injective : tb.Injective)
@@ -315,11 +315,11 @@ theorem withdrawTake_value (tb : Table) (injective : tb.Injective) (msg : Nat �
       (removed.eval Leaves.deferredKeys (withdrawInputs tb msg s id), ()))))) = _
   rw [hr, List.length_map]
   by_cases empty : s.messages.length = 0
-  · rw [if_pos empty]
+  · rw [ite_eq_left empty]
     have yes : (s.messages.length == 0) = true := by exact beq_iff_eq.mpr empty
     rw [yes]
     rfl
-  · rw [if_neg empty]
+  · rw [ite_eq_right empty]
     have no : (s.messages.length == 0) = false := beq_eq_false_iff_ne.mpr empty
     rw [no]
     exact congrArg (fun first => (first, cellK tb msg (removeTaker s id))) List.map_take.symm
@@ -339,11 +339,11 @@ theorem withdrawOffer_value (tb : Table) (injective : tb.Injective) (msg : Nat �
       (removed.eval Leaves.deferredKeys (withdrawInputs tb msg s id), (s.takers.map (takerK tb), ()))))) = _
   rw [hr, List.length_map]
   by_cases empty : s.messages.length = 0
-  · rw [if_pos empty]
+  · rw [ite_eq_left empty]
     have yes : (s.messages.length == 0) = true := beq_iff_eq.mpr empty
     rw [yes]
     rfl
-  · rw [if_neg empty]
+  · rw [ite_eq_right empty]
     have no : (s.messages.length == 0) = false := beq_eq_false_iff_ne.mpr empty
     rw [no]
     exact congrArg (fun first => (first, cellK tb msg {s with offers := s.offers.filter (fun o => o.id != id)})) List.map_take.symm
@@ -428,9 +428,9 @@ theorem take_value (tb : Table) (injective : tb.Injective) (msg : Nat → Val) (
     refine (congrArg (fun n : Nat => if decide (n = 0) then [] else (remaining.map (takerK tb)).take 1)
       (List.length_map (f := msg) (as := newMessages))).trans ?_
     by_cases empty : newMessages.length = 0
-    · rw [decide_eq_true empty, if_pos rfl, if_pos empty]
+    · rw [decide_eq_true empty, ite_eq_left rfl, ite_eq_left empty]
       rfl
-    · rw [decide_eq_false empty, if_neg (by decide), if_neg empty]
+    · rw [decide_eq_false empty, ite_eq_right (by decide), ite_eq_right empty]
       exact List.map_take.symm
   let enrolled : Bool := (Data.enrolled ts request).eval Leaves.deferredKeys vs
   have henrolledValue : enrolled = s.takers.any (fun t => decide (t.id = id)) := henrolled
@@ -630,12 +630,12 @@ theorem poll_encoded (A : Ty) (tb : Table) (msg : Nat → Val) (s : State)
   apply (poll_reads A tb msg s depth readsCell).to
   rw [poll_value]
   by_cases accepted : (!decide (s.messages.length = 0) && decide (s.takers.length = 0)) = true
-  · rw [if_pos accepted, if_pos accepted]
+  · rw [ite_eq_left accepted, ite_eq_left accepted]
     change Val.tuple [Val.tuple [(imageAt Leaves.deferredKeys (.option P)).toVal ((s.messages.map msg).head?),
       (imageAt Leaves.deferredKeys (.list (offerTy P))).toVal ((s.offers.take (Nat.min (s.capacity.getD 0 - (s.messages.drop 1).length) s.offers.length)).map (offerK tb msg))],
       (imageAt Leaves.deferredKeys (cellTy P)).toVal (cellK tb msg {s with messages := s.messages.drop 1 ++ (s.offers.take (Nat.min (s.capacity.getD 0 - (s.messages.drop 1).length) s.offers.length)).flatMap (·.rest), offers := s.offers.drop (Nat.min (s.capacity.getD 0 - (s.messages.drop 1).length) s.offers.length)})] = _
     rw [headK_image, offersK_image, cellK_image]
-  · rw [if_neg accepted, if_neg accepted]
+  · rw [ite_eq_right accepted, ite_eq_right accepted]
     change Val.tuple [Val.tuple [Store.Val.none, Val.list []], (imageAt Leaves.deferredKeys (cellTy P)).toVal (cellK tb msg s)] = _
     rw [cellK_image]
 
@@ -674,13 +674,13 @@ theorem take_encoded (A : Ty) (tb : Table) (injective : tb.Injective) (msg : Nat
   by_cases accepted : (!decide (s.messages.length = 0) &&
     ((s.takers.take 1).any (fun t => decide (t.id = id)) ||
       (!s.takers.any (fun t => decide (t.id = id)) && decide (s.takers.length = 0)))) = true
-  · rw [if_pos accepted, if_pos accepted]
+  · rw [ite_eq_left accepted, ite_eq_left accepted]
     change Val.tuple [Val.tuple [(imageAt Leaves.deferredKeys (.option P)).toVal ((s.messages.map msg).head?),
       (imageAt Leaves.deferredKeys (.list (offerTy P))).toVal (entering.map (offerK tb msg)),
       (imageAt Leaves.deferredKeys (.list takerTy)).toVal ((if newMessages.length = 0 then [] else remaining.take 1).map (takerK tb))],
       (imageAt Leaves.deferredKeys (cellTy P)).toVal (cellK tb msg {s with messages := newMessages, offers := s.offers.drop (Nat.min r s.offers.length), takers := remaining})] = _
     rw [headK_image, offersK_image, takersK_image, cellK_image]
-  · rw [if_neg accepted, if_neg accepted]
+  · rw [ite_eq_right accepted, ite_eq_right accepted]
     change Val.tuple [Val.tuple [Store.Val.none, Val.list [], Val.list []],
       cellOf (.nat (s.capacity.getD 0))
         ((imageAt Leaves.deferredKeys (.list P)).toVal (s.messages.map msg))
@@ -697,11 +697,11 @@ theorem take_encoded (A : Ty) (tb : Table) (injective : tb.Injective) (msg : Nat
       cellOf (.nat (s.capacity.getD 0)) (.list (s.messages.map msg)) (.list (s.offers.map (offerVal tb msg)))
         (encode (if s.takers.any (fun t => decide (t.id = id)) then renewed else appended))] = _
     by_cases enrolled : s.takers.any (fun t => decide (t.id = id)) = true
-    · rw [if_pos enrolled, if_pos enrolled]
+    · rw [ite_eq_left enrolled, ite_eq_left enrolled]
       exact congrArg (fun value => Val.tuple [Val.tuple [Store.Val.none, Val.list [], Val.list []],
         cellOf (.nat (s.capacity.getD 0)) (.list (s.messages.map msg)) (.list (s.offers.map (offerVal tb msg))) value])
         (takersK_image (tb.renew id hint) s.takers)
-    · rw [if_neg enrolled, if_neg enrolled]
+    · rw [ite_eq_right enrolled, ite_eq_right enrolled]
       exact congrArg (fun value => Val.tuple [Val.tuple [Store.Val.none, Val.list [], Val.list []],
         cellOf (.nat (s.capacity.getD 0)) (.list (s.messages.map msg)) (.list (s.offers.map (offerVal tb msg))) value])
         (snocTakerK_image tb s.takers id hint)

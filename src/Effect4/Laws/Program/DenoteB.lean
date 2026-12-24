@@ -321,7 +321,7 @@ theorem denoteB_straight (k : Nat) :
   | .awaitFiber _ _, env, h | .withFiber _, env, h | .scoped _, env, h
   | .acquireRelease _ _, env, h | .provideLayer _ _ _, env, h | .service _, env, h
   | .provideService _ _ _, env, h | .provideContext _ _, env, h | .catchIf _ _ _, env, h | .restore _ _, env, h => by
-    rw [denoteB_leaf k _ env rfl, leafB, if_pos h]
+    rw [denoteB_leaf k _ env rfl, leafB, ite_eq_left h]
 
 /-- Monotonicity of a loop in the budget, given that a larger budget changes no finished round:
 a finished answer of `iter f k` is the same answer of `iter g (k + 1)`, stores included. -/

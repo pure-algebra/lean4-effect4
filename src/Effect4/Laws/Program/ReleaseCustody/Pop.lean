@@ -47,28 +47,28 @@ theorem value_cap (q : List Nat) (active : NCode) (frames : List NCode) (fiber :
       cases hi : fiber.interruptible <;> cases flag <;>
         simp only [FrameFiber.popFrom, Prim.ensure, hi, Bool.false_and,
           Bool.not_true, Bool.not_false, Bool.and_false, Bool.and_true, Bool.false_eq_true,
-          if_false, if_true]
+          ite_false, ite_true]
       all_goals simp only [Prim.answerOf, Prim.hasArm, Prim.arms, List.contains_cons,
-        aa, ae, List.contains_nil, Bool.or_false, Bool.true_or, if_true,
+        aa, ae, List.contains_nil, Bool.or_false, Bool.true_or, ite_true,
         valueCredits, valueAnswer, empty,
         List.cons_append, List.nil_append, stackCap, futureCredits, Nat.zero_add]
       all_goals exact Nat.le_refl _
     case setInterruptible flag =>
       cases hc : fiber.interruptedCause <;> cases flag <;>
-        simp only [FrameFiber.popFrom, Prim.ensure, hc, Bool.false_eq_true, if_false, if_true]
+        simp only [FrameFiber.popFrom, Prim.ensure, hc, Bool.false_eq_true, ite_false, ite_true]
       all_goals simp only [Prim.answerOf, Prim.hasArm, Prim.arms, List.contains_cons,
-        aAll, List.contains_nil, Bool.or_false, Bool.false_eq_true, if_false, Bool.false_and,
+        aAll, List.contains_nil, Bool.or_false, Bool.false_eq_true, ite_false, Bool.false_and,
         FrameFiber.passOn, FrameFiber.joinPushed, FrameFiber.passPushed, empty,
         valueCredits, valueAnswer, currentCredits, stackCap, futureCredits, Nat.zero_add, List.nil_append]
       case some.true cause => exact stack_credits_bounded q (.failure cause) rest
       all_goals apply recursive; rfl
     case asyncFinalizer name =>
       cases hi : fiber.interruptible <;> cases hc : fiber.interruptedCause <;>
-        simp only [FrameFiber.popFrom, Prim.ensure, hi, hc, Bool.false_eq_true, if_false, if_true]
+        simp only [FrameFiber.popFrom, Prim.ensure, hi, hc, Bool.false_eq_true, ite_false, ite_true]
       all_goals simp only [Prim.answerOf, Prim.hasArm, Prim.arms, List.contains_cons,
-        ae, aAll, List.contains_nil, Bool.or_false, Bool.false_eq_true, if_false,
+        ae, aAll, List.contains_nil, Bool.or_false, Bool.false_eq_true, ite_false,
         Bool.false_and, FrameFiber.passOn, FrameFiber.joinPushed, FrameFiber.passPushed,
-        Prim.ensure, if_true, empty, valueCredits, valueAnswer, currentCredits, stackCap, futureCredits,
+        Prim.ensure, ite_true, empty, valueCredits, valueAnswer, currentCredits, stackCap, futureCredits,
         Nat.zero_add, List.nil_append]
       case true.some cause => exact stack_credits_bounded q (.failure cause) rest
       case false.none => exact ih fiber empty
@@ -76,7 +76,7 @@ theorem value_cap (q : List Nat) (active : NCode) (frames : List NCode) (fiber :
       all_goals apply recursive; rfl
     all_goals simp (config := { failIfUnchanged := false }) only [FrameFiber.popFrom,
       Prim.ensure, Prim.answerOf, Prim.hasArm, Prim.arms, List.contains_cons, List.contains_nil,
-      Bool.false_and, Bool.false_eq_true, if_false, aa, ae, Bool.or_false, if_true,
+      Bool.false_and, Bool.false_eq_true, ite_false, aa, ae, Bool.or_false, ite_true,
       FrameFiber.passOn, FrameFiber.joinPushed, FrameFiber.passPushed, empty,
       List.nil_append, valueCredits, valueAnswer, stackCap, futureCredits, Nat.zero_add]
     case success => exact ih fiber empty
@@ -121,8 +121,8 @@ theorem getCont_value (q : List Nat) (active : NCode) (fiber : Frame) :
         case afterScopeAdd a fin =>
           have aa : (Arm.contA == Arm.contA) = true := rfl
           simp only [FrameFiber.popFrom, Prim.ensure, Prim.answerOf, Prim.hasArm, Prim.arms,
-            List.contains_cons, List.contains_nil, aa, Bool.or_false, if_true, Bool.false_and,
-            Bool.false_eq_true, if_false, List.nil_append, valueCredits]
+            List.contains_cons, List.contains_nil, aa, Bool.or_false, ite_true, Bool.false_and,
+            Bool.false_eq_true, ite_false, List.nil_append, valueCredits]
           exact Nat.le_refl _
         all_goals exact bound
       all_goals exact bound

@@ -77,7 +77,7 @@ theorem prevOfVal_prevToVal (p : Option (Ref (Annotation τ))) : prevOfVal (prev
   | some r =>
     show (if Kind.annotation.byte = Kind.annotation.byte then
       (Digest.ofBytes? r.digest.bytes).map (fun dg => some (Ref.mk dg)) else none) = some (some r)
-    rw [if_pos rfl, Digest.ofBytes?_bytes, Option.map_some]
+    rw [ite_eq_left rfl, Digest.ofBytes?_bytes, Option.map_some]
 
 theorem prevOfVal_exact {v : Val} {p : Option (Ref (Annotation τ))} (h : prevOfVal v = some p) :
     v = prevToVal p := by

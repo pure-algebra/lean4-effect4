@@ -79,8 +79,8 @@ theorem uninterruptible_stack (self : FrameFiber ν σ β ε δ ι α) :
       if self.interruptible = true then Prim.setInterruptible true :: self.stack
       else self.stack := by
   cases h : self.interruptible with
-  | false => rw [uninterruptible_already_masked self h, if_neg Bool.false_ne_true]
-  | true => rw [uninterruptible_masks self h, if_pos rfl]
+  | false => rw [uninterruptible_already_masked self h, ite_eq_right Bool.false_ne_true]
+  | true => rw [uninterruptible_masks self h, ite_eq_left rfl]
 
 /-- After the `interruptible` region's entry the flag is true, whatever it was. -/
 @[semantics "scope-lifetime-finalization"]
@@ -100,8 +100,8 @@ theorem interruptibleRegion_stack (self : FrameFiber ν σ β ε δ ι α) :
   cases h : self.interruptible with
   | false =>
     rw [interruptibleRegion_masked self h, setFiberInterruptible_pushes,
-      if_neg Bool.false_ne_true]
-  | true => rw [interruptibleRegion_already self h, if_pos rfl]
+      ite_eq_right Bool.false_ne_true]
+  | true => rw [interruptibleRegion_already self h, ite_eq_left rfl]
 
 /-- A masked fiber that becomes interruptible with a cause pending fails at once, before the
 region's body, with that cause. -/
@@ -318,7 +318,7 @@ theorem saved_mask_image_membership : SavedMaskImage where
   column := fun pos => by
     show (if internalHandleTargets.contains Ty.maskRestoreTarget then some pos else none) =
       some pos
-    rw [if_pos (by decide)]
+    rw [ite_eq_left (by decide)]
   carrier := by decide
   handleFree := Value.maskImage_handleFree
   live := fun _ _ h => handle_fits_live h

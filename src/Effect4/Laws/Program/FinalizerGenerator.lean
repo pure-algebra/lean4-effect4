@@ -61,7 +61,7 @@ theorem remaining_start (q base : List Nat) : remaining q base [] = below q base
   | false => simp only [Bool.false_eq_true, false_and, ↓reduceIte]
   | true =>
     have ordered := prefix_order base q prefixed
-    rw [if_pos ⟨rfl, ordered⟩, if_pos rfl]
+    rw [ite_eq_left ⟨rfl, ordered⟩, ite_eq_left rfl]
 
 /-- Advancing a counter cannot create a later selected opportunity. -/
 theorem remaining_mono (q base pc next : List Nat) (advance : pc ≤ next) :
@@ -70,7 +70,7 @@ theorem remaining_mono (q base pc next : List Nat) (advance : pc ≤ next) :
   split
   · rename_i held
     have ordered : base ++ pc ≤ q := order_trans _ _ _ (append_order base pc next advance) held.2
-    rw [if_pos ⟨held.1, ordered⟩]
+    rw [ite_eq_left ⟨held.1, ordered⟩]
     exact Nat.le_refl 1
   · exact Nat.zero_le _
 
@@ -105,7 +105,7 @@ theorem yield_split (q base pc : List Nat) :
         (List.isPrefixOf_iff_prefix.mp selected))
     have currentOrder := prefix_order (base ++ pc) q currentPrefix
     simp only [below, selected, ↓reduceIte, remaining]
-    rw [if_neg (fun held => held.2 before), if_pos ⟨basePrefix, currentOrder⟩]
+    rw [ite_eq_right (fun held => held.2 before), ite_eq_left ⟨basePrefix, currentOrder⟩]
     exact Nat.le_refl 1
 
 /-- A source subtree forms an interval in the constructive path order.
@@ -146,7 +146,7 @@ theorem excluded_return (q base current next : List Nat)
       unfold below at excluded
       rw [prefixed] at excluded
       cases excluded
-    rw [if_pos ⟨held.1, ordered⟩]
+    rw [ite_eq_left ⟨held.1, ordered⟩]
     exact Nat.le_refl 1
   · exact Nat.zero_le _
 

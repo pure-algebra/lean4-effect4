@@ -109,7 +109,7 @@ theorem readText_firstItem {bs rest : List Nat} {c : Nat} {ctx : TextCtx}
     rw [h] at heq
     cases heq
     dsimp only
-    rw [if_neg hc]
+    rw [ite_eq_right hc]
     split
     · next m'' r'' hv' => rw [hv']
     · next e hv' => rw [hv']
@@ -155,7 +155,7 @@ theorem readText_firstKey_key {bs rest r : List Nat} {ctx : TextCtx} {k : String
     rw [h] at heq
     cases heq
     dsimp only
-    rw [if_neg (by decide), if_pos rfl]
+    rw [ite_eq_right (by decide), ite_eq_left rfl]
     split
     · next k' r' hk' =>
       rw [hk] at hk'
@@ -179,7 +179,7 @@ theorem readText_key {bs rest r : List Nat} {entries : List (String × NatJson)}
     rw [h] at heq
     cases heq
     dsimp only
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     split
     · next k' r' hk' =>
       rw [hk] at hk'
@@ -271,11 +271,11 @@ theorem hexValue_hexDigit {d : Nat} (hd : d < 16) : hexValue (hexDigit d) = some
   unfold hexValue hexDigit
   split
   · rename_i h10
-    rw [if_pos ⟨by omega, by omega⟩]
+    rw [ite_eq_left ⟨by omega, by omega⟩]
     congr 1
     omega
   · rename_i h10
-    rw [if_neg (by omega), if_pos ⟨by omega, by omega⟩]
+    rw [ite_eq_right (by omega), ite_eq_left ⟨by omega, by omega⟩]
     congr 1
     omega
 
@@ -331,11 +331,11 @@ theorem stringBytes_escapeByte {c : Nat} (more acc : List Nat) :
                     omega
                   have hutf : utf8Of c = [c] := by
                     unfold utf8Of
-                    rw [if_pos (by omega)]
+                    rw [ite_eq_left (by omega)]
                   simp only [List.cons_append, List.nil_append]
                   rw [stringBytes.eq_def]
                   simp only [↓reduceIte, Nat.reduceEqDiff, hhex]
-                  rw [if_neg (by omega), if_neg (by omega), hutf, List.reverse_singleton,
+                  rw [ite_eq_right (by omega), ite_eq_right (by omega), hutf, List.reverse_singleton,
                     List.singleton_append]
                 · next h34 h92 h10 h13 h9 h8 h12 h32 =>
                   rw [List.singleton_append, stringBytes.eq_def]
@@ -509,7 +509,7 @@ theorem spanDigits_delimited {rest : List Nat} (hr : delimited rest = true) :
   | nil => rfl
   | cons c tl =>
     unfold delimited at hr
-    rw [spanDigits, if_neg]
+    rw [spanDigits, ite_eq_right]
     unfold isDigit
     simp only [Bool.or_eq_true, beq_iff_eq] at hr
     simp only [Bool.and_eq_true, decide_eq_true_eq]
@@ -525,7 +525,7 @@ theorem exponentPart_delimited {rest : List Nat} (hr : delimited rest = true) :
     simp only [Bool.or_eq_true, beq_iff_eq] at hr
     rw [exponentPart.eq_def]
     dsimp only
-    rw [if_neg (by omega)]
+    rw [ite_eq_right (by omega)]
 
 /-- No fraction starts what follows a value. A step of `numberText_repr`. -/
 theorem fractionPart_delimited {rest : List Nat} (hr : delimited rest = true) :
@@ -542,7 +542,7 @@ theorem spanDigits_append {rest : List Nat} (hr : delimited rest = true) :
     ∀ ds : List Nat, (∀ c ∈ ds, isDigit c = true) → spanDigits (ds ++ rest) = (ds, rest)
   | [], _ => spanDigits_delimited hr
   | d :: ds, h => by
-    rw [List.cons_append, spanDigits, if_pos (h d List.mem_cons_self),
+    rw [List.cons_append, spanDigits, ite_eq_left (h d List.mem_cons_self),
       spanDigits_append hr ds (fun c hc => h c (List.mem_cons_of_mem d hc))]
 
 /-- **A natural's text reads as a number's text**, up to what follows it. A step of
@@ -561,7 +561,7 @@ theorem numberText_repr (n : Nat) {rest : List Nat} (hr : delimited rest = true)
       have hc : isDigit c = false := by
         rcases hr with (rfl | rfl) | rfl <;> rfl
       dsimp only
-      rw [if_neg (by rw [hc]; exact Bool.false_ne_true), fractionPart_delimited (by
+      rw [ite_eq_right (by rw [hc]; exact Bool.false_ne_true), fractionPart_delimited (by
         unfold delimited
         simp only [Bool.or_eq_true, beq_iff_eq]
         exact hr)]
@@ -586,7 +586,7 @@ theorem numberText_repr (n : Nat) {rest : List Nat} (hr : delimited rest = true)
 theorem numberOf_repr {n : Nat} (h : n ≤ safeBound) : numberOf (codes (Nat.repr n)) = .nat n := by
   unfold numberOf
   have hall : (codes (Nat.repr n)).all isDigit = true := List.all_eq_true.mpr (repr_digits n)
-  rw [hall, Bool.true_and, decide_eq_true (repr_length h), if_pos rfl, repr_value]
+  rw [hall, Bool.true_and, decide_eq_true (repr_length h), ite_eq_left rfl, repr_value]
 
 /-! ## Values
 
@@ -597,7 +597,7 @@ the tree, its lists and its entries. -/
 /-- White space skips no byte a value starts with. A step of `readText_renderTo`. -/
 theorem skipSpace_cons {c : Nat} {rest : List Nat} (hc : isSpace c = false) :
     skipSpace (c :: rest) = c :: rest := by
-  rw [skipSpace, if_neg (by rw [hc]; exact Bool.false_ne_true)]
+  rw [skipSpace, ite_eq_right (by rw [hc]; exact Bool.false_ne_true)]
 
 /-- `null` starts a value read whole. A step of `readText_renderTo`. -/
 theorem startValue_null (ctx : TextCtx) (r : List Nat) :
@@ -615,7 +615,7 @@ theorem startValue_false (ctx : TextCtx) (r : List Nat) :
 theorem startValue_str (ctx : TextCtx) (s : String) (r : List Nat) :
     startValue ctx 34 (escapeTo (codes s) (34 :: r)) = .ok (ctx.put (.str s), r) := by
   unfold startValue
-  rw [if_neg (by decide), if_neg (by decide), if_pos rfl, stringText_quoted]
+  rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl, stringText_quoted]
   rfl
 
 /-- Within the profile, a natural's text starts a value read whole, up to what follows it. A step
@@ -629,8 +629,8 @@ theorem startValue_nat {n : Nat} {d : Nat} {ds rest : List Nat} (ctx : TextCtx)
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hd
     exact hd
   unfold startValue
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
-    if_neg (by omega), if_neg (by omega), if_pos (.inr hd), ← List.cons_append, ← hds,
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+    ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (.inr hd), ← List.cons_append, ← hds,
     numberText_repr n hr]
   simp only [Except.map, numberOf_repr hn]
 

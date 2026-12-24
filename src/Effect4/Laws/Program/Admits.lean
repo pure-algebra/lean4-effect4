@@ -272,11 +272,11 @@ theorem namedHasTy_mono :
       | str k =>
         simp only [namedHasTy] at h ⊢
         by_cases hk : k = n
-        · rw [if_pos hk, Bool.and_eq_true] at h
-          rw [if_pos hk, Bool.and_eq_true]
+        · rw [ite_eq_left hk, Bool.and_eq_true] at h
+          rw [ite_eq_left hk, Bool.and_eq_true]
           exact ⟨hc x h.1, namedHasTy_mono cf cg ns xs hrest hpt' h.2⟩
-        · rw [if_neg hk, Bool.and_eq_true] at h
-          rw [if_neg hk, Bool.and_eq_true]
+        · rw [ite_eq_right hk, Bool.and_eq_true] at h
+          rw [ite_eq_right hk, Bool.and_eq_true]
           exact ⟨hop h.1, namedHasTy_mono cf cg (.str k :: ns) (x :: xs) hrest hpt' h.2⟩
       | _ => exact Bool.noConfusion h
 

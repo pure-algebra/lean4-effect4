@@ -592,7 +592,7 @@ theorem atom_progress (a : NativeAtom) (w : World) (tys : List Ty) (ty : Ty) (vs
       have hstr : ∀ v ∈ vs, ∃ s, v = Val.str s :=
         fun v hv => fits_string_inv (hfit.all_sub hall v hv)
       show (stringsAtom vs).isSome = true
-      rw [stringsAtom, if_pos]
+      rw [stringsAtom, ite_eq_left]
       · rfl
       · rw [List.all_eq_true]
         intro v hv
@@ -762,14 +762,14 @@ theorem atom_progress (a : NativeAtom) (w : World) (tys : List Ty) (ty : Ty) (vs
       obtain ⟨k', rfl, _⟩ := fits_refOf_inv hy
       show (if (2 : UInt8) = 2 then some (Val.bool (decide (k.index = k'.index)))
         else none).isSome = true
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       rfl
     · obtain ⟨x, y, rfl, hx, hy⟩ := hfit.pair_inv
       obtain ⟨k, rfl, _⟩ := fits_deferredOf_inv hx
       obtain ⟨k', rfl, _⟩ := fits_deferredOf_inv hy
       show (if (3 : UInt8) = 3 then some (Val.bool (decide (k.index = k'.index)))
         else none).isSome = true
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       rfl
     · exact nomatch hty
 

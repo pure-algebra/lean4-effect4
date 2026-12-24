@@ -29,7 +29,7 @@ theorem raceCompleteWith_firstSuccess (s : RaceAllState β ε δ ι α) (child :
 theorem raceCompleteFirst_unknown (s : RaceAllState β ε δ ι α) (child : FiberId)
     (exit : Exit β ε δ ι α) (h : child ∉ s.live) :
     raceCompleteFirst s child exit = s := by
-  simp only [raceCompleteFirst, if_neg h]
+  simp only [raceCompleteFirst, ite_eq_right h]
 
 /-- First-exit selection keeps the complete exit, including arbitrary cause data. -/
 @[aesop safe apply (rule_sets := [Effect4.Fibers]),
@@ -37,7 +37,7 @@ theorem raceCompleteFirst_unknown (s : RaceAllState β ε δ ι α) (child : Fib
 theorem raceCompleteFirst_accepts (s : RaceAllState β ε δ ι α) (child : FiberId)
     (exit : Exit β ε δ ι α) (hlive : child ∈ s.live) (hopen : s.accepted = none) :
     (raceCompleteFirst s child exit).accepted = some exit := by
-  simp only [raceCompleteFirst, if_pos hlive, hopen]
+  simp only [raceCompleteFirst, ite_eq_left hlive, hopen]
 
 /-- Once an exit is selected, later callbacks retain that exit. -/
 @[aesop safe apply (rule_sets := [Effect4.Fibers]),
@@ -46,7 +46,7 @@ theorem raceCompleteFirst_keeps (s : RaceAllState β ε δ ι α) (child : Fiber
     (exit accepted : Exit β ε δ ι α) (haccepted : s.accepted = some accepted) :
     (raceCompleteFirst s child exit).accepted = some accepted := by
   by_cases hlive : child ∈ s.live
-  · simp only [raceCompleteFirst, if_pos hlive, haccepted]
+  · simp only [raceCompleteFirst, ite_eq_left hlive, haccepted]
     rw [raceComplete_after_accepted s child exit accepted hlive haccepted]
     exact haccepted
   · rw [raceCompleteFirst_unknown s child exit hlive]

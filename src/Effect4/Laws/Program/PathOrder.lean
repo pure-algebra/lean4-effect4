@@ -74,13 +74,13 @@ theorem lt_append_of_lt {a b : List Nat} (hab : lt a b = true) (hpre : properPre
   | case1 => exact Bool.noConfusion hab
   | case2 => exact Bool.noConfusion hpre
   | case3 => exact Bool.noConfusion hab
-  | case4 a as b bs hlt => simp only [List.cons_append, Field.ltKey, hlt, if_true]
+  | case4 a as b bs hlt => simp only [List.cons_append, Field.ltKey, hlt, ite_true]
   | case5 => exact Bool.noConfusion hab
   | case6 a as b bs hlt hgt ih =>
     have heq : a = b := by omega
     subst heq
     simp only [properPrefix, decide_true, Bool.true_and] at hpre
-    simp only [List.cons_append, Field.ltKey, hlt, if_false]
+    simp only [List.cons_append, Field.ltKey, hlt, ite_false]
     exact ih hab hpre
 
 /-- Insertion retains every element and its multiplicity, for any comparator. -/
@@ -128,7 +128,7 @@ private theorem insertBy_pairwise (before : List Nat → List Nat → Bool)
     have hxy : x ≠ y := fun h => hx (by simp [h])
     have hxys : x ∉ ys := fun h => hx (List.mem_cons_of_mem y h)
     by_cases hbefore : before x y = true
-    · simp only [insertBy, if_pos hbefore]
+    · simp only [insertBy, ite_eq_left hbefore]
       apply List.Pairwise.cons
       · intro z hz
         rcases List.mem_cons.mp hz with rfl | hz
@@ -136,7 +136,7 @@ private theorem insertBy_pairwise (before : List Nat → List Nat → Bool)
         · exact trans x y z hbefore (hhead z hz)
       · exact hs
     · have hyx : before y x = true := total x y hxy (Bool.eq_false_iff.mpr hbefore)
-      simp only [insertBy, if_neg hbefore]
+      simp only [insertBy, ite_eq_right hbefore]
       apply List.Pairwise.cons
       · intro z hz
         have hz' := (insertBy_perm before x ys).mem_iff.mp hz
@@ -227,15 +227,15 @@ private theorem countP_lt_countP {α : Type} {p q : α → Bool} {xs : List α} 
     have hhead := hpq x List.mem_cons_self
     rw [List.countP_cons, List.countP_cons]
     rcases List.mem_cons.mp ha with rfl | hmem
-    · simp only [hp, hq, Bool.false_eq_true, if_false, if_true]
+    · simp only [hp, hq, Bool.false_eq_true, ite_false, ite_true]
       omega
     · have hrest := ih (fun y hy => hpq y (List.mem_cons_of_mem x hy)) hmem
       cases hpx : p x with
       | false =>
-        simp only [Bool.false_eq_true, if_false]
+        simp only [Bool.false_eq_true, ite_false]
         omega
       | true =>
-        simp only [hhead hpx, if_true]
+        simp only [hhead hpx, ite_true]
         omega
 
 /-- The rank of a path in a finite list of paths under a strict order `r`: how many of them

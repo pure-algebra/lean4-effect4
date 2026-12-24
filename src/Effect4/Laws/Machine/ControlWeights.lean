@@ -32,15 +32,15 @@ theorem replace_sum {α : Type u} {K : Type v} [DecidableEq K]
             have different : key g ≠ key next := by
               intro equal
               exact hu.1 (List.mem_map.mpr ⟨g, hg, equal.trans sameKey⟩)
-            simp only [if_neg different, id_eq]
+            simp only [ite_eq_right different, id_eq]
           _ = tail := List.map_id tail
-      simp only [List.map_cons, if_pos sameKey.symm, unchanged, List.sum_cons]
+      simp only [List.map_cons, ite_eq_left sameKey.symm, unchanged, List.sum_cons]
       omega
     · have different : key head ≠ key next := by
         intro equal
         exact hu.1 (List.mem_map.mpr ⟨old, member, sameKey.symm.trans equal.symm⟩)
       have changed := replace_sum key weight old next sameKey tail hu.2 member
-      simp only [List.map_cons, if_neg different, List.sum_cons]
+      simp only [List.map_cons, ite_eq_right different, List.sum_cons]
       omega
 
 /-- Removing one uniquely keyed weight partitions the original sum.
@@ -59,14 +59,14 @@ theorem omit_sum {α : Type u} {K : Type v} [DecidableEq K] (key : α → K) (we
         have different : key row ≠ key old := by
           intro equal
           exact hu.1 (List.mem_map.mpr ⟨row,present,equal⟩)
-        exact if_neg different
+        exact ite_eq_right different
       simp only [List.map_cons, ite_true, List.sum_cons, Nat.zero_add, unchanged]
       omega
     · have different : key head ≠ key old := by
         intro equal
         exact hu.1 (List.mem_map.mpr ⟨old,member,equal.symm⟩)
       have inner := omit_sum key weight old tail hu.2 member
-      simp only [List.map_cons, if_neg different, List.sum_cons]
+      simp only [List.map_cons, ite_eq_right different, List.sum_cons]
       omega
 
 /-- Exclude a selected key from a scalar projection over stored rows. -/
@@ -88,8 +88,8 @@ theorem replace_omitted {α : Type u} {K : Type v} [DecidableEq K]
     intro row _
     change omitted key weight owner (if key row = key next then next else row) = omitted key weight owner row
     by_cases equal : key row = key next
-    · simp only [equal, if_true, omitted, selected]
-    · simp only [equal, if_false]
+    · simp only [equal, ite_true, omitted, selected]
+    · simp only [equal, ite_false]
   rw [same]
 
 /-- A non-increasing replacement also decreases the omitted projection.
@@ -131,7 +131,7 @@ theorem replace_sum_le_omitted {α : Type u} {K : Type v} [DecidableEq K]
           have different : key row ≠ key next := by
             intro same
             exact present ⟨row, member, same.trans selected⟩
-          simp only [if_neg different, id_eq]
+          simp only [ite_eq_right different, id_eq]
         _ = rows := List.map_id rows
     have full : rows.map (omitted key weight owner) = rows.map weight := by
       apply List.map_congr_left
@@ -139,7 +139,7 @@ theorem replace_sum_le_omitted {α : Type u} {K : Type v} [DecidableEq K]
       have different : key row ≠ owner := by
         intro same
         exact present ⟨row, member, same⟩
-      exact if_neg different
+      exact ite_eq_right different
     rw [unchanged, full]
     exact Nat.le_add_right _ _
 

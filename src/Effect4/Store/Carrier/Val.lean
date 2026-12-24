@@ -571,8 +571,8 @@ theorem readFrame_append (tag : UInt8) (payload rest : Bytes) (h : payload.lengt
   have hbody : ¬ (payload ++ rest).length < payload.length := by
     rw [List.length_append]
     omega
-  simp only [framed, List.cons_append, List.append_assoc, readFrame, if_neg hge, htake, hdrop,
-    natOfDigits_be64, Nat.mod_eq_of_lt h, if_neg hbody, List.take_left, List.drop_left]
+  simp only [framed, List.cons_append, List.append_assoc, readFrame, ite_eq_right hge, htake, hdrop,
+    natOfDigits_be64, Nat.mod_eq_of_lt h, ite_eq_right hbody, List.take_left, List.drop_left]
 
 theorem readFrame_exact {b : Bytes} {tag : UInt8} {payload rest : Bytes}
     (h : readFrame b = some (tag, payload, rest)) :
@@ -816,7 +816,7 @@ theorem decodeBody_encode (dec : Bytes → Option (Val × Bytes)) (v : Val) (hwf
   cases v with
   | unit =>
     show decodeBody dec Tag.unit [] = some .unit
-    rw [decodeBody_unit, if_pos rfl]
+    rw [decodeBody_unit, ite_eq_left rfl]
   | bool b =>
     cases b
     · show decodeBody dec Tag.bool [0] = some (.bool false)
@@ -827,7 +827,7 @@ theorem decodeBody_encode (dec : Bytes → Option (Val × Bytes)) (v : Val) (hwf
       rfl
   | nat n =>
     show decodeBody dec Tag.nat (natBytes n) = some (.nat n)
-    rw [decodeBody_nat, if_neg (natBytes_head n), natOfDigits_natBytes]
+    rw [decodeBody_nat, ite_eq_right (natBytes_head n), natOfDigits_natBytes]
   | str s =>
     show decodeBody dec Tag.string s.toUTF8.data.toList = some (.str s)
     rw [decodeBody_string, decodeString_toUTF8, Option.map_some]
@@ -847,7 +847,7 @@ theorem decodeBody_encode (dec : Bytes → Option (Val × Bytes)) (v : Val) (hwf
     simp only [ha, hb]
   | none =>
     show decodeBody dec Tag.none [] = some .none
-    rw [decodeBody_none, if_pos rfl]
+    rw [decodeBody_none, ite_eq_left rfl]
   | some a =>
     show decodeBody dec Tag.some (Val.encode a) = some (.some a)
     have ha := hdec a (by simp [Val.children]) []
@@ -866,7 +866,7 @@ theorem decodeBody_encode (dec : Bytes → Option (Val × Bytes)) (v : Val) (hwf
         (decodeSeq dec (Val.encodeList args).length (Val.encodeList args)).map
           (Val.ctor (natOfDigits (natBytes i)))
       else none) = some (Val.ctor i args)
-    rw [if_pos (show Tag.nat = Tag.nat ∧ (natBytes i).head? ≠ some 0 from ⟨rfl, natBytes_head i⟩),
+    rw [ite_eq_left (show Tag.nat = Tag.nat ∧ (natBytes i).head? ≠ some 0 from ⟨rfl, natBytes_head i⟩),
       hseq, natOfDigits_natBytes, Option.map_some]
   | ref k d => rfl
   | handle k n =>
@@ -874,15 +874,15 @@ theorem decodeBody_encode (dec : Bytes → Option (Val × Bytes)) (v : Val) (hwf
     rw [decodeBody_handle]
     show (if (natBytes n).head? = some 0 then none else some (Val.handle k (natOfDigits (natBytes n))))
       = some (.handle k n)
-    rw [if_neg (natBytes_head n), natOfDigits_natBytes]
+    rw [ite_eq_right (natBytes_head n), natOfDigits_natBytes]
   | negInt n =>
     show decodeBody dec Tag.int (natBytes n) = some (.negInt n)
-    rw [decodeBody_int, if_neg (natBytes_head n), natOfDigits_natBytes]
+    rw [decodeBody_int, ite_eq_right (natBytes_head n), natOfDigits_natBytes]
   | float b =>
     have frame : Val.floatFrame b = true := hwf
     show decodeBody dec Tag.float (be64 b.toNat) = some (.float b)
     rw [decodeBody_float, natOfDigits_be64, Nat.mod_eq_of_lt b.toNat_lt, UInt64.ofNat_toNat,
-      if_pos ⟨length_be64 _, frame⟩]
+      ite_eq_left ⟨length_be64 _, frame⟩]
 
 /-- Any other tag byte is refused. -/
 theorem decodeBody_unknown (dec : Bytes → Option (Val × Bytes)) (tag : UInt8) (payload : Bytes)
@@ -892,8 +892,8 @@ theorem decodeBody_unknown (dec : Bytes → Option (Val × Bytes)) (tag : UInt8)
     (h13 : tag ≠ Tag.int) (h14 : tag ≠ Tag.float) :
     decodeBody dec tag payload = none := by
   unfold decodeBody
-  rw [if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5, if_neg h6, if_neg h7, if_neg h8,
-    if_neg h9, if_neg h10, if_neg h11, if_neg h12, if_neg h13, if_neg h14]
+  rw [ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4, ite_eq_right h5, ite_eq_right h6, ite_eq_right h7, ite_eq_right h8,
+    ite_eq_right h9, ite_eq_right h10, ite_eq_right h11, ite_eq_right h12, ite_eq_right h13, ite_eq_right h14]
 
 theorem decodeBody_exact (dec : Bytes → Option (Val × Bytes))
     (hdec : ∀ b v r, dec b = some (v, r) → b = Val.encode v ++ r ∧ v.WF)
@@ -915,17 +915,17 @@ theorem decodeBody_exact (dec : Bytes → Option (Val × Bytes))
       have h' : (if x = 0 then some (Val.bool false)
           else if x = 1 then some (Val.bool true) else none) = some v := h
       by_cases hx0 : x = 0
-      · rw [if_pos hx0] at h'
+      · rw [ite_eq_left hx0] at h'
         injection h' with h'
         subst h' hx0
         exact ⟨h2, rfl, trivial⟩
-      · rw [if_neg hx0] at h'
+      · rw [ite_eq_right hx0] at h'
         by_cases hx1 : x = 1
-        · rw [if_pos hx1] at h'
+        · rw [ite_eq_left hx1] at h'
           injection h' with h'
           subst h' hx1
           exact ⟨h2, rfl, trivial⟩
-        · rw [if_neg hx1] at h'
+        · rw [ite_eq_right hx1] at h'
           exact nomatch h'
     | [], h => exact nomatch h
     | _ :: _ :: _, h => exact nomatch h
@@ -1185,11 +1185,11 @@ def encode? (v : Val) : Option Bytes :=
 
 theorem encode?_eq_some {v : Val} (h : WF v) : encode? v = Option.some (encode v) := by
   unfold encode?
-  rw [if_pos ((wf_iff v).mpr h)]
+  rw [ite_eq_left ((wf_iff v).mpr h)]
 
 theorem encode?_eq_none {v : Val} (h : ¬ WF v) : encode? v = Option.none := by
   unfold encode?
-  rw [if_neg (fun hw => h ((wf_iff v).mp hw))]
+  rw [ite_eq_right (fun hw => h ((wf_iff v).mp hw))]
 
 /-- A `some` answer of `encode?` reads back: the round trip needs no side condition. -/
 theorem decode_encode? {v : Val} {b : Bytes} (h : encode? v = Option.some b) :

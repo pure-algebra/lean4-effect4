@@ -231,7 +231,7 @@ theorem layerAt_exists_before_replaceLayerAt {node result : Node Op}
                   by_cases sameIndex : other = index
                   · subst other
                     have before' : Path.lt rest path = true := by
-                      simpa only [Path.lt, Field.ltKey, Nat.lt_irrefl, if_false] using before
+                      simpa only [Path.lt, Field.ltKey, Nat.lt_irrefl, ite_false] using before
                     have found' : next.layerAt rest = some old := by
                       simpa only [layerAt_cons, first, Option.bind_some] using found
                     obtain ⟨layer, survives⟩ := ih before' found' changed

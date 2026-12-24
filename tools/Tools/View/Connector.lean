@@ -238,14 +238,14 @@ theorem catmull_shared (a b c d e : Grow.P) :
 theorem pinStart_handle (n : Neck) (c : Cubic) (h : n.radius ≠ 0) :
     (pinStart n c).p1.1 - c.p0.1 = 0 ∧
     (pinStart n c).p1.2 - c.p0.2 = handle n.radius := by
-  simp only [pinStart, h, if_false]
+  simp only [pinStart, h, ite_false]
   constructor <;> omega
 
 /-- A nonzero target flare and its pinned body use the same vertical handle. -/
 theorem pinEnd_handle (n : Neck) (c : Cubic) (h : n.radius ≠ 0) :
     c.p3.1 - (pinEnd n c).p2.1 = 0 ∧
     c.p3.2 - (pinEnd n c).p2.2 = handle n.radius := by
-  simp only [pinEnd, h, if_false]
+  simp only [pinEnd, h, ite_false]
   constructor <;> omega
 
 end Tools.View.Connector

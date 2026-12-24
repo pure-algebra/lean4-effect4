@@ -374,8 +374,8 @@ theorem rupdate_rupdate (m : RState) {f g : RFiber} (hid : g.id = f.id) :
     show (if (if x.id = f.id then f else x).id = g.id then g else (if x.id = f.id then f else x)) =
       (if x.id = g.id then g else x)
     by_cases h : x.id = f.id
-    · rw [if_pos h, if_pos hid.symm, if_pos (h.trans hid.symm)]
-    · rw [if_neg h, if_neg (fun e => h (e.trans hid))]
+    · rw [ite_eq_left h, ite_eq_left hid.symm, ite_eq_left (h.trans hid.symm)]
+    · rw [ite_eq_right h, ite_eq_right (fun e => h (e.trans hid))]
   rw [fibers]
 
 /-- Two partial maps that agree on a list's members filter it alike. -/
@@ -398,8 +398,8 @@ theorem completedExits_rupdate {m : RState} {g x : RFiber} (hx : m.fiber? g.id =
   by_cases h : y.id = g.id
   · have yx : y = x := Option.some.inj ((rfiber?_of_mem nodup hy).symm.trans (by rw [h]; exact hx))
     subst yx
-    rw [if_pos h, ← exit, h]
-  · rw [if_neg h]
+    rw [ite_eq_left h, ← exit, h]
+  · rw [ite_eq_right h]
 
 /-- **The scoped exit's callback is idle on typed code**: the ambient judgment never types a raw
 scope-exit marker as current code (decisions row 188 (a)), so `prepareScopedExitR` leaves the
@@ -514,9 +514,9 @@ theorem rupdate_self {m : RState} {f : RFiber} (hf : m.fiber? f.id = some f)
     intro x hx
     show (if x.id = f.id then f else x) = x
     by_cases h : x.id = f.id
-    · rw [if_pos h]
+    · rw [ite_eq_left h]
       exact (Option.some.inj ((rfiber?_of_mem nodup hx).symm.trans (by rw [h]; exact hf))).symm
-    · rw [if_neg h]
+    · rw [ite_eq_right h]
   rw [fibers]
 
 /-- **The state the evaluator is handed**: the configuration typed with fiber `f` installed under
@@ -1356,7 +1356,7 @@ theorem loop_preserves_of_clauses (root : ProgramSource) (rootTy : EffTy)
           (seqR fun _ => charged.frame.current)) } }
     have injected : injectYield m charged y = some ⟨m.emit events, wrapped, true, .continue_, [], []⟩ := by
       unfold injectYield
-      rw [if_pos injects]
+      rw [ite_eq_left injects]
     have iterationEq : iteration (interpR root.program) m f y =
         ⟨m.emit events, g, true, .continue_, [], []⟩ := by
       calc
@@ -1386,7 +1386,7 @@ theorem loop_preserves_of_clauses (root : ProgramSource) (rootTy : EffTy)
     exact ⟨w, leHost_refl w, emitted⟩
   · have noInjection : injectYield m charged y = none := by
       unfold injectYield
-      rw [if_neg injects]
+      rw [ite_eq_right injects]
     have iterationEq : iteration (interpR root.program) m f y =
         evaluateR (interpRAt root.program m.completedExits) m charged y := by
       unfold iteration
@@ -2287,7 +2287,7 @@ theorem clause_interruptScoped (root : ProgramSource) (rootTy : EffTy) (target :
       (fun _ _ _ => rfl) (fun _ => rfl))
   · rename_i other
     unfold FiberAction.interruptScoped
-    rw [if_neg (show target ≠ (saveAnswerR f (seqR next)).id from other)]
+    rw [ite_eq_right (show target ≠ (saveAnswerR f (seqR next)).id from other)]
     refine ev.settle_continue { f.frame with
       current := fiberValR (.interrupt target) rfl, stack := .answer (seqR next) :: f.frame.stack }
       (fun ty declared => ?_)
@@ -2324,10 +2324,10 @@ theorem rupdate_comm (m : RState) {f g : RFiber} (hne : g.id ≠ f.id) :
     by_cases hf : x.id = f.id
     · by_cases hg : x.id = g.id
       · exact absurd (hg.symm.trans hf) hne
-      · simp only [if_pos hf, if_neg hg, if_neg (show f.id ≠ g.id from fun h => hne h.symm)]
+      · simp only [ite_eq_left hf, ite_eq_right hg, ite_eq_right (show f.id ≠ g.id from fun h => hne h.symm)]
     · by_cases hg : x.id = g.id
-      · simp only [if_neg hf, if_pos hg, if_neg hne]
-      · simp only [if_neg hf, if_neg hg]
+      · simp only [ite_eq_right hf, ite_eq_left hg, ite_eq_right hne]
+      · simp only [ite_eq_right hf, ite_eq_right hg]
   rw [fibers]
 
 /-- A trace event and a fiber edit commute. -/

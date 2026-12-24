@@ -48,7 +48,7 @@ theorem request_performed (s : Run) (recorded : Run.Reached s) (h : funded s = t
     ∃ path term level, (path, op, term, level) ∈ HeapSites.performSites s.built.program := by
   obtain ⟨f, controller, cancel, o, hf, hp, hcur⟩ := requestOf_current _ _ _ _ _ hreq
   have ho : originOf s.machine fiber token = some o := by
-    simp only [originOf, hf, hp, hcur, guard, Option.bind_eq_bind, Option.bind_some, if_true]
+    simp only [originOf, hf, hp, hcur, guard, Option.bind_eq_bind, Option.bind_some, ite_true]
     rfl
   obtain ⟨term, hat⟩ :=
     origin_addresses_call s recorded h fiber token op request o hreq ho

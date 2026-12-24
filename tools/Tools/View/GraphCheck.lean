@@ -63,7 +63,7 @@ theorem checks_iff (ts : List Test) :
     | false =>
       constructor
       · intro accepted
-        simp only [checks, ht, Bool.false_eq_true, if_false] at accepted
+        simp only [checks, ht, Bool.false_eq_true, ite_false] at accepted
         cases accepted
       · intro all
         have head := all t (List.mem_cons_self)
@@ -72,13 +72,13 @@ theorem checks_iff (ts : List Test) :
     | true =>
       constructor
       · intro accepted a member
-        simp only [checks, ht, if_true] at accepted
+        simp only [checks, ht, ite_true] at accepted
         rcases List.mem_cons.mp member with rfl | tail
         · exact ht
         · exact ih.mp accepted a tail
       · intro all
         have tail := ih.mpr (fun a member => all a (List.mem_cons_of_mem t member))
-        simp only [checks, ht, if_true, tail]
+        simp only [checks, ht, ite_true, tail]
 
 private def keys (site : Site) (ks : List Key) : List Test :=
   ks.zipIdx.flatMap fun (key, i) =>

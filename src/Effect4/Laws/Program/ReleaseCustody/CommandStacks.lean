@@ -67,7 +67,7 @@ theorem update_away (m : NativeMachine) (next : Guard.NFiber) :
   intro id fiber different found
   refine ⟨fiber, ?_, rfl⟩
   rw [fiber_lookup_update, found, Option.map_some]
-  rw [if_neg (fun equal => different ((fiber_id_of_lookup found).symm.trans equal))]
+  rw [ite_eq_right (fun equal => different ((fiber_id_of_lookup found).symm.trans equal))]
 
 /-- Replacing fields outside the stack retains every existing stack. -/
 theorem update_links (m : NativeMachine) (before next : Guard.NFiber)

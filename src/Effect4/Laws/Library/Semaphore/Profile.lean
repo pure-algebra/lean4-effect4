@@ -190,20 +190,20 @@ theorem initial_profile (permits : Nat) : Profile (initial permits) where
 theorem visit_none_free {s : State} (cursor : Nat) (noneFree : free s = 0) :
     visit s cursor = (s, none) := by
   unfold visit
-  rw [if_pos noneFree]
+  rw [ite_eq_left noneFree]
 
 /-- A visit where a permit is free and no waiter at or after the cursor fits. -/
 theorem visit_none_fits {s : State} {cursor : Nat} (someFree : free s ≠ 0)
     (found : s.waiters.find? (fits cursor (free s)) = none) : visit s cursor = (s, none) := by
   unfold visit
-  rw [if_neg someFree, found]
+  rw [ite_eq_right someFree, found]
 
 /-- A visit that selects a waiter. -/
 theorem visit_some {s : State} {cursor : Nat} {w : Waiter} (someFree : free s ≠ 0)
     (found : s.waiters.find? (fits cursor (free s)) = some w) :
     visit s cursor = ({ s with waiters := s.waiters.erase w }, some w) := by
   unfold visit
-  rw [if_neg someFree, found]
+  rw [ite_eq_right someFree, found]
 
 theorem fits_iff {cursor free : Nat} {w : Waiter} :
     fits cursor free w = true ↔ cursor ≤ w.stamp ∧ w.need ≤ free := by

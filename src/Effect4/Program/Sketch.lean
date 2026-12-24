@@ -147,7 +147,7 @@ It is a row that the host answers (`kind := .async`, `registration := .external`
 `Authoring.Row.host` declares one. It transcribes no line of rc.112, so its citation is
 empty. -/
 def Row.hole (name : String) (answer : Ty) (error : Ty := .never)
-    (requires : List ServiceKey := []) : Row :=
+    («requires» : List ServiceKey := []) : Row :=
   { name := name, spelling := name, shape := .call, trailing := [], kind := .async,
     request := .unit, answer := answer, error := error, requires := requires, cite := "",
     typeArgs := [], registration := .external }

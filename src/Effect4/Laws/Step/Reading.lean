@@ -203,7 +203,7 @@ theorem resolve_go_last (x : String) :
       Names.resolve.go x (names ++ [x]) k acc = some (k + names.length)
   | [], k, acc => by
     show Names.resolve.go x [] (k + 1) (if x = x then some k else acc) = _
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     rfl
   | y :: ys, k, acc => by
     show Names.resolve.go x (ys ++ [x]) (k + 1) (if y = x then some k else acc) = _
@@ -311,7 +311,7 @@ theorem var_tree {x : String} {env : Env} {i : Nat} (written : Name.reserved x =
     (bound : env.names.resolve x = some i) (path : List Nat) :
     var x env path = .ok (.var i) := by
   show (if Name.reserved x = true then _ else minted x env path) = _
-  rw [written, if_neg Bool.false_ne_true]
+  rw [written, ite_eq_right Bool.false_ne_true]
   exact minted_tree bound path
 
 /-- **A variable that an author wrote is a caller's term under a step's folds**: it reads its
@@ -659,8 +659,8 @@ theorem reads_removeById {α : Type} {entries id : TermSrc} (tb : Table)
           (reads_snoc (reads_minted_acc depth path _ (encode x))
             (reads_minted_item depth path _ (encode x)))).to ?_
         by_cases same : identity x = i
-        · rw [decide_eq_true same, if_pos rfl, if_pos same]
-        · rw [decide_eq_false same, if_neg Bool.false_ne_true, if_neg same, List.map_append]
+        · rw [decide_eq_true same, ite_eq_left rfl, ite_eq_left same]
+        · rw [decide_eq_false same, ite_eq_right Bool.false_ne_true, ite_eq_right same, List.map_append]
           rfl
   exact folded.to (by rw [foldl_keep, List.nil_append]; rfl)
 

@@ -201,7 +201,7 @@ theorem Flows.update_same {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFi
     have kept : old ∈ (m.update f).fibers := by
       apply List.mem_map.mpr
       refine ⟨old, present, ?_⟩
-      rw [if_neg (by rw [← key]; exact other)]
+      rw [ite_eq_right (by rw [← key]; exact other)]
     exact held old kept
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in

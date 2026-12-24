@@ -120,7 +120,7 @@ def compile (root folder : System.FilePath) (name : String) : IO Unit := do
 
 /-- Lower in a temporary folder, then return the checked files. Publication belongs to `emit`. -/
 def emit (name : String) (b : Api.Built) (lowered : Lowered) (modules : List String)
-    (given : List String) (kinds : List Kind) (compiled : Bool) (out : System.FilePath) :
+    («given» : List String) (kinds : List Kind) (compiled : Bool) (out : System.FilePath) :
     IO Emission := do
   let root ← IO.FS.realPath (← libraryRoot)
   let project ← IO.currentDir

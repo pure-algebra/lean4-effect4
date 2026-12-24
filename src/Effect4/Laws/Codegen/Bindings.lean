@@ -48,7 +48,7 @@ theorem resolve_iff {env : List Binding} {name : String} {space : Space}
             cases resolution with
             | here _ enabled => simp [disabled] at enabled
             | there different => exact (different same).elim
-      · simp only [resolve, same, if_false]
+      · simp only [resolve, same, ite_false]
         constructor
         · intro result
           exact .there same (ih.mp result)

@@ -1,5 +1,7 @@
 module
 
+public import Effect4.Data.Equality
+
 /-!
 # Pool's abstract transition model (decisions rows 267 to 269)
 

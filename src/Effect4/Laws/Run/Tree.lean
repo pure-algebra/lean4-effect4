@@ -164,9 +164,9 @@ theorem settle_sound {σ : Type} (table : RowTable) (limit : Nat) (host : Host �
   · cases h
   · rename_i k₁ _
     cases hc : (probe table k₁ host state program).stop.isCut with
-    | true => simp only [hc, if_true] at h; cases h
+    | true => simp only [hc, ite_true] at h; cases h
     | false =>
-      simp only [hc, Bool.false_eq_true, if_false, Option.some.injEq, Prod.mk.injEq] at h
+      simp only [hc, Bool.false_eq_true, ite_false, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨rfl, hc, fun j hj => probe_stable table host state program hj hc⟩
 

@@ -131,7 +131,7 @@ theorem inhabited_of_memberIn {decls : TyDecls} {allocated : List String} {v : V
     case app n args =>
       cases href
       show (if (decls.body? name).isSome then _ else _) = true
-      rw [hb, Option.isSome_some, if_pos rfl]
+      rw [hb, Option.isSome_some, ite_eq_left rfl]
       exact hname
     all_goals cases href
   | step hu hps _ ih => exact TyDecls.inhabitedWith_of_step hu hps ih
@@ -205,7 +205,7 @@ theorem exists_memberIn_fresh {decls : TyDecls} {known : List String}
         have h' : (if (decls.body? name).isSome then known.contains name
             else inhabitedAlg.ty_app name (args.map (cata_ty (decls.inhabitedWith known)))) =
             true := h
-        rw [hb, Option.isSome_some, if_pos rfl] at h'
+        rw [hb, Option.isSome_some, ite_eq_left rfl] at h'
         exact h'
       have hu : decls.unfold? (.app name args) = some (name, body) := by
         show (decls.body? name).map (name, ·) = _

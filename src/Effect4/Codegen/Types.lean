@@ -60,7 +60,7 @@ def keyIdentifier (scopeKey : ServiceKey) (names : KeyNames) (key : ServiceKey) 
 union is `never`. It spells a declaration's `R`, the type argument of `Effect.context<R>()` and
 the row of a context type. -/
 def requirementType (scopeKey : ServiceKey) (names : KeyNames)
-    (requires : Effect4.Row ServiceKey) : TypeScript.TypeRef :=
+    («requires» : Effect4.Row ServiceKey) : TypeScript.TypeRef :=
   match requires.elems.map (keyIdentifier scopeKey names) with
   | [] => .name ["never"] []
   | [one] => one

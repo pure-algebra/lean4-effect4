@@ -2579,14 +2579,14 @@ theorem fireObserver_countdown_minted (hb : KeyBounded nk sk interp ambient) (id
         -- the guard: a firing whose record waits on another fiber only emits its event
         by_cases hg : p.waitingOn = some id
         case neg =>
-          rw [if_neg hg]
+          rw [ite_eq_right hg]
           refine ⟨by rw [world_emit]; exact World.le_refl _, ?_⟩
           simp only [MintedIn]
           rw [world_emit]
           refine Ok_of_subset ?_ hm
           rw [keys_emit]
           sub_tac
-        rw [if_pos hg]
+        rw [ite_eq_left hg]
         have hpw : p ∈ w.pending := List.mem_of_find?_eq_some hp
         have hpk : p.keys nk ⊆ acc.1.keys nk sk := by
           refine List.Subset.trans (pending_mem_keys_subset nk hpw) ?_
@@ -2718,10 +2718,10 @@ theorem fireObserver_raceCallback_minted (hb : KeyBounded nk sk interp ambient) 
             · refine List.Subset.trans hrk' ?_; sub_tac
           · refine List.Subset.trans hrk'' ?_; sub_tac
         · by_cases hreg : race.registering = true
-          · rw [if_pos hreg]
+          · rw [ite_eq_left hreg]
             simp only [cmdsKeys, List.append_nil]
             sub_tac
-          · rw [if_neg hreg]
+          · rw [ite_eq_right hreg]
             simp only [cmdsKeys, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, Cmd.keys,
               List.append_nil]
             refine List.append_subset.mpr ⟨?_, ?_⟩
@@ -5040,7 +5040,7 @@ theorem replayEval_minted_of_evaluator (hb : KeyBounded nk sk interp)
       obtain ⟨hle, hok⟩ := stepDecisionState_minted_of_evaluator nk sk hb hEval fuel m decision hanswer hm
       split
       · next hr =>
-        rw [if_pos hr] at hrest
+        rw [ite_eq_left hr] at hrest
         obtain ⟨hle', hok'⟩ := replayEval_minted_of_evaluator hb hEval fuel tape _ hrest hok
         exact ⟨World.le_trans hle hle', hok'⟩
       · exact ⟨hle, hok⟩

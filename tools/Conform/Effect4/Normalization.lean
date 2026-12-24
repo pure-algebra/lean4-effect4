@@ -182,7 +182,7 @@ def main (args : List String) : IO UInt32 := do
   let imports := #[`Conform.Effect4.NormalizationInputs, `Conform.Effect4.LoweringNames]
   let env ← importModules (imports.map fun module => { module }) {} 0
   let action : CoreM UInt32 := do
-    let source ← walkClosure roots { primitive := fun n => (Conform.Effect4.LcnfSemantics.tyPrims.lookup? n).isSome, cap := 4000 }
+    let source ← walkClosure roots { primitive := fun n => n == ``getObjTagNat || (Conform.Effect4.LcnfSemantics.tyPrims.lookup? n).isSome, cap := 4000 }
     let names := source.decls.map (·.name) ++ source.primitives ++ source.missing.map (·.name)
     let ctx := Ctx.ofClosure (← getEnv) names Conform.Effect4.LcnfSemantics.tyPrims
     let cases := fixtures.map fun f => ({

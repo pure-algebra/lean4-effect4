@@ -150,7 +150,7 @@ and `sub` in every step. -/
 theorem NativeAtom.monoApply_self (params : List Ty) (answer : Ty) :
     NativeAtom.monoApply params answer params = some answer := by
   unfold NativeAtom.monoApply
-  refine if_pos ⟨rfl, List.all_eq_true.mpr fun pair member => ?_⟩
+  refine ite_eq_left ⟨rfl, List.all_eq_true.mpr fun pair member => ?_⟩
   obtain ⟨a, e⟩ := pair
   have same : a = e := Ty.mem_zip_self member
   subst same
@@ -185,7 +185,7 @@ theorem nat_sub_int : Ty.sub .nat .int = true := Ty.sub_of_leafRule (by decide)
 theorem monoApply_pair {p q a b answer : Ty} (ha : a.sub p = true) (hb : b.sub q = true) :
     NativeAtom.monoApply [p, q] answer [a, b] = some answer := by
   unfold NativeAtom.monoApply
-  refine if_pos ⟨rfl, ?_⟩
+  refine ite_eq_left ⟨rfl, ?_⟩
   simp only [List.zip_cons_cons, List.zip_nil_right, List.all_cons, List.all_nil, ha, hb,
     Bool.and_self]
 
@@ -208,7 +208,7 @@ theorem nativeAtomTy_sub : nativeAtomTy "sub" [.nat, .nat] = some .nat :=
 theorem nativeAtomTy_length (T : Ty) : nativeAtomTy "length" [.list T] = some .nat := by
   show NativeAtom.monoApply [.list .unknown] .nat [.list T] = some .nat
   unfold NativeAtom.monoApply
-  refine if_pos ⟨rfl, ?_⟩
+  refine ite_eq_left ⟨rfl, ?_⟩
   show (Ty.sub (.list T) (.list .unknown) && true) = true
   rw [Ty.sub_list, Ty.sub_unknown]
   rfl
@@ -420,10 +420,10 @@ theorem argTy_fold_intro (const : Bool) {accTy : Option Ty} {list init body : Te
         some (accTy.getD initial)
       else none
     else none) = some (accTy.getD initial)
-  rw [if_pos start', hbody]
+  rw [ite_eq_left start', hbody]
   show (if Ty.sub bodyType.normalize (accTy.getD initial).normalize = true then
     some (accTy.getD initial) else none) = some (accTy.getD initial)
-  exact if_pos step'
+  exact ite_eq_left step'
 
 end Nodes
 
@@ -590,7 +590,7 @@ theorem check_declared {fields : Fields} (distinct : (fields.map Prod.fst).Nodup
       exact Ty.sub_refl _
   unfold check
   rw [zipNames_declared fields]
-  exact if_pos ⟨distinct, distinct, fit⟩
+  exact ite_eq_left ⟨distinct, distinct, fit⟩
 
 end Record
 

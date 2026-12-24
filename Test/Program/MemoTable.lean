@@ -169,7 +169,7 @@ theorem wrong_column_refused : ¬ StoreTyped memoSrc wBad := by
   have declared := store.memoTable _ mem memoLayer _ memo_layer_node memo_layer_check
   change (if (⟨0⟩ : DeferredKey) = ⟨0⟩ then some (cellTy.1, Ty.string)
     else none) = _ at declared
-  rw [if_pos rfl] at declared
+  rw [ite_eq_left rfl] at declared
   cases declared
 
 /-- **Refused**: a `memoGet` request certified at `string` is not admitted; the row's certificate

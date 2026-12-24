@@ -46,7 +46,7 @@ open Lean.Compiler.LCNF (CtorLayout CtorFieldInfo getCtorLayout hasTrivialStruct
 
 /-! ## What the compiler answers, as plain data -/
 
-/-- Where the native runtime puts one field of one constructor. The five cases are
+/-- Where the native runtime puts one field of one constructor. The six cases are
 `Lean.Compiler.LCNF.CtorFieldInfo`'s, with the `Expr` of the impure type dropped: a layout
 check needs the *slot*, not the type spelling. -/
 inductive Slot where
@@ -56,6 +56,9 @@ inductive Slot where
   | usize (index : Nat)
   /-- `bytes` bytes at `offset` in the constructor's scalar area. -/
   | scalar (bytes offset : Nat)
+  /-- An object pointer past the last word a constructor has for one: word `index` of the spill
+  object `depth` links away. -/
+  | spilled (depth index : Nat)
   /-- A type argument, a proposition or a proof: no slot at all. -/
   | erased
   | void
@@ -67,6 +70,7 @@ def render : Slot → String
   | .object i => s!"obj@{i}"
   | .usize i => s!"usize@{i}"
   | .scalar sz off => s!"scalar#{sz}@{off}"
+  | .spilled depth i => s!"obj@{depth}.{i}"
   | .erased => "erased"
   | .void => "void"
 
@@ -83,6 +87,7 @@ def ofFieldInfo : CtorFieldInfo → Slot
   | .object i _ => .object i
   | .usize i => .usize i
   | .scalar sz off _ => .scalar sz off
+  | .spilled depth i _ => .spilled depth i
 
 end Slot
 
@@ -153,7 +158,7 @@ def find? (ns : Array TypeNative) (n : Name) : Option TypeNative := ns.find? (·
 
 /-! ## The runtime's limits -/
 
-/-- `Lean.IR.Checker`'s four numbers, read from the C runtime. -/
+/-- The four numbers `Lean.IR.Checker` compares with, read from the C runtime (`Lean/Runtime.lean`). -/
 structure Limits where
   maxCtorFields : Nat
   maxCtorScalarsSize : Nat
@@ -162,10 +167,10 @@ structure Limits where
 deriving Inhabited, ToJson
 
 def limits : Limits :=
-  { maxCtorFields := Lean.IR.Checker.maxCtorFields
-    maxCtorScalarsSize := Lean.IR.Checker.maxCtorScalarsSize
-    maxCtorTag := Lean.IR.Checker.maxCtorTag
-    usizeSize := Lean.IR.Checker.usizeSize }
+  { maxCtorFields := Lean.maxCtorNumObjs
+    maxCtorScalarsSize := Lean.maxCtorScalarsSize
+    maxCtorTag := Lean.maxCtorTag
+    usizeSize := Lean.usizeSize }
 
 /-- The three refusals `Lean.IR.Checker` raises on a `.ctor` (`IR/Checker.lean:137-141`), in the
 same order, with the same comparisons, and with `isRef` as `IR/Basic.lean:168-169` defines it: a
@@ -201,8 +206,8 @@ platform; `#guard limits.maxCtorTag == 243` below is the pin of what this platfo
   { ctor := "over-usizes", cidx := 0, usizes := limits.maxCtorScalarsSize / limits.usizeSize + 1 }).isSome
 
 -- what this platform's runtime answered, pinned
-#guard limits.maxCtorFields == 256
-#guard limits.maxCtorScalarsSize == 1024
+#guard limits.maxCtorFields == 255
+#guard limits.maxCtorScalarsSize == 1023
 #guard limits.maxCtorTag == 243
 #guard limits.usizeSize == 8
 

@@ -78,7 +78,7 @@ theorem below_append : ∀ (p r : List Nat), Path.below p (p ++ r) = some r
   | [], _ => rfl
   | b :: p, r => by
     show (if b = b then Path.below p (p ++ r) else none) = some r
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     exact below_append p r
 
 /-- **A path below `src` is relocated below `dst` with the same rest.** A step of
@@ -95,7 +95,7 @@ theorem lt_append_left : ∀ (p a b : List Nat), Path.lt (p ++ a) (p ++ b) = Pat
   | x :: p, a, b => by
     show (if x < x then true else if x < x then false else Path.lt (p ++ a) (p ++ b)) =
       Path.lt a b
-    rw [if_neg (Nat.lt_irrefl x), if_neg (Nat.lt_irrefl x)]
+    rw [ite_eq_right (Nat.lt_irrefl x), ite_eq_right (Nat.lt_irrefl x)]
     exact lt_append_left p a b
 
 /-- **The prefix test reads past a common prefix.** A step of `references_move`: an inner target
@@ -388,7 +388,7 @@ theorem references_move {root host host' : Eff Op} {src dst : List Nat} {n : Nod
         obtain ⟨t₁, hl₁, -⟩ := LayerTerm.mapRefs_eq_ref hmt
         exact hnr₀ t₁ hl₁
       · unfold Eff.inScope
-        rw [hdstModule t', if_neg Bool.false_ne_true, hdstModule s', hscope' (dst ++ t'),
+        rw [hdstModule t', ite_eq_right Bool.false_ne_true, hdstModule s', hscope' (dst ++ t'),
           hscope' (dst ++ s'), hscope t', hscope s', Bool.not_false, Bool.true_and]
         exact beq_iff_eq.mpr rfl
     | _ => cases hgm
@@ -417,7 +417,7 @@ theorem references_move {root host host' : Eff Op} {src dst : List Nat} {n : Nod
       unfold Eff.inScope
       cases hm : host.inModule x.2 with
       | true =>
-        rw [if_pos rfl]
+        rw [ite_eq_left rfl]
         exact layerRefsWF_module hhost hsite hm
       | false =>
         have hsite₀ : host.inModule x.1 = false := by
@@ -428,7 +428,7 @@ theorem references_move {root host host' : Eff Op} {src dst : List Nat} {n : Nod
           | true =>
             rw [h₁] at hb₀
             cases hb₀
-        rw [if_neg Bool.false_ne_true, hsite₀, layerRefsWF_scopeOf hhost hsite hm, Bool.not_false,
+        rw [ite_eq_right Bool.false_ne_true, hsite₀, layerRefsWF_scopeOf hhost hsite hm, Bool.not_false,
           Bool.true_and]
         exact beq_iff_eq.mpr rfl
     -- The target's layer survives the paste: the target is beside `dst`, or encloses it.

@@ -115,9 +115,9 @@ theorem FMeans.runloopTop (h : FMeans root f₁ f₂) :
   unfold Effect4.Machine.runloopTop
   dsimp only [FiberCore.deferredInterrupt, FiberCore.pendingFailure, frameCore, termCore]
   by_cases hd : f₂.frame.deferredInterrupt = true
-  · rw [if_pos (h.deferred.trans hd), if_pos hd]
+  · rw [ite_eq_left (h.deferred.trans hd), ite_eq_left hd]
     exact h.withFrame (means_pendingFailure h.means)
-  · rw [if_neg (fun e => hd (h.deferred.symm.trans e)), if_neg hd]
+  · rw [ite_eq_right (fun e => hd (h.deferred.symm.trans e)), ite_eq_right hd]
     exact h
 
 /-- The countdown's park entry, rewritten on both fibers. -/
@@ -285,10 +285,10 @@ theorem settleOutcome_rel (root : NativeEff) {it₁ : FIter} {it₂ : RIter} (h 
   | parked =>
     dsimp only
     by_cases hd : f₂.frame.deferredInterrupt = true
-    · rw [if_pos (hf.deferred.trans hd), if_pos hd]
+    · rw [ite_eq_left (hf.deferred.trans hd), ite_eq_left hd]
       exact CmdsRel.mk' (machineOk_update hok (pendingOk_nil rfl)) (hm.update hf.unparked)
         (ListRel.append (ListRel.append hn (ListRel.cons (cmeans_loop root id₁ y₁) ListRel.nil)) hr)
-    · rw [if_neg (fun e => hd (hf.deferred.symm.trans e)), if_neg hd]
+    · rw [ite_eq_right (fun e => hd (hf.deferred.symm.trans e)), ite_eq_right hd]
       exact CmdsRel.mk' (machineOk_update hok (pendingOk_of_fields hp rfl))
         (hm.update (hf.withRunning false)) (ListRel.append hn hr)
   | commands =>
@@ -355,12 +355,12 @@ theorem iteration_rel (root : NativeEff) {m₁ : FMachine} {m₂ : RState} (hstu
   unfold iteration injectYield
   dsimp only
   by_cases hc : (!y && !(countOp (runloopTop f₁)).preventYield && yieldVerdict (countOp (runloopTop f₁))) = true
-  · rw [if_pos hc, if_pos (hcond.symm.trans hc)]
+  · rw [ite_eq_left hc, ite_eq_left (hcond.symm.trans hc)]
     dsimp only
     refine evaluate_rel root ?_ (machineOk_emit hok _) (BMeans.emit hm _ _)
       ((hf₁.withYield none).answer (yieldBefore_means root hf₁.current)) true
     exact hstuck
-  · rw [if_neg hc, if_neg (fun e => hc (hcond.trans e))]
+  · rw [ite_eq_right hc, ite_eq_right (fun e => hc (hcond.trans e))]
     dsimp only
     exact evaluate_rel root hstuck hok hm hf₁ y
 
@@ -459,9 +459,9 @@ theorem fireObserver_rel (root : NativeEff) {m₁ : FMachine} {m₂ : RState} (h
         -- machines alike (the records are equal)
         by_cases hg : p.waitingOn = some id
         case neg =>
-          simp only [if_neg hg]
+          simp only [ite_eq_right hg]
           exact CmdsRel.mk' hok' hm' hn
-        simp only [if_pos hg]
+        simp only [ite_eq_left hg]
         have hp : ∀ name, p.resumeWith ≠ Resume.continueWith name :=
           hpw p (by rw [hw.pending]; exact List.mem_of_find?_eq_some hfind)
         have interrupts := interruptEach_rel root (interpAgree_of root) hok' hm' waiter
@@ -611,9 +611,9 @@ theorem exitFiber_rel (root : NativeEff) {m₁ : FMachine} {m₂ : RState}
       = (m₂.middlewareInstalled && f₂.finalizing.isNone && !f₂.children.isEmpty) := by
     rw [hm.middleware, hf.finalizing, hf.children]
   by_cases h : (m₁.middlewareInstalled && f₁.finalizing.isNone && !f₁.children.isEmpty) = true
-  · rw [if_pos h, if_pos (hc.symm.trans h)]
+  · rw [ite_eq_left h, ite_eq_left (hc.symm.trans h)]
     exact exitInterruptChildren_rel root hok hm hf hp exit
-  · rw [if_neg h, if_neg (fun e => h (hc.trans e))]
+  · rw [ite_eq_right h, ite_eq_right (fun e => h (hc.trans e))]
     exact exitStore_rel root hok hm hf exit
 
 /-! ## The seventeen commands -/
@@ -640,9 +640,9 @@ theorem drive_evaluate (id : FiberId) :
         (f₂.exit.isSome || f₂.running || f₂.parked != Parked.notParked) := by
       rw [hf.exit, hf.running, hf.parked]
     by_cases h : (f₁.exit.isSome || f₁.running || f₁.parked != Parked.notParked) = true
-    · rw [if_pos h, if_pos (hc.symm.trans h)]
+    · rw [ite_eq_left h, ite_eq_left (hc.symm.trans h)]
       exact CmdsRel.mk' hok hm hr
-    · rw [if_neg h, if_neg (fun e => h (hc.trans e))]
+    · rw [ite_eq_right h, ite_eq_right (fun e => h (hc.trans e))]
       have hp₁ : f₁.parked = Parked.notParked := by
         cases hp : f₁.parked <;> simp_all
       have hp₂ : f₂.parked = Parked.notParked := hf.parked.symm.trans hp₁
@@ -712,14 +712,14 @@ theorem drive_resume (id : FiberId) (token : Nat) {c₁ : NCode} {c₂ : RProgra
     | withGuard parkedToken =>
       dsimp only
       by_cases he : parkedToken = token
-      · rw [if_pos he, if_pos he]
+      · rw [ite_eq_left he, ite_eq_left he]
         refine CmdsRel.mk' (machineOk_emit (machineOk_update hok ?_) _)
           (BMeans.emit (hm.update ?_) _ _) (ListRel.cons (cmeans_evaluate root rfl) hr)
         · exact pendingOk_filter (pendingOk_of_fiber? hok h₁) _ rfl
         · exact FMeans.mk' ht.id rfl ht.context ht.running (by rw [ht.pending]) ht.finalizing ht.exit
             ht.opCount ht.maxOps ht.preventYield ht.yieldOverride ht.observers ht.children ht.dispatcher
             (means_answerWith ht.means hc)
-      · rw [if_neg he, if_neg he]
+      · rw [ite_eq_right he, ite_eq_right he]
         exact CmdsRel.mk' hok hm hr
 
 theorem drive_launch (raceId : Nat) :
@@ -742,9 +742,9 @@ theorem drive_launch (raceId : Nat) :
     | @cons p₁ p₂ more₁ more₂ hpc hrest =>
       dsimp only
       by_cases hacc : state₁.accepted.isSome = true
-      · rw [if_pos hacc, if_pos hacc]
+      · rw [ite_eq_left hacc, ite_eq_left hacc]
         exact CmdsRel.mk' hok hm hr
-      · rw [if_neg hacc, if_neg hacc]
+      · rw [ite_eq_right hacc, ite_eq_right hacc]
         rcases hm.fiber?_cases host₁ with ⟨hh₁, hh₂⟩ | ⟨g₁, g₂, hh₁, hh₂, hg⟩
         · rw [hh₁, hh₂]
           exact CmdsRel.mk' hok hm hr
@@ -900,12 +900,12 @@ theorem drive_raceCancel (raceId : Nat) (host : FiberId) (y : Bool) (remaining v
       have hlive : (t ∈ r₁'.state.live) = (t ∈ r₂'.state.live) := by
         rw [raceMeans_state hrace]
       by_cases hl : t ∈ r₁'.state.live
-      · rw [if_pos hl, if_pos (Eq.mp hlive hl)]
+      · rw [ite_eq_left hl, ite_eq_left (Eq.mp hlive hl)]
         exact CmdsRel.mk' hok hm
           (ListRel.cons (cmeans_interruptTarget root t (some host)
               (x₁ := (interpOf root table).stackAnnotations host) (x₂ := (interpR root table).stackAnnotations host) rfl)
             (ListRel.cons (cmeans_raceCancel root raceId host y more (visited ++ [t])) hr))
-      · rw [if_neg hl, if_neg (fun e => hl (Eq.mpr hlive e))]
+      · rw [ite_eq_right hl, ite_eq_right (fun e => hl (Eq.mpr hlive e))]
         exact CmdsRel.mk' hok hm (ListRel.cons (cmeans_raceCancel root raceId host y more visited) hr)
 
 theorem drive_trackChild (parent child : FiberId) :
@@ -921,9 +921,9 @@ theorem drive_trackChild (parent child : FiberId) :
     dsimp only
     have hex : c₁.exit.isSome = c₂.exit.isSome := by rw [hc.exit]
     by_cases he : c₁.exit.isSome = true
-    · rw [if_pos he, if_pos (hex.symm.trans he)]
+    · rw [ite_eq_left he, ite_eq_left (hex.symm.trans he)]
       exact CmdsRel.mk' hok hm hr
-    · rw [if_neg he, if_neg (fun e => he (hex.trans e))]
+    · rw [ite_eq_right he, ite_eq_right (fun e => he (hex.trans e))]
       refine CmdsRel.mk' (machineOk_modify (machineOk_modify hok parent ?_) child ?_)
         ((hm.modify parent ?_).modify child ?_) hr
       · intro _ hg

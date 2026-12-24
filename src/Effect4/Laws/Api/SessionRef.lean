@@ -88,8 +88,8 @@ theorem inspect_outcome (s : Run) :
   | some why => rfl
   | none =>
     cases hfinished : m.finished with
-    | true => simp only [if_true]; rfl
-    | false => simp only [Bool.false_eq_true, if_false]; rfl
+    | true => simp only [ite_true]; rfl
+    | false => simp only [Bool.false_eq_true, ite_false]; rfl
 
 /-- Step of `session_eq_ref`: the raw replay entry point reports the class of its replay. -/
 theorem runOf_outcome (r : NativeReplay) : (Run.runOf r).outcome = classify r := by
@@ -159,7 +159,7 @@ theorem origin_addresses_call (s : Run) (recorded : Run.Reached s) (h : funded s
     ∃ r, Node.at_ (.eff s.built.program) origin = some (.eff (.perform op r)) := by
   obtain ⟨f, controller, cancel, o, hf, hp, hcur⟩ := requestOf_current _ _ _ _ _ hreq
   have ho : originOf s.machine fiber token = some o := by
-    simp only [originOf, hf, hp, hcur, guard, Option.bind_eq_bind, Option.bind_some, if_true]
+    simp only [originOf, hf, hp, hcur, guard, Option.bind_eq_bind, Option.bind_some, ite_true]
     rfl
   rw [horigin] at ho
   cases ho

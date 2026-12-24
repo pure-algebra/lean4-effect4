@@ -75,9 +75,9 @@ theorem iteration (q : List Nat) (root : NativeEff) (table : RowTable) (m : Nati
         true wrapped fragment wrappedSource sequential fibers scopes fresh races
       apply entry q m after fiber next _ key rfl _ _ _ debit
       · simp only [after, RunMachine.emit_trace, List.countP_append, List.countP_cons, List.countP_nil,
-          ReleaseTrace.releaseAt, Bool.false_eq_true, if_false, Nat.add_zero]
+          ReleaseTrace.releaseAt, Bool.false_eq_true, ite_false, Nat.add_zero]
       · simp only [after, RunMachine.emit_trace, List.countP_append, List.countP_cons, List.countP_nil,
-          ReleaseTrace.registeredAt, Bool.false_eq_true, if_false, Nat.add_zero]
+          ReleaseTrace.registeredAt, Bool.false_eq_true, ite_false, Nat.add_zero]
       · dsimp only [next]
         rw [Evaluation.yield_wrapper_credits]
         exact bound

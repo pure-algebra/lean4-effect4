@@ -26,7 +26,7 @@ theorem store_contA_credits (q : List Nat) (name : Name) (value : Val) :
     currentCredits q (embed (Machine.contAOf name value)) = Names.contCredits q name := by
   fun_cases Machine.contAOf name value <;>
     simp only [embed, currentCredits, Names.contCredits, Names.actionCredits, opCredits,
-      prog_of_credits, store_exit_credits, credit, foreignAt, Bool.false_eq_true, if_false, Nat.add_zero]
+      prog_of_credits, store_exit_credits, credit, foreignAt, Bool.false_eq_true, ite_false, Nat.add_zero]
 
 /-- Store cause callbacks produce exits, without new foreign release custody.
 Consumer: the native continuation-pop clause of `Execution.history`. -/
@@ -216,7 +216,7 @@ theorem contA_credits (q : List Nat) (root : NativeEff) (name : EffName) (value 
       provide_body_credits, update_body_credits, build_scope_credits, add_memo_credits,
       provide_then_credits, combine_credits, merge_context_credits, bind_service_credits,
       service_lookup_credits, layer_resolve_credits, context_credits, scopeAddAt,
-      credit, foreignAt, badShape, Bool.false_eq_true, if_false, Nat.add_zero, 
+      credit, foreignAt, badShape, Bool.false_eq_true, ite_false, Nat.add_zero, 
       Nat.sub_self, Nat.le_refl, Nat.zero_le]
 
 /-- Every native failure callback has zero outstanding foreign release custody.
@@ -361,7 +361,7 @@ theorem forced_yield_iteration (root : NativeEff) (table : RowTable) (machine : 
             stack := .onSuccessConst (.yieldNowWith 0) fiber.frame.current :: fiber.frame.stack }
           yieldOverride := none }, true, .continue_, [], []⟩ := by
   have top : runloopTop fiber = fiber := by
-    simp only [runloopTop, interrupt, Bool.false_eq_true, if_false]
+    simp only [runloopTop, interrupt, Bool.false_eq_true, ite_false]
   have injected : injectYield machine (countOp fiber) false =
       some ⟨machine.emit [.yieldInjected fiber.id (fiber.currentOpCount + 1)],
         { countOp fiber with
@@ -369,7 +369,7 @@ theorem forced_yield_iteration (root : NativeEff) (table : RowTable) (machine : 
           yieldOverride := none }, true, .continue_, [], []⟩ := by
     unfold injectYield
     rw [verdict]
-    simp only [countOp, prevent, Bool.not_false, Bool.and_true, if_true]
+    simp only [countOp, prevent, Bool.not_false, Bool.and_true, ite_true]
   simp only [iteration, top, injected]
   change evaluateNative root _ _ true table = _
   rw [constant_start root table _ _ true (.yieldNowWith 0) fiber.frame.current rfl]

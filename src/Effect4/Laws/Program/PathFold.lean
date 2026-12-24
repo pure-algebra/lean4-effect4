@@ -258,7 +258,7 @@ theorem layerRefsWF_scopeOf {Op : Type} {root : Eff Op} (hwf : root.layerRefsWF 
   simp only [Eff.refFault_isNone, Bool.and_eq_true] at hall
   have hs := hall.2
   unfold Eff.inScope at hs
-  rw [hm, if_neg Bool.false_ne_true, Bool.and_eq_true] at hs
+  rw [hm, ite_eq_right Bool.false_ne_true, Bool.and_eq_true] at hs
   exact eq_of_beq hs.2
 
 /-- Well-formed references, read at a reference site: a target in the module's layers is a whole
@@ -272,7 +272,7 @@ theorem layerRefsWF_module {Op : Type} {root : Eff Op} (hwf : root.layerRefsWF =
   simp only [Eff.refFault_isNone, Bool.and_eq_true] at hall
   have hs := hall.2
   unfold Eff.inScope at hs
-  rwa [hm, if_pos rfl] at hs
+  rwa [hm, ite_eq_left rfl] at hs
 
 /-- Well-formed references, read at an address: the target names a layer that is no reference. -/
 theorem layerRefsWF_at {Op : Type} {root : Eff Op} {path target : List Nat}

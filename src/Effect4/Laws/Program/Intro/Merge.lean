@@ -60,7 +60,7 @@ theorem mergeTwo_intro (root : NativeEff) (q : Point) (m : MemoMapId) (child : N
         | some id0 =>
           have hf := Val.fiber?_exact hf0
           subst hf
-          rw [contAOf_mergeForkNext_fiber, if_pos rfl]
+          rw [contAOf_mergeForkNext_fiber, ite_eq_left rfl]
           dsimp only
           rw [prepareR_guardR_bind, guardR_bind]
           refine CodeMeans.onSuccess _ _ _
@@ -89,7 +89,7 @@ theorem mergeTwo_intro (root : NativeEff) (q : Point) (m : MemoMapId) (child : N
               | some id1 =>
                 have hf := Val.fiber?_exact hf1
                 subst hf
-                rw [contAOf_mergeForkNext_fiber, if_neg Nat.one_ne_zero]
+                rw [contAOf_mergeForkNext_fiber, ite_eq_right Nat.one_ne_zero]
                 dsimp only
                 rw [prepareR_guardR_bind, guardR_bind]
                 refine CodeMeans.onSuccess _ _ _
@@ -212,10 +212,10 @@ theorem mergeAllFork_intro (root : NativeEff) (q : Point) (m : MemoMapId) (paren
             (forked ++ [id]) (by omega)
           cases remaining with
           | zero =>
-            rw [if_neg (by omega)]
+            rw [ite_eq_right (by omega)]
             exact ih.prepare completed'
           | succ r =>
-            rw [if_pos (by omega)]
+            rw [ite_eq_left (by omega)]
             exact ih.prepare completed'
         | none =>
           rw [contAOf_mergeAllForkNext_other root q i m parent forked f (Val.fiber?_none hf)]
@@ -254,10 +254,10 @@ theorem mergeAll_intro (root : NativeEff) (q : Point) (m : MemoMapId) (child : N
     have ih := mergeAllFork_intro root q m parent count hcount hi count 0 [] (Nat.zero_add _)
     cases count with
     | zero =>
-      rw [if_neg (Nat.lt_irrefl 0)]
+      rw [ite_eq_right (Nat.lt_irrefl 0)]
       exact ih.prepare completed
     | succ c =>
-      rw [if_pos (Nat.succ_pos c)]
+      rw [ite_eq_left (Nat.succ_pos c)]
       exact ih.prepare completed
   | none =>
     show CodeMeans root (Program.contAOf root (.mergeAllChildren q m) v) _

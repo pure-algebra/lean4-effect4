@@ -48,8 +48,8 @@ theorem firstOf_fits {w : World} {es : List (String × Val)} {arguments : List (
   | nil => trivial
   | @cons e a es arguments hhead _ ih =>
     by_cases hn : a.1 = name
-    · simpa only [Field.firstOf, hhead.1, if_pos hn] using hhead.2
-    · simpa only [Field.firstOf, hhead.1, if_neg hn] using ih
+    · simpa only [Field.firstOf, hhead.1, ite_eq_left hn] using hhead.2
+    · simpa only [Field.firstOf, hhead.1, ite_eq_right hn] using ih
 
 /-- Every construction the record check admits under a table returns a value fitting its checked
 record type, where the table's fold of a written field is sound for membership (`hadmits`: at
@@ -119,7 +119,7 @@ theorem record_buildIn_fits {w : World} {decls : TyDecls} {fields : List (String
             simp only [hv] at hvalues
             exact hadmits hfield hvalues
       refine ⟨Record.frame canonical, ?_, ?_⟩
-      · simp only [Record.build, hes, Option.bind_eq_bind, Option.bind_some, if_pos hchecks.2.1, canonical]
+      · simp only [Record.build, hes, Option.bind_eq_bind, Option.bind_some, ite_eq_left hchecks.2.1, canonical]
       · apply (fits_normalize w (.record fields) _).mpr
         apply (fits_record w (v := Record.frame canonical) rfl fields).mpr
         exact namedFit_of_sublist_lookup predicates canonical
@@ -150,7 +150,7 @@ theorem record_entries_of_fits {w : World} {v : Val} {fields : List (String × B
       Field.canonBy_names_nodup (key := Field.bytesKey) fields
   have hend := (namedFit_names_sublist _ es hnamed).nodup hnd
   refine ⟨es, ?_, hnamed⟩
-  simp only [Record.entries, hparts, Option.bind_eq_bind, Option.bind_some, readColumns_frame, if_pos hend]
+  simp only [Record.entries, hparts, Option.bind_eq_bind, Option.bind_some, readColumns_frame, ite_eq_left hend]
 
 /-- A declared field's actual lookup either returns its member or proves optional absence.
 The term evaluator consumes this bridge for both field-read modes. -/
@@ -318,16 +318,16 @@ theorem record_set_fits {w : World} {value replacement : Val}
         | some value => Fits w value q.2.2
       rw [Field.firstOf_canonBy Field.bytesKey_injective]
       by_cases hn : name = q.1
-      · simp only [Field.firstOf, if_pos hn, Option.some.injEq] at hqlookup
-        simp only [Field.firstOf, if_pos hn, ← hqlookup]
+      · simp only [Field.firstOf, ite_eq_left hn, Option.some.injEq] at hqlookup
+        simp only [Field.firstOf, ite_eq_left hn, ← hqlookup]
         exact hreplacement
-      · simp only [Field.firstOf, if_neg hn, firstOf_filter_other name q.1 hn] at hqlookup
+      · simp only [Field.firstOf, ite_eq_right hn, firstOf_filter_other name q.1 hn] at hqlookup
         have hfield : Field.firstOf q.1 (Ty.canon fields) = some q.2 := by
           rw [Field.firstOf_canonBy Field.bytesKey_injective]
           exact hqlookup
         obtain ⟨result, hlookup, hresult⟩ := record_lookup_fits hfit hfield
         simp only [Record.lookup, hentries, Option.map_some, Option.some.injEq] at hlookup
-        simp only [Field.firstOf, if_neg hn, hlookup]
+        simp only [Field.firstOf, ite_eq_right hn, hlookup]
         exact hresult
 
 /-- The record-only overwrite rule returns the actual fitting value. -/

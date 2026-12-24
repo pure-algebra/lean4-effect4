@@ -1,3 +1,5 @@
+import Effect4.Data.Equality
+
 /-!
 # Checked summaries of cyclic dependencies
 

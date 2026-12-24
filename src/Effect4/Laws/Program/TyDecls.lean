@@ -120,7 +120,7 @@ theorem hasTyIn_eq_true_iff {decls : TyDecls} {seen : List String} {v : Val} {t 
     · rintro (⟨name', body', hu', hs, h⟩ | ⟨hn, _⟩)
       · rw [hu] at hu'
         cases hu'
-        rw [dif_neg (by rw [hs]; exact Bool.false_ne_true)]
+        rw [dite_eq_right (by rw [hs]; exact Bool.false_ne_true)]
         exact h
       · rw [hu] at hn
         cases hn
@@ -300,10 +300,10 @@ theorem namedHasTy_eq_namedPairs (f : Val → Ty → Bool) :
     simp only [List.map_cons, namedHasTy, namedPairs]
     cases o with
     | true =>
-      rw [Bool.true_and, if_pos rfl]
+      rw [Bool.true_and, ite_eq_left rfl]
       exact namedHasTy_eq_namedPairs f cs [] []
     | false =>
-      rw [Bool.false_and, if_neg Bool.false_ne_true]
+      rw [Bool.false_and, ite_eq_right Bool.false_ne_true]
   | (_, _, _) :: _, [], _ :: _ => rfl
   | (_, _, _) :: _, _ :: _, [] => by
     rename_i nv _
@@ -319,9 +319,9 @@ theorem namedHasTy_eq_namedPairs (f : Val → Ty → Bool) :
         | none => simp only [Option.map_none, Bool.and_false]
       · cases o with
         | true =>
-          rw [Bool.true_and, if_pos rfl]
+          rw [Bool.true_and, ite_eq_left rfl]
           exact namedHasTy_eq_namedPairs f cs (.str m :: ns) (x :: xs)
-        | false => rw [Bool.false_and, if_neg Bool.false_ne_true]
+        | false => rw [Bool.false_and, ite_eq_right Bool.false_ne_true]
     | _ => rfl
 
 /-- The item read through its questions (`itemsHasTy` against `itemPairs`). -/
@@ -539,10 +539,10 @@ theorem cata_declAlg_step (decls : TyDecls) (o : String → Adm) {m : Ty} (hm : 
       unfold entriesHasTy
       cases sortedEntries es with
       | true =>
-        rw [Bool.true_and, if_pos rfl]
+        rw [Bool.true_and, ite_eq_left rfl]
         exact entriesAll_eq_entryPairs
           (fun x u => (cata_ty (declAlg decls o) u).2 x allocated) key value es
-      | false => rw [Bool.false_and, if_neg Bool.false_ne_true]
+      | false => rw [Bool.false_and, ite_eq_right Bool.false_ne_true]
     · rename_i hlist
       have hnone : Val.obligations v (.map key value) allocated = none := by
         simp only [Val.obligations]
@@ -807,20 +807,20 @@ theorem saturate_closed (decls : TyDecls) (holds : List String → String → Bo
   induction known using TyDecls.saturate.induct decls holds with
   | case1 known hstop =>
     intro name hdecl hh
-    rw [saturate, dif_pos hstop] at hh ⊢
+    rw [saturate, dite_eq_left hstop] at hh ⊢
     cases hc : known.contains name with
     | true => exact List.contains_iff_mem.mp hc
     | false =>
       obtain ⟨d, hd, rfl⟩ := hdecl
       have hround : d.1 ∈ decls.round holds known :=
-        List.mem_filterMap.mpr ⟨d, hd, by rw [if_pos hh]⟩
+        List.mem_filterMap.mpr ⟨d, hd, by rw [ite_eq_left hh]⟩
       have hfresh : d.1 ∈ (decls.round holds known).filter fun n => !known.contains n :=
         List.mem_filter.mpr ⟨hround, by rw [hc]; rfl⟩
       rw [hstop] at hfresh
       cases hfresh
   | case2 known hmore ih =>
     intro name hdecl hh
-    rw [saturate, dif_neg hmore] at hh ⊢
+    rw [saturate, dite_eq_right hmore] at hh ⊢
     exact ih name hdecl hh
 
 /-- **Saturation keeps an invariant that each round's test establishes**: when the test's
@@ -833,11 +833,11 @@ theorem saturate_inv (decls : TyDecls) (holds : List String → String → Bool)
   induction known using TyDecls.saturate.induct decls holds with
   | case1 known hstop =>
     intro hk
-    rw [saturate, dif_pos hstop]
+    rw [saturate, dite_eq_left hstop]
     exact hk
   | case2 known hmore ih =>
     intro hk
-    rw [saturate, dif_neg hmore]
+    rw [saturate, dite_eq_right hmore]
     refine ih fun n hn => ?_
     rcases List.mem_append.mp hn with hold | hnew
     · exact hk n hold
@@ -897,8 +897,8 @@ theorem Val.obligations_mono {v : Val} {t : Ty} {a b : List String} (ext : Exten
     rw [hb]
     cases hv : Val.hasTy v u a with
     | true =>
-      rw [hv, if_pos rfl] at h
-      rw [if_pos (hasTy_mono u v a b ext hv)]
+      rw [hv, ite_eq_left rfl] at h
+      rw [ite_eq_left (hasTy_mono u v a b ext hv)]
       exact h
     | false =>
       rw [hv] at h
@@ -934,7 +934,7 @@ theorem memberIn_of_hasTy {decls : TyDecls} {allocated : List String} {v : Val} 
     (hu : decls.unfold? t = none)
     (hl : Val.obligations v t allocated = if Val.hasTy v t allocated then some [] else none)
     (hv : Val.hasTy v t allocated = true) : MemberIn decls allocated v t :=
-  .step hu (by rw [hl, if_pos hv]) fun _ hp => absurd hp List.not_mem_nil
+  .step hu (by rw [hl, ite_eq_left hv]) fun _ hp => absurd hp List.not_mem_nil
 
 /-- A handle at a spelling some kind owns has a member at an extension of any allocation table:
 an external handle at the fresh index `allocated.length`, or the scope, the context, the memo map
@@ -993,7 +993,7 @@ theorem namedPairs_skip {m : String} {t : Ty} {l : List (String × Bool × Ty)} 
   · exact h
   · show (if k = m then (namedPairs l ns' xs').map ((x, t) :: ·)
       else if true = true then namedPairs l (.str k :: ns') (x :: xs') else none) = _
-    rw [if_neg (hk k List.mem_cons_self), if_pos rfl]
+    rw [ite_eq_right (hk k List.mem_cons_self), ite_eq_left rfl]
     exact h
 
 /-- The record case's construction: one allocation table threaded through the canonical fields;
@@ -1032,7 +1032,7 @@ theorem namedPairs_fresh {decls : TyDecls} :
         · exact List.mem_cons_of_mem _ (hnames k hk)
       · show (if m = m then (namedPairs l ns xs).map ((x, t) :: ·)
           else if false = true then namedPairs l (.str m :: ns) (x :: xs) else none) = _
-        rw [if_pos rfl, hps]
+        rw [ite_eq_left rfl, hps]
         rfl
       · intro p hp
         rcases List.mem_cons.mp hp with rfl | hp

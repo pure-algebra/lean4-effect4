@@ -220,7 +220,7 @@ private theorem soundB_leaf (bad : ExitV) (k : Nat) (e : NativeEff) (tys : TyEnv
     (hs : Straight e = true) (hty : effTy nativeSignature tys e = some t)
     (hat : TypedAt tys env w) :
     SoundB (denoteBWith bad k e env) (denoteB k e env) w t.answer t.error := by
-  rw [denoteBWith_leaf bad k _ env hleaf, denoteB_leaf k _ env hleaf, leafB, if_pos hs, if_pos hs]
+  rw [denoteBWith_leaf bad k _ env hleaf, denoteB_leaf k _ env hleaf, leafB, ite_eq_left hs, ite_eq_left hs]
   exact SoundB.of_sound (sound bad _ tys env w t hs hty hat)
 
 /-- A typed program of the loop-bearing fragment is sound at every budget, from every world whose

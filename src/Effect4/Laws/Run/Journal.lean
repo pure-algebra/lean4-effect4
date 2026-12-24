@@ -261,7 +261,7 @@ theorem readReply_append_isSome (slots more : List ReplySlot) (k : Key)
     split
     · rfl
     · next hne =>
-      rw [if_neg hne] at h
+      rw [ite_eq_right hne] at h
       exact ih h
 
 theorem readReply_filter_keep (slots : List ReplySlot) (k : Key) (keep : ReplySlot → Bool)
@@ -276,12 +276,12 @@ theorem readReply_filter_keep (slots : List ReplySlot) (k : Key) (keep : ReplySl
     | true =>
       have hk' : slot.key = k := of_decide_eq_true hk
       have hkept := hkeep slot (List.mem_cons_self) hk'
-      simp only [List.filter_cons, hkept, if_true, readReply, hk']
+      simp only [List.filter_cons, hkept, ite_true, readReply, hk']
     | false =>
       have hk' : ¬ slot.key = k := of_decide_eq_false hk
       cases hkept : keep slot with
-      | true => simp only [List.filter_cons, hkept, if_true, readReply, hk', if_false, ih hrest]
-      | false => simp only [List.filter_cons, hkept, readReply, hk', if_false, ih hrest,
+      | true => simp only [List.filter_cons, hkept, ite_true, readReply, hk', ite_false, ih hrest]
+      | false => simp only [List.filter_cons, hkept, readReply, hk', ite_false, ih hrest,
           Bool.false_eq_true]
 
 /-! ### Membership in the key lists -/

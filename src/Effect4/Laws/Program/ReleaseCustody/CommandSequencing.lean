@@ -200,7 +200,7 @@ theorem settleOutcome_queue (id : FiberId) (rest : List NCmd)
     simp only [settleOutcome, outcome] at tail ⊢
     split
     · rename_i deferred
-      simp only [deferred, if_true] at tail
+      simp only [deferred, ite_true] at tail
       exact queue_append (queue_append cleared (admin _ (.loop id it.yielding) (fun _ => trivial))) tail
     · rename_i deferred
       simp only [deferred] at tail

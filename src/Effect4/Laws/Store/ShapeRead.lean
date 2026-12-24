@@ -227,10 +227,10 @@ theorem readIn_exact {defs : List (String × Shape)} :
         obtain ⟨⟨tag, fields⟩, htag, h2⟩ := Option.bind_eq_some_iff.mp h
         dsimp only at h2
         by_cases hemp : fields.isEmpty = true
-        · rw [if_pos hemp] at h2
+        · rw [ite_eq_left hemp] at h2
           cases h2
           simp only [printIn, hs, tagOfName_exact htag, hall, ↓reduceIte]
-        · rw [if_neg hemp] at h2
+        · rw [ite_eq_right hemp] at h2
           cases h2
       next => cases h
     next name cases entries hs =>
@@ -358,10 +358,10 @@ theorem highestBit_go {fuel m acc : Nat} (h : m ≤ fuel) :
     unfold Effect4.Arch.highestBit.go
     split
     · rename_i hm
-      rw [Nat.log2_def, if_neg (by omega)]
+      rw [Nat.log2_def, ite_eq_right (by omega)]
       rfl
     · rename_i hm
-      rw [ih (by omega), Nat.log2_def m, if_pos (by omega)]
+      rw [ih (by omega), Nat.log2_def m, ite_eq_left (by omega)]
       omega
 
 /-- `Arch.highestBit` is `Nat.log2`. A step of `natOfBinary64_binary64OfNat`. -/
@@ -398,8 +398,8 @@ theorem natOfBinary64_binary64OfNat {n : Nat} (h : n < 2 ^ 53) :
     have hbits : (Effect4.Arch.binary64OfNat n).toNat =
         2 ^ 52 * (1023 + n.log2) + (n * 2 ^ (52 - n.log2) - 2 ^ 52) := by
       unfold Effect4.Arch.binary64OfNat
-      rw [if_neg hn0]
-      simp only [highestBit_eq, if_pos he, Nat.shiftLeft_eq, Nat.one_mul, UInt64.toNat_ofNat']
+      rw [ite_eq_right hn0]
+      simp only [highestBit_eq, ite_eq_left he, Nat.shiftLeft_eq, Nat.one_mul, UInt64.toNat_ofNat']
       rw [Nat.mod_eq_of_lt (by omega)]
       rw [Nat.mul_comm]
     have hsig : n * 2 ^ (52 - n.log2) - 2 ^ 52 < 2 ^ 52 := by omega
@@ -412,7 +412,7 @@ theorem natOfBinary64_binary64OfNat {n : Nat} (h : n < 2 ^ 53) :
     have hcand : natCandidate (Effect4.Arch.binary64OfNat n) = n := by
       unfold natCandidate
       simp only [hbits, hdiv, hmod]
-      rw [if_neg (by omega), Nat.sub_add_cancel hs1]
+      rw [ite_eq_right (by omega), Nat.sub_add_cancel hs1]
       split
       · rename_i he52
         have : n.log2 = 52 := by omega
@@ -420,7 +420,7 @@ theorem natOfBinary64_binary64OfNat {n : Nat} (h : n < 2 ^ 53) :
       · rw [show 1023 + 52 - (1023 + n.log2) = 52 - n.log2 by omega]
         exact Nat.mul_div_cancel n (Nat.two_pow_pos _)
     unfold natOfBinary64
-    rw [hcand, if_pos ⟨by rw [hbits]; unfold Effect4.Arch.binary64Infinity; omega, rfl⟩]
+    rw [hcand, ite_eq_left ⟨by rw [hbits]; unfold Effect4.Arch.binary64Infinity; omega, rfl⟩]
 
 /-! ## The profile's tree and the binary64 tree
 
@@ -538,10 +538,10 @@ theorem AgreesEntries.entryOf_some {n : String} :
       split at he
       · rename_i hk
         cases he
-        rw [if_pos hk]
+        rw [ite_eq_left hk]
         exact ⟨_, rfl, ht⟩
       · rename_i hk
-        rw [if_neg hk]
+        rw [ite_eq_right hk]
         exact AgreesEntries.entryOf_some hrest he
 
 /-- A list family's cases, as `listParts?` finds them: `nil` and `cons`, with distinct tags. A
@@ -580,7 +580,7 @@ theorem printIn_cons {defs : List (String × Shape)} {s : Shape} {name : String}
       .obj [("_tag", .str "cons"), ("head", printIn defs item x), ("tail", printIn defs tail rest)] := by
   obtain ⟨hc, hne⟩ := listParts?_eq hp
   subst hc
-  simp only [printIn, hs, caseAt, if_neg hne, ↓reduceIte, allNullary, printFields]
+  simp only [printIn, hs, caseAt, ite_eq_right hne, ↓reduceIte, allNullary, printFields]
   rfl
 
 
@@ -741,7 +741,7 @@ theorem readAt_exact {defs : List (String × Shape)} :
                 rw [printFields_length (readFieldsAt_length hxs), hlen, AgreesEntries.length_eq hes]
               rw [orderIn.eq_def]
               simp only [hs, readFieldsAt_exact hes hxs]
-              rw [if_pos hl]
+              rw [ite_eq_left hl]
               simp only [printIn, hs]
           next => cases h2
     next _ _ name cases entries hs =>
@@ -773,7 +773,7 @@ theorem readAt_exact {defs : List (String × Shape)} :
                         AgreesEntries.length_eq hes]
                     rw [orderIn.eq_def]
                     simp only [hs, hjt, hname, readFieldsAt_exact hes hxs]
-                    rw [if_pos hl]
+                    rw [ite_eq_left hl]
                     simp only [printIn, hs, tagOfName_exact hname, hnull, Bool.false_eq_true,
                       ↓reduceIte]
                 next => cases h2

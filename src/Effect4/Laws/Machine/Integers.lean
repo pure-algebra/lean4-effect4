@@ -74,9 +74,9 @@ theorem intAdd_spec {x y : Val} {a b : Int} (hx : toInt? x = some a) (hy : toInt
       show some (if n < m then Val.nat (m - (n + 1)) else Store.Val.negInt (n - m)) =
         some (ofInt (Int.subNatNat m (n + 1)))
       by_cases h : n < m
-      · rw [if_pos h, Int.subNatNat_of_le (by omega)]
+      · rw [ite_eq_left h, Int.subNatNat_of_le (by omega)]
         rfl
-      · rw [if_neg h]
+      · rw [ite_eq_right h]
         have hlt : m < n + 1 := by omega
         rw [Int.subNatNat_of_lt hlt]
         have hk : n + 1 - m - 1 = n - m := by omega
@@ -92,9 +92,9 @@ theorem intAdd_spec {x y : Val} {a b : Int} (hx : toInt? x = some a) (hy : toInt
       show some (if m < n then Val.nat (n - (m + 1)) else Store.Val.negInt (m - n)) =
         some (ofInt (Int.subNatNat n (m + 1)))
       by_cases h : m < n
-      · rw [if_pos h, Int.subNatNat_of_le (by omega)]
+      · rw [ite_eq_left h, Int.subNatNat_of_le (by omega)]
         rfl
-      · rw [if_neg h]
+      · rw [ite_eq_right h]
         have hlt : n < m + 1 := by omega
         rw [Int.subNatNat_of_lt hlt]
         have hk : m + 1 - n - 1 = m - n := by omega

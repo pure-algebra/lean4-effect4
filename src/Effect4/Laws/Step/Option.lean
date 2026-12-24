@@ -26,7 +26,7 @@ theorem matchArgsB_getOrElse (X : Ty) (normal : X.normalize = X) :
     List.append_nil, List.cons_append, List.nil_append]
   have solved : solve [] [(0, .co, X), (0, .co, X)] =
       [(0, Ty.join X X), (0, Ty.join X X)] := rfl
-  rw [solved, if_pos (show [Ty.option (.var 0), Ty.var 0].length = [Ty.option X, X].length from rfl)]
+  rw [solved, ite_eq_left (show [Ty.option (.var 0), Ty.var 0].length = [Ty.option X, X].length from rfl)]
   have joined : Ty.join X X = X := by rw [Ty.join_self, normal]
   have item : Ty.instantiate [(0, Ty.join X X), (0, Ty.join X X)] (.var 0) = X := by
     dsimp only [Ty.instantiate, List.lookup]

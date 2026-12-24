@@ -1,3 +1,5 @@
+import Effect4.Data.Equality
+
 /-!
 # The picture as data: drawing calls, device calls, and their outputs
 

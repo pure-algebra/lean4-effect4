@@ -138,7 +138,7 @@ theorem ranks_forward (g : Graph) (e : GEdge) (he : e ∈ g.edges.toList) (hf : 
     (hd : e.dst < g.nodes.size) :
     (ranks g).getD e.src 0 < (ranks g).getD e.dst 0 := by
   have hu : e.src ∈ preds g e.dst :=
-    List.mem_filterMap.mpr ⟨e, he, by simp only [true_and, hf, if_true]⟩
+    List.mem_filterMap.mpr ⟨e, he, by simp only [true_and, hf, ite_true]⟩
   have step := le_foldl_max (fun u => (ranksUpTo g e.dst).getD u 0 + 1) _ 0 _ hu
   have hv : (ranks g).getD e.dst 0 = rankOf g (ranksUpTo g e.dst) e.dst := by
     rw [ranks, ranksUpTo_getD_stable g (Nat.lt_succ_self e.dst) _ hd, ranksUpTo_getD_self]

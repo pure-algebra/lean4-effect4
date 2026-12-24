@@ -179,24 +179,24 @@ theorem interruptWithCause_rel (root : NativeEff) (cause : CauseV) {t₁ : FRun}
   generalize accumulatedDelta cause t₂ = acc
   by_cases hex : t₁.exit.isSome = true
   · have hex₂ : t₂.exit.isSome = true := by rw [← ht.exit]; exact hex
-    rw [if_pos hex, if_pos hex₂]
+    rw [ite_eq_left hex, ite_eq_left hex₂]
     exact ⟨ht, rfl⟩
   · have hex₂ : ¬ t₂.exit.isSome = true := by rw [← ht.exit]; exact hex
-    rw [if_neg hex, if_neg hex₂]
+    rw [ite_eq_right hex, ite_eq_right hex₂]
     by_cases hint : t₁.frame.interruptible = true
     · have hint₂ : t₂.frame.interruptible = true := by rw [← ht.interruptible]; exact hint
-      rw [if_pos hint, if_pos hint₂]
+      rw [ite_eq_left hint, ite_eq_left hint₂]
       by_cases hrun : t₁.running = true
       · have hrun₂ : t₂.running = true := by rw [← ht.running]; exact hrun
-        rw [if_pos hrun, if_pos hrun₂]
+        rw [ite_eq_left hrun, ite_eq_left hrun₂]
         exact ⟨ht.withFrame ⟨ht.interruptible, rfl, rfl, ht.current, ht.stack, ht.maskInv⟩, rfl⟩
       · have hrun₂ : ¬ t₂.running = true := by rw [← ht.running]; exact hrun
-        rw [if_neg hrun, if_neg hrun₂]
+        rw [ite_eq_right hrun, ite_eq_right hrun₂]
         exact ⟨FMeans.mk' ht.id rfl ht.context ht.running rfl ht.finalizing ht.exit ht.opCount
           ht.maxOps ht.preventYield ht.yieldOverride ht.observers ht.children ht.dispatcher
           ⟨ht.interruptible, rfl, ht.deferred, CodeMeans.failure acc, ht.stack, ht.maskInv⟩, rfl⟩
     · have hint₂ : ¬ t₂.frame.interruptible = true := by rw [← ht.interruptible]; exact hint
-      rw [if_neg hint, if_neg hint₂]
+      rw [ite_eq_right hint, ite_eq_right hint₂]
       exact ⟨ht.withFrame ⟨ht.interruptible, rfl, ht.deferred, ht.current, ht.stack, ht.maskInv⟩, rfl⟩
 
 /-- `interruptUnsafe` on related fibers: related fibers, the same verdict. -/

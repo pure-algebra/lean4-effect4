@@ -252,7 +252,7 @@ theorem advance_stale {store : Store} {name : String} {old : Root}
     (stale : old.head ≠ expected) :
     store.move (.advance name expected target) =
       .error (.staleRoot name (some expected) (some old.head)) := by
-  simp only [Store.move, found, if_pos stale]
+  simp only [Store.move, found, ite_eq_left stale]
 
 /-- advance_head: an identical complete target retains the previous generation. -/
 theorem advance_duplicate {store : Store} {name : String} {old : Root}
@@ -335,7 +335,7 @@ theorem advance_head {store next : Store} {name : String} {old : Root}
     (accepted : store.move (.advance name old.head target) = .ok (outcome, next)) :
     outcome = .advanced (old.head.generation + 1) ∧
     next = store.installRoot {old with head := ⟨target.digest, old.head.generation + 1⟩} := by
-  simp only [Store.move, found, ne_eq, not_true_eq_false, ↓reduceIte, if_neg changed] at accepted
+  simp only [Store.move, found, ne_eq, not_true_eq_false, ↓reduceIte, ite_eq_right changed] at accepted
   split at accepted
   · exact nomatch accepted
   · split at accepted
@@ -354,7 +354,7 @@ theorem journal_ff {store next : Store} {name : String} {old : Root}
     (changed : ¬ (target.kind = old.kind ∧ target.digest = old.head.digest))
     (accepted : store.move (.advance name old.head target) = .ok (outcome, next)) :
     store.parentReaches old.head.digest store.nodes.length target.digest = true := by
-  simp only [Store.move, found, ne_eq, not_true_eq_false, ↓reduceIte, if_neg changed] at accepted
+  simp only [Store.move, found, ne_eq, not_true_eq_false, ↓reduceIte, ite_eq_right changed] at accepted
   split at accepted
   · exact nomatch accepted
   · split at accepted

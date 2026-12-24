@@ -77,7 +77,7 @@ def record {ρ : Type} (R : Columns ρ) : Image ρ where
   ofVal_toVal r := by
     show (if R.names.map Val.str = R.names.map Val.str then R.ofVals (R.toVals r) else none) =
       some r
-    rw [if_pos rfl, R.ofVals_toVals]
+    rw [ite_eq_left rfl, R.ofVals_toVals]
   ofVal_exact := by
     intro v r h
     split at h

@@ -47,7 +47,7 @@ theorem guardRows_answer (table : RowTable) {σ : Type} (host : Effects.Comodel 
     (hadmit : rowAdmits table op ex = true) : (guardRows table host).answer op st = some (ex, st') := by
   show (host.answer op st).filter (fun result => rowAdmits table op result.1) = _
   rw [h]
-  exact if_pos hadmit
+  exact ite_eq_left hadmit
 
 /-- **Each answer of a tape is admitted by its row**: at each answer decision, the row the machine
 calls admits the decision's exit. -/

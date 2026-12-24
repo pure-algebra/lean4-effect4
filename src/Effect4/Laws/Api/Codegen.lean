@@ -53,7 +53,7 @@ theorem explain_eq_if_refsWF (program : Program) (table : RowTable) :
   unfold explain Effect4.Program.programRefusal
   cases h : program.firstRefFault with
   | none =>
-    rw [if_pos ((Effect4.Program.Eff.firstRefFault_eq_none program).mp h)]
+    rw [ite_eq_left ((Effect4.Program.Eff.firstRefFault_eq_none program).mp h)]
     rfl
   | some f =>
     obtain ⟨site, target, why⟩ := f

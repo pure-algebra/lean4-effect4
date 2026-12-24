@@ -110,9 +110,9 @@ theorem evaluate_preserves (root : ProgramSource) (rootTy : EffTy) (id : FiberId
   | some f =>
     dsimp only
     by_cases skip : (f.exit.isSome || f.running || f.parked != .notParked) = true
-    · rw [if_pos skip]
+    · rw [ite_eq_left skip]
       exact tail
-    · rw [if_neg skip]
+    · rw [ite_eq_right skip]
       simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at skip
       obtain ⟨⟨noExit, notRunning⟩, notParked⟩ := skip
       have idle : f.running = false := Bool.eq_false_iff.mpr notRunning
@@ -195,13 +195,13 @@ theorem pendingWeaker_filter (l : List RPending) (t0 : Nat) :
     rw [List.filter_cons] at hp
     rw [List.find?_cons]
     by_cases hk : decide (x.token ≠ t0) = true
-    · rw [if_pos hk, List.find?_cons] at hp
+    · rw [ite_eq_left hk, List.find?_cons] at hp
       by_cases hx : x.token = token
       · rw [decide_eq_true hx] at hp ⊢
         exact hp
       · rw [decide_eq_false hx] at hp ⊢
         exact ih hp
-    · rw [if_neg hk] at hp
+    · rw [ite_eq_right hk] at hp
       by_cases hx : x.token = token
       · have found := List.find?_some hp
         have keep := (List.mem_filter.mp (List.mem_of_find?_eq_some hp)).2
@@ -237,7 +237,7 @@ theorem resume_step {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RSt
     | withGuard parkedToken =>
       dsimp only
       by_cases same : parkedToken = token
-      · rw [if_pos same]
+      · rw [ite_eq_left same]
         subst same
         have tid : t.id = id := rfiber?_id hfound
         have hf : m.fiber? t.id = some t := by rw [tid]; exact hfound
@@ -278,7 +278,7 @@ theorem resume_step {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RSt
           have drop : ¬ (decide (p0.token ≠ parkedToken) = true) := by
             rw [hp0]
             exact fun h => of_decide_eq_true h rfl
-          rw [single, List.filter_cons, if_neg drop, List.filter_nil]
+          rw [single, List.filter_cons, ite_eq_right drop, List.filter_nil]
         have frameOk : ∀ ty, w.Γ g.id = some ty → SavedPosition root w ty g.frame := by
           intro ty declared
           obtain ⟨tin', flag', stack', _⟩ := old.position declared
@@ -344,7 +344,7 @@ theorem resume_step {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RSt
           ⟨.inr rfl, rfl⟩ (fun k hk => Or.inl (fiberKeys_internal hmem hk)) noRequest
           (fun c _ h => commandAuthority_idle (g := g) hf rfl idle live c h) notRunning fresh
         exact configTyped_cons_evaluate (configTyped_emit edited _) id
-      · rw [if_neg same]
+      · rw [ite_eq_right same]
         exact tail
 
 /-- **`resume` keeps `I`** at the same world (no halting arm): `resume_step` with the answer typed

@@ -133,9 +133,9 @@ theorem tapeFrom_append_read (s : Run) (a b : List Command) (h : (tapeFrom s (a 
       (tapeFrom s (a ++ b)).1 = (tapeFrom s a).1 ++ (tapeFrom (s.play a) b).1 := by
   rw [tapeFrom_append] at h ⊢
   by_cases ha : (tapeFrom s a).2 = []
-  · rw [if_pos ha] at h ⊢
+  · rw [ite_eq_left ha] at h ⊢
     exact ⟨ha, h, rfl⟩
-  · rw [if_neg ha] at h
+  · rw [ite_eq_right ha] at h
     exact absurd (List.append_eq_nil_iff.mp h).1 ha
 
 /-! ## The tape of a control row and of an answer -/
@@ -310,23 +310,23 @@ theorem drive_hostAnswered {σ : Type} (app : SigApp) (r : Reactor σ)
     · rename_i hfreshCall
       split at hread
       · rename_i hout
-        rw [if_pos hout]
+        rw [ite_eq_left hout]
         exact ⟨rfl, rfl⟩
       · rename_i hout
-        rw [if_neg hout]
+        rw [ite_eq_right hout]
         dsimp only at hread ⊢
         have hflush : ∀ x ∈ (tapeFrom s Rows.flush).1.map (·.decision), x = Api.flush :=
           tapeFrom_control s Api.flush
         split at hread
         · rename_i hdone
-          rw [if_pos hdone]
+          rw [ite_eq_left hdone]
           refine ⟨hostAnswered_quiet app.rows _ _ _ st _ _ fun d hd => Or.inl (hflush d hd), ?_⟩
           rw [List.all_eq_true]
           intro d hd
           rw [hflush d hd]
           rfl
         · rename_i hdone
-          rw [if_neg hdone]
+          rw [ite_eq_right hdone]
           dsimp only at hread ⊢
           obtain ⟨hA, hB, htape⟩ := tapeFrom_append_read s _ _ hread
           have hmach := play_machine_stepsBy s _ hA
@@ -497,13 +497,13 @@ theorem admit_of_answerAdmits (app : SigApp) (m : Api.Machine) (fiber : FiberId)
         have hminted : mintedIn m v = true := by
           rw [mintedIn, List.isEmpty_iff.mp hhandles]
           rfl
-        simp only [admitAnswer, hvalue, hminted, Bool.not_true, Bool.false_eq_true, if_false]
+        simp only [admitAnswer, hvalue, hminted, Bool.not_true, Bool.false_eq_true, ite_false]
       | failure cause =>
         simp only [answerAdmits, Bool.and_eq_true, Bool.not_eq_true'] at hadmits
         obtain ⟨hreserved, herr⟩ := hadmits
-        simp only [admitAnswer, hreserved, herr, Bool.false_eq_true, if_false, if_true]
+        simp only [admitAnswer, hreserved, herr, Bool.false_eq_true, ite_false, ite_true]
     | ofRefGet cell => cases hadmits
-  simp only [admit, hf, hp, ne_eq, not_true_eq_false, if_false, hreq, hrow]
+  simp only [admit, hf, hp, ne_eq, not_true_eq_false, ite_false, hreq, hrow]
   exact hanswer
 
 /-- **A reactor behind its rows' types is inside the envelope**, at every application: each
@@ -625,7 +625,7 @@ theorem rowPosition_external {table : RowTable} (hkeys : (table.map rowKey).Nodu
     rfl
   unfold rowPosition
   rw [hkey, rowIndex_roundTrip table hkeys i hi]
-  exact dif_pos hi
+  exact dite_eq_left hi
 
 /-- Two hosts that answer alike are one. -/
 theorem comodel_ext {S : Effects.Signature.{0, 0}} {σ : Type} {a b : Effects.Comodel S σ}
@@ -693,9 +693,9 @@ theorem reactorHost_ofHost (types : TyDecls) (table : RowTable) (hkeys : (table.
       obtain ⟨ex, next⟩ := result
       rw [Option.map_some, Option.filter_some, Option.filter_some, hadmit ex]
       by_cases hok : answerAdmits types row (.ofExit ex) = true
-      · rw [if_pos hok, if_pos hok]
+      · rw [ite_eq_left hok, ite_eq_left hok]
         rfl
-      · rw [if_neg hok, if_neg hok]
+      · rw [ite_eq_right hok, ite_eq_right hok]
         rfl
 
 /-- **H9 at the driver, for any host.** Read a host of the row signature as a reactor, behind

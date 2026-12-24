@@ -37,7 +37,7 @@ example : ((encode [] (CTy.ofRaw (Modeled.ty (α := LatchCell))).toRaw
       ((Modeled.image LatchCell).toVal cell)).bind
       (decode [] (CTy.ofRaw (Modeled.ty (α := LatchCell))).toRaw)).bind
       (Modeled.image LatchCell).ofVal = some cell :=
-  Modeled.codec_roundtrip LatchCell cell (names := []) (by decide)
+  Modeled.codec_roundtrip LatchCell cell (names := []) (by decide +kernel)
 
 -- The derived type: fields in canonical order, under their spellings.
 #guard Modeled.ty (α := LatchCell) == .record [("label", false, .option .string),

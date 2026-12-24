@@ -67,7 +67,7 @@ theorem waiterVal_renew {tb : Table} {w : Waiter} {id : Nat} (other : w.id ≠ i
     (hint : DeferredKey) : waiterVal (tb.renew id hint) w = waiterVal tb w := by
   show waiterOf (Val.promise (if w.id = id then hint else tb.hint w.id))
     (Val.promise (tb.handle w.id)) (.nat w.need) (.nat w.stamp) = _
-  rw [if_neg other]
+  rw [ite_eq_right other]
   rfl
 
 /-- Waiters that are not the request keep their records. -/

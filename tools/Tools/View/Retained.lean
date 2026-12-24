@@ -104,10 +104,10 @@ theorem runs_flatten : ∀ (cs : List (Keyed Call)), (runs cs).flatMap Keyed.run
       rw [h] at ih
       by_cases hk : k = c.key
       · subst hk
-        simp only [if_true, List.flatMap_cons, Keyed.run, List.map_cons, List.cons_append]
+        simp only [ite_true, List.flatMap_cons, Keyed.run, List.map_cons, List.cons_append]
         simp only [List.flatMap_cons, Keyed.run] at ih
         rw [ih]
-      · simp only [hk, if_false, List.flatMap_cons, Keyed.run, List.map_cons, List.map_nil,
+      · simp only [hk, ite_false, List.flatMap_cons, Keyed.run, List.map_cons, List.map_nil,
           List.singleton_append]
         simp only [List.flatMap_cons, Keyed.run] at ih
         rw [ih]
@@ -326,9 +326,9 @@ theorem rank_ge (g : String) : ∀ (counts : KeyMap (String × Key) Nat) (rs : L
     · refine Nat.le_trans ?_ (rank_ge g _ rest e h)
       rw [KeyMap.getD_insert]
       by_cases hk : ((g, k) : String × Key) = (g, e.1.key)
-      · rw [if_pos hk, ← hk]
+      · rw [ite_eq_left hk, ← hk]
         exact Nat.le_succ _
-      · rw [if_neg hk]
+      · rw [ite_eq_right hk]
         exact Nat.le_refl _
 
 /-- **A group's identities are distinct**: two runs of one key have two ranks. A step of
@@ -341,7 +341,7 @@ theorem rank_nodup (g : String) : ∀ (counts : KeyMap (String × Key) Nat) (rs 
     refine List.nodup_cons.mpr ⟨fun hmem => ?_, rank_nodup g _ rest⟩
     obtain ⟨e, he, heq⟩ := List.mem_map.mp hmem
     have hge := rank_ge g _ rest e he
-    rw [heq, KeyMap.getD_insert, if_pos rfl] at hge
+    rw [heq, KeyMap.getD_insert, ite_eq_left rfl] at hge
     exact Nat.not_succ_le_self _ hge
 
 /-- A list's first entry at the identity of one of its members is that member, when its identities
@@ -367,9 +367,9 @@ theorem foldr_get? {β : Type} (f : ObjId × β → Obj) : ∀ (l : List (ObjId 
   | x :: xs, id => by
     rw [List.foldr_cons, KeyMap.get?_insert, foldr_get? f xs id, List.find?_cons]
     by_cases h : x.1 = id
-    · rw [if_pos h, decide_eq_true h]
+    · rw [ite_eq_left h, decide_eq_true h]
       rfl
-    · rw [if_neg h, decide_eq_false h]
+    · rw [ite_eq_right h, decide_eq_false h]
 
 /-- The origins of a list of groups, the first of a name standing, answer that group's origin. -/
 theorem origins_get (gs : List Group) (g : Group) (hg : g ∈ gs) (hnd : (gs.map (·.name)).Nodup) :
@@ -381,9 +381,9 @@ theorem origins_get (gs : List Group) (g : Group) (hg : g ∈ gs) (hnd : (gs.map
     rw [List.map_cons, List.nodup_cons] at hnd
     rw [List.foldr_cons, KeyMap.getD_insert]
     rcases List.mem_cons.mp hg with rfl | h
-    · rw [if_pos rfl]
+    · rw [ite_eq_left rfl]
     · have hne : x.name ≠ g.name := fun hx => hnd.1 (hx ▸ List.mem_map_of_mem h)
-      rw [if_neg hne]
+      rw [ite_eq_right hne]
       exact ih h hnd.2
 
 /-- **A picture read as objects and flattened is the picture.** Each run of one key becomes one
@@ -403,7 +403,7 @@ theorem of_flatten (cs : List (Keyed Call)) : (Scene.of cs).flatten = cs := by
   have hobj := foldr_get? (fun e => Obj.of e.2) (rank "" {} (runs cs)).2 e.1
   rw [find?_member _ e hnd he, Option.map_some] at hobj
   simp only [Scene.callsOf, hobj, Option.map_some, Option.getD_some, hgroup, List.foldr_cons,
-    List.foldr_nil, KeyMap.getD_insert, if_true, Obj.calls_of, Call.move_zero, Keyed.run]
+    List.foldr_nil, KeyMap.getD_insert, ite_true, Obj.calls_of, Call.move_zero, Keyed.run]
 
 /-! ## The law of patching: a scene patched by the diff to another flattens to the other -/
 
@@ -433,16 +433,16 @@ theorem fold_objs_other (id : ObjId) : ∀ (ops : List Op) (st : KeyMap String (
     cases op with
     | put id' o =>
       have hne : id' ≠ id := fun e => hop (by rw [e]; rfl)
-      simp only [applyOp, KeyMap.get?_insert, hne, if_false]
+      simp only [applyOp, KeyMap.get?_insert, hne, ite_false]
     | move id' dx dy =>
       have hne : id' ≠ id := fun e => hop (by rw [e]; rfl)
       simp only [applyOp]
       cases st.2.get? id' with
       | none => rfl
-      | some o => simp only [KeyMap.get?_insert, hne, if_false]
+      | some o => simp only [KeyMap.get?_insert, hne, ite_false]
     | drop id' =>
       have hne : id' ≠ id := fun e => hop (by rw [e]; rfl)
-      simp only [applyOp, KeyMap.get?_erase, hne, if_false]
+      simp only [applyOp, KeyMap.get?_erase, hne, ite_false]
     | shift g dx dy => rfl
 
 /-- Operations that shift no group `g` leave its origin. A step of `apply_diff`. -/
@@ -460,7 +460,7 @@ theorem fold_origins_other (g : String) : ∀ (ops : List Op) (st : KeyMap Strin
     | drop id' => rfl
     | shift g' dx dy =>
       have hne : g' ≠ g := fun e => hop (by rw [e]; rfl)
-      simp only [applyOp, KeyMap.getD_insert, hne, if_false]
+      simp only [applyOp, KeyMap.getD_insert, hne, ite_false]
 
 /-- The effect of an operation on the object at its target. -/
 def opAt (o : Option Obj) : Op → Option Obj
@@ -475,19 +475,19 @@ theorem applyOp_target (st : KeyMap String (Int × Int) × KeyMap ObjId Obj) (op
   cases op with
   | put id' ob =>
     cases h
-    simp only [applyOp, KeyMap.get?_insert, if_true, opAt]
+    simp only [applyOp, KeyMap.get?_insert, ite_true, opAt]
   | move id' dx dy =>
     cases h
     simp only [applyOp, opAt]
     split
     · rename_i o ho
       rw [ho, Option.map_some]
-      simp only [KeyMap.get?_insert, if_true]
+      simp only [KeyMap.get?_insert, ite_true]
     · rename_i ho
       rw [ho, Option.map_none]
   | drop id' =>
     cases h
-    simp only [applyOp, KeyMap.get?_erase, if_true, opAt]
+    simp only [applyOp, KeyMap.get?_erase, ite_true, opAt]
   | shift g dx dy => cases h
 
 /-- The effect of a shift on its group's origin. -/
@@ -501,7 +501,7 @@ theorem applyOp_group (st : KeyMap String (Int × Int) × KeyMap ObjId Obj) (op 
   cases op with
   | shift g' dx dy =>
     cases h
-    simp only [applyOp, KeyMap.getD_insert, if_true, shiftAt]
+    simp only [applyOp, KeyMap.getD_insert, ite_true, shiftAt]
   | _ => cases h
 
 /-- **One member's operation, among operations on other identities**, acts alone on its identity.
@@ -605,15 +605,15 @@ theorem change_gives (old new : Scene) (id : ObjId) (o : Obj) (h : new.objs.get?
   | some p =>
     by_cases hr : o.rel = p.rel
     · by_cases ha : o.anchor = p.anchor
-      · simp only [hr, ha, if_true, Option.map_none, Option.getD_none]
+      · simp only [hr, ha, ite_true, Option.map_none, Option.getD_none]
         cases o; cases p
         simp only at hr ha
         rw [hr, ha]
-      · simp only [hr, ha, if_true, if_false, Option.map_some, Option.getD_some, opAt, add_sub_pair]
+      · simp only [hr, ha, ite_true, ite_false, Option.map_some, Option.getD_some, opAt, add_sub_pair]
         cases o; cases p
         simp only at hr ⊢
         rw [hr]
-    · simp only [hr, if_false, Option.map_some, Option.getD_some, opAt]
+    · simp only [hr, ite_false, Option.map_some, Option.getD_some, opAt]
 
 /-- Membership in a list of identities, as `List.contains` answers it. -/
 theorem contains_ids (a : ObjId) : ∀ (l : List ObjId), l.contains a = decide (a ∈ l)
@@ -695,7 +695,7 @@ theorem diff_dropped (old new : Scene) :
 theorem filter_all {α : Type} (p : α → Bool) : ∀ (l : List α), (∀ x ∈ l, p x = true) → l.filter p = l
   | [], _ => rfl
   | x :: xs, h => by
-    rw [List.filter_cons, if_pos (h x List.mem_cons_self),
+    rw [List.filter_cons, ite_eq_left (h x List.mem_cons_self),
       filter_all p xs fun y hy => h y (List.mem_cons_of_mem x hy)]
 
 /-- Two filters that agree at each member agree. A step of `apply_diff`. -/
@@ -709,10 +709,10 @@ theorem filter_congr_mem {α : Type} {p q : α → Bool} : ∀ (l : List α), (�
 `apply_diff`. -/
 theorem insertAfter_go (id last : ObjId) (rest : List ObjId) : ∀ (pre : List ObjId), last ∉ pre →
     insertAfter.go id last (pre ++ last :: rest) = pre ++ last :: id :: rest
-  | [], _ => by simp only [List.nil_append, insertAfter.go, if_true]
+  | [], _ => by simp only [List.nil_append, insertAfter.go, ite_true]
   | x :: xs, h => by
     have hx : x ≠ last := fun e => h (e ▸ List.mem_cons_self)
-    simp only [List.cons_append, insertAfter.go, hx, if_false,
+    simp only [List.cons_append, insertAfter.go, hx, ite_false,
       insertAfter_go id last rest xs fun hm => h (List.mem_cons_of_mem x hm)]
 
 /-- **The inserts rebuild the new order** from its old objects, after a prefix that ends at `last`.
@@ -727,11 +727,11 @@ theorem inserts_rebuild (old : Scene) : ∀ (Q pre : List ObjId) (last : ObjId),
       rw [List.append_assoc, List.singleton_append]; exact hnd
     simp only [insertsFrom, List.foldl_append, List.filter_cons]
     by_cases hc : old.objs.contains x = true
-    · simp only [hc, if_true, List.foldl_nil]
+    · simp only [hc, ite_true, List.foldl_nil]
       have := inserts_rebuild old Q (pre ++ [last]) x hnd'
       simp only [List.append_assoc, List.singleton_append] at this
       exact this
-    · simp only [hc, Bool.false_eq_true, if_false, List.foldl_cons, List.foldl_nil, insertAfter,
+    · simp only [hc, Bool.false_eq_true, ite_false, List.foldl_cons, List.foldl_nil, insertAfter,
         insertAfter_go x last _ pre hlast]
       have := inserts_rebuild old Q (pre ++ [last]) x hnd'
       simp only [List.append_assoc, List.singleton_append] at this
@@ -747,14 +747,14 @@ theorem dropped_contains (old new : Scene) (id : ObjId) (hid : id ∈ old.order)
       intro hm
       obtain ⟨b, -, hb⟩ := List.mem_filterMap.mp hm
       by_cases hbc : new.objs.contains b = true
-      · rw [if_pos hbc] at hb; cases hb
-      · rw [if_neg hbc, Option.some.injEq] at hb
+      · rw [ite_eq_left hbc] at hb; cases hb
+      · rw [ite_eq_right hbc, Option.some.injEq] at hb
         subst hb
         exact hbc hc
     rw [decide_eq_false hn, hc]
     rfl
   · have hm : id ∈ old.order.filterMap fun id => if new.objs.contains id then none else some id :=
-      List.mem_filterMap.mpr ⟨id, hid, by rw [if_neg hc]⟩
+      List.mem_filterMap.mpr ⟨id, hid, by rw [ite_eq_right hc]⟩
     rw [decide_eq_true hm]
     cases hv : new.objs.contains id
     · rfl
@@ -772,11 +772,11 @@ theorem apply_diff_order {s t : Scene} (hs : s.WF) (ht : t.WF) : (s.apply (diff 
   rw [hbase]
   unfold diff
   by_cases heq : t.order = s.order
-  · simp only [heq, if_true, List.foldl_nil]
+  · simp only [heq, ite_true, List.foldl_nil]
     exact filter_all _ s.order fun id hid => (htobj id).mpr (heq ▸ hid)
-  · simp only [heq, if_false]
+  · simp only [heq, ite_false]
     by_cases hkeep : t.order.filter s.objs.contains = s.order.filter t.objs.contains
-    · simp only [hkeep, if_true]
+    · simp only [hkeep, ite_true]
       rw [← hkeep]
       cases ho : t.order with
       | nil => rfl
@@ -784,11 +784,11 @@ theorem apply_diff_order {s t : Scene} (hs : s.WF) (ht : t.WF) : (s.apply (diff 
         rw [ho] at htnd
         simp only [insertsFrom, List.foldl_append, List.filter_cons]
         by_cases hc : s.objs.contains x = true
-        · simp only [hc, if_true, List.foldl_nil]
+        · simp only [hc, ite_true, List.foldl_nil]
           exact inserts_rebuild s Q [] x htnd
-        · simp only [hc, Bool.false_eq_true, if_false, List.foldl_cons, List.foldl_nil, insertAfter]
+        · simp only [hc, Bool.false_eq_true, ite_false, List.foldl_cons, List.foldl_nil, insertAfter]
           exact inserts_rebuild s Q [] x htnd
-    · simp only [hkeep, if_false]
+    · simp only [hkeep, ite_false]
 
 /-- A shift of a group's origin from one scene to the next gives the new origin. A step of
 `apply_diff`. -/
@@ -797,8 +797,8 @@ theorem shiftOf_gives (old new : Scene) (g : String) :
       new.origins.getD g (0, 0) := by
   unfold shiftOf
   by_cases h : old.origins.getD g (0, 0) = new.origins.getD g (0, 0)
-  · simp only [h, if_true, Option.map_none, Option.getD_none]
-  · simp only [h, if_false, Option.map_some, Option.getD_some, shiftAt, add_sub_pair]
+  · simp only [h, ite_true, Option.map_none, Option.getD_none]
+  · simp only [h, ite_false, Option.map_some, Option.getD_some, shiftAt, add_sub_pair]
 
 /-- **A scene patched by the diff to another flattens to the other.** For two well-formed scenes:
 each object the new scene holds comes back by its change, each group's origin by its shift, and
@@ -826,7 +826,7 @@ theorem apply_diff {s t : Scene} (hs : s.WF) (ht : t.WF) : (s.apply (diff s t)).
       rw [dropOf_target t b op hb, Option.some.injEq] at htarget
       subst htarget
       unfold dropOf at hb
-      rw [if_pos (by unfold KeyMap.contains; rw [ho]; rfl)] at hb
+      rw [ite_eq_left (by unfold KeyMap.contains; rw [ho]; rfl)] at hb
       cases hb
     have hshifts : ∀ op ∈ t.groups.filterMap (shiftOf s t), op.target ≠ some oid := by
       intro op hop htarget
@@ -906,9 +906,9 @@ theorem foldr_isSome {β : Type} (f : ObjId × β → Obj) : ∀ (l : List (ObjI
   | x :: xs, oid => by
     rw [List.foldr_cons, KeyMap.get?_insert, List.map_cons, List.mem_cons]
     by_cases h : x.1 = oid
-    · rw [if_pos h]
+    · rw [ite_eq_left h]
       exact ⟨fun _ => .inl h.symm, fun _ => rfl⟩
-    · rw [if_neg h, foldr_isSome f xs oid]
+    · rw [ite_eq_right h, foldr_isSome f xs oid]
       exact ⟨.inr, fun hm => hm.elim (fun e => absurd e.symm h) fun h' => h'⟩
 
 /-- **A picture read from groups with distinct names is a well-formed scene.** A step of the live

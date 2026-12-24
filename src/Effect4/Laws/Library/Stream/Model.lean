@@ -19,7 +19,7 @@ theorem Cursor.drain_ended (gain : Val → List Val → Val) (c : Cursor) (h : c
     (answers : List Pulled) : Cursor.drain gain c answers = c := by
   cases answers with
   | nil => rfl
-  | cons a rest => rw [Cursor.drain, if_neg (by rw [h]; exact Bool.false_ne_true)]
+  | cons a rest => rw [Cursor.drain, ite_eq_right (by rw [h]; exact Bool.false_ne_true)]
 
 /-- Chunks gather in the order of the pulls. -/
 theorem Cursor.drain_chunks (xs : List Val) (chunks : List (List Val)) (rest : List Pulled) :
@@ -29,7 +29,7 @@ theorem Cursor.drain_chunks (xs : List Val) (chunks : List (List Val)) (rest : L
   | nil => rw [List.map_nil, List.nil_append, List.flatten_nil, List.append_nil]
   | cons chunk chunks ih =>
     rw [List.map_cons, List.cons_append, Cursor.drain,
-      if_pos (show (⟨.list xs, none⟩ : Cursor).live = true from rfl)]
+      ite_eq_left (show (⟨.list xs, none⟩ : Cursor).live = true from rfl)]
     show Cursor.drain collectGain ⟨.list (xs ++ chunk), none⟩ (chunks.map Except.ok ++ rest) = _
     rw [ih, List.flatten_cons, List.append_assoc]
 
@@ -40,7 +40,7 @@ theorem Cursor.collects (chunks : List (List Val)) (leftover : Val) (later : Lis
         (chunks.map Except.ok ++ Except.error leftover :: later) =
       ⟨.list chunks.flatten, some leftover⟩ := by
   rw [Cursor.drain_chunks, List.nil_append, Cursor.drain,
-    if_pos (show (⟨.list chunks.flatten, none⟩ : Cursor).live = true from rfl)]
+    ite_eq_left (show (⟨.list chunks.flatten, none⟩ : Cursor).live = true from rfl)]
   exact Cursor.drain_ended _ _ rfl _
 
 -- finite evaluations of the model, and a red control: a gain that keeps the last chunk alone

@@ -40,7 +40,7 @@ theorem growIn_eq_some_iff (profile : ProfileData) (a b n : Nat) :
     · next hg => cases h; exact ⟨rfl, hg⟩
     · exact nomatch h
   · rintro ⟨rfl, hle⟩
-    rw [if_pos hle]
+    rw [ite_eq_left hle]
 
 /-- The checked `plus`: the reference row with the checked growth. `none` is the refusal. -/
 def intAddIn (profile : ProfileData) : Val → Val → Option Val
@@ -140,7 +140,7 @@ theorem scaleIn_eq_some_iff (profile : ProfileData) (a b n : Nat) :
     · next fits => cases h; exact ⟨rfl, fits⟩
     · exact nomatch h
   · rintro ⟨rfl, fits⟩
-    rw [if_pos fits]
+    rw [ite_eq_left fits]
 
 /-- The represented natural multiplication uses exactly the checked product judgment.
 Claim: profile-mul-exact, translation-simulation R8. Target execution remains a separate control. -/

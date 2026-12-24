@@ -1,3 +1,5 @@
+import Effect4.Data.Equality
+
 /-!
 # Laws.Auto.ExceptMap — moving an `Except`'s error, and its value, through a computation
 

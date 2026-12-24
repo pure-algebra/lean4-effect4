@@ -42,7 +42,6 @@ import Effect4.Laws.Api.ModuleReadable
 import Effect4.Laws.Codegen.Mask
 import Effect4.Laws.Program.ValueModel
 import Effect4.Laws.Schema.DocumentJson
-import Effect4.Laws.Store.CanonicalSpec
 import Effect4.Laws.Store.Results
 import Effect4.Laws.Tool.CodecProfile
 import Effect4.Laws.Tool.Wire

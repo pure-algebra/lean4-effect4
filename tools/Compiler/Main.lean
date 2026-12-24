@@ -586,7 +586,7 @@ def inspectCommand (log : Log) (source : Source) (elaborated : Elaborated) (args
 /-- **The command over a source, into its log**: `check`, `open`, `emit`, `describe` or `inspect`.
 `given` are the arguments without the report's flags, which a header and the manifest
 record; `rest` are the ones the command reads. -/
-def dispatch (log : Log) (source : Source) (elaborated : Elaborated) (given rest : List String) :
+def dispatch (log : Log) (source : Source) (elaborated : Elaborated) («given» rest : List String) :
     IO Unit :=
   match rest with
   | "check" :: options =>

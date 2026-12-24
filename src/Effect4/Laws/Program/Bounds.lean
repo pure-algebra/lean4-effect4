@@ -116,10 +116,10 @@ theorem lowers_cons (c : Cand) (ds : List Cand) (i : Nat) :
   · split at h
     · exact nomatch h
     · rename_i hc
-      rw [if_neg hc]
+      rw [ite_eq_right hc]
   · split at h
     · rename_i hc
-      rw [if_pos hc]
+      rw [ite_eq_left hc]
       cases h
       rfl
     · exact nomatch h
@@ -139,23 +139,23 @@ theorem lookup_added (seed : Subst) (f : Nat → Ty) (i : Nat) (hi : seed.lookup
     have ih := lookup_added seed f i hi ds
     rw [List.filterMap_cons, lowers_cons]
     by_cases hc : c.2.1 = .contra ∨ (seed.lookup c.1).isSome
-    · rw [if_pos hc]
+    · rw [ite_eq_left hc]
       have hno : ¬ (c.1 = i ∧ c.2.1 ≠ .contra) := by
         rintro ⟨hci, hcv⟩
         rcases hc with hc | hc
         · exact hcv hc
         · rw [hci, hi] at hc
           exact Bool.noConfusion hc
-      rw [if_neg hno]
+      rw [ite_eq_right hno]
       exact ih
-    · rw [if_neg hc]
+    · rw [ite_eq_right hc]
       have hv : c.2.1 ≠ .contra := fun h => hc (Or.inl h)
       show (((c.1, f c.1) :: _).lookup i = _ ∧ _) ∨ (((c.1, f c.1) :: _).lookup i = _ ∧ _)
       rw [List.lookup_cons]
       by_cases hci : c.1 = i
-      · rw [if_pos ⟨hci, hv⟩, hci, beq_iff_eq.mpr rfl]
+      · rw [ite_eq_left ⟨hci, hv⟩, hci, beq_iff_eq.mpr rfl]
         exact Or.inl ⟨rfl, List.cons_ne_nil _ _⟩
-      · rw [if_neg (fun h => hci h.1)]
+      · rw [ite_eq_right (fun h => hci h.1)]
         have hne : (i == c.1) = false := by
           cases hb : i == c.1 with
           | false => rfl
@@ -574,7 +574,7 @@ theorem mem_lowers {cs : List Cand} {i : Nat} {x : Ty} :
       exact ⟨c, hc, hcond.1, hcond.2, rfl⟩
     · exact nomatch hx
   · rintro ⟨c, hc, hi, hv, hx⟩
-    exact ⟨c, hc, by rw [if_pos ⟨hi, hv⟩, hx]⟩
+    exact ⟨c, hc, by rw [ite_eq_left ⟨hi, hv⟩, hx]⟩
 
 /-- It is a step of `matchB_least`, and `matchB_least_step` reads it. -/
 @[semantics "subtyping-algebra" (requirement := R4)]
@@ -1086,7 +1086,7 @@ theorem matchB_complete (seed : Subst) {t r : Ty} (ht : TemplateOK t) (hr : Norm
   refine ⟨solve seed (cands .co t r), ?_⟩
   unfold matchB
   dsimp only
-  rw [hr.fixed, if_pos]
+  rw [hr.fixed, ite_eq_left]
   exact covers τ _ hb.1 (sizeOf r + 1) r t .co (Nat.lt_succ_self _) ht hr hτ hb.2
 
 /-- **The match of an argument list is complete**: normal arguments that some bindings place
@@ -1099,9 +1099,9 @@ theorem matchArgsB_complete {ps rs : List Ty} (hlen : ps.length = rs.length)
     (candsList_below τ hps hrs hτ)
   refine ⟨solve [] (candsList ps rs), ?_⟩
   unfold matchArgsB
-  rw [if_pos hlen]
+  rw [ite_eq_left hlen]
   dsimp only
-  rw [if_pos]
+  rw [ite_eq_left]
   rw [List.all_eq_true]
   intro pr hpr
   have hrn := hrs pr.2 (List.of_mem_zip hpr).2
@@ -1251,7 +1251,7 @@ theorem matchArgsB_one_var (X : Ty) : matchArgsB [.var 0] [X] = some [(0, X)] :=
   have hs : solve [] [(0, .co, X)] = [(0, X)] := rfl
   rw [hs]
   have hlen : [Ty.var 0].length = [X].length := rfl
-  rw [if_pos hlen]
+  rw [ite_eq_left hlen]
   have hsub : sub X.normalize X.normalize = true := sub_refl _
   have hcond : (([Ty.var 0].zip [X]).all fun pr =>
       pr.snd.normalize.sub (instantiate [(0, X)] pr.fst).normalize) = true := by
@@ -1271,7 +1271,7 @@ theorem matchArgsB_two_vars (X Y : Ty) : matchArgsB [.var 0, .var 1] [X, Y] = so
   have hs : solve [] [(0, .co, X), (1, .co, Y)] = [(0, X), (1, Y)] := rfl
   rw [hs]
   have hlen : [Ty.var 0, Ty.var 1].length = [X, Y].length := rfl
-  rw [if_pos hlen]
+  rw [ite_eq_left hlen]
   have hsubX : sub X.normalize X.normalize = true := sub_refl _
   have hsubY : sub Y.normalize Y.normalize = true := sub_refl _
   have hcond : (([Ty.var 0, Ty.var 1].zip [X, Y]).all fun pr =>
@@ -1294,7 +1294,7 @@ theorem matchArgsB_list_var_nat (X : Ty) : matchArgsB [.list (.var 0), .nat] [.l
   have hs : solve [] [(0, .co, X)] = [(0, X)] := rfl
   rw [hs]
   have hlen : [Ty.list (.var 0), Ty.nat].length = [Ty.list X, Ty.nat].length := rfl
-  rw [if_pos hlen]
+  rw [ite_eq_left hlen]
   have hsubX : sub (Ty.list X).normalize (Ty.list X).normalize = true := sub_refl _
   have hsubN : sub Ty.nat.normalize Ty.nat.normalize = true := sub_refl _
   have hcond : (([Ty.list (.var 0), Ty.nat].zip [Ty.list X, Ty.nat]).all fun pr =>
@@ -1318,7 +1318,7 @@ theorem matchArgsB_append (X : Ty) (canonical : X.normalize = X) :
   have hs : solve [] [(0, .co, X), (0, .co, X)] = [(0, Ty.join X X), (0, Ty.join X X)] := rfl
   rw [hs]
   have hlen : [Ty.list (.var 0), Ty.list (.var 0)].length = [Ty.list X, Ty.list X].length := rfl
-  rw [if_pos hlen]
+  rw [ite_eq_left hlen]
   have hj : Ty.join X X = X := by rw [join_self, canonical]
   have hinst : instantiate [(0, Ty.join X X), (0, Ty.join X X)] (Ty.list (.var 0)) = Ty.list X := by
     dsimp only [instantiate, List.lookup]
@@ -1344,7 +1344,7 @@ theorem matchArgsB_cons_nil {X : Ty} (canonical : X.normalize = X) :
   have hs : solve [] [(0, .co, X), (0, .co, .never)] = [(0, Ty.join X .never), (0, Ty.join X .never)] := rfl
   rw [hs]
   have hlen : [Ty.var 0, Ty.list (.var 0)].length = [X, Ty.list .never].length := rfl
-  rw [if_pos hlen]
+  rw [ite_eq_left hlen]
   have hj : Ty.join X .never = X := by rw [join_never_right, canonical]
   have hinst0 : instantiate [(0, Ty.join X .never), (0, Ty.join X .never)] (.var 0) = X := by
     dsimp only [instantiate, List.lookup]
@@ -1382,7 +1382,7 @@ theorem matchArgsB_ite (X Y : Ty) :
   have hs : solve [] [(0, .co, X), (0, .co, Y)] = [(0, Ty.join X Y), (0, Ty.join X Y)] := rfl
   rw [hs]
   have hlen : [Ty.bool, Ty.var 0, Ty.var 0].length = [Ty.bool, X, Y].length := rfl
-  rw [if_pos hlen]
+  rw [ite_eq_left hlen]
   have hinst : instantiate [(0, Ty.join X Y), (0, Ty.join X Y)] (.var 0) = Ty.join X Y := by
     dsimp only [instantiate, List.lookup]
     rfl

@@ -119,7 +119,7 @@ partial def monoTy (env : Environment) (ex : Externs) (tn : TypeNames) (e : Lean
   match e with
   | .forallE _ d b _ => .arrow (monoTy env ex tn d) (monoTy env ex tn b)
   | _ =>
-    if e.isErased || e.isAny then .anon
+    if e.isErased || e.isAny || e.isVoid then .anon
     else
       let fn := e.getAppFn
       let rawArgs := e.getAppArgs.toList
@@ -152,7 +152,7 @@ partial def monoTyConsts (e : Lean.Expr) (acc : Array Name := #[]) : Array Name 
     let fn := e.getAppFn
     let acc := e.getAppArgs.foldl (fun acc a => monoTyConsts a acc) acc
     match fn with
-    | .const n _ => if isBuiltinType n || e.isErased || e.isAny then acc else acc.push n
+    | .const n _ => if isBuiltinType n || e.isErased || e.isAny || e.isVoid then acc else acc.push n
     | _ => acc
 
 /-- Whether an annotation says anything at all. -/
@@ -188,6 +188,8 @@ structure St where
   carrier's key. A value enters the set at a `field`-row projection, at a `carg` parameter and
   at the result of a carrier operation, and leaves it through `to_list`. -/
   carrier : Std.HashMap FVarId String := {}
+  /-- The compiled type of each bound variable: `ctorIndex` matches on the one it names. -/
+  types : Std.HashMap FVarId Lean.Expr := {}
   /-- Free variables bound to a list literal: `none` is `[]`, `some e` is `[e]`. It is what
   tells `x ++ ys` from `x ++ [i]`, i.e. `append` from `snoc`. -/
   listLit : Std.HashMap FVarId (Option Ml.Expr) := {}
@@ -299,9 +301,9 @@ def noteExternHead (f : ExternFn) : TM Unit := do
     { s with externHeads := heads }
 
 /-- Bind a free variable to a fresh OCaml name. -/
-def bindVar (id : FVarId) (n : Name) : TM String := do
+def bindVar (id : FVarId) (n : Name) (type : Lean.Expr) : TM String := do
   let name ← fresh (localName n)
-  modify fun s => { s with names := s.names.insert id name }
+  modify fun s => { s with names := s.names.insert id name, types := s.types.insert id type }
   return name
 
 /-- The OCaml name of a bound free variable. -/
@@ -667,6 +669,44 @@ def carrierRewrite? (n : Name) (args : Array (Arg .pure)) :
     else return none
   | _ => return none
 
+/-- The type of a constructor's field in a value of type `owner`. The compiler writes `lcAny` for a
+field whose type is one of the type's parameters (`fst` of a `Prod A B`), so this reads it off the
+constructor's own type, at `owner`'s arguments. -/
+def fieldType (ci : ConstructorVal) (owner : Lean.Expr) (field : Nat) : Lean.Expr := Id.run do
+  let mut type := ci.type
+  for given in owner.getAppArgs.toList.take ci.numParams ++ List.replicate field (mkConst ``lcErased) do
+    if let .forallE _ _ rest _ := type then type := rest.instantiate1 given
+  return if let .forallE _ domain _ _ := type then domain else mkConst ``lcAny
+
+/-- `getObjTagNat x`, the number of `x`'s constructor, which Lean reads off the object's tag (since
+4.36). OCaml tags the constructors that take arguments apart from those that take none, so its tag
+is another number. The match on `x`'s type gives Lean's. A variable whose type is not known, or one
+that OCaml cannot match, is refused. -/
+def ctorIndex (declName : Name) (x : FVarId) : TM Ml.Expr := do
+  let env ← readEnv
+  let owner? := (← get).types[x]?.bind (·.getAppFn.constName?)
+  let matchable (type : Name) := !isBuiltinType type || Native.matchable type
+  match owner?.filter matchable |>.bind env.find? with
+  | some (.inductInfo info) =>
+    let tn ← readTypeNames
+    let native := Native.owns info.name
+    unless native do noteReal info.name
+    let type := tyOfInd (← readExterns) tn env info.name
+    let scrut := Ml.Expr.var (← nameOf x)
+    let arm (ctor : Name) (index : Nat) : Ml.Pat × Ml.Expr :=
+      let fields := match env.find? ctor with
+        | some (.ctorInfo ci) => ci.numFields
+        | _ => 0
+      let written := Ml.Pat.ctor (OCaml5.Lcnf.ctorNameIn tn info.name (shortName ctor))
+        (if fields == 0 then [] else [.wild])
+      ((Native.pattern ctor (List.replicate fields .wild)).getD written, natLiteral index)
+    return .matchE (if native then scrut else .annot scrut type)
+      (info.ctors.zipIdx.map fun (ctor, index) => arm ctor index)
+  | _ =>
+    let reason := s!"{declName}: the constructor index of a variable of type {owner?}"
+    todo reason
+    return .hole reason (.assertE (.bool false))
+
 /-- A `LetValue`, and the carrier its value holds when it holds one. -/
 def letValueExpr (declName : Name) (v : LetValue .pure) : TM (Ml.Expr × Option String) := do
   match v with
@@ -730,6 +770,7 @@ def letValueExpr (declName : Name) (v : LetValue .pure) : TM (Ml.Expr × Option 
     if args.isEmpty then return (fv, ← carrierOfId? f)
     noteLocalArgs f args
     return (.app fv (← args.toList.mapM argExpr), none)
+  | .const ``getObjTagNat _ #[_, .fvar x] => return (← ctorIndex declName x, none)
   | .const n _ args =>
     let env ← readEnv
     -- `Extract Constant`: the row wins over the constructor rule and over `builtin?`, so a
@@ -835,16 +876,20 @@ def letValueExpr (declName : Name) (v : LetValue .pure) : TM (Ml.Expr × Option 
 /-! ## Patterns -/
 
 /-- The pattern of a `cases` alternative, binding the parameters the arm uses. -/
-def altPat (ctor : Name) (ps : Array (LCNF.Param .pure)) (usedVars : FVarIdHashSet) :
-    TM Ml.Pat := do
+def altPat (owner : Lean.Expr) (ctor : Name) (ps : Array (LCNF.Param .pure))
+    (usedVars : FVarIdHashSet) : TM Ml.Pat := do
   let env ← readEnv
+  let typeOf (p : LCNF.Param .pure) (field : Nat) : Lean.Expr :=
+    match p.type.isConstOf ``lcAny, env.find? ctor with
+    | true, some (.ctorInfo ci) => fieldType ci owner field
+    | _, _ => p.type
   -- bind (only) the used, relevant parameters
   let mut pats : Array (Option Ml.Pat) := #[]
-  for p in ps do
+  for p in ps, field in [0:ps.size] do
     if p.type.isErased then
       pats := pats.push none
     else if usedVars.contains p.fvarId then
-      pats := pats.push (some (.var (← bindVar p.fvarId p.binderName)))
+      pats := pats.push (some (.var (← bindVar p.fvarId p.binderName (typeOf p field))))
     else
       pats := pats.push (some .wild)
   let rel := pats.toList.filterMap id
@@ -886,7 +931,7 @@ partial def code (declName : Name) (c : Code .pure) : TM Ml.Expr := do
   | .let decl k =>
     let (v, carr?) ← letValueExpr declName decl.value
     let lit? ← listFact? decl.value
-    let x ← bindVar decl.fvarId decl.binderName
+    let x ← bindVar decl.fvarId decl.binderName decl.type
     if let some c := carr? then setCarrier decl.fvarId c
     if let some f := lit? then
       modify fun s => { s with listLit := s.listLit.insert decl.fvarId f }
@@ -947,7 +992,7 @@ partial def code (declName : Name) (c : Code .pure) : TM Ml.Expr := do
         match alt with
         | .default k => arms := arms ++ [(.wild, ← code declName k)]
         | .alt ctor ps k =>
-          let pat ← altPat ctor ps k.collectUsed
+          let pat ← altPat ((← get).types.getD cs.discr (mkConst cs.typeName)) ctor ps k.collectUsed
           arms := arms ++ [(pat, ← code declName k)]
       -- LCNF drops an alternative it proves unreachable (a decidable equality, after the two
       -- constructor indices compare equal, keeps one arm). The match states it: a last arm
@@ -968,8 +1013,8 @@ makes warning 55 refuse one that is not. A join point is never `let rec`: one th
 would be `unbound-value` (`Ml.checkModule`). -/
 partial def localFun (declName : Name) (decl : FunDecl .pure) (k : Code .pure)
     (join : Bool := false) : TM Ml.Expr := do
-  let f ← bindVar decl.fvarId decl.binderName
-  let ps ← decl.params.toList.mapM fun p => bindVar p.fvarId p.binderName
+  let f ← bindVar decl.fvarId decl.binderName decl.type
+  let ps ← decl.params.toList.mapM fun p => bindVar p.fvarId p.binderName p.type
   modify fun s => { s with localParams := s.localParams.insert decl.fvarId (decl.params.map (·.fvarId)) }
   for p in decl.params do
     if let some c := (← get).localSeeds[p.fvarId]? then setCarrier p.fvarId c
@@ -1030,7 +1075,7 @@ def translateDecl (env : Environment) (d : LCNF.Decl .pure) (userName : Name) (o
     let mut params : List (String × Option Ml.Ty) := []
     let mut i := 0
     for p in d.params do
-      let x ← bindVar p.fvarId p.binderName
+      let x ← bindVar p.fvarId p.binderName p.type
       noteMentioned (monoTyConsts p.type)
       let t := monoTy env ex tn p.type
       -- a `carg` row: this parameter carries a carrier, not the list. It is what an

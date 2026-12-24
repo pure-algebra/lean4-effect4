@@ -1420,8 +1420,8 @@ theorem mem_setEntry {self : ScopeStore} {entry e : ScopeEntry}
     (he : e ∈ (self.setEntry entry).entries) : e = entry ∨ e ∈ self.entries := by
   obtain ⟨g, hg, rfl⟩ := List.mem_map.mp he
   by_cases hk : g.key = entry.key
-  · exact Or.inl (by rw [if_pos hk])
-  · exact Or.inr (by rw [if_neg hk]; exact hg)
+  · exact Or.inl (by rw [ite_eq_left hk])
+  · exact Or.inr (by rw [ite_eq_right hk]; exact hg)
 
 /-- An entry found under a key carries that key. -/
 theorem key_of_entryAt {self : ScopeStore} {key : Nat} {entry : ScopeEntry}
@@ -1445,12 +1445,12 @@ theorem setEntry_entryAt (self : ScopeStore) {key : Nat} {entry : ScopeEntry} (s
     show decide ((if e.key = entry.key then { entry with scope := sc } else e).key = key) =
       decide (e.key = key)
     by_cases hk : e.key = entry.key
-    · rw [if_pos hk, hk]
-    · rw [if_neg hk]
+    · rw [ite_eq_left hk, hk]
+    · rw [ite_eq_right hk]
   rw [hcomp,
     show List.find? (fun e => decide (e.key = key)) self.entries = some entry from h,
     Option.map_some]
-  rw [if_pos (rfl : entry.key = entry.key)]
+  rw [ite_eq_left (rfl : entry.key = entry.key)]
 
 /-- Registering a key the scope does not hold appends it: the whole prior registration list
 is kept. With `Scope.tableInsert`'s replace-on-equal-key semantics this is exactly what a
@@ -1607,9 +1607,9 @@ theorem keysBelow_closeState {self : ScopeStore} {n key : Nat} {exit : ExitV}
     · dsimp only at hk
       unfold Effect4.Scope.closeState at hk
       by_cases hc : entry.scope.isClosed = true
-      · rw [if_pos hc] at hk
+      · rw [ite_eq_left hc] at hk
         exact hb entry (List.mem_of_find?_eq_some hentry) k hk
-      · rw [if_neg hc] at hk
+      · rw [ite_eq_right hc] at hk
         cases hk
     · exact hb e he k hk
 

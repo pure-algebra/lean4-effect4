@@ -65,7 +65,7 @@ theorem prepareExternalAnswer_data {j : Nat} (hrow : dataRow table j = true) (v 
   · rw [hr] at hrow
     cases ex with
     | success value =>
-      simp only [prepareExternalAnswer, hne, hr, Bool.false_eq_true, if_false]
+      simp only [prepareExternalAnswer, hne, hr, Bool.false_eq_true, ite_false]
       cases hv : externalValue [] row.answer s.externals.allocated value with
       | none => rfl
       | some av =>
@@ -75,7 +75,7 @@ theorem prepareExternalAnswer_data {j : Nat} (hrow : dataRow table j = true) (v 
         subst hav
         rfl
     | failure c =>
-      simp only [prepareExternalAnswer, hne, Bool.false_eq_true, if_false]
+      simp only [prepareExternalAnswer, hne, Bool.false_eq_true, ite_false]
       rfl
 
 
@@ -177,7 +177,7 @@ theorem hostAnswer_call {σ : Type} (host : Effects.Comodel (RowSig table) σ) {
     (hj : j < table.length) (v : Val) (w : List Nat) (r : σ) :
     hostAnswer host (Prim.async (EffName.external (.external j) v w) false none) r =
       host.answer ⟨⟨j, hj⟩, v⟩ r := by
-  exact dif_pos hj
+  exact dite_eq_left hj
 
 /-- The position of a host row's operation; `none` for every other operation. -/
 def externalIndex? : NativeOp → Option Nat

@@ -67,11 +67,11 @@ theorem cached_valid {cache : Cache} (hv : cache.Valid) (r : Request) :
     intro k s hs
     rw [KeyMap.get?_insert] at hs
     by_cases hk : r = k
-    · rw [if_pos hk] at hs
+    · rw [ite_eq_left hk] at hs
       subst k
       cases hs
       rfl
-    · rw [if_neg hk] at hs
+    · rw [ite_eq_right hk] at hs
       exact hv k s hs
 
 end Tools.View.Connector

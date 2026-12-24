@@ -1,5 +1,6 @@
 module
 
+public import Effect4.Data.Equality
 public import Std
 import all Init.Data.String.Defs
 
@@ -47,7 +48,7 @@ def asciiChars? : List UInt8 → Option (List Char)
 /-- Below 128 `Char.ofNat` is exact: the character's code point is the byte. -/
 theorem val_charOfByte {byte : UInt8} (h : byte.toNat < 128) :
     (charOfByte byte).val.toNat = byte.toNat := by
-  rw [charOfByte, Char.ofNat, dif_pos (by unfold Nat.isValidChar; omega)]
+  rw [charOfByte, Char.ofNat, dite_eq_left (by unfold Nat.isValidChar; omega)]
   rfl
 
 /-- Distinct ASCII bytes denote distinct characters. -/
@@ -66,7 +67,7 @@ theorem asciiChars?_map : ∀ {bs : List UInt8}, bs.all (fun byte => byte < 128)
   | cons byte rest ih =>
     intro h
     simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h
-    simp only [asciiChars?, if_pos h.1, ih h.2, List.map_cons]
+    simp only [asciiChars?, ite_eq_left h.1, ih h.2, List.map_cons]
 
 /-- An ASCII character encodes back to the one byte it came from. This is
 `String.utf8EncodeChar`'s own first branch, taken rather than cited: the core
@@ -75,7 +76,7 @@ theorem encodeChar_charOfByte {byte : UInt8} (h : byte.toNat < 128) :
     String.utf8EncodeChar (charOfByte byte) = [byte] := by
   unfold charOfByte String.utf8EncodeChar
   simp only [show (Char.ofNat byte.toNat).val.toNat = byte.toNat from val_charOfByte h]
-  rw [if_pos (Nat.le_of_lt_succ h), UInt8.ofNat_toNat]
+  rw [ite_eq_left (Nat.le_of_lt_succ h), UInt8.ofNat_toNat]
 
 /-- The reader is a section of UTF-8 encoding on ASCII bytes. -/
 theorem flatMap_charOfByte : ∀ {bs : List UInt8}, bs.all (fun byte => byte < 128) = true →

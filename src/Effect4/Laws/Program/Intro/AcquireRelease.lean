@@ -142,9 +142,9 @@ theorem acquireIn_intro (root : NativeEff) (p : Point) (ctx : Ctx)
       simp only [seqR]
       -- unit: the registration took; anything else is the closing exit, read back or not
       by_cases hw : w = Val.unit
-      · rw [if_pos hw, if_pos hw, prepareR_pure]
+      · rw [ite_eq_left hw, ite_eq_left hw, prepareR_pure]
         exact CodeMeans.success a
-      · rw [if_neg hw, if_neg hw]
+      · rw [ite_eq_right hw, ite_eq_right hw]
         cases hex : exitOfVal w with
         | some ex =>
           dsimp only

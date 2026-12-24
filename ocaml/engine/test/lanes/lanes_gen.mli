@@ -1622,6 +1622,15 @@ and stmt_ty =
   | StmtTy_ret of
       (Eff_types.Ty.t, (Z.t list, type_reason) Eff_types.Located.t) result
   | StmtTy_pass
+and leaf_head =
+  Closure_gen.leaf_head =
+    LeafHead_lit
+  | LeafHead_string
+  | LeafHead_nat
+  | LeafHead_int
+  | LeafHead_number
+  | LeafHead_undefined
+  | LeafHead_unit
 and cause_typing_reason =
   Closure_gen.cause_typing_reason =
     CauseTypingReason_record of
@@ -1848,15 +1857,6 @@ and ('r_term, 'r_terms) term_algebra =
   terms_nil : 'r_terms;
   terms_cons : 'r_term -> 'r_terms -> 'r_terms;
 }
-and leaf_head =
-  Closure_gen.leaf_head =
-    LeafHead_lit
-  | LeafHead_string
-  | LeafHead_nat
-  | LeafHead_int
-  | LeafHead_number
-  | LeafHead_undefined
-  | LeafHead_unit
 and variance =
   Closure_gen.variance =
     Variance_co

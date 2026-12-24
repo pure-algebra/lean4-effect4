@@ -210,7 +210,7 @@ theorem walk_keeps {cas cas' : Cas} (keeps : Keeps cas cas') :
         simp only at h ⊢
         split at h
         · next same =>
-          rw [if_pos same]
+          rw [ite_eq_left same]
           exact originAt_keeps keeps h
         · exact nomatch h
   | succ m ih =>
@@ -229,7 +229,7 @@ theorem walk_keeps {cas cas' : Cas} (keeps : Keeps cas cas') :
         simp only at h ⊢
         split at h
         · next same =>
-          rw [if_pos same]
+          rw [ite_eq_left same]
           exact ih h
         · exact nomatch h
 
@@ -430,7 +430,7 @@ theorem chainAt_extend {cas cas' : Cas} (keeps : Keeps cas cas') {parent : Ref W
   simp only
   unfold walk
   rw [resident]
-  simp only [if_true]
+  simp only [ite_true]
   unfold chainAt at base
   cases read : entryAt cas parent.digest with
   | error why =>
@@ -481,13 +481,13 @@ theorem load_extend {o : Oracle} {cas cas' : Cas} (keeps : Keeps cas cas') {pare
       rw [length] at resident ⊢
       unfold load
       rw [chainAt_extend keeps hch resident]
-      simp only [if_pos versions]
+      simp only [ite_eq_left versions]
       rw [replay_append, base]
       simp only
       rw [replay_cons]
       have step : stepped (0 + ch.steps.length) (afterOf next.raw) (serve o s (.act a)).value = .ok next := by
         rw [served]
-        simp only [stepped, accepted, if_true]
+        simp only [stepped, accepted, ite_true]
       rw [step]
       rfl
     · exact nomatch base
@@ -640,7 +640,7 @@ theorem load_origin {o : Oracle} {cas : Cas} {engine : Digest} {d : Digest}
     (load o cas ⟨d⟩).value = .ok empty := by
   unfold load chainAt
   rw [h]
-  simp only [and_self, if_true]
+  simp only [and_self, ite_true]
   rfl
 
 /-! ## Loading a workspace's own chain -/

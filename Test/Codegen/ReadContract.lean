@@ -50,7 +50,7 @@ theorem nativeServiceTy_profile (key : Effect4.ServiceKey) :
   · have neq : (Effect4.Program.nativeScopeKey == key) = false := by
       exact beq_eq_false_iff_ne.mpr (Ne.symm h)
     simp only [Effect4.Program.nativeServiceTy, Effect4.Program.nativeReservedServiceTypes,
-      List.find?, neq, if_neg h]
+      List.find?, neq, ite_eq_right h]
     split
     · rfl
     · generalize key.service.value = code

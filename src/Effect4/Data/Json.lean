@@ -1,5 +1,6 @@
 module
 
+public import Effect4.Data.Equality
 public import Std
 
 /-!
@@ -36,7 +37,7 @@ The single-field encoding is chosen over a three-field `(sign, exponent,
 significand)` record for a proof reason, recorded rather than left implicit. A
 field-split carrier cannot prove `toBits_ofBits` without reasoning over all
 2^64 patterns, which on this toolchain means `bv_decide` and therefore the
-`Lean.ofReduceBool` axiom. Here both round trips are `rfl`, and the exponent
+axiom that it adds to trust compiled code. Here both round trips are `rfl`, and the exponent
 field is recovered arithmetically inside `isFinite`.
 
 `isFinite` is the format's own finiteness test — the exponent field is not
