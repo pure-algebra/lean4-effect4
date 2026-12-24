@@ -93,15 +93,22 @@ An agent does not edit `docs/core/decisions.md`. These are for the coordinator.
 
 ## Checks
 
-This table holds the state at the push. A row without a result is not evidence.
+The commits after `fb5467a` change generated files and this receipt alone.
 
 | Check | Result |
 | --- | --- |
+| `lake build Effect4 Effect4Laws` at `fb5467a` | pass, 2569 jobs |
+| `#axiom_audit` over the changed core modules | 7469 declarations within `[propext, Quot.sound]`, no planned goal |
+| `#axiom_audit` over the changed law modules | 3300 declarations within `[propext, Quot.sound]`, no planned goal |
+| The batteries (`lake build Test`) at `fb5467a`, the whole-tree axiom gate included | pass, 4300 jobs |
+| `make check-ocaml` at `fb5467a` | pass |
+| `make check-ts` at `d946c98` | pass |
+| `make check-gen` at `d946c98` | pass |
+| The truth corpus (`make gen-truth-corpus`) at `2af83ca` | pass, no difference from the commit |
 | The language and reference checks of the documents touched | no new finding against the base |
-| `python3 scripts/generate.py --only derived` | pass, no difference from the commit |
-| `lake build Effect4 Effect4Laws` at `1aac801` | pass, 2579 jobs |
-| `#axiom_audit` over the changed core modules | 6649 declarations within `[propext, Quot.sound]`, no planned goal |
-| `#axiom_audit` over the changed law modules | 3291 declarations within `[propext, Quot.sound]`, no planned goal |
-| The batteries (`lake build Test`) | running |
-| `lcnf`, `reference`, `examples`, the truth corpus | not regenerated |
-| `make check-ts`, `make check-ocaml` | not run |
+
+Not run: `make check-gen-full`, `make check-kernel`, the ratchets and the nightly censuses.
+
+The two gates need tools that this container did not have. `check-ts` accepts bun 1.4.2 and node 22.23.2 alone (`ts/eff/ingest/pins.ts`). `check-ocaml` needs ocamlformat 0.29.0 and a yojson below 3. The CI workflow installs bun 1.3.14, and neither OCaml package. So its two gate jobs cannot pass as written. In the three runs read, the build job failed first and both were skipped.
+
+Two results changed the landing. The shape pins of the kit moved to format version 5, because `DeclReason.internalHandle` is a new case of the admission's shape. The TypeScript profile had an old pin of `lean4-typescript` at the base, and it is regenerated.
