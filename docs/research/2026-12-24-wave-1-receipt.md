@@ -1,0 +1,99 @@
+# Wave 1 of the roadmap: receipt
+
+**Know first.** The issue's fix for the binders of `eff do` was unsound on its own. A block that
+binds a minted name builds a program in which a layer's body reads the wrong variable, where the
+written name was refused. The mint now counts closed scopes (`Env.closures`), and `mint_inj` states
+that a minted name gives back its stem, its level and that count.
+
+The work follows the issues of the roadmap (`pure-algebra/lean4-effect4#5`), checkpoints CP-01 to
+CP-05. Each claim of an issue was run at the base before an edit. The section "What the issues
+claim" lists the claims that did not hold.
+
+- Base: `463449b`.
+- Branch: `claude-pooks/wizardly-euler-himwoo`.
+
+## What landed
+
+| Slice | Change | Files |
+| --- | --- | --- |
+| CP-01 | A definition block's bodies and layers are closed to the scope around the block. A body is read at level 1 and a layer at level 0, at every outer level. `Eff.weaken` leaves both as they are. | `tools/Effect4Gen/{binders.json,Authoring.lean,Fold.lean,guards/}`; `src/Effect4/Program/{Binders,Fold,Scoped}.lean` (generated) |
+| CP-01 | The constructor table `arms` has a row for each of the 29 constructors. The guard reads the generated `ctorNames`, and the second hand list is gone. | `src/Effect4/Program/Eff.lean`; `tools/Effect4Gen/guards/layerview.lean`; `src/Effect4/Program/LayerView.lean` (generated) |
+| CP-01 | A layer's value may be a string (`litVal`). `E4-PROV-CE-004` is retired. | `src/Effect4/Program/Typing/Rules.lean`; `src/Effect4/Program/Provision.lean`; the batteries |
+| CP-02 | A named type's body holds no handle of the machine (`DeclReason.internalHandle`, `E4-HOST-CE-015`). The scan reads the arguments of an applied name too. | `src/Effect4/Program/SigApp.lean`; `src/Effect4/Program/Columns.lean`; `src/Effect4/Api/RefusalsDerived.lean` (generated) |
+| CP-02 | A frame at an unregistered kind byte is not live (`handleLive`). | `src/Effect4/Program/Admit.lean`; `src/Effect4/Laws/Program/Admit.lean` |
+| CP-03 | The executable imports no law module. The host that answers from a list is `Reactor.tape`, in the core. | `src/Effect4/Run/Runner.lean`; `src/Effect4/Laws/Api/HostDrive.lean`; `Test/Api/HostList.lean` |
+| CP-03 | `Effect4.Format` prints each carrier that has a canonical JSON. `#eval` shows a built program, an exit and a refusal. | `src/Effect4/Format.lean` |
+| CP-03 | `Built`'s projections stand in one file. `Built.emit` and `Application.build` are in the core. `Effect4.Run` re-exports the typed host and the reactors. | `src/Effect4/Api/{Built,Author,Codegen}.lean`; `src/Effect4/Run.lean`; `tools/Compiler/Check.lean` |
+| CP-04 | `let x ← e` in an `eff` block binds a minted name (`bindAs`). A mint counts the closed scopes around it (`E4-AUTHOR-CE-003`). | `src/Effect4/Program/Authoring.lean`; `src/Effect4/Program/Authoring/Sugar.lean`; `src/Effect4/Laws/Step/Reading.lean` |
+| CP-02 | A delayed cell read that admission accepts can give a value outside the row's answer type. It is a registered counterexample (`E4-HOST-CE-016`). No declaration changes. | `Test/Counterexamples/Machine/Runtime/DelayedRead.lean` |
+| CP-05 | The drive's host state after a refused reply is a registered counterexample (`E4-HOST-CE-014`). No declaration changes. | `Test/Counterexamples/Machine/Runtime/DriveRefusal.lean` |
+
+## Placement of the theorems
+
+| Theorem | Concept and requirement | Claim or consumer | Reach | What it does not establish |
+| --- | --- | --- | --- | --- |
+| `mint_inj` | `translation-simulation`, authoring elaboration, R10 | `mint_ne_of_stem`, `mint_depth_inj` and the lemmas of a wrapper's binders | every two scopes and every two stems | what a term reads at a scope: that is `captured_minted` and `kept_minted` |
+| `driveFrom_congr` | `translation-simulation`, R6 | a step of `rows-denotation-driver`; consumer `runWith_tape_guarded` | two reactors that agree on the table's rows; every round count and every state | an answer, progress |
+| `runWith_tape_guarded` | `translation-simulation`, R6 | a step of `rows-denotation-driver`; reader `todo_runWith_tape` | tables of distinct row keys, behind the rows' types | that the rows admit the list's exits |
+| `mintedIn_iff_MintedIn` (restated) | `host-session-protocol`, R6 | `admitAnswer_minted` | every value and every machine; the check also asks that each raw frame has a registered kind | the declared type of a handle |
+| `kept_bound` | `store-typing`, R4 | the premises of the Queue's, Semaphore's and Pool's typing theorems, at a variable of an `eff` block; reader in `Test/Program/QueueOps.lean` | every hint, and every typed scope below the binder | a value: `captured_var` has no twin for a block's variable, because no statement asks for it |
+| `mint_ne_of_level` | `translation-simulation`, authoring elaboration, R10 | `kept_bound`, `apart_answer`, `apart_restore` | two scopes at two levels, any stems | two scopes at one level |
+| `bindAs_scoped` | authoring elaboration, R10 | `authoring_scoped` | every hint | capture: that is `mint_inj` |
+
+## What the issues claim
+
+These claims did not hold at the base, or not as written.
+
+| Issue | Claim | What a run or a source shows |
+| --- | --- | --- |
+| CP-02 | The machine mints the external handle, and the host's number is dropped | Two concurrent acquisitions applied out of order swap their resources, and every row is accepted. The host's number has to be kept beside the machine's index. |
+| CP-02 | The two handle holes close together | The declared name was one hole. The delayed read is another, and it needs no name and no handle: a program typed `number` finishes with a string (`E4-HOST-CE-016`). |
+| CP-02 | A declared body refuses all five handle constructors | Row 97 is about the machine's own kinds. A host's own `handle` in a named type is legal (row 406 (1)), and it stays so. |
+| CP-02 | A reified exit that carries a reserved defect is refused by `Val.hasTy` | The exit codec filters by `Val.hasTy`. The change makes `Schema.encode` refuse an exit that the owner's ruling R5 of 2026-10-19 writes. It is not in this landing. |
+| CP-03 | `driveFrom_tape` states the list host's run | The session law asks for a reactor behind its rows' types, so the plain statement composes with nothing. `runWith_tape_guarded` is the statement that does. |
+| CP-04 | `bindWith` with a hint captures nothing | A layer's body starts at level 0 again, so an outer term read the body's own binder there. A stem next to a level with no mark made one name of `x1` at level 1 and `x` at level 11. |
+| CP-04 | `Application.Imposed` with `defs` and `init` lets the examples share state across requests | An entry cannot read the imposed state, and a wrapper cannot read the entry's parameters. |
+| CP-04 | `make check-ts` checks the seven example folders | No lane reads `generated/examples`. |
+| CP-05 | `ClockPolicy` asks one question before a tick | It has to ask four: no call waits, the root has not finished, the run is funded, and no timer target is set. Without them the drive ticks after the root's exit. |
+
+## The rulings owed
+
+Nothing below is in this landing.
+
+1. **A delayed cell read as a host answer** (`E4-HOST-CE-016`). Recommended: refuse each one until a cell has a declaration, as row 97 does for a handle. No host in the tree sends one. It drops a positive control that the proposed contract lists (`docs/core/host-boundary.md` §4.7).
+2. **The host's own number for an external handle** (the first clause of row 100, parked). Recommended: it stays parked, and `Kit.replyFault` is repaired alone. No host in the tree holds two unapplied handle replies, so none reaches the wedge. The Kit route has a smaller fault, and a serial host meets it. `replyFault` (`src/Effect4/Run/Kit.lean`) checks against an empty allocation table, so a second acquisition is never answered. The Lean half is a finite probe at the base. The OCaml half (`ocaml/engine/kit/kit.ml`) is by reading. The full change needs a new version of the host protocol and of the live record. It also needs a way for a `Reactor` to read the map, because a reactor does not receive the run.
+3. **A reserved defect inside a reified exit** (row 152 (a) against ruling R5). Recommended: the refusal stands at the host's reply, and the codec stays total.
+4. **The drive after a refused reply** (D4, parked; `E4-HOST-CE-014`). Recommended text: a refused reply moves neither the machine nor the state of the host. The bind stays recorded. A later drive does not ask the host again.
+5. **The clock** (step 2). Recommended: a last parameter of the drive, `manual` by default, with the four conditions above.
+6. **The imposed block** (step 3). Recommended: a list of definitions and an initial program, with `Imposed.ofBlock` for a banked block. A banked body calls its own block by position. So the kept blocks stand first in the module, and a second one that calls itself is refused.
+7. **An application's own state** (step 4). Recommended: `Application.states`, each a name, a type and an initial program, which an entry reads by its name. A state's name that repeats, or that is a parameter's name, is refused.
+
+## Proposed rows
+
+An agent does not edit `docs/core/decisions.md`. These are for the coordinator.
+
+- **Row 450 (2), amended.** The list host is `Reactor.tape` in the core. `ofHost` and `tapeHost` stay in the law graph, and `runWith_tape_guarded` ties the two.
+- **Rows 17 and 332, amended.** `Repr` and `ToString` of a carrier come from its canonical JSON, by one import (`Effect4.Format`), at low priority. No carrier derives either.
+- **Rows 401 (2) and 402 (5), amended** (both decided by the coordinator). A declaration's body holds no handle of the machine. The clause also refuses a table whose name no host row reaches. No authored type can name such a handle (`src/Effect4/Schema/Modeled.lean`).
+- **New.** A mint holds its stem, its level and the number of closed scopes around it, with a mark between them. A written name still shadows.
+
+## What is not established
+
+- No theorem says that `bindAs` captures nothing. `mint_inj` says that two mints on one path have two names. The rest of the evidence is finite.
+- `Test/Audit/ClosureAudit.lean` read the law graph through the executable's imports. It reads the core and the tools now.
+- An annotation `let x : T ← e` in an `eff` block is still dropped with no refusal. It was so at the base.
+- Outside programs that read an `eff` block's variable by `var "x"` are refused now. None is in this repository.
+
+## Checks
+
+This table holds the state at the push. A row without a result is not evidence.
+
+| Check | Result |
+| --- | --- |
+| The language and reference checks of the documents touched | no new finding against the base |
+| `python3 scripts/generate.py --only derived`, before the scan read arguments | pass |
+| The whole core and law graph at the head | running |
+| `#axiom_audit` over the changed modules | not run |
+| The batteries (`lake build Test`) | not run |
+| `lcnf`, `reference`, `examples`, the truth corpus | not regenerated |
+| `make check-ts`, `make check-ocaml` | not run |
