@@ -266,8 +266,7 @@ theorem detachedInScope_scoped : Src.Scoped detachedInScope := by
 
 #guard elaborateLayer (Layer.value Counter.key (nat 5) : LayerSrc NativeOp)
   = .ok (.effect Counter.key (.succeed (.lit (.nat 5))))
--- what `Layer.succeed` cannot take: a string is outside the value alphabet its literal
--- argument is admitted at, so a string-valued service is the layer whose body answers it.
+-- a string at a service of another type is refused by the service's type
 #guard Program.layerTy (nativeSignature) (.succeed Counter.key (.str "x")) = none
 #guard (Effect4.Api.checkLayer (Layer.value Counter.key (str "x"))).map
     (fun _ => ()) = .error (.typing ⟨[], .valueNotSubtype Counter.key .string .nat⟩)
@@ -295,6 +294,13 @@ def Greeting : ServiceDef := { key := ⟨⟨12⟩, ⟨12⟩⟩, carrier := .stri
 #guard (Effect4.Api.checkLayer (Greeting.constant (str "hello")) []
     (nativeSignatureWith [] [(Greeting.key, Greeting.carrier)])).toOption.map
     (fun l => (l.provides, l.closed)) = some ([Greeting.key], true)
+-- `Layer.succeed` takes the string literal too, and the program that reads the service answers it
+#guard (Effect4.Api.checkLayer (Authoring.Layer.succeed Greeting.key (.str "hello")) []
+    (nativeSignatureWith [] [(Greeting.key, Greeting.carrier)])).toOption.map
+    (fun l => (l.provides, l.closed)) = some ([Greeting.key], true)
+#guard (Effect4.Api.run
+    (.provideLayer (.succeed Greeting.key (.str "hello")) false (.service Greeting.key)) 100).exit =
+  some (.success (.str "hello"))
 
 /-! ## B-9 — a name the surface minted cannot be captured
 

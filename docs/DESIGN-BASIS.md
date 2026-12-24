@@ -1259,9 +1259,10 @@ A `str` literal is a machine value on the native route: `Lit.toVal (.str s) = so
 frame and `.option t` with its `none` and `some` frames (`Val.hasTy`,
 `src/Effect4/Program/Typed.lean`; both paths corrected 2026-10-01 to where the definitions are at
 `dceae006`, unchanged at `6b3f2c92`). Every literal now evaluates, so `evalTerm_isSome` carries no
-`noStr` premise and the register row `E4-TYPED-CE-001` is retired with its ID kept. The provision
-route's `litVal` (`src/Effect4/Program/Typing.lean`) still refuses a string as a layer value
-(`PROV-FB-STRING-VALUE`); that refusal is its own and is not moved here.
+`noStr` premise and the register row `E4-TYPED-CE-001` is retired with its ID kept. A layer's
+literal has the same reading (2026-12-24): `litVal` (`src/Effect4/Program/Typing/Rules.lean`) is
+`Lit.toVal`, since `Env.Val` is the machine's `Val`. So a string is a layer value, and
+`E4-PROV-CE-004` and `PROV-FB-STRING-VALUE` are retired with their IDs kept.
 
 What crosses a host row, so that a canonical row table can be typed with neither a record
 nor a dynamic type in `Ty` (`src/Effect4/Program/Eff.lean` has neither and gains no `json`

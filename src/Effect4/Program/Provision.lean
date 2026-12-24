@@ -667,8 +667,13 @@ def rightWins : LayerTerm DocsOp := .merge (.succeed dbBinding (.nat 2)) (.succe
 #guard (docsLayer (.orDie (.effect dbKey (.fail (.lit (.nat 7)))))).map (provideThenService · dbKey) =
   some (Exit.failure (Cause.die (Effect4.Machine.Defect.user 7)))
 
--- A string literal is not a machine value, so a layer over one is refused by the typing.
+-- A string literal is a machine value (DB-15). A layer over one is typed at a string service, and
+-- refused at the docs services by their types alone.
+#guard layerTy { docsSig with serviceTy := fun _ => some .string } (.succeed dbKey (.str "db")) =
+  some ⟨Requirement.single dbKey, .never, Requirement.empty⟩
 #guard layerTy docsSig (.succeed dbKey (.str "db")) = none
+#guard (build docsSem (.succeed dbKey (.str "db")) Context.empty).map (·.getV dbKey) =
+  some (some (.str "db"))
 
 end Witnesses
 

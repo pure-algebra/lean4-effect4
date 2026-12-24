@@ -547,13 +547,9 @@ and what it requires. `LayerTy`'s four operations are the requirement algebra of
 combinators; their laws stay in `Program/Provision.lean`, restated on the term now inside
 `Eff`. -/
 
-/-- A literal as a value of the machine's alphabet; strings are not layer values
-(`PROV-FB-STRING-VALUE`, `Test/Program/ProvisionContract.lean`). -/
-def litVal : Lit → Option Effect4.Machine.Env.Val
-  | .unit => some .unit
-  | .nat n => some (.nat n)
-  | .bool b => some (.bool b)
-  | .str _ => none
+/-- A layer's literal as a value of the environment's alphabet: the machine's reading of the
+literal (`Lit.toVal`), since `Env.Val` is the machine's `Val`. A string is a value of it (DB-15). -/
+def litVal (value : Lit) : Option Effect4.Machine.Env.Val := value.toVal
 
 /-- `Layer<ROut, E, RIn>` (`Layer.ts:54`). -/
 structure LayerTy where
