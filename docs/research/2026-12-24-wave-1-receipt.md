@@ -81,6 +81,7 @@ An agent does not edit `docs/core/decisions.md`. These are for the coordinator.
 
 - No theorem says that `bindAs` captures nothing. `mint_inj` says that two mints on one path have two names. The rest of the evidence is finite.
 - `Test/Audit/ClosureAudit.lean` read the law graph through the executable's imports. It reads the core and the tools now.
+- `TypeReason.literalOutsideAlphabet` has no program that produces it, because every literal is a value of the machine now. It stays in the alphabet of refusals. Its removal moves the canonical codec's tags.
 - An annotation `let x : T ← e` in an `eff` block is still dropped with no refusal. It was so at the base.
 - Outside programs that read an `eff` block's variable by `var "x"` are refused now. None is in this repository.
 
@@ -91,9 +92,10 @@ This table holds the state at the push. A row without a result is not evidence.
 | Check | Result |
 | --- | --- |
 | The language and reference checks of the documents touched | no new finding against the base |
-| `python3 scripts/generate.py --only derived`, before the scan read arguments | pass |
-| The whole core and law graph at the head | running |
-| `#axiom_audit` over the changed modules | not run |
-| The batteries (`lake build Test`) | not run |
+| `python3 scripts/generate.py --only derived` | pass, no difference from the commit |
+| `lake build Effect4 Effect4Laws` at `1aac801` | pass, 2579 jobs |
+| `#axiom_audit` over the changed core modules | 6649 declarations within `[propext, Quot.sound]`, no planned goal |
+| `#axiom_audit` over the changed law modules | 3291 declarations within `[propext, Quot.sound]`, no planned goal |
+| The batteries (`lake build Test`) | running |
 | `lcnf`, `reference`, `examples`, the truth corpus | not regenerated |
 | `make check-ts`, `make check-ocaml` | not run |
