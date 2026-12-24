@@ -244,14 +244,14 @@ def addHundred (caller : TermSrc) : Src NativeOp := eff do
 #guard elaborate (eff do
     let port ← succeed (nat 1)
     let outer : TermSrc := port
-    provide (Layer.effect ⟨⟨10⟩, ⟨4⟩⟩ (eff do
+    provideLayer (Layer.effect ⟨⟨10⟩, ⟨4⟩⟩ (eff do
       let port ← succeed (nat 100)
-      return app "add" [outer, port])) (succeed unit) : Src NativeOp)
+      return app "add" [outer, port])) false (succeed unit) : Src NativeOp)
   = .error ⟨[1, 0, 0, 1], .unbound "port"⟩
 -- `bindWith` too: before the count, its outer term read the body's own binder here.
 #guard elaborate (bindWith (succeed (nat 1)) fun outer =>
-    provide (Layer.effect ⟨⟨10⟩, ⟨4⟩⟩ (bindWith (succeed (nat 100)) fun own =>
-      succeed (app "add" [outer, own]))) (succeed unit) : Src NativeOp)
+    provideLayer (Layer.effect ⟨⟨10⟩, ⟨4⟩⟩ (bindWith (succeed (nat 100)) fun own =>
+      succeed (app "add" [outer, own]))) false (succeed unit) : Src NativeOp)
   = .error ⟨[1, 0, 0, 1], .unbound "_%answer%0%0"⟩
 
 -- `map` through an atom.

@@ -105,15 +105,12 @@ section Register
 #guard (layerTy docsSig (.orDie servicesLayer)).map LayerTy.error = some Ty.never
 #guard (docsLayer (.orDie deploymentLayer)).map buildSucceeds = some true
 
-/-- `E4-PROV-CE-004`, retired: a string literal is a layer value where the service is a string. -/
-theorem string_value_admitted :
-    layerTy { docsSig with serviceTy := fun _ => some .string } (.succeed dbKey (.str "db")) =
-      some ⟨Requirement.single dbKey, .never, Requirement.empty⟩ := by decide
-
-/-- The control: the service's type still decides, so the same layer is refused at the docs' `Db`
-service, which is a handle. -/
-theorem string_value_refused_at_handle : layerTy docsSig (.succeed dbKey (.str "db")) = none := by
-  decide
+-- `E4-PROV-CE-004`, retired: a string literal is a layer value where the service is a string.
+#guard layerTy { docsSig with serviceTy := fun _ => some .string } (.succeed dbKey (.str "db")) =
+  some ⟨Requirement.single dbKey, .never, Requirement.empty⟩
+-- The control: the service's type still decides, so the same layer is refused at the docs' `Db`
+-- service, which is a handle.
+#guard layerTy docsSig (.succeed dbKey (.str "db")) = none
 
 end Register
 
