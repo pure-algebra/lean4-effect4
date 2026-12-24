@@ -1224,7 +1224,7 @@ theorem succeed_builds {key : ServiceKey} {value : Lit} {K : Nat} :
     | unit => exact ⟨_, rfl, trivial⟩
     | nat n => exact ⟨_, rfl, trivial⟩
     | bool b => exact ⟨_, rfl, trivial⟩
-    | str s' => exact nomatch hlv
+    | str s' => exact ⟨_, rfl, trivial⟩
   obtain ⟨x, hx, hfx⟩ := hlit
   rw [hx]
   have hsty' : root.sig.serviceTy key = some ty := hsty
