@@ -13,7 +13,7 @@ The executable receipts are `#guard`s in the idiom of `Test/Program/CompileContr
 a `#guard` that runs the Layer machine is a finite probe at one fuel and nothing more, and
 the machine halves of the four register rows stay `#guard`s on purpose (a kernel `decide`
 over a fuel-512 run is the cost `docs/research/2026-09-03-survey-lean-core.md` finding 22
-measured). The typing halves are theorems by `decide`.
+measured). A typing half is a `#guard`, or a theorem by the kernel's `decide`.
 
 Register rows (`Test/Counterexamples/REGISTER.md`):
 
@@ -105,12 +105,15 @@ section Register
 #guard (layerTy docsSig (.orDie servicesLayer)).map LayerTy.error = some Ty.never
 #guard (docsLayer (.orDie deploymentLayer)).map buildSucceeds = some true
 
--- `E4-PROV-CE-004`, retired: a string literal is a layer value where the service is a string.
-#guard layerTy { docsSig with serviceTy := fun _ => some .string } (.succeed dbKey (.str "db")) =
-  some ⟨Requirement.single dbKey, .never, Requirement.empty⟩
--- The control: the service's type still decides, so the same layer is refused at the docs' `Db`
--- service, which is a handle.
-#guard layerTy docsSig (.succeed dbKey (.str "db")) = none
+/-- `E4-PROV-CE-004`, retired: a string literal is a layer value where the service is a string. -/
+theorem string_value_admitted :
+    layerTy { docsSig with serviceTy := fun _ => some .string } (.succeed dbKey (.str "db")) =
+      some ⟨Requirement.single dbKey, .never, Requirement.empty⟩ := by decide +kernel
+
+/-- The control: the service's type still decides, so the same layer is refused at the docs' `Db`
+service, which is a handle. -/
+theorem string_value_refused_at_handle : layerTy docsSig (.succeed dbKey (.str "db")) = none := by
+  decide +kernel
 
 end Register
 

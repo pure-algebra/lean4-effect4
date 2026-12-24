@@ -42,8 +42,9 @@ theorem mintedAs_scoped (hint name : String) : (mintedAs hint name).Scoped := by
     exact (minted_scoped name).holds env p _ plain
 
 /-- An `eff` block's `let` keeps the scope judgment. `authoring_scoped` finds it by its name, for each
-program that is written as a block (requirement R10, authoring elaboration). It does not say that the
-binder captures nothing: that is `mint_inj`. -/
+program that is written as a block. Concept `initial-algebras-folds`, requirement R4: a step of the
+claim `operation-data-scoped`. It does not say that the binder captures nothing: that is
+`mint_inj`. -/
 theorem bindAs_scoped {Op : Type} [ScopedOp Op]
     (hint : String) {first : Src Op} {rest : TermSrc → Src Op}
     (h0 : first.Scoped) (h1 : ∀ r : TermSrc, r.Scoped → (rest r).Scoped) :

@@ -144,8 +144,7 @@ private def unitP : Api.Program := .succeed (.lit .unit)
   = some ⟨[0], .snapshotExpected .nat⟩
 #guard Api.explain (.service ⟨⟨99⟩, ⟨99⟩⟩) = some ⟨[], .serviceUnknown ⟨⟨99⟩, ⟨99⟩⟩⟩
 -- `literalOutsideAlphabet` has no program since 2026-12-24: every literal is a value of the machine
--- (`litVal`), a string too. At a key of a number a string is refused by its type.
-#guard [Lit.unit, .nat 1, .bool true, .str "x"].all fun value => (litVal value).isSome
+-- (`Lit.toVal_isSome`), a string too. At a key of a number a string is refused by its type.
 #guard Api.explain (.provideLayer (.succeed ⟨⟨4⟩, ⟨4⟩⟩ (.str "x")) false unitP)
   = some ⟨[0], .valueNotSubtype ⟨⟨4⟩, ⟨4⟩⟩ .string .nat⟩
 #guard (Api.explain (.perform (.external 3) (.lit .unit))).map (·.reason.head)

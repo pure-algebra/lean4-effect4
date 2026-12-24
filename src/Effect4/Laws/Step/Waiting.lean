@@ -620,6 +620,31 @@ theorem kept_bound {outer : Env} {hint : String} {s : TypedScope} {i : Nat} {T :
   rw [minted_tree read path]
   rfl
 
+/-- **A variable that an `eff` block binds is a caller's term under a step's folds**, at every scope
+below its binder. It reads its value at the scope, and the same value under the two binders that a
+fold mints: those stand at a deeper level (`mint_ne_of_level`). It is `captured_var` for a variable
+of a block, and the value half of `kept_bound`. Concept `translation-simulation`, requirement R10: it
+gives the `Captured` premises of the step statements of Queue, Semaphore and Pool. Its reader is in
+`Test/Program/PoolRelation.lean`. -/
+theorem captured_bound {outer env : Env} {hint : String} {path : List Nat} {vals : List Val}
+    {i : Nat} {v : Val} (bound : env.names.resolve (outer.mint hint) = some i)
+    (held : vals[i]? = some v) (below : outer.names.length < env.names.length) :
+    Captured (mintedAs hint (outer.mint hint)) env path vals v := by
+  have pushed : (env.push [env.mint "acc", env.mint "item"]).names.resolve (outer.mint hint) =
+      some i :=
+    resolve_under_pair bound (mint_ne_of_level below "acc" hint) (mint_ne_of_level below "item" hint)
+  refine ⟨⟨.var i, ?_, held⟩, fun acc item => ⟨.var i, ?_, ?_⟩⟩
+  · unfold mintedAs
+    rw [minted_tree bound path]
+    rfl
+  · unfold mintedAs
+    rw [minted_tree pushed path]
+    rfl
+  · obtain ⟨inside, -⟩ := List.getElem?_eq_some_iff.mp held
+    show (vals ++ [acc, item])[i]? = some v
+    rw [List.getElem?_append_left inside]
+    exact held
+
 /-! ## The names that a builder binds -/
 
 /-- The last name of a scope has the last type. -/

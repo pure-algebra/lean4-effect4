@@ -38,12 +38,13 @@ claim" lists the claims that did not hold.
 | `runWith_tape_guarded` | `translation-simulation`, R6 | a step of `rows-denotation-driver`; reader `todo_runWith_tape` | the same, each host behind the rows' types | that the rows admit the list's exits |
 | `mintedIn_iff_MintedIn` (restated) | `host-session-protocol`, R6 | `admitAnswer_minted` | every value and every machine; the check also asks that each raw frame has a registered kind | the declared type of a handle |
 | `kept_push` | `store-typing`, R4 | `kept_answer`, `kept_restore`, `kept_cursor` and `kept_payload`, which had a case analysis each | every stem, a block's hint included | a value |
-| `kept_bound` | `store-typing`, R4 | the premises of the Queue's, Semaphore's and Pool's typing theorems, at a variable of an `eff` block; two readers in `Test/Program/QueueOps.lean` | every hint, and every typed scope below the binder, the block's next `let` included | a value: `captured_var` has no twin for a block's variable, because no statement asks for it |
+| `kept_bound` | `store-typing`, R4 | the premises of the Queue's, Semaphore's and Pool's typing theorems, at a variable of an `eff` block; two readers in `Test/Program/QueueOps.lean` | every hint, and every typed scope below the binder, the block's next `let` included | a value: that is `captured_bound` |
+| `captured_bound` | `translation-simulation`, R10 | the `Captured` premises of the step statements of Queue, Semaphore and Pool, at a variable of an `eff` block; a reader in `Test/Program/PoolRelation.lean` | every hint, and every scope below the binder | a wrapper's typing, a run |
 | `mint_ne_of_level` | `translation-simulation`, authoring elaboration, R10 | `kept_push`, `kept_bound` | two scopes at two levels, any stems | two scopes at one level |
 | `split_last_mark`, `digits_ne`, `repr_bytes_ne` | the same | steps of `mint_inj` | lists; the decimal digits of every number | a name |
 | `rowKey_external`, `rowPosition_found`, `ofHost_tapeHost` | `translation-simulation`, R6 | steps of `runWith_tape` | every external row of every table | the position, where two rows share a key |
-| `mintedAs_scoped` | authoring elaboration, R10 | a step of `bindAs_scoped` | every hint and every name | capture |
-| `bindAs_scoped` | authoring elaboration, R10 | `authoring_scoped` | every hint | capture: that is `mint_inj` |
+| `mintedAs_scoped` | `initial-algebras-folds`, R4 | a step of `bindAs_scoped` | every hint and every name | capture |
+| `bindAs_scoped` | `initial-algebras-folds`, R4 | a step of the claim `operation-data-scoped`; `authoring_scoped` finds it by name | every hint | capture: that is `mint_inj` |
 
 ## What the issues claim
 
