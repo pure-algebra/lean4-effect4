@@ -42,7 +42,7 @@ machines.
   through the journaled run API under a host, and through the runner's rows of bytes. At each
   entry exactly one table fits every cut, so each other table is red there.
 
-Placement. Each guard is a finite instance of the proposed registry claim
+Placement. Each guard is a finite instance of the registry claim
 `saved-mask-chain-runs` (concept `scope-lifetime-finalization`, requirement R11), or of one of
 its steps. A machine outside these runs is not checked here: the theorems are the general
 statements. Each run is one tape on the Lean machine. No guard states an agreement with a

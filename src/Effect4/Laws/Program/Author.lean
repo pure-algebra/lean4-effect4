@@ -192,7 +192,7 @@ theorem build_runnable {b : Api.Built} :
 
 /-! ## Rebuilding edited syntax
 
-Concept 2, proposed `rebuild-admission` compatibility claim, supplying the checked input to
+Concept 2, `rebuild-admission` compatibility claim, supplying the checked input to
 `denote-typed` and `load-typed`; placement and exclusions precede these proofs in
 `git:9455bff50:docs/research/2026-10-03-program-path-editing/rebuild-brief.md`. These equations identify
 which program and host setup were checked. They compare no program behaviors or types. -/

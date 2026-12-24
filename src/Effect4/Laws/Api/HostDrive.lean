@@ -28,8 +28,8 @@ Placement: concept `translation-simulation`, role simulation; claim `rows-denota
 requirement R6, the part "the host as a relation between the machine's calls and its answers".
 Reach: H9's reach (`StraightRows`, one fiber, finished runs), a reactor inside the envelope that
 answers with exits, and a funded run at rest. It does not establish that a drive finishes or
-that its rounds suffice (progress), that a run is funded (the open claim
-`embedded-budget-sufficient`), or anything of a reactor outside the envelope, whose refused
+that its rounds suffice (progress), that a run is funded (the open part
+`embedded-budget-sufficient` of R12), or anything of a reactor outside the envelope, whose refused
 answers move its state with no decision on the tape. Consumer: the run interface's hosts
 composed by `Effects.Comodel` (`git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-10-09-host-coalgebra.md`, slice CO-6).
 -/

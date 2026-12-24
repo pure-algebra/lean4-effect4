@@ -36,7 +36,7 @@ The file is here by the import graph. Its statements read `Effect4.Run` and the 
 Placement (AGENTS.md, Trust):
 
 - concept `scope-lifetime-finalization` (`docs/core/semantics.md` §2.3), requirement R11. Each
-  tagged theorem is a step of the proposed registry claim `saved-mask-chain-runs`, whose pointer
+  tagged theorem is a step of the registry claim `saved-mask-chain-runs`, whose pointer
   is `Program.compiled_mask_chain_runs`. It names the entry that it covers;
 - reach: every built program, row table, journal, budget and host function, at the native
   evaluator. A fiber is live while its `exit` is `none`;
@@ -78,7 +78,7 @@ theorem bindCall_machine {program : Api.Program} {app : SigApp} (s : Session pro
 compiled program's interpreter, under the native evaluator, or it is a refusal that changes
 nothing. The retirement after it writes the ledger alone.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumer is
+A step of the registry claim `saved-mask-chain-runs`. Its consumer is
 `Runner.step_maskRuns`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem advance_maskRuns {program : Api.Program} {app : SigApp} (s : Session program app)
@@ -100,7 +100,7 @@ theorem advance_maskRuns {program : Api.Program} {app : SigApp} (s : Session pro
 `Program.steppedBy` at its accepted decision, or it is a refusal or a zero budget that changes
 nothing.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumers are
+A step of the registry claim `saved-mask-chain-runs`. Its consumers are
 `applyPending_maskRuns` and `Runner.step_maskRuns`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem applyReply_maskRuns {program : Api.Program} {app : SigApp}
@@ -128,7 +128,7 @@ theorem applyReply_maskRuns {program : Api.Program} {app : SigApp}
 /-- **The entry `HostSession.applyPending` keeps the invariant**: it applies the single pending
 reply by `applyReply`, or it changes nothing.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumer is a law that reads
+A step of the registry claim `saved-mask-chain-runs`. Its consumer is a law that reads
 the chain at a session which a holder drives by `applyPending`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem applyPending_maskRuns {program : Api.Program} {app : SigApp}
@@ -154,7 +154,7 @@ open Effect4 Effect4.Machine Effect4.Program Effect4.Store
 transitions. A binding and a receipt write the ledger alone. An application and a control are
 `HostSession.applyReply` and `HostSession.advance`.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumers are
+A step of the registry claim `saved-mask-chain-runs`. Its consumers are
 `replay_maskRuns`, `stepRow_maskRuns` and `Run.step_maskRuns`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem step_maskRuns (p : Runner) (c : Command) (bases : List Bool)
@@ -177,7 +177,7 @@ theorem step_maskRuns (p : Runner) (c : Command) (bases : List Bool)
 /-- **The entry `Runner.replay` keeps the invariant**: each journal replayed keeps it, at a
 table that the first one is a prefix of.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumer is a law that reads
+A step of the registry claim `saved-mask-chain-runs`. Its consumer is a law that reads
 the chain at a runner which replays a journal. -/
 @[semantics "scope-lifetime-finalization"]
 theorem replay_maskRuns :
@@ -192,7 +192,7 @@ theorem replay_maskRuns :
 /-- **The entry `Runner.stepRow` keeps the invariant**: a row of bytes is one command played by
 `step`, or it is unreadable and changes nothing.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumers are
+A step of the registry claim `saved-mask-chain-runs`. Its consumers are
 `stepBytes_maskRuns` and `replayRows_maskRuns`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem stepRow_maskRuns (p : Runner) (row : Bytes) (bases : List Bool)
@@ -205,7 +205,7 @@ theorem stepRow_maskRuns (p : Runner) (row : Bytes) (bases : List Bool)
 
 /-- **The entry `Runner.stepBytes` keeps the invariant**: its runner is `stepRow`'s.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumer is a law that reads
+A step of the registry claim `saved-mask-chain-runs`. Its consumer is a law that reads
 the chain at a holder of bytes. -/
 @[semantics "scope-lifetime-finalization"]
 theorem stepBytes_maskRuns (p : Runner) (row : Bytes) (bases : List Bool)
@@ -216,7 +216,7 @@ theorem stepBytes_maskRuns (p : Runner) (row : Bytes) (bases : List Bool)
 /-- **The entry `Runner.replayRows` keeps the invariant**: each journal of bytes replayed keeps
 it, at a table that the first one is a prefix of.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumer is
+A step of the registry claim `saved-mask-chain-runs`. Its consumer is
 `replayBytes_maskRuns`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem replayRows_maskRuns :
@@ -230,7 +230,7 @@ theorem replayRows_maskRuns :
 
 /-- **The entry `Runner.replayBytes` keeps the invariant**: its runner is `replayRows`'s.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumer is a law that reads
+A step of the registry claim `saved-mask-chain-runs`. Its consumer is a law that reads
 the chain at a holder of bytes. -/
 @[semantics "scope-lifetime-finalization"]
 theorem replayBytes_maskRuns (p : Runner) (rows : List Bytes) (bases : List Bool)
@@ -248,7 +248,7 @@ open Effect4.Api.Runner (Command)
 /-- **The entry `Run.open` keeps the invariant**: an opened run holds it at the table of its
 root. `Run.open` loads the machine by `Api.load`.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumer is
+A step of the registry claim `saved-mask-chain-runs`. Its consumer is
 `open_play_maskRuns`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem open_maskRuns (b : Api.Built) (id : String) (budget : Api.Budget) (profile : String) :
@@ -257,7 +257,7 @@ theorem open_maskRuns (b : Api.Built) (id : String) (budget : Api.Budget) (profi
 
 /-- **The entry `Run.step` keeps the invariant**: one row played is the runner's step.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumer is
+A step of the registry claim `saved-mask-chain-runs`. Its consumer is
 `play_maskRuns`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem step_maskRuns (s : Run) (c : Command) (bases : List Bool)
@@ -269,7 +269,7 @@ theorem step_maskRuns (s : Run) (c : Command) (bases : List Bool)
 the first one is a prefix of. The rows `Run.answer`, `Run.receive`, `Run.control` and
 `Run.controlOnce` play are journals, so this statement covers them.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumers are
+A step of the registry claim `saved-mask-chain-runs`. Its consumers are
 `open_play_maskRuns` and `driveFrom_maskRuns`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem play_maskRuns (s : Run) (rows : List Command) (bases : List Bool)
@@ -284,7 +284,7 @@ that starts with the root's flag. So each of its live fibers holds the chain at 
 It takes no premise on the built program, the journal or the budget. Opening followed by control rows and
 `Run.runClock` are journals played from an opened run, so this statement covers them.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumers read the law at a
+A step of the registry claim `saved-mask-chain-runs`. Its consumers read the law at a
 journaled run: the bracket's law, then the protected permit and Pool's `use`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem open_play_maskRuns (b : Api.Built) (id : String) (budget : Api.Budget) (profile : String)
@@ -296,7 +296,7 @@ theorem open_play_maskRuns (b : Api.Built) (id : String) (budget : Api.Budget) (
 /-- **The entry `Run.driveFrom` keeps the invariant**: the drive under a host reaches the run
 that its rows reach (`drive_eq_play`), and a journal played keeps the invariant.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumer is
+A step of the registry claim `saved-mask-chain-runs`. Its consumer is
 `drive_maskRuns`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem driveFrom_maskRuns {σ : Type} (r : Reactor σ) (rounds : Nat) (s : Run) (st : σ)
@@ -309,7 +309,7 @@ theorem driveFrom_maskRuns {σ : Type} (r : Reactor σ) (rounds : Nat) (s : Run)
 drive from an opened run that played its start, so this statement and `open_play_maskRuns`
 cover it.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumers read the law at a
+A step of the registry claim `saved-mask-chain-runs`. Its consumers read the law at a
 run under a host: the bracket's law, then the protected permit and Pool's `use`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem drive_maskRuns {σ : Type} (s : Run) (r : Reactor σ) (st : σ) (rounds : Nat)

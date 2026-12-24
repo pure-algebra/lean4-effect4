@@ -1,7 +1,7 @@
 import Effect4.Laws.Program.Footprint
 
 /-!
-Concept: reactive-scheduling; the outcome part of the proposed `evaluation-moves` claim.
+Concept: reactive-scheduling; the outcome part of the `evaluation-moves` claim.
 Question: one evaluation either keeps the waiting fields or installs its fresh pending entry.
 This is a step of registry claim `stepped-fiber-live`, through guard state and queue preservation.
 Reach: every native evaluator and iteration, at arbitrary input fibers and row tables.

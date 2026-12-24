@@ -26,7 +26,7 @@ evaluation. `MaskAged` (`Laws/Machine/MaskRuns.lean`) is its instance at the mas
 Placement (AGENTS.md, Trust):
 
 - concept `reactive-scheduling` (`docs/core/semantics.md` §2.4, invariants over execution traces,
-  Owicki and Gries); the proposed registry claim is `command-moves`, role structure, of which this
+  Owicki and Gries); the registry claim is `command-moves`, role inversion, of which this
   is the evaluation's half;
 - reach: every native evaluation and iteration, at every machine, fiber, interpreter, row table and
   latch. It states the machine's fiber list and id counter; the stores, the races, the queues and
@@ -658,8 +658,8 @@ theorem evaluateNative_births (root : NativeEff) (table : RowTable) (m : NativeM
   · exact exitScoped_births _ _ _ _ _
   · exact evaluatePrim_births _ _ _ _
 
-/-- **One iteration of the native loop**'s interference on the machine's fibers. The pointer of
-the evaluation's half of the proposed claim `command-moves`. -/
+/-- **One iteration of the native loop**'s interference on the machine's fibers. A step of
+the evaluation's half of claim `command-moves`. -/
 @[semantics "reactive-scheduling"]
 theorem iteration_births (root : NativeEff) (table : RowTable) (interp : NInterp)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) :
@@ -690,7 +690,7 @@ theorem evaluateNative_interference (root : NativeEff) (table : RowTable) (m : N
     InterferesWithLookup m (evaluateNative root m f yielding table).machine :=
   (evaluateNative_births root table m f yielding).interference
 
-/-- The pointer of the evaluation's half of the proposed claim `command-moves`. -/
+/-- A step of the evaluation's half of claim `command-moves`. -/
 @[semantics "reactive-scheduling"]
 theorem iteration_interference (root : NativeEff) (table : RowTable) (interp : NInterp)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) :

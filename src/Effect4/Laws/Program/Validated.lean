@@ -79,7 +79,7 @@ protocols.** For a recorded run of a `StraightRows` program that is funded, at r
 host and conforms, a postcondition that the call tree meets under the stores and the declared
 protocols (`Effects.Program.Sat`) holds of the root's exit.
 
-Placement: concept `host-session-protocol`, role adequacy; question: the proposed registry claim
+Placement: concept `host-session-protocol`, role adequacy; question: the registry claim
 `run-conforms-postcondition`; consumer: `Todo.complete_answers_requested`
 (`git:451b05e15:Test/Dogfood/Scenario/Todo/Claims.lean`, retired by row 410). Reach: H9's (`denoteRows_eq_session_host`), the run's
 own tape. Does not establish: that a host conforms; the demand on the requests, which the proof
@@ -118,7 +118,7 @@ run of a `StraightRows` program that is funded, at rest, driven by a host, and w
 where the model gave the run's answers from `start` to `finish`, the model's run of the call tree
 is the root's exit with the run's stores, and the model ends at `finish`.
 
-Placement: concept `translation-simulation`, role simulation; question: the proposed registry
+Placement: concept `translation-simulation`, role simulation; question: the registry
 claim `run-agrees-model`; consumers: `Todo.list_after_add` and `Todo.complete_idempotent`
 (`git:451b05e15:Test/Dogfood/Scenario/Todo/Claims.lean`, retired by row 410). Reach: H9's (`denoteRows_eq_session_host`), with its
 premise `HostAnswered` decided by `agrees` (`hostAnsweredCheck_sound`). Does not establish: that

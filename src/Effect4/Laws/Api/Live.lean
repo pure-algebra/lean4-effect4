@@ -120,8 +120,9 @@ theorem view_checked (l : Live) (c : CallView) (h : c ∈ l.view.awaiting) :
 machine that has not exited stands in one of four places of the view: runnable, parked on a host
 call, asleep on a timer, or in an internal wait.
 
-Placement: concept `reactive-scheduling`; a step of the proposed claim `view-names-waits`, which row
-333 (3) puts in slice DM3 (R12's classification of a live run). Consumer: an agent that reads a
+Placement: concept `reactive-scheduling`; claim `view-names-waits`, its placement of each
+fiber, which row 333 (3) puts in slice DM3 (R12's classification of a live run).
+Consumer: an agent that reads a
 deadlock off the view (`emptyFrontier`, with each wait named), and the run view driven by a host.
 Reach: every `Live` and every fiber of its machine with no exit. It does not establish which fiber
 can end a wait, progress or liveness, or an internal wait's program address, which the machine does
@@ -319,7 +320,7 @@ theorem funded_play (r : Run) (cs : List Command) :
 bit and the journal's verdicts, with no replay; `Run.funded` reads the tape of the run's own
 journal from its fresh open. They agree on every live run.
 
-Placement: concept `translation-simulation`; the proposed claim `view-funded`, a connector.
+Placement: concept `translation-simulation`; claim `view-funded`, a connector.
 Consumer: `session_eq_ref` at `Live`, whose one premise a caller reads off the view. Reach: every
 `Live`. It does not establish that a run is funded (`embedded-budget-sufficient`, an open part of
 R12), or anything of a host's budget or of a lowered session. Unlocks: R6. -/
@@ -378,7 +379,8 @@ failure holds no reserved defect, at every type. `Live.feedAll` answers a `Live`
 of every run that it replays.
 
 Placement: concept `host-session-protocol`, property `typed-replay-session`. Question: the
-proposed claim `replay-at-call-instance` (role preservation), an open part of R6. Consumers:
+claim `replay-at-call-instance` (role preservation). R6 lists an open part under the same id:
+the checked replay of a tape and the OCaml engine. Consumers:
 `Live.feedAll`, then the OCaml checked session (slice DM7), then row 99's typed answers on data
 rows. Reach: every `Live` and every row whose verdict is `applied`. The instance path stands only
 where the row's answer column allocates nothing. It applies `application_payload`,

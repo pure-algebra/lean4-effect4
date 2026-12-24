@@ -19,7 +19,7 @@ are those of the existing chains, so the chains can be replaced by these proofs 
   `evaluateNative_keepsMask`.
 
 Placement (AGENTS.md, Trust): concept `reactive-scheduling`; each theorem is a connector of the
-proposed claim `evaluation-moves` to a law already proved, and serves that law's claims. Reach:
+claim `evaluation-moves` to a law already proved, and serves that law's claims. Reach:
 every native evaluation and iteration. It establishes nothing beyond the laws it restates.
 The replacement of the old chains is the cleanup of the research note
 `git:9455bff50:docs/research/2026-10-11-machine-from-the-base/README.md`, §5.3.

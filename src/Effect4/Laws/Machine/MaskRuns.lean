@@ -78,7 +78,7 @@ program's interpreter, `Program.compiled_mask_chain_runs`.
 Placement (AGENTS.md, Trust):
 
 - concept `scope-lifetime-finalization` (`docs/core/semantics.md` §2.3), requirement R11. The
-  proposed registry claim is `saved-mask-chain-runs`, the lift of `saved-mask-pop-discipline` to
+  registry claim is `saved-mask-chain-runs`, the lift of `saved-mask-pop-discipline` to
   runs. Its pointer is `Program.compiled_mask_chain_runs` (`Laws/Program/MaskRuns.lean`).
   `saved_mask_chain_runs` is its general form, and each other theorem here is a step of both;
 - reach: the fiber machine at the frame evaluator, at every interpreter, decision tape and fuel,
@@ -2242,7 +2242,7 @@ appends the root at the next id, at flag true. It runs the command loop from
 holds there. Then `runSyncExit` flushes the root's dispatcher. The table gains the root's entry
 first.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumer is
+A step of the registry claim `saved-mask-chain-runs`. Its consumer is
 `Api.runSync_maskRuns` (`Laws/Program/MaskRuns.lean`). -/
 @[semantics "scope-lifetime-finalization"]
 theorem runSyncExit_maskRuns (interp : RunInterp ν σ β ε δ ι α χ St)
@@ -2278,7 +2278,7 @@ theorem evaluatePrim_evaluatorKeepsMask (interp : RunInterp ν σ β ε δ ι α
     EvaluatorKeepsMask interp :=
   evaluatePrim_keepsMask interp
 
-/-- The statements of the lift, at the frame evaluator: the general form of the proposed registry
+/-- The statements of the lift, at the frame evaluator: the general form of the registry
 claim `saved-mask-chain-runs`. Each field holds the invariant `MaskRuns` at a table of start
 flags. -/
 structure MaskChainRuns (ν σ : Type u) (β : Type v) (ε δ ι α χ : Type u) (St : Type (max u v))
@@ -2357,7 +2357,7 @@ structure MaskChainRuns (ν σ : Type u) (β : Type v) (ε δ ι α χ : Type u)
 
 /-- **Each live fiber of a reached run holds the saved mask's chain at its start flag**, at the
 frame evaluator (concept `scope-lifetime-finalization`, requirement R11). It is the general form
-of the proposed registry claim `saved-mask-chain-runs`: the lift of `saved_mask_pop_discipline`
+of the registry claim `saved-mask-chain-runs`: the lift of `saved_mask_pop_discipline`
 to runs of the fiber machine. Each field cites one theorem of this module, so its status is
 derived from theirs (`#plan_status`).
 

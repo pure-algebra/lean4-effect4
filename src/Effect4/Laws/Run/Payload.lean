@@ -17,7 +17,7 @@ readers and names the moved declarations from here.
 
 Placement: concept `host-session-protocol`, R6. The ledger is a step of `stale_never_applies`
 clause four, whose consumer is the timeout body's value-flow invariant. It is a step of the
-proposed claim `replay-at-call-instance` too. Reach: every recorded run (`Run.Reached`), table,
+claim `replay-at-call-instance` too. Reach: every recorded run (`Run.Reached`), table,
 budget and raw command. It does not establish the origin of a program's returned value, progress,
 or a host implementation's behaviour.
 -/
@@ -218,7 +218,7 @@ The session's `preflight` found the bound call's guard live before the step, and
 it. At a stuck machine an answer decision changes nothing (`steppedBy_answer_stuck`), so the guard
 would have stayed.
 
-Placement: concept `host-session-protocol`, R6; a step of the proposed claim
+Placement: concept `host-session-protocol`, R6; a step of the claim
 `replay-at-call-instance`, whose consumer `Live.replay_at_call_instance` hands it to
 `preflight_success_prepared_fits`. Reach: every recorded run and every reply application that the
 session applied. It does not establish that a later step leaves the machine live. -/

@@ -27,7 +27,7 @@ refused the program. So the targets move with the subtree:
 - `Node.rebaseRefs src dst` is `Node.mapRefs (Path.rebase src dst)`, and `Eff.rebaseRefs` is its
   program sort.
 
-The law is `references_move` (`Laws/Program/AddressMove.lean`), the proposed claim `references-move`:
+The law is `references_move` (`Laws/Program/AddressMove.lean`), the claim `references-move`:
 a subtree whose references stay inside it keeps its references well formed when it is pasted with
 `Node.rebaseRefs` at an address outside the module's layers that has one scope. The battery
 `Test/Program/AddressMove.lean` evaluates seat ORG's probe both ways.

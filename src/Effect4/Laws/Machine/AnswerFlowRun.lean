@@ -8,7 +8,7 @@ import Effect4.Laws.Machine.Ledger
 
 Concepts: store-typing R4 and scope-lifetime-finalization R11, the saved answer classes; and
 reactive-scheduling, the invariant over execution traces.
-Question: the whole-history producer of answer flow, the proposed registry claim
+Question: the whole-history producer of answer flow, the registry claim
 `answer-flow-history` (role preservation). Its consumers are the crews' answer-class instance, then
 `Workers.Assertions.logs_step`, `QueueWorkers.Assertions.logs_history` and both Timeout goals
 through their writer ledgers (seat GOALS-2's receipt, §4.3).
@@ -773,7 +773,7 @@ structure Local (interp : RunInterp ν σ β ε δ ι α χ St)
 
 /-- **The producer**: a decision lift of the base invariant, the flow carried beside it. Every
 decision keeps the flow when its admission holds (`Lift.stepDecisionState_lift`). Placement: the
-proposed claim `answer-flow-history`, role preservation; reach: every interpreter, base lift and
+claim `answer-flow-history`, role preservation; reach: every interpreter, base lift and
 flow predicate; it establishes no answer class of a program and no progress. -/
 theorem Local.decision_lift (base : Lift.DecisionLift o interp J I O A)
     {Ready : RunMachine ν σ β ε δ ι α χ St → Cmd ν σ β ε δ ι α → Prop}

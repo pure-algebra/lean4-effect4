@@ -9,7 +9,7 @@ import Effect4.Laws.Auto.Semantics
 `HistoryOf` records the machine decisions that session admission permits.
 Both views use the existing run and machine, without another execution carrier.
 
-Placement: host-session-protocol, R13, claim proposed as `run-history` in the goals plan.
+Placement: host-session-protocol, R13, the claim `run-admitted-history` and its helpers.
 Consumers: the session key ledger and the thirteen scenario goals over scripts.
 Reach: arbitrary rows, budgets and built programs, including cuts and refused rows.
 The funded specialization reads only rows whose tape has no remaining suffix.

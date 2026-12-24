@@ -63,7 +63,8 @@ theorem bodyAt_sig_index (sig : Signature NativeOp) :
 
 Placement:
 1. Concept: `initial-algebras-folds`, property `focus-function` (the signature half).
-2. Question: step C1 of the proposed claim `context-check-cache-agrees` (role compatibility).
+2. Question: a step of the claim `source-feed-coherent`: a part's key spells the signature at its
+   address.
 3. Reach: every `Sketch`, `SigApp` and `path` inside a part (`Eff.partAt`).
 4. What it does not establish: that two different `SigData` spell two different signatures.
 5. Consumer: `Suggest.page` and `Test.Program.SuggestControls`. Requirement R14. -/

@@ -4,7 +4,7 @@ import Test.Program.ReferenceExpansion
 /-!
 # Test.Program.AddressMove — a pasted subtree's references: the law at real programs, and why each premise stands
 
-`references_move` (`src/Effect4/Laws/Program/AddressMove.lean`) is the law, the proposed claim
+`references_move` (`src/Effect4/Laws/Program/AddressMove.lean`) is the law, the claim
 `references-move`: a subtree whose references stay inside it, pasted with `Node.rebaseRefs` at an
 address outside the module's layers that has one scope, keeps the host's references well formed.
 The programs are the reference battery's (`Test/Program/ReferenceExpansion.lean`): `oneRef` holds
@@ -22,7 +22,7 @@ one reference, at `[0, 1]`, to the layer at `[0, 0]`.
   module's layers (`hmod`), and a paste at a block's bodies, which has no one scope (`hscope`).
   Each source and host is well formed, and each result is refused at its own fault.
 
-Placement. Each guard is a finite instance of the proposed claim `references-move` (concept
+Placement. Each guard is a finite instance of the claim `references-move` (concept
 `initial-algebras-folds`, requirement R14) or of a premise's failure. The battery states nothing of
 typing or of a run.
 -/

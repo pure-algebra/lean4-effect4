@@ -27,8 +27,8 @@ consumes the shared place-funding fold:
 Its instance is the finalizer ledger (`FinalizerCredits.ledger_kept`,
 `Laws/Program/FinalizerMoves.lean`).
 
-Placement (AGENTS.md, Trust): concept `scope-lifetime-finalization`, R11; the proposed claim of
-the machine-models note, `ledger-run`, role structure. Reach: every native program, row table,
+Placement (AGENTS.md, Trust): concept `scope-lifetime-finalization`, R11; claim `ledger-run`,
+role preservation, of the machine-models note. Reach: every native program, row table,
 command budget and decision history, under the fork ledger's distinct ids. It establishes no
 ledger's local debit, no progress and no agreement with a host.
 -/

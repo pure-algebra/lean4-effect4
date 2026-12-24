@@ -5,7 +5,7 @@ import Effect4.Laws.Program.PlaceFunding.Run
 # The flow through admitted histories, and place funding over it
 
 Concepts: store-typing R4 and scope-lifetime-finalization R11, with reactive-scheduling.
-Question: the native instance of the producer (`AnswerFlow.Local.decision_lift`), the proposed claim
+Question: the native instance of the producer (`AnswerFlow.Local.decision_lift`), the claim
 `answer-flow-history`, and the place ledgers' history step over a carried invariant (seat GOALS-2's
 receipt, §4.3, item 3). Consumers: the crews' writer ledgers of `Workers.Assertions.logs_step` and
 `QueueWorkers.Assertions.logs_history`, whose evaluator debits read the acquired value and the
@@ -103,7 +103,7 @@ theorem NativeFlow.history_of_lift {W : Type w} {World : Type v}
   exact ⟨next, moved⟩
 
 /-- **The flow holds along every admitted history** of a direct-fragment program, from a load that
-holds it. Placement: the proposed claim `answer-flow-history`, role preservation; a step of the crews'
+holds it. Placement: the claim `answer-flow-history`, role preservation; a step of the crews'
 writer ledgers (`LocalOn.history_funded`). It establishes no progress, release order or host
 observation. -/
 theorem NativeFlow.history {World : Type w} (b : Api.Built)

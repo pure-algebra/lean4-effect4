@@ -184,8 +184,8 @@ stops at an applied reply application that the budget cut (`tapeFrom_stop`,
 `src/Effect4/Laws/Run/Tape.lean`).
 
 It is the budget premise of a law of a whole run. Decisions row 226 excludes a cut inside an
-owned operation from the first profile. The proposed claim `embedded-budget-sufficient` (an open
-part of R12) is to supply the premise from a program's own bound. Until then a statement over
+owned operation from the first profile. `embedded-budget-sufficient`, an open part of R12 with no
+theorem, is to supply the premise from a program's own bound. Until then a statement over
 runs takes it by this one name. `funded_replays`, in the same law module, says what the premise
 gives. -/
 def funded (s : Run) : Bool := (tapeFrom (openedOf s) s.journal).2.isEmpty

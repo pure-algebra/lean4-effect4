@@ -30,7 +30,7 @@ edit, and the layer references of a pasted subtree (`Node.rebaseRefs`).
 
 Concept `initial-algebras-folds` (`docs/core/semantics.md` §2.7); requirement R14 (program as data).
 
-- **`references-move`** (proposed claim, role preservation; pointer `references_move`; seat ORG's
+- **`references-move`** (claim, role preservation; pointer `references_move`; seat ORG's
   L9; decisions row 336 (6)). Reach: every operation alphabet; a source program with well-formed
   references, a subtree at an address below its root (or a whole program that is no block), every
   reference of the subtree naming a target inside it; a host program with well-formed references,
@@ -292,7 +292,7 @@ theorem Eff.refFault_isNone_of {root : Eff Op} {site target : List Nat}
 /-! ## The references of a pasted subtree -/
 
 /-- **A subtree whose references stay inside it, pasted with its references moved, keeps every
-reference well formed** (the proposed claim `references-move`; seat ORG's L9; decisions row 336
+reference well formed** (the claim `references-move`; seat ORG's L9; decisions row 336
 (6)).
 
 The source `root` has well-formed references, and `n` stands at `src` in it, below the root or as

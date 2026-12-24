@@ -232,7 +232,7 @@ theorem applied_reply_refused {program : Api.Program} {app : SigApp}
 
 /-! ## Accepted successful replies and the actual prepared value
 
-Concept 9 (host-answer admission) meeting concept 1 membership; proposed T4 contributor
+Concept 9 (host-answer admission) meeting concept 1 membership; T4 contributor
 `session-success-prepared-membership`. `PreparedSuccess` records the exact local question,
 and `submit_success_prepared_fits` is its session API consumer. Placement and boundaries:
 `git:9455bff50:docs/research/2026-10-03-session-work/t4-plan.md`, decisions 97–99, 117, 138–139 and 152.
@@ -442,7 +442,7 @@ theorem advance_calls {program : Api.Program} {app : SigApp} (s : Session progra
 Steps of `view_funded` (`src/Effect4/Laws/Api/Live.lean`): every transition but an applied reply
 application keeps `funded`, an applied one conjoins whether its step had enough command fuel at a
 live machine, and a control that progressed had enough fuel at a live machine. Concept
-`translation-simulation`; the proposed claim `view-funded`. They say nothing of a run's tape. -/
+`translation-simulation`; claim `view-funded`. They say nothing of a run's tape. -/
 
 theorem bindCall_funded {program : Api.Program} {app : SigApp} (s : Session program app)
     (call : Call) (token : Nat) : (bindCall s call token).session.funded = s.funded := by

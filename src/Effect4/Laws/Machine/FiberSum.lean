@@ -25,7 +25,7 @@ and `WriterWeights` (`fibers`, `outside`). Each becomes an instance: its `fibers
 `atFiber` are `total` and `atFiber` at its `held`.
 
 Placement (AGENTS.md, Trust): concept `reactive-scheduling` (invariants over execution traces); a
-helper of the proposed claim `ledger-run`, consumed by every ledger's settlement. Reach: every
+helper of claim `ledger-run`, consumed by every ledger's settlement. Reach: every
 machine with distinct fiber ids, every weight. It establishes no weight's local debit.
 -/
 

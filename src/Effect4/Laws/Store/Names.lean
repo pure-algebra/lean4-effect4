@@ -24,8 +24,8 @@ Placement:
 
 - Concept: `store-typing` (validity is the diagonal) and `initial-algebras-folds` (the abstraction
   theorem of a generated fold).
-- Question: the registry claim `handle-identity-laws`, and the proposed claims `names-parametric`
-  (this abstraction theorem, one per signature) and DET-3's `names-equivariant`
+- Question: the registry claims `handle-identity-laws` and `names-parametric`
+  (this abstraction theorem, one per signature), and DET-3's `names-equivariant`
   (`Parametric.equivariant`).
 - Reach: `Store.Val` and its fold. `Parametric` quantifies over every partial bijection.
 - Consumers: `Val.validIn`'s theorems as corollaries of `validIn_iff_diag`; the support bounds of

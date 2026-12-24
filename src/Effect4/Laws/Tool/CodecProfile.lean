@@ -17,7 +17,7 @@ R14 the sketch checker's; neither reads JSON.
   successful guarded write reads back as the original carrier. Reach: every Canonical carrier and
   each successful guarded write. Not established: total writing, raw JSON text identity, the native
   parser. Consumer: the Tool driver emits only a JSON value that reads as the original carrier.
-- **`json-read-located`** (proposed claim, role compatibility; pointer `profileLocated_exact`):
+- **`json-read-located`** (claim, role compatibility; pointer `profileLocated_exact`):
   whatever the profile's located reader reads from a tree is the carrier whose cases print
   (`ShapeDoc.print`) is the tree's binary64 image, normalised by `ShapeDoc.order`; every refusal
   names a site of the input (`profileLocated_site`); the located reader erases to the codec's reader
@@ -29,7 +29,7 @@ R14 the sketch checker's; neither reads JSON.
   (`Tool.Native.serveTree`), and the MCP server's argument refusals.
 - **`read_toBinary64`** (a step of `json-read-located`, the theorem that replaces `kit_json.ml`'s
   caveat K1): within the profile, the two faces read a tree alike.
-- **`json-text-round-trip`** (proposed claim; pointer `NatJson.parse_render`,
+- **`json-text-round-trip`** (claim; pointer `NatJson.parse_render`,
   `Laws/Store/JsonText.lean`): within the profile, the profile's text grammar reads back the text
   `NatJson.render` writes, so the two session drivers read one text alike.
 -/

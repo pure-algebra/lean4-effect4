@@ -41,7 +41,7 @@ cuts of real command loops.
   at the entry flag.
 - The decision cuts of the same runs show no fiber inside a region.
 
-Placement. Each guard is a finite instance of the proposed registry claims
+Placement. Each guard is a finite instance of the registry claims
 `saved-mask-region-bracket` and `stepped-fiber-live` (concept `scope-lifetime-finalization`,
 requirement R11), or of one of their steps. A run outside these is not checked here: the
 theorems are the general statements. Each run is one schedule on the Lean machine. No guard

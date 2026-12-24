@@ -62,7 +62,7 @@ substitution; pointer `NodeHasTy.replace`), under decisions rows 282 and 288. Co
 `Sketch.check_fill` and `Sketch.check_omit` (`Laws/Program/Sketch.lean`), and each edit of a
 program at a focus.
 
-The proposed claim `focus-function` (role inversion; pointer `NodeHasTy.replace_envAt`), under
+The claim `focus-function` (role inversion; pointer `NodeHasTy.replace_envAt`), under
 decisions row 292: the step function is the inversion of the typing rules at one child, and its
 fold is the inversion along a path. Consumers: the laws of `focusAt`
 (`Laws/Program/Typing/Focus.lean`), and through them a tool at an address of a sketch.

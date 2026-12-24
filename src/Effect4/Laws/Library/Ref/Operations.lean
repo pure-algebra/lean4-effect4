@@ -5,7 +5,7 @@ import Effect4.Laws.Auto.Semantics
 /-!
 # Ref's native operations agree with its independent model
 
-Placement: concept `translation-simulation`, proposed claim `ref-steps-agree`, role simulation,
+Placement: concept `translation-simulation`, claim `ref-steps-agree`, role simulation,
 requirement R10. The placement precedes these obligations in the Ref catalogue plan.
 Reach: one allocated cell, arbitrary exact images, and successful callback evaluation at the
 encoded current value. Each operation observes its reply and final stores.

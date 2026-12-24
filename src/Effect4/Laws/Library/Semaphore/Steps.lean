@@ -212,7 +212,7 @@ structure StepsAgree : Prop where
       Reads (Semaphore.withdrawStep idSrc cellSrc) env path vals
         (Val.tuple [Val.unit, cellVal tb (withdraw s id)])
 
-/-- **The five step statements hold** (the proposed claim `semaphore-steps-agree`, a part of
+/-- **The five step statements hold** (the claim `semaphore-steps-agree`, a part of
 `semaphore-expansion-agrees`). Each field is one statement of this file. It establishes no
 order of the wake across visits, no cancellation law, no liveness and nothing of a wrapper. Its
 consumer is the public law, in the slice of the operations that wait. -/

@@ -10,7 +10,7 @@ import TypeScript.Syntax
 each printed as an integer from zero through 255. No framed byte length or `Val.WF` premise is
 needed. The structural reader refuses expressions outside this canonical image.
 
-The laws live in `Laws/Codegen/Metadata.lean`, under the proposed claim `type-metadata-exact`.
+The laws live in `Laws/Codegen/Metadata.lean`, under the claim `type-metadata-exact`.
 This boundary says nothing about JavaScript execution or rendered-source parsing.
 -/
 

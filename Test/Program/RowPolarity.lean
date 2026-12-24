@@ -23,7 +23,7 @@ The controls: the checker's verdicts on `cell = Ref.make(x); Ref.set(cell, y)` b
 `x` and `y` (the environment half of `checker-monotone` fails at `refMake` at an ordinary type),
 and the atoms-only program that tsgo 7 accepts against rc.112 and the checker refuses
 (`docs/research/2026-10-10-openai-math-type-systems/probes/ts/refcell.ts`; register line
-`E4-POL-CE-001`). Placement: concept `subtyping-algebra`, the proposed claim `checker-monotone`
+`E4-POL-CE-001`). Placement: concept `subtyping-algebra`, `checker-monotone`, an open part of R14
 (`tools/ProofGraph/Registry.lean`). The battery establishes nothing at a supplied row table or a
 definition block.
 -/

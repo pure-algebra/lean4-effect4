@@ -16,7 +16,7 @@ not written.
 Placement (AGENTS.md, Trust):
 
 - concept `scope-lifetime-finalization` (`docs/core/semantics.md` §2.3), the region bracket; the
-  proposed registry claim `stack-local`, role invariant (the research note
+  registry claim `stack-local`, role compatibility (the research note
   `git:9455bff50:docs/research/2026-10-11-machine-from-the-base/README.md`, B3);
 - reach: every native evaluation that does not finish, at every machine, fiber, interpreter and
   stack of frames under it;
@@ -438,7 +438,7 @@ theorem injectYield_under (m : NativeMachine) (f : NFiber) (yielding : Bool) (be
     rfl
 
 /-- **One iteration of the native loop that goes on is the same over more frames**: the frame rule
-of the fiber machine at one command. The pointer of the evaluation's half of the proposed claim
+of the fiber machine at one command. The pointer of claim
 `stack-local`. -/
 @[semantics "scope-lifetime-finalization" (requirement := R11)]
 theorem iteration_under (root : NativeEff) (table : RowTable) (interp : NInterp)

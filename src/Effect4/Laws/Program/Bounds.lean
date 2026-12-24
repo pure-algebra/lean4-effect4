@@ -33,7 +33,7 @@ import Effect4.Laws.Auto.Semantics
 
 **Placement** (`AGENTS.md`, Trust). Concept `subtyping-algebra` (`docs/core/semantics.md`). The
 claim `template-match-complete` points at `matchB_complete`. `matchArgsB_monotone` is the
-template's share of the proposed claim `checker-monotone`. Requirements R4 and R14. The consumers
+template's share of `checker-monotone`, an open part of R14. Requirements R4 and R14. The consumers
 are `NativeAtom.sound_of_poly` (`src/Effect4/Laws/Program/Typed.lean`), the row lemmas of
 `src/Effect4/Laws/Program/Template.lean`, and the module laws of
 `src/Effect4/Laws/Step/Waiting.lean`.

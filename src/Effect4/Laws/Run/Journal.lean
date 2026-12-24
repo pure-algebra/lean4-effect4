@@ -7,7 +7,7 @@ import Effect4.Laws.Run.Tape
 # Run.Journal — one binding, receipt and application per key
 
 The concept is `host-session-protocol`, requirement R6.
-The proposed claim is `keys-once`, role preservation, witnessed by `session_keys_once`.
+The claim is `keys-once`, role preservation, witnessed by `session_keys_once`.
 The consumer is `stale_never_applies` in `Test/Dogfood/Scenario/Timeout.lean`.
 The ledger covers every recorded run, program, table, budget and command.
 The helpers serve that claim through `ledger_step` and `ledger_reached`.
@@ -71,7 +71,7 @@ theorem reservedKeys_interruptBeforeLoop (p : NativeEff) (table : RowTable) (m :
 machine that the guard's invariant holds of (every reachable machine, `guardState_reachable`),
 a list of keys below the token counter with no request at any of them stays so after any raw
 decision at any command budget. Placement: concept `host-session-protocol`; a step of the
-proposed claim `keys-once` (`session_keys_once`, part B), whose consumer is
+claim `keys-once` (`session_keys_once`, part B), whose consumer is
 `stale_never_applies`. It assembles the guard tree's per-decision lemmas, as
 `guardState_steppedBy` does (`src/Effect4/Laws/Program/Guard/Decision.lean`). It does not say
 which requests a decision removes, and it says nothing of a key that holds a request. -/
@@ -1168,7 +1168,7 @@ theorem ledger_reached (s : Run) (h : Run.Reached s) : Ledger s :=
 /-- **Each key is bound once, received once and applied once, and a retired call is never
 applied.** In every recorded run of every program: the session binds a key at most once, accepts
 at most one reply receipt and applies at most one reply at a key, and no key that a control or an
-application retired is ever applied. Concept `host-session-protocol`, R6; the proposed claim
+application retired is ever applied. Concept `host-session-protocol`, R6; the claim
 `keys-once` (role preservation). The machine's part is that a guard the machine dropped never
 holds a request again (`reservedKeys_steppedBy`): a later park takes a fresh token. Consumer:
 `stale_never_applies`, clauses one to three. Reach: every program, table, budget and journal of

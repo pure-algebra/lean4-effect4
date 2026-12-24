@@ -34,7 +34,7 @@ open Effect4 Effect4.Machine
 
 /-- Prepared evaluation is the existing native decision step.
 
-Placement: concept `translation-simulation`, proposed claim `native-prepared-step` (compatibility).
+Placement: concept `translation-simulation`, claim `native-prepared-step` (compatibility).
 Consumer: the native engine's prepared step. Reach: every source, machine, decision and fuel.
 The observation includes the full machine and command-sufficiency flag.
 It establishes no admission, progress, lowering relation or machine/tree relation.

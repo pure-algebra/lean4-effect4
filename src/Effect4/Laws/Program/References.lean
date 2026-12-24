@@ -4,7 +4,7 @@ import Effect4.Laws.Auto.RuleSets
 /-!
 Reversible updates over the existing addressed program tree.
 
-Concept 7, proposed registry claim `addressed-replacement`: the generated child
+Concept 7, registry claim `addressed-replacement`: the generated child
 lookup/update laws lift by induction on a path to sort-preserving structural
 edits. The layer wrapper feeds `Eff.restoreAll_hoistAll` and
 `Eff.hoistAll_restoreAll`, the module reader's reconstruction path (R8).
@@ -57,7 +57,7 @@ theorem setChild_exists {node old replacement : Node Op} {index : Nat}
 
 /-- A successful addressed edit exposes its replacement, preserves the root sort,
 and is reversed by restoring the original node. This is the structural witness for
-Concept 7's proposed `addressed-replacement` claim, consumed by the layer laws below. -/
+Concept 7's `addressed-replacement` claim, consumed by the layer laws below. -/
 theorem replaceAt_spec {node result replacement : Node Op} {path : List Nat}
     (updated : node.replaceAt path replacement = some result) :
     result.at_ path = some replacement ∧ result.ctorIdx = node.ctorIdx ∧

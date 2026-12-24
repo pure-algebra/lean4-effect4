@@ -747,7 +747,7 @@ structure StepsAgree : Prop where
           (Val.tuple [Val.list (woken.map (takerVal tb)),
             cellVal tb msg (withdrawOffer s id).1])
 
-/-- **The six step statements hold** (the proposed claim `queue-steps-agree`, a part of
+/-- **The six step statements hold** (the claim `queue-steps-agree`, a part of
 `queue-expansion-agrees`). Each field is one theorem of this file. It establishes no delivery,
 no cancellation law, no liveness and nothing of a wrapper. Its consumer is the wrapper's law,
 in the public path's slice. -/

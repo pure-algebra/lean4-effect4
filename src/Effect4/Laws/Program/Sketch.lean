@@ -566,8 +566,8 @@ theorem Sketch.check_omit (s : Sketch) (app : SigApp) {T : EffTy} {path : List N
 
 /-! ## The address table and the refusals of a whole program (cutover slice S1b)
 
-Placement. Concept `initial-algebras-folds`, requirement R14; the proposed claim
-`module-address-table`, role completeness, with the pointer `Sketch.refusals_nil_iff`: the list
+Placement. Concept `initial-algebras-folds`, requirement R14; the claim
+`module-address-table`, role compatibility, with the pointer `Sketch.refusals_nil_iff`: the list
 of refusals of a sketch is empty exactly when the sketch checks, block included. It is
 `refusals_nil_iff` (`Laws/Program/Typing/Table.lean`) for the module check. Reach: every sketch
 and every application. Not established: the order of the refusals after the head, and agreement
@@ -653,7 +653,7 @@ theorem Sketch.refusals_head (s : Sketch) (app : SigApp) :
     rfl
 
 /-- **The list of refusals of a sketch is empty exactly when the sketch checks**, block
-included: the proposed claim `module-address-table`. Its consumer is the edit session's view
+included: the claim `module-address-table`. Its consumer is the edit session's view
 (`EditSession.view_refusals`). -/
 @[semantics "initial-algebras-folds" (requirement := R14)]
 theorem Sketch.refusals_nil_iff (s : Sketch) (app : SigApp) :

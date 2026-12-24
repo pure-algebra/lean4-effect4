@@ -41,7 +41,7 @@ Proof graph, each fact a step of `saved_mask_pop_discipline`:
 Placement (AGENTS.md, Trust):
 
 - concept `scope-lifetime-finalization` (`docs/core/semantics.md` §2.3), requirement R11. The
-  proposed registry claim is `saved-mask-pop-discipline`, a step of the open run-level half of
+  registry claim is `saved-mask-pop-discipline`, a step of the run-level half of
   `saved-mask-restoration`;
 - reach: the polymorphic `FrameFiber`, at every stack, demand, skip flag and carried cause, with
   one fixed base. No statement asks for a premise on a pending cause, on a deferred interrupt or
@@ -292,7 +292,7 @@ end Adapter
 
 /-! ## The placed theorem -/
 
-/-- The statements of the proposed registry claim `saved-mask-pop-discipline`. Each field keeps
+/-- The statements of the registry claim `saved-mask-pop-discipline`. Each field keeps
 the chain at one fixed base, over the polymorphic `FrameFiber`. The four instances are those of
 the pop's definitions. -/
 structure MaskPopDiscipline (ν σ : Type u) (β : Type v) (ε δ ι α : Type u)
@@ -330,9 +330,9 @@ structure MaskPopDiscipline (ν σ : Type u) (β : Type v) (ε δ ι α : Type u
     MaskChain base f.interruptible f.stack → MaskChain base g.interruptible g.stack →
       f.interruptible = g.interruptible
 
-/-- **The saved mask's chain through a pop of the stack** (the proposed registry claim
+/-- **The saved mask's chain through a pop of the stack** (the registry claim
 `saved-mask-pop-discipline`; concept `scope-lifetime-finalization`, requirement R11). It is a
-step of the open run-level half of `saved-mask-restoration`. Each field cites one theorem of
+step of the run-level half of `saved-mask-restoration`. Each field cites one theorem of
 this module, so its status is derived from theirs (`#plan_status`).
 
 Reach: the polymorphic `FrameFiber`, at every stack, demand, skip flag and carried cause, with

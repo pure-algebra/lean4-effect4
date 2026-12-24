@@ -37,7 +37,7 @@ Placement (`AGENTS.md`, Trust):
 
 - concept `initial-algebras-folds` (`docs/core/semantics.md` §2.7): the expansion is a fold that
   is the identity at every constructor but a reference; requirement R14;
-- question: the address map of the proposed claim `source-annotation-agrees`, whose pointer is
+- question: the address map of the claim `source-annotation-agrees`, whose pointer is
   `Sketch.sourceAnnotate_eq_sourceTable` (`Laws/Program/SourceTable.lean`), the consumer of
   `Eff.addresses_expandRefs`;
 - reach: every operation alphabet and every program, its references well formed or not, at the

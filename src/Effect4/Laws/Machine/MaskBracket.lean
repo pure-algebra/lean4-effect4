@@ -59,7 +59,7 @@ interpreter the command loop steps live fibers only, and
 Placement (AGENTS.md, Trust):
 
 - concept `scope-lifetime-finalization` (`docs/core/semantics.md` §2.3), requirement R11. The
-  proposed registry claim is `saved-mask-region-bracket`, the run-level half of
+  registry claim is `saved-mask-region-bracket`, the run-level half of
   `saved-mask-restoration`. Its pointer is `Program.compiled_region_bracket`, and
   `saved_mask_region_bracket` is its general form;
 - reach: the polymorphic frame machine at every stack, demand, skip flag and carried cause, and
@@ -778,7 +778,7 @@ end Runs
 
 /-! ## The placed theorem -/
 
-/-- The statements of the bracket of a region, in their general form: the proposed registry
+/-- The statements of the bracket of a region, in their general form: the registry
 claim `saved-mask-region-bracket`, over the polymorphic frame machine and over two machines that
 hold the invariant `MaskRuns`. -/
 structure RegionBracket (ν σ : Type u) (β : Type v) (ε δ ι α χ : Type u) (St : Type (max u v))
@@ -825,7 +825,7 @@ structure RegionBracket (ν σ : Type u) (β : Type v) (ε δ ι α χ : Type u)
           RegionEnds f.frame g.frame above demand skip cause
 
 /-- **A region ends at its entry's stack and at its entry flag**, for an arbitrary body (concept
-`scope-lifetime-finalization`, requirement R11). It is the general form of the proposed registry
+`scope-lifetime-finalization`, requirement R11). It is the general form of the registry
 claim `saved-mask-region-bracket`, the run-level half of `saved-mask-restoration`. Each field
 cites one theorem of this module, so its status is derived from theirs (`#plan_status`).
 

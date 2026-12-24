@@ -33,7 +33,7 @@ it states the bracket there with no such premise (`compiled_region_bracket`).
 Placement (AGENTS.md, Trust):
 
 - concept `scope-lifetime-finalization` (`docs/core/semantics.md` §2.3), requirement R11. The
-  proposed registry claim is `saved-mask-region-bracket`, the run-level half of
+  registry claim is `saved-mask-region-bracket`, the run-level half of
   `saved-mask-restoration`, and its pointer is `compiled_region_bracket`.
   `Machine.saved_mask_region_bracket` is its general form;
 - reach: every program and row table, at the native evaluator, at each pair of cuts of a
@@ -66,7 +66,7 @@ open Effect4.Program.Guard.RegistrationQueue
 /-! ## The second fact: a stepped fiber is live -/
 
 /-- **At each cut of a compiled command loop, a fiber that a pending command steps has not
-exited** (the proposed registry claim `stepped-fiber-live`; concept
+exited** (the registry claim `stepped-fiber-live`; concept
 `scope-lifetime-finalization`, requirement R11). The guard's queue gives the fiber of each
 pending `Cmd.loop` and `Cmd.deliver` as running and not parked, and the guard's state gives each
 exited fiber as not running. It is the second fact of the bracket, and its own source.
@@ -266,7 +266,7 @@ theorem LoopCut.load (p : NativeEff) (table : RowTable) (compileFuel : Nat) :
 /-! ## The placed theorem -/
 
 /-- **A region of a compiled program ends at its entry's stack and at its entry flag**, for an
-arbitrary body (the proposed registry claim `saved-mask-region-bracket`; concept
+arbitrary body (the registry claim `saved-mask-region-bracket`; concept
 `scope-lifetime-finalization`, requirement R11). It is the run-level half of
 `saved-mask-restoration`, at the compiled program's interpreter `interpOf p table` and under
 the native evaluator.

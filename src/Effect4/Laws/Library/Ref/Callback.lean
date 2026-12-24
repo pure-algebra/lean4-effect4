@@ -5,7 +5,7 @@ import Effect4.Laws.Library.Ref.Operations
 /-!
 # Ref callbacks connect a stored step to an independent transition
 
-Placement: `translation-simulation`, proposed claim `ref-steps-agree`, role simulation, R10.
+Placement: `translation-simulation`, claim `ref-steps-agree`, role simulation, R10.
 The typing connector serves `step-language-typed` and `fold-typed-atomic-update`, under R4.
 The catalogue plan records these obligations before their proofs.
 

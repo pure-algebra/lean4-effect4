@@ -3,7 +3,7 @@ import Effect4.Laws.Program.Agreement.Segment
 /-!
 # Composition with a named straight-fragment observation
 
-Concept 10, proposed registry claim `straight-composition-agreement`, R8; placement and
+Concept 10, registry claim `straight-composition-agreement`, R8; placement and
 limits are recorded before proof work in `git:9455bff50:docs/research/2026-10-03-api-completion/plan.md`.
 `StraightEq` relates the existing meanings: exit and complete stores at every environment
 and store. Its runtime consumer is `StraightEq.run_agrees`; suspension removal and the

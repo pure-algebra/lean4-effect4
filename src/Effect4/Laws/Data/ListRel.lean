@@ -7,7 +7,7 @@ Owner: the one relation of two lists position by position, the relator of the li
 Concept: `initial-algebras-folds`. Every agreement fold over a carrier with list children relates
 the children with this relation, so it is the list case of each abstraction theorem.
 
-Question: a step of the proposed claim `names-parametric` (`git:9455bff50:docs/research/2026-10-11-handles/`,
+Question: a step of the claim `names-parametric` (`git:9455bff50:docs/research/2026-10-11-handles/`,
 §8). Its first consumer is `Laws/Store/Names.lean`.
 
 `Book.lean` and `Laws/Step/Reading.lean` use this relation directly.

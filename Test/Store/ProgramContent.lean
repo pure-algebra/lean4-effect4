@@ -9,7 +9,7 @@ import Effect4.Store.Domain.Derived.Program
 (`src/Effect4/Store/Domain/Derived/Program.lean`, the manifest's `--kind` request at kind
 `program`). So the store's address lattice and its round trip, proved once over `Content`
 (`src/Effect4/Store/Domain/Node.lean`, `src/Effect4/Store/Domain/Store.lean`), reach a whole
-program. That is the proposed claim `program-digest-exact` (concept `exact-codecs`; seat ORG's
+program. That is the claim `program-digest-exact` (concept `exact-codecs`; seat ORG's
 rank 5, `docs/research/2026-10-08-seat-ORG-theory-map.md` §7).
 
 - **The kind**: a program's node files under `program` (a finite evaluation of the instance).

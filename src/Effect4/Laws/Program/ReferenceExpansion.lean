@@ -36,7 +36,7 @@ the sites is no measure either, since a round can raise it
 
 Placement (AGENTS.md, Trust):
 
-- concept initial-algebras-folds (`docs/core/semantics.md` §2.7), requirement R5; the proposed
+- concept initial-algebras-folds (`docs/core/semantics.md` §2.7), requirement R5; the
   registry claim is `reference-expansion-complete`;
 - reach: every operation alphabet, one premise (`Eff.layerRefsWF`), the bound of
   `Eff.expandRefs`;

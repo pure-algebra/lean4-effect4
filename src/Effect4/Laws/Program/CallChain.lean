@@ -39,7 +39,7 @@ Placement of the claims (`AGENTS.md`, five points), shared by the theorems below
 1. Concept `translation-simulation` (concept 10 of `docs/core/semantics.md`), the property that
    a behaviour is a chain of approximants with three outcome judgments and an equivalence;
    `initial-algebras-folds` for the residual program's relation.
-2. Questions: the proposed claims `call-chain-outcome` (the outcomes, R12),
+2. Questions: the claims `call-chain-outcome` (the outcomes, R12),
    `call-chain-equivalence` (the equivalence, R6) and `program-behaviour` (the residual
    program).
 3. Reach: every signature, host, start state and chain; for `Eff`, every row table, program and
@@ -317,7 +317,7 @@ theorem run_unfold_system (host : Effects.Comodel S σ) :
 
 /-- **A finite program's behaviour as a coalgebra is the program**: the chain of its system's
 unfoldings is equivalent to its constant chain. Placement: concept `initial-algebras-folds`, the
-proposed claim `program-behaviour`, role compatibility. Route: each unfolding approximates the
+claim `program-behaviour`, role compatibility. Route: each unfolding approximates the
 program (`Effects.Program.unfold_system`), and each run of the program is reached by an
 unfolding (`run_unfold_system`). Reach: every signature and finite program, `RProgram` included.
 It does not establish anything of a budgeted meaning or of the machine. Consumer: the dictionary
@@ -353,7 +353,7 @@ def effChain (table : RowTable) (e : NativeEff) (env : List Val) : Chain (RowsSi
 
 /-- **Closing a body with a term is the body at the extended environment**: the chain of
 `bind (succeed t) b` is `b`'s at the environment extended by `t`'s value. Placement: concept
-`translation-simulation`, a step of the proposed claim `call-chain-equivalence`. Reach: every
+`translation-simulation`, a step of the claim `call-chain-equivalence`. Reach: every
 row table, term, body and environment where the term evaluates. Consumer: an application's
 closed entry, `.bind (.succeed request) body` (`programFor` of the vessel workflow,
 `Test/Dogfood/Scenario/Vessel/Workflow.lean` on branch `codex/vessel-dogfood`), whose session
@@ -382,7 +382,7 @@ theorem EffEquiv.trans {table : RowTable} {e₁ e₂ e₃ : NativeEff} (h₁ : E
     (h₂ : EffEquiv table e₂ e₃) : EffEquiv table e₁ e₃ := fun env => (h₁ env).trans (h₂ env)
 
 /-- **Equivalent programs finish alike under every row host**, at some budget each. Placement:
-concept `translation-simulation`, the proposed claim `call-chain-equivalence`, role
+concept `translation-simulation`, the claim `call-chain-equivalence`, role
 compatibility; requirement R6. Route: `Chain.Equiv.finishes_iff` at the row host routed beside
 the stores. Reach: every row table, host, environment, stores and host state. It does not
 establish that the two programs need the same budget. Consumer: `effEquiv_runWith`

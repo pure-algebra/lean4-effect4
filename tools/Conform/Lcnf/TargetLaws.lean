@@ -57,7 +57,7 @@ or the fuel frontier.
 
 - Concept: `translation-simulation`; property: an equal-observation law of one local rewrite
   of the LCNF route.
-- Question: the proposed registry claim `ocaml-let-return-outcome` (role simulation); consumer:
+- Question: the equal-observation law of this rewrite, outside the claim registry; consumer:
   the identity-continuation case of `OCaml5.Lcnf.code` (`src/OCaml5/Lcnf/Translate.lean`).
 - Reach: every outcome of `Target.evalT`, under the two related fuels, for every program,
   environment, name and expression. `x` may be bound in the environment or not. Decisions

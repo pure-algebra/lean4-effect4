@@ -1171,7 +1171,7 @@ checker's order, and let the normal form of `s` have at most one union member. W
 rule answers `b` at `t`, it answers at `s`, and its answer is below `b`. Without the premise on
 `s` the law is false: a proper union below a fiber type is refused
 (`Test/Program/Eliminators.lean`). A step of the claim `union-rule-extend`. Its
-consumer is the proposed claim `checker-monotone` at a converted rule once its raw answer goes.
+consumer is `checker-monotone`, an open part of R14, at a converted rule once its raw answer goes.
 It does not establish `checker-monotone`. -/
 @[semantics "subtyping-algebra" (requirement := R14)]
 theorem Eliminator.liftOne_mono (e : Eliminator rule C) {s t : Ty}
@@ -1363,7 +1363,7 @@ theorem Eliminator.extend_isSome_iff (e : Eliminator rule C) (t : Ty) :
 the extended rule answers `b` at `t`, it answers at `s`, and its answer is below `b`. Without
 the premise on `s` the law is false: a proper union below a fiber type is refused
 (`Test/Program/Eliminators.lean`). A part of the claim `union-rule-extend`. Its
-consumer is the proposed claim `checker-monotone` at a converted rule, where a smaller type is
+consumer is `checker-monotone`, an open part of R14, at a converted rule, where a smaller type is
 `never` or one union member. It does not establish `checker-monotone`. -/
 @[semantics "subtyping-algebra" (requirement := R14)]
 theorem Eliminator.extend_mono (e : Eliminator rule C) {s t : Ty}

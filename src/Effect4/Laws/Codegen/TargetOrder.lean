@@ -24,7 +24,8 @@ unions, object types of readonly fields, and the named Effect types at their dec
 Placement:
 
 - Concept: `subtyping-algebra`, the target half of law 1.
-- Question: the proposed claim `sub-print-sound`. Its statement waits for repair A (row 346): a
+- Question: print soundness of `Ty.sub`, with no registry claim. Its statement waits for repair A
+  (row 346): a
   planned goal that a registered counterexample refutes would let a proof derive anything. Until
   then the battery states `E4-PRINT-CE-001` in this model's terms.
 - Reach: the printer's fragment. A function type, an intersection, a generic type parameter, an

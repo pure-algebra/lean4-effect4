@@ -36,7 +36,7 @@ its specification (`annotate_eq_table`).
 ## Placement
 
 Concept `initial-algebras-folds` (`docs/core/semantics.md` §2.7), requirement R14.
-`annotate_eq_table` is the pointer of the claim proposed as `annotate-table` (role
+`annotate_eq_table` is the pointer of the claim `annotate-table` (role
 compatibility). It is the one-traversal implementation of the claim `address-table`, whose
 specification is the table. It serves the open part `marking-agrees` of R14, in its clause on
 one traversal that answers every address. Its consumers are the typed print's slice P2
@@ -710,7 +710,7 @@ end
 /-- **The one traversal answers the address table.** `annotate` checks each node once, and its
 entries are the table's, in the table's order: the environment and the checker's answer at
 every address of a program, and no environment where a step reads a refused sibling. The
-pointer of the claim proposed as `annotate-table`; it implements the claim `address-table`,
+pointer of the claim `annotate-table`; it implements the claim `address-table`,
 whose specification is the table. Its consumers are the typed print (slice P2) and the
 session's call instances.
 

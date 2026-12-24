@@ -25,8 +25,8 @@ Placement of the claims (`AGENTS.md`, five points), shared by every theorem belo
 1. Concepts `store-typing` (membership under a table) and `subtyping-algebra` (the union rule's
    laws), of `docs/core/semantics.md`. Property: membership under a table is read through the
    union rule as `Val.hasTy` is, and the empty table changes no reader.
-2. Questions: the proposed registry claims `wiring-readers-conservative`
-   (`wiring_readers_conservative`, compatibility), `wiring-head-members`
+2. Questions: the registry claim `wiring-readers-conservative`
+   (`wiring_readers_conservative`, compatibility) and the proposed claims `wiring-head-members`
    (`memberIn_iff_membersIn`, inversion), `wiring-lift-transfer` (`UnionRule.liftIn_transfer`,
    preservation) and `wiring-fold-sound` (`Record.fieldAdmitsIn_sound`, preservation).
 3. Reach: `MemberIn` at every table, guarded or not, at every allocation table; the readers'

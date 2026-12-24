@@ -23,7 +23,7 @@ write of what it reads, and the read retracts the write on its domain. Requireme
 faces as named connections, `docs/core/system-map.md` §8): the two session drivers read one text
 by one grammar, inside the profile.
 
-- **`json-text-round-trip`** (proposed claim, role compatibility; pointer `parse_render`). Reach:
+- **`json-text-round-trip`** (claim, role compatibility; pointer `parse_render`). Reach:
   every profile tree within the profile (`NatJson.within`: every natural at most
   `safeBound`, no numeral), every string. Not established: exactness against rendering, that
   whatever reads is a rendering modulo white space and the spelling of escapes and numbers;
@@ -771,7 +771,7 @@ theorem readText_renderEntries : ∀ {es : List (String × NatJson)} {rest : Lis
 end
 
 /-- **Within the profile, the text `render` writes reads back as the tree.** The pointer of the
-proposed claim `json-text-round-trip`: the one grammar both session drivers read with retracts
+claim `json-text-round-trip`: the one grammar both session drivers read with retracts
 the printer both write with, on every tree within the profile. -/
 @[semantics "exact-codecs" (requirement := R8)]
 theorem parse_render {t : NatJson} (h : t.within = true) : parse (render t) = .ok t := by

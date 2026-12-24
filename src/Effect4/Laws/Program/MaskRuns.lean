@@ -36,7 +36,7 @@ module gives the premise for that evaluator, and the lift at the compiled progra
 Placement (AGENTS.md, Trust):
 
 - concept `scope-lifetime-finalization` (`docs/core/semantics.md` §2.3), requirement R11. The
-  proposed registry claim is `saved-mask-chain-runs`, and its pointer is
+  registry claim is `saved-mask-chain-runs`, and its pointer is
   `compiled_mask_chain_runs`. `Machine.saved_mask_chain_runs` is its general form, at the frame
   evaluator;
 - reach: every program, row table, decision tape and fuel, at the native evaluator. A fiber is
@@ -90,7 +90,7 @@ theorem evaluateNative_keepsMask (root : NativeEff) (table : RowTable)
       (Moves.evaluateNative_parking root table m f y).finished.stack finished⟩
 
 /-- **Each live fiber of a run of a compiled program holds the saved mask's chain at its start
-flag** (the proposed registry claim `saved-mask-chain-runs`; concept
+flag** (the registry claim `saved-mask-chain-runs`; concept
 `scope-lifetime-finalization`, requirement R11). It is the placed statement of the claim: the
 lift of `saved_mask_pop_discipline` to runs, at the compiled program's interpreter
 `interpOf root table` and under the native evaluator `evaluatorFor root table`. A printed form
@@ -123,7 +123,7 @@ theorem compiled_mask_chain_runs (root : NativeEff) (table : RowTable) (fuel : N
 /-- **The entry `steppedBy` keeps the invariant** (`src/Effect4/Program/Admit.lean`): it is one
 decision at the compiled program's interpreter, under the native evaluator.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumers are
+A step of the registry claim `saved-mask-chain-runs`. Its consumers are
 `replayCheckedFrom_maskRuns` and `Api.HostSession.applyReply_maskRuns`
 (`Laws/Api/MaskRuns.lean`). -/
 @[semantics "scope-lifetime-finalization"]
@@ -139,7 +139,7 @@ each machine that it returns: the machine of its result, and the machine of a re
 The checked replay applies each admitted decision by the step of `steppedBy`. A refusal returns
 the machine before the decision.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumer is
+A step of the registry claim `saved-mask-chain-runs`. Its consumer is
 `Api.replayChecked_maskRuns`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem replayCheckedFrom_maskRuns (program : NativeEff) (fuel : Nat) (table : RowTable) :
@@ -232,7 +232,7 @@ table that starts with the root's flag. `Api.runSync` is `Machine.runSyncExit` f
 machine, at the compiled program's interpreter and under the native evaluator. It takes no
 premise, as `replay_maskRuns` takes none.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumers read the law at
+A step of the registry claim `saved-mask-chain-runs`. Its consumers read the law at
 the program interface: the bracket's law, then the protected permit and Pool's `use`. -/
 @[semantics "scope-lifetime-finalization"]
 theorem runSync_maskRuns (program : Program) (fuel : Nat) (table : RowTable)
@@ -248,7 +248,7 @@ theorem runSync_maskRuns (program : Program) (fuel : Nat) (table : RowTable)
 machine of its reading, and the machine of a refused decision. A formation refusal returns no
 machine. It is `Program.replayCheckedFrom_maskRuns` at the loaded machine.
 
-A step of the proposed registry claim `saved-mask-chain-runs`. Its consumers read the law at
+A step of the registry claim `saved-mask-chain-runs`. Its consumers read the law at
 the program interface, as `replay_maskRuns`'s do. -/
 @[semantics "scope-lifetime-finalization"]
 theorem replayChecked_maskRuns (program : Program) (fuel : Nat) (tape : List Decision)

@@ -21,7 +21,7 @@ the chain on real fibers, at the alphabets `Nat`.
   without the fixed base; a relation that keeps the base and omits the alternation; the pop's
   statement without the scratch premise.
 
-Placement. Each guard is a finite instance of the registry claim proposed as
+Placement. Each guard is a finite instance of the registry claim
 `saved-mask-pop-discipline` (concept `scope-lifetime-finalization`, requirement R11). A fiber
 outside the sweep is not checked here: the theorem is the general statement. The battery states
 no law of a run. The region's bracket of row 1 is four instances, and no theorem states it.

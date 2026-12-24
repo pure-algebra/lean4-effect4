@@ -720,7 +720,7 @@ theorem acceptReply_after_applied (s : Run) (key : Key) (bound : BoundCall) (rep
 
 /-! ## Recorded work and the opt-in control policy
 
-Concept 4's proposed `run-work-selection` property, with concept 9's checked session as
+Concept 4's `run-work-selection` property, with concept 9's checked session as
 consumer. The plan is `git:9455bff50:docs/research/2026-10-03-session-work/plan.md`. Exact selection feeds
 `controlOnce`; no theorem here asserts progress, fairness, deadlock or typed host admission.
 -/
@@ -823,7 +823,7 @@ theorem advance_progressed {program : Api.Program} {app : SigApp}
 /-! ## Control rows and machine replay
 
 Slice A of `git:9455bff50:docs/research/2026-10-03-codex-usable-apis/plan.md`: semantics concepts 9/10,
-proposed registry claim `run-controls-replay`, serving R8/R13. The question below connects the
+registry claim `run-controls-replay`, serving R8/R13. The question below connects the
 journaled API to existing frame replay on the same decisions, table and budgets. Its consumers
 are `runPure_eq_run` and `runClock_eq_run`; it neither chooses a scheduler nor extends the
 empty-table reference-machine agreement. Only newly recorded phases must have progressed.

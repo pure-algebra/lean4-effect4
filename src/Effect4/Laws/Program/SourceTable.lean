@@ -33,7 +33,7 @@ the expansion keeps every address of the program in its order (`Eff.addresses_ex
 the expansion's table at the source's addresses is a table of the source. Requirement R14
 (program as data, through layer references), under decisions row 373 (7) and (10).
 
-- **`source-annotation-agrees`** (proposed claim, role compatibility; pointer
+- **`source-annotation-agrees`** (claim, role compatibility; pointer
   `Sketch.sourceAnnotate_eq_sourceTable`). Reach: every sketch and application, refused ones
   included; references well formed or not, an ill-formed one refused at the root at its site.
   The check at the root is admission's typing (`Sketch.sourceCheck_toOption`). Not established:
@@ -119,7 +119,7 @@ theorem Sketch.expand_table_filter (s : Sketch) (app : SigApp) :
 /-- **The table at the source's addresses, in one traversal of the expansion, is its
 specification**: one entry for each address of the sketch as written, in its order. At the
 root it holds the check through the references, and at every other address the expansion's
-entry there. The pointer of the proposed claim `source-annotation-agrees`. -/
+entry there. The pointer of the claim `source-annotation-agrees`. -/
 @[semantics "initial-algebras-folds" (requirement := R14)]
 theorem Sketch.sourceAnnotate_eq_sourceTable (s : Sketch) (app : SigApp) :
     s.sourceAnnotate app = s.sourceTable app := by
@@ -479,12 +479,12 @@ theorem partAt_sig_replaceAt {sig : Signature NativeOp} {p p' q : NativeEff} {i 
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: step D3 of the proposed claim `workspace-fill-agreement` (role compatibility);
+2. Question: step D3, a step of the claim `pending-fill-publication` (role compatibility);
    consumers: `fills_compose` (D5) and `SourceSession.splice_coherent`.
 3. Reach: any sketch `s`, application `app`, non-empty path `p ≠ []`, filling `q`, and target
    address `path`.
 4. What it does not establish: root replacement (`p = []`), which can change `defs` declarations.
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: R14 (`pending-fill-publication`). -/
 theorem sigAt_fillAt {s s' : Sketch} {app : SigApp} {p : List Nat} {q : NativeEff}
     (hp : p ≠ []) (h : s.fillAt p q = some s') (path : List Nat) :
     s'.sigAt app path = s.sigAt app path := by

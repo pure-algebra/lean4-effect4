@@ -4,7 +4,7 @@ import Effect4.Laws.Auto.Inversion
 /-!
 # Retraction and exactness of structural type metadata
 
-Concept: Exact Codecs & Data Plane Embeddings. Proposed registry claim: `type-metadata-exact`.
+Concept: Exact Codecs & Data Plane Embeddings. Registry claim: `type-metadata-exact`.
 Role: exact embedding. Consumer: the record term printer and reader, serving R2 and R3.
 Reach: every raw `Ty` and structural target expression, without formation or `Val.WF` premises.
 Limits: these laws do not establish rendered-source parsing or target execution agreement.
@@ -228,7 +228,7 @@ mutual
 end
 
 /-- Every raw type declaration reads back, without normalization or frame-size premises.
-Proposed claim `type-metadata-exact`, serving the record reader under R2 and R3. -/
+Claim `type-metadata-exact`, serving the record reader under R2 and R3. -/
 theorem readTy_writeTy (t : Effect4.Program.Ty) : readTy (writeTy t) = some t := by
   simp only [readTy, writeTy, readValue_writeValue, Option.bind_some, Canonical.ofVal_toVal]
 
@@ -242,7 +242,7 @@ theorem readTy_exact (e : Expr) (t : Effect4.Program.Ty) (h : readTy e = some t)
   rw [Canonical.ofVal_exact ht] at he
   exact he
 
-/-- The two directions of the proposed `type-metadata-exact` claim, with no source restriction. -/
+/-- The two directions of the `type-metadata-exact` claim, with no source restriction. -/
 theorem type_metadata_exact :
     (∀ t : Effect4.Program.Ty, readTy (writeTy t) = some t) ∧
     (∀ (e : Expr) (t : Effect4.Program.Ty), readTy e = some t → writeTy t = e) :=

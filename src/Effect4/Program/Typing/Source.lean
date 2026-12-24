@@ -33,7 +33,7 @@ and the source's addresses are the expansion's with the copies dropped
 | `Sketch.sourceRefusals` | the distinct refusals of `sourceTable`, in its order |
 
 The check at the root is admission's typing (`Sketch.sourceCheck_toOption`). The one traversal
-is the table (`Sketch.sourceAnnotate_eq_sourceTable`, the pointer of the proposed claim
+is the table (`Sketch.sourceAnnotate_eq_sourceTable`, the pointer of the claim
 `source-annotation-agrees`).
 
 ## What this module is not

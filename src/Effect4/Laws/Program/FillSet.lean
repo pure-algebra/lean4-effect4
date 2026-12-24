@@ -79,12 +79,12 @@ theorem filter_outside_nil {a b : List Nat} (hb : Table.under a b = false) :
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: step D1 of the proposed claim `workspace-fill-agreement` (role compatibility);
+2. Question: step D1, a step of the claim `pending-fill-publication` (role compatibility);
    consumer: `focusAt_fill_incomparable` (D4).
 3. Reach: one address table `old`, any replacement subtree `sub` rooted at `a`, and any address `b`
    with `Table.under a b = false`.
 4. What it does not establish: entries inside the spliced subtree `a`.
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: R14 (`pending-fill-publication`). -/
 theorem Table.typedAt_splice_outside {old sub : List Table.Entry} {a b : List Nat}
     (hb : Table.under a b = false) (hsub : ∀ e ∈ sub, Table.under a e.path = true) :
     Table.typedAt (Table.splice old a sub) b = Table.typedAt old b := by
@@ -110,11 +110,11 @@ theorem Table.typedAt_splice_outside {old sub : List Table.Entry} {a b : List Na
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: step D2 of the proposed claim `workspace-fill-agreement` (role compatibility);
+2. Question: step D2, a step of the claim `pending-fill-publication` (role compatibility);
    consumer: `focusAt_fill_incomparable` (D4).
 3. Reach: any node `n`, replacement `r` at `a`, and address `b` with `Incomparable a b`.
 4. What it does not establish: nodes at an ancestor or descendant of `a`.
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: R14 (`pending-fill-publication`). -/
 theorem at_replaceAt_incomparable {n n' r : Node NativeOp} {a b : List Nat}
     (h : n.replaceAt a r = some n') (hinc : Incomparable a b) : n'.at_ b = n.at_ b := by
   rcases Path.prefix_cases a b with ⟨rest, rfl⟩ | ⟨i, rest, rfl⟩ | ⟨c, i, j, x, y, hij, rfl, rfl⟩
@@ -137,13 +137,13 @@ theorem at_replaceAt_incomparable {n n' r : Node NativeOp} {a b : List Nat}
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: step D4 of the proposed claim `workspace-fill-agreement` (role compatibility);
+2. Question: step D4, a step of the claim `pending-fill-publication` (role compatibility);
    consumer: `fills_compose` (D5).
 3. Reach: one checked sketch `s`, a certified exact fill at `p1 ≠ []`, and an incomparable
    focus at `p2` (`Incomparable p1 p2`).
 4. What it does not establish: fills that change their focus's type (`keepExactType` is required),
    or addresses comparable with `p1`.
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: R14 (`pending-fill-publication`). -/
 theorem focusAt_fill_incomparable {s s' : Sketch} {app : SigApp} {T : EffTy} {p1 p2 : List Nat}
     {f1 f2 : Focus NativeOp} {q1 : NativeEff}
     (hs : s.check app = .ok T) (hp1 : p1 ≠ []) (hf1 : s.focusAt app p1 = some f1)
@@ -200,13 +200,14 @@ the result keeps the base's type.**
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: step D5 of the proposed claim `workspace-fill-agreement` (role compatibility);
+2. Question: step D5, a step of the claim `pending-fill-publication` (role compatibility);
    consumer: `ordered_compose` (D7).
-3. Reach: one checked base sketch `s`, a list of fills pairwise `Incomparable` and each `FillReference.Certified`
+3. Reach: one checked base sketch `s`, a list of fills pairwise `Incomparable` and each
+   `FillReference.Certified`
    against `s` and `app`.
 4. What it does not establish: source admission through layer references (`Sketch.sourceCheck`),
    which `materialize_refFree` (D9) and `FillReference.materialize` cover.
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: R14 (`pending-fill-publication`). -/
 theorem fills_compose {app : SigApp} {T : EffTy} :
     ∀ (fills : List (List Nat × NativeEff)) (s : Sketch), s.check app = .ok T →
       fills.Pairwise (fun a b => Incomparable a.1 b.1) →
@@ -333,12 +334,12 @@ addresses are incomparable applies in the base's address order, and keeps the ba
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: step D7 of the proposed claim `workspace-fill-agreement` (role compatibility);
+2. Question: step D7, a step of the claim `pending-fill-publication` (role compatibility);
    consumer: `materialize_refFree` (D9).
 3. Reach: one checked base sketch `base`, and a set `fs` of certified fills whose distinct addresses
    are `Incomparable`.
 4. What it does not establish: source admission through layer references (`Sketch.sourceCheck`).
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: R14 (`pending-fill-publication`). -/
 theorem ordered_compose {app : SigApp} {T : EffTy} {base : Sketch}
     {fs : List (List Nat × NativeEff)} (hs : base.check app = .ok T)
     (hinc : ∀ x ∈ fs, ∀ y ∈ fs, x.1 ≠ y.1 → Incomparable x.1 y.1)
@@ -398,11 +399,11 @@ so D9 still holds. -/
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: a step of D6 (`materialize_congr`), the first half of the proposed claim
-   `workspace-fill-agreement` (role compatibility); consumer: `materialize_congr`.
+2. Question: a step of D6 (`materialize_congr`), no registry claim (role compatibility);
+   consumer: `materialize_congr`.
 3. Reach: any two lists with the same members, and any test.
 4. What it does not establish: anything about the order or the repeats of the lists.
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: nothing on a claim's path; `materialize_congr` has no consumer. -/
 theorem any_eq_of_mem_iff {α : Type} {fs gs : List α} (hmem : ∀ x, x ∈ fs ↔ x ∈ gs) (P : α → Bool) :
     fs.any P = gs.any P := by
   apply Bool.eq_iff_iff.mpr
@@ -413,11 +414,11 @@ theorem any_eq_of_mem_iff {α : Type} {fs gs : List α} (hmem : ∀ x, x ∈ fs 
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: a step of D9 (`materialize_refFree`), the second half of the proposed claim
-   `workspace-fill-agreement` (role compatibility); consumer: `certified_passes_checks`.
+2. Question: a step of D9 (`materialize_refFree`), a step of the claim
+   `pending-fill-publication` (role compatibility); consumer: `certified_passes_checks`.
 3. Reach: any fill `FillReference.Certified` against a sketch and an application.
 4. What it does not establish: that the fill applies beside other fills (D5 does).
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: R14 (`pending-fill-publication`). -/
 theorem holdsProgram_of_certified {s : Sketch} {app : SigApp} {x : List Nat × NativeEff}
     (h : FillReference.Certified s app x) : x.1.isEmpty = false ∧ holdsProgram s x.1 = true := by
   obtain ⟨hne, f, hf, -⟩ := h
@@ -432,12 +433,12 @@ theorem holdsProgram_of_certified {s : Sketch} {app : SigApp} {x : List Nat × N
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: a step of D9 (`materialize_refFree`), the second half of the proposed claim
-   `workspace-fill-agreement` (role compatibility); consumer: `materialize_refFree`.
+2. Question: a step of D9 (`materialize_refFree`), a step of the claim
+   `pending-fill-publication` (role compatibility); consumer: `materialize_refFree`.
 3. Reach: any list of fills, each `FillReference.Certified` against one base and one application.
 4. What it does not establish: that the materializer accepts them (D9 does, on reference-free
    fills at incomparable addresses).
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: R14 (`pending-fill-publication`). -/
 theorem certified_passes_checks {s : Sketch} {app : SigApp} {fs : List (List Nat × NativeEff)}
     (hcert : ∀ x ∈ fs, FillReference.Certified s app x) :
     fs.any (fun x => x.1.isEmpty) = false ∧ fs.any (fun x => !holdsProgram s x.1) = false := by
@@ -454,16 +455,17 @@ conflict, FillReference.materialize alike, whatever their order and repeats.
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: the first half of the proposed claim `workspace-fill-agreement` (role compatibility).
+2. Question: no registry claim: the materializer's agreement on fill lists with the same members.
    No proof consumes it since `FillSet.materializeSketch` and `FillSet.materializeDoc` were
    removed: `FillSet.publish_eq_materialize` reads the materializer through D9, which orders the
    set itself. It carries that agreement from a set's entries to any conflict-free list with the
    same members.
 3. Reach: any two conflict-free fill lists `fs` and `gs` with the same members over one `app` and
    `base`.
-4. What it does not establish: that `FillReference.materialize` succeeds (D9 establishes acceptance on
+4. What it does not establish: that `FillReference.materialize` succeeds (D9 establishes acceptance
+   on
    reference-free fills).
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: nothing on a claim's path yet. -/
 theorem materialize_congr {app : SigApp} {base : Sketch} {fs gs : List (List Nat × NativeEff)}
     (hmem : ∀ x, x ∈ fs ↔ x ∈ gs) (hf : FillReference.conflictAt fs = none) (hg : FillReference.conflictAt gs = none) :
     FillReference.materialize app base fs = FillReference.materialize app base gs := by
@@ -477,11 +479,12 @@ theorem materialize_congr {app : SigApp} {base : Sketch} {fs gs : List (List Nat
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: step D8 of the proposed claim `workspace-fill-agreement` (role compatibility);
+2. Question: step D8, a step of the claim `pending-fill-publication` (role compatibility);
    consumer: `refSites_applyFills_nil` and `materialize_refFree` (D9).
-3. Reach: any reference-free program `prog`, replacement path `path`, and reference-free filling `q`.
+3. Reach: any reference-free program `prog`, replacement path `path`, and reference-free filling
+   `q`.
 4. What it does not establish: merges that introduce or break layer references (`refMerge` control).
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: R14 (`pending-fill-publication`). -/
 theorem refSites_replaceAt_nil {prog prog' q : NativeEff} {path : List Nat}
     (h : (Node.eff prog).replaceAt path (.eff q) = some (.eff prog'))
     (hp : prog.refSites [] = []) (hq : q.refSites [] = []) : prog'.refSites [] = [] := by
@@ -532,13 +535,13 @@ incomparable addresses, and keeps the base's type.**
 
 Placement:
 1. Concept: `initial-algebras-folds`; property: `typed-replacement`.
-2. Question: the second half of the proposed claim `workspace-fill-agreement` (role compatibility);
+2. Question: a step of the claim `pending-fill-publication` (role compatibility);
    consumer: `FillSet.publish_eq_materialize`.
 3. Reach: one checked reference-free base sketch `base`, and a conflict-free set `fs` of certified
    reference-free fills at pairwise `Incomparable` addresses.
 4. What it does not establish: fills that change a type (control D), omissions (control omissions),
    nested addresses (control nested), or merges through layer references (control refMerge).
-5. Unlocks: R14 (`workspace-fill-agreement`). -/
+5. Unlocks: R14 (`pending-fill-publication`). -/
 theorem materialize_refFree {app : SigApp} {T : EffTy} {base : Sketch}
     {fs : List (List Nat × NativeEff)} (hs : base.check app = .ok T)
     (hcf : FillReference.conflictAt fs = none)

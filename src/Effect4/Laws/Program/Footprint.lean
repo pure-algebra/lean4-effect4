@@ -19,8 +19,8 @@ The evaluation refinement retains the op count; the iteration charges it separat
 
 Placement (AGENTS.md, Trust):
 
-- concept `reactive-scheduling` (`docs/core/semantics.md` §2.4); the proposed registry claim
-  `evaluation-moves`, role structure, of which this is the run fiber's half;
+- concept `reactive-scheduling` (`docs/core/semantics.md` §2.4); the registry claim
+  `evaluation-moves`, role inversion, of which this is the run fiber's half;
 - reach: every native evaluation and iteration, at every machine, fiber, interpreter, row table and
   latch. It states the evaluated fiber only: the machine and the other fibers are outside it, and
   so is the outcome;

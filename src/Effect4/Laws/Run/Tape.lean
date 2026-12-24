@@ -34,8 +34,8 @@ Placement. The concept is `translation-simulation`. `tape_replays` and `funded_r
 nodes of R8, and the four laws of the journal's cut are nodes of R13, each by its tag. Each
 docstring gives its law's reach and what the law does not establish. No law here states the
 machine after a stopped row, equal session ledgers, a continuation after a stop (decisions row
-226), or anything of a generated engine. That a run is funded is the open claim
-`embedded-budget-sufficient`.
+226), or anything of a generated engine. That a run is funded is
+`embedded-budget-sufficient`, an open part of R12.
 -/
 
 set_option autoImplicit false
@@ -514,7 +514,7 @@ run whose journal holds no stopped row, the machine is the machine that the raw 
 leaves on the decisions of the run's tape, from the program's own load, at the run's table and
 budgets. Reach: any run that was opened and then played (`Run.Reached`), under `funded`. It is
 one application of `tape_replays` at the run's fresh open, with `Run.journal_replays`. It does
-not establish that a run is funded: that is the open claim `embedded-budget-sufficient`. It does
+not establish that a run is funded: that is the open part `embedded-budget-sufficient`. It does
 not establish equal session ledgers, and it says nothing of a run with a stopped row. Concept
 `translation-simulation`, R8. Consumer: each statement over runs that takes `funded` as its
 budget premise, the planned goals of `Test/Dogfood/Scenario/QueueWorkers.lean` first. -/

@@ -8,7 +8,7 @@ It observes the reply and the optional write of one pure operation.
 `Result.next` observes the cell value after that operation.
 The model imports no step or machine implementation and stores no callback.
 
-Placement: concept `translation-simulation`, proposed claim `ref-steps-agree`, requirement R10.
+Placement: concept `translation-simulation`, claim `ref-steps-agree`, requirement R10.
 The consumer is the native operation agreement in `Effect4.Laws.Library.Ref.Operations`.
 The domain contains total pure callbacks over values, excluding exceptions and mutable aliases.
 The observation excludes scheduling, whole runs, host objects and arbitrary JavaScript callbacks.

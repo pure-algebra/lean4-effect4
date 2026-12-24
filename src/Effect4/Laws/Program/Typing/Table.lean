@@ -34,8 +34,9 @@ What the module does not establish:
 
 - an order of the addresses, or of the refusals after the head;
 - an entry after a refused sibling: it is not reached, and no law marks it;
-- the frame of an edit: that an entry outside a replaced focus keeps its answer. It is the
-  proposed claim `edit-frame`, and no theorem states it;
+- the frame of an edit: that an entry outside a replaced focus keeps its answer. For a filling
+  of the focus's type, the claims `edit-splices-table` and `module-table-splices` state it
+  (`src/Effect4/Laws/Program/Typing/Splice.lean` and `PartsTable.lean`);
 - that the slot's environment is the only one at which the slot's term has a type.
 -/
 

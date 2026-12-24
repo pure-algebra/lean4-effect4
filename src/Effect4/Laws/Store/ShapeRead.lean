@@ -41,7 +41,7 @@ no JSON.
   host reads as another number. Not established: that every natural binary64 holds exactly reads
   back (the retraction), which the claim leaves out with the round trip; anything of how a host
   parses the datum's text.
-- **`json-read-located`** (proposed claim, role compatibility; its pointer is
+- **`json-read-located`** (claim, role compatibility; its pointer is
   `CodecProfile.profileLocated_exact`, `Laws/Tool/CodecProfile.lean`). The steps here:
   `readAt_exact` and `ShapeDoc.readLocated_exact` (exactness modulo `ShapeDoc.order`, for every
   tree and every agreeing binary64 tree); `Canonical.ofJsonAnyOrder_exact`

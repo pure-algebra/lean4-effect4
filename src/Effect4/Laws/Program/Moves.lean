@@ -1,7 +1,7 @@
 import Effect4.Laws.Program.Footprint
 
 /-!
-Concept: reactive-scheduling, the frame projection of the proposed `evaluation-moves` claim.
+Concept: reactive-scheduling, the frame projection of the `evaluation-moves` claim.
 The move relation and its induction belong to `FrameMoves.lean`.
 The evaluator classification belongs to `Footprint.lean`; these existing interfaces project its frame word.
 Consumers: guard frame invariants and the native stack-locality proofs.
@@ -33,8 +33,8 @@ theorem evaluateNative_moves (root : NativeEff) (table : RowTable) (m : NativeMa
   (evaluateNative_footprint root table m f yielding).frame
 
 /-- **One iteration of the native loop** (the loop's top, the op count, the yield injection,
-then one native evaluation) edits the fiber's frame by a word of moves. The pointer of the
-proposed claim `evaluation-moves`. -/
+then one native evaluation) edits the fiber's frame by a word of moves. The pointer of
+claim `evaluation-moves`. -/
 @[semantics "reactive-scheduling"]
 theorem iteration_moves (root : NativeEff) (table : RowTable) (interp : NInterp)
     (m : NativeMachine) (f : NFiber) (yielding : Bool) :

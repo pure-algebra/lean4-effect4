@@ -26,7 +26,7 @@ them first (the research note `git:9455bff50:docs/research/2026-10-11-machine-fr
 Placement (AGENTS.md, Trust):
 
 - concept `reactive-scheduling` (`docs/core/semantics.md` §2.4, invariants over execution traces,
-  Owicki and Gries); the proposed registry claim is `evaluation-moves`, role structure, with
+  Owicki and Gries); the registry claim is `evaluation-moves`, role inversion, with
   pointer `iteration_moves`;
 - reach: every native evaluation, at every machine, fiber, interpreter, row table and latch. It
   states the frame part only: the run fiber's other fields (park, context, dispatcher, op count),

@@ -23,8 +23,8 @@ programs:
 * **Red (tested): a refused sibling.** In a chain of `bind`, the program after a refused one
   is not reached: it has no environment, and the list has one refusal.
 * **Tested: the frame of an edit.** A filling of the focus's type changes no entry outside the
-  focus. A filling of another type changes an entry outside it. No theorem states the frame
-  (the proposed claim `edit-frame`).
+  focus. A filling of another type changes an entry outside it. The claim `edit-splices-table`
+  states the frame for a filling of the focus's type.
 * **Tested: the table of a sketch** is the table of its program at its signature.
 * **Tested: the slot table.** At each of the five slots, the environment of the slot and the
   type of the slot's term there. A node with no such slot answers none, and so does a slot

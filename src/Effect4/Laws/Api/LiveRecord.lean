@@ -28,7 +28,7 @@ its journal, phases and waiting calls.
 
 Placement:
 1. Concept: `host-session-protocol`, property `typed-replay-session`.
-2. Question: proposed claim `live-session-persists` (role compatibility), extending
+2. Question: claim `live-session-persists` (role compatibility), extending
    `Live.journal_replays` at R13; consumer: the tool's `restore` action and its run record query (`Tool.Internal.action`, `Tool.Internal.query`).
 3. Reach: every `Live`. Composes `admitProgram_eq_ok`, `Live.feedAll_wire` and
    `Live.journal_replays`.

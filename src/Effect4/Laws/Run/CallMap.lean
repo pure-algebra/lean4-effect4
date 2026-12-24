@@ -19,7 +19,7 @@ Placement (`AGENTS.md`, five points):
 
 1. Concept `host-session-protocol` (concept 9 of `docs/core/semantics.md`), the property that the
    static site census bounds the dynamic calls of a run.
-2. Question: the proposed claim `performed-rows`, role preservation, pointer `request_performed`.
+2. Question: claim `performed-rows`, role preservation, pointer `request_performed`.
 3. Reach: every recorded, funded run of every built program and table.
 4. Does not establish: that a site is reached, the call's checked instance (the claim
    `reply-at-call-instance` owns it), or that the expansion of layer references keeps a call at
@@ -35,7 +35,7 @@ open Effect4 Effect4.Machine Effect4.Program
 
 /-- **Every host request of a run is performed at a site of its program.** A recorded, funded
 run's request, at any fiber and guard token, is the operation of a `perform` node that the site
-census lists. Placement: concept `host-session-protocol`, the proposed claim `performed-rows`,
+census lists. Placement: concept `host-session-protocol`, claim `performed-rows`,
 role preservation; requirement R6. Route: the request's frame holds its origin
 (`requestOf_current`), the origin addresses a `perform` node of the operation
 (`origin_addresses_call`), and the census lists every such node (`performSites_complete`).
