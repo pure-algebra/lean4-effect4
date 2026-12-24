@@ -1,3 +1,4 @@
+import Effect4.Data.Constructive
 import Effect4.Program.Handler
 import Effect4.Api.Session
 import Effect4.Laws.Program.ApplicationService
@@ -149,27 +150,6 @@ private theorem methodArgs_request (state : Ty) (ts : List Ty) (d : DefDecl)
     simp only [List.length_cons, methodArgs, request, requestTy, ↓reduceIte]
     exact methodArgTys_request (t :: ts)
 
-/-- A service's method positions depend only on the declarations' roles. -/
-private theorem serviceMethods_roles (ds ds' : List DefDecl) (service : String)
-    (roles : ds.map (·.role) = ds'.map (·.role)) :
-    serviceMethods service ds = serviceMethods service ds' := by
-  have lengths : ds.length = ds'.length := by
-    simpa only [List.length_map] using congrArg List.length roles
-  unfold serviceMethods
-  rw [lengths]
-  apply congrArg (fun f => (List.range ds'.length).filterMap f)
-  funext i
-  have atIndex := congrArg (fun xs => xs[i]?) roles
-  simp only [List.getElem?_map] at atIndex
-  unfold methodAt
-  cases hd : ds[i]? <;> cases hd' : ds'[i]? <;>
-    simp only [hd, hd', Option.map_none, Option.map_some, Option.some.injEq] at atIndex
-  · rfl
-  · cases atIndex
-  · cases atIndex
-  · dsimp only
-    rw [atIndex]
-
 /-- Mapping a successful traversal keeps the entry paired with its checked type. -/
 private theorem methods_as_typed (app : Application NativeOp) (service : String)
     (entries : List (Application.Entry NativeOp)) :
@@ -190,68 +170,73 @@ private theorem methods_as_typed (app : Application NativeOp) (service : String)
     | ok t =>
       cases ht : es.mapM (fun e => do let t ← app.entryTy e; pure (e, t)) <;> rfl
 
-/-- Pointwise agreement on the methods is agreement of their whole interface. -/
-private theorem mapM_eq_on {α β : Type} (f g : α → Option β) (xs : List α)
-    (same : ∀ x ∈ xs, f x = g x) : xs.mapM f = xs.mapM g := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    rw [List.mapM_cons, List.mapM_cons, same x List.mem_cons_self,
-      ih (fun y hy => same y (List.mem_cons_of_mem x hy))]
+/-- Reading the methods found at consecutive positions reads one clause per element, when each
+position holds its element's method. A step of `interface_typed`. -/
+private theorem clauses_read {α β γ : Type} (method : Nat → Option β) (read : β → Option γ)
+    (clause : α → γ) : ∀ (xs : List α) (k : Nat),
+      (∀ i x, xs[i]? = some x → ∃ m, method (k + i) = some m ∧ read m = some (clause x)) →
+      ((List.range' k xs.length).filterMap method).mapM read = some (xs.map clause)
+  | [], _, _ => rfl
+  | x :: xs, k, each => by
+    obtain ⟨m, found, answer⟩ := each 0 x rfl
+    have later := clauses_read method read clause xs (k + 1) fun i y atY => by
+      rw [Nat.add_right_comm]
+      exact each (i + 1) y atY
+    rw [Nat.add_zero] at found
+    rw [List.length_cons, List.range'_succ, List.filterMap_cons, found]
+    simp only [List.mapM_cons, answer, later, List.map_cons, Option.bind_eq_bind,
+      Option.bind_some, Option.pure_def]
 
-/-- The same checked entries have the same interface at either application's state. -/
-private theorem interface_typed (app app' : Application NativeOp) (service : String)
+/-- **The interface of a generated service is its typed entries**: one clause per entry, with the
+entry's name, its parameters' types and its checked answer and error. Neither the application's
+imposed blocks nor its state occur in it. Both laws below read an interface through it. -/
+private theorem interface_typed (app : Application NativeOp) (service : String)
     (typed : List (Application.Entry NativeOp × EffTy)) :
     let ds := ((app.contextDef service) ::
       typed.map fun (e, t) => app.methodDef service e t).map DefSrc.decl
-    let ds' := ((app'.contextDef service) ::
-      typed.map fun (e, t) => app'.methodDef service e t).map DefSrc.decl
-    ((Handler.ofService ds ⟨service, 0, serviceMethods service ds⟩).bind
-      (Handler.interface ds)) =
-    ((Handler.ofService ds' ⟨service, 0, serviceMethods service ds'⟩).bind
-      (Handler.interface ds')) := by
-  dsimp only
-  let ds := ((app.contextDef service) ::
-    typed.map fun (e, t) => app.methodDef service e t).map DefSrc.decl
-  let ds' := ((app'.contextDef service) ::
-    typed.map fun (e, t) => app'.methodDef service e t).map DefSrc.decl
-  have roles : ds.map (·.role) = ds'.map (·.role) := by
-    simp only [ds, ds', List.map_cons, List.map_map]
+    (Handler.ofService ds ⟨service, 0, serviceMethods service ds⟩).bind (Handler.interface ds) =
+      some (typed.map fun (e, t) => (e.name, e.params.map (·.2), t.answer, t.error)) := by
+  intro ds
+  have size : ds.length = typed.length + 1 := by
+    simp only [ds, List.map_cons, List.length_cons, List.length_map]
+  have methods : serviceMethods service ds =
+      (List.range' 1 typed.length).filterMap (methodAt service ds) := by
+    unfold serviceMethods
+    rw [size, List.range_eq_range', List.range'_succ, List.filterMap_cons]
     rfl
-  have methods := serviceMethods_roles ds ds' service roles
-  change (⟨service, app.stateTy, 0, serviceMethods service ds, _, _⟩ : Handler).interface ds =
-    (⟨service, app'.stateTy, 0, serviceMethods service ds', _, _⟩ : Handler).interface ds'
+  change (⟨service, app.stateTy, 0, serviceMethods service ds, _, _⟩ : Handler).interface ds = _
   unfold Handler.interface
-  rw [← methods]
-  apply mapM_eq_on
-  intro m hm
-  rcases m with ⟨name, position, arity⟩
-  obtain ⟨d, hd, role⟩ := mem_serviceMethods.mp hm
-  cases position with
-  | zero =>
-    change some (app.contextDef service).decl = some d at hd
-    cases hd
-    cases role
-  | succ i =>
-    simp only [ds, List.map_cons, List.getElem?_cons_succ, List.getElem?_map] at hd
-    cases ht : typed[i]? with
-    | none => simp only [ht, Option.map_none] at hd; cases hd
-    | some et =>
-      rcases et with ⟨e, t⟩
-      simp only [ht, Option.map_some, Option.some.injEq] at hd
-      cases hd
-      have arityEq : e.params.length = arity := by
-        change DefRole.serviceMethod service e.name e.params.length =
-          .serviceMethod service name arity at role
-        exact (DefRole.serviceMethod.inj role).2.2
-      have a := methodArgs_request app.stateTy (e.params.map (·.2))
-        (app.methodDef service e t).decl rfl
-      have b := methodArgs_request app'.stateTy (e.params.map (·.2))
-        (app'.methodDef service e t).decl rfl
-      simp only [List.length_map, arityEq] at a b
-      simp only [ds, ds', List.map_cons, List.getElem?_cons_succ, List.getElem?_map,
-        ht, Option.map_some, Option.bind_eq_bind, Option.bind_some, a, b, Option.pure_def]
+  rw [methods]
+  refine clauses_read _ _ _ typed 1 fun i entry atEntry => ?_
+  obtain ⟨e, t⟩ := entry
+  have atDecl : ds[1 + i]? = some (app.methodDef service e t).decl := by
+    simp only [ds, Nat.add_comm 1 i, List.map_cons, List.getElem?_cons_succ, List.getElem?_map,
+      atEntry, Option.map_some]
+  refine ⟨(e.name, 1 + i, e.params.length), ?_, ?_⟩
+  · simp only [methodAt, atDecl]
+    exact if_pos rfl
+  · have args := methodArgs_request app.stateTy (e.params.map (·.2)) (app.methodDef service e t).decl
       rfl
+    rw [List.length_map] at args
+    simp only [atDecl, args, Option.bind_eq_bind, Option.bind_some, Option.pure_def]
+    rfl
+
+/-- The typed entries that a service's definitions come from. A step of both laws below. -/
+private theorem interface_of_serviceDefs {app : Application NativeOp} {service : String}
+    {defs : List (DefSrc NativeOp)} (made : app.serviceDefs service = .ok defs) :
+    ∃ typed, app.entries.mapM (fun e => do let t ← app.entryTy e; pure (e, t)) = .ok typed ∧
+      (Handler.ofService (defs.map DefSrc.decl)
+        ⟨service, 0, serviceMethods service (defs.map DefSrc.decl)⟩).bind
+          (Handler.interface (defs.map DefSrc.decl)) =
+        some (typed.map fun (e, t) => (e.name, e.params.map (·.2), t.answer, t.error)) := by
+  unfold Application.serviceDefs at made
+  rw [methods_as_typed] at made
+  cases found : app.entries.mapM (fun e => do let t ← app.entryTy e; pure (e, t)) with
+  | error why => rw [found] at made; cases made
+  | ok typed =>
+    rw [found] at made
+    cases made
+    exact ⟨typed, rfl, interface_typed app service typed⟩
 
 /-- Concept 9, host-session-protocol. Claim handler-fit-imposed, role compatibility, R6.
 Reach: every application, imposed list and service name, when both serviceDefs constructions succeed.
@@ -270,18 +255,11 @@ theorem Handler.interface_imposed (app : Application NativeOp)
       (Handler.interface ds)) =
     ((Handler.ofService ds' ⟨service, 0, serviceMethods service ds'⟩).bind
       (Handler.interface ds')) := by
-  unfold Application.serviceDefs at left right
-  rw [methods_as_typed] at left right
-  have entryTypes (e : Application.Entry NativeOp) :
-      Application.entryTy { app with imposed := ms } e = app.entryTy e := rfl
-  simp only [entryTypes] at right
-  cases typed : app.entries.mapM (fun e => do let t ← app.entryTy e; pure (e, t)) with
-  | error why => rw [typed] at left; cases left
-  | ok ts =>
-    rw [typed] at left right
-    cases left
-    cases right
-    exact interface_typed app { app with imposed := ms } service ts
+  obtain ⟨typed, found, first⟩ := interface_of_serviceDefs left
+  obtain ⟨typed', found', second⟩ := interface_of_serviceDefs right
+  have same : typed = typed' := Except.ok.inj (found.symm.trans found')
+  dsimp only
+  rw [first, second, same]
 
 /-- Concept 8, context-requirements. Claim layer-provide-tensor-interchange, role compatibility, R4.
 Reach: each upper layer requires only keys provided by its own lower layer.
@@ -310,17 +288,26 @@ theorem provide_tensor_interchange (a b c d : LayerTy)
   rw [dl, dr, dc, Effect4.Row.union_empty_left, Effect4.Row.union_empty_left,
     Effect4.Row.union_empty_left, errors]
 
-/-- Concept 9, host-session-protocol. Claim imposed-wrap-tensor, role compatibility, R6.
-Reach: applications share declarations and have disjoint entry names. Wrappers name only left entries.
-All three serviceDefs constructions succeed. The combined service concatenates the entry lists.
+/-- An entry's type reads the application's declarations and nothing else of it. -/
+private theorem entryTy_declarations {a b : Application NativeOp}
+    (declarations : a.declarations = b.declarations) (e : Application.Entry NativeOp) :
+    a.entryTy e = b.entryTy e :=
+  congrArg (fun d : Module NativeOp => Application.entryTy
+    { name := "", rows := d.rows, services := d.services, layers := d.layers, defs := d.defs,
+      types := d.types, entries := [] } e) declarations
+
+/-- **Joining two applications joins their interfaces**, whatever blocks wrap the first.
+Concept 9, host-session-protocol. Claim imposed-wrap-tensor, role compatibility, R6.
+Reach: the applications share their declarations, and all three serviceDefs constructions succeed.
+The combined service has the first entries, then the second's. Its interface is the two
+interfaces in that order, since an interface is its typed entries (`interface_typed`). Entry names
+need not be disjoint, and a wrapper may name any entry.
 Consumer: handler interface composition. The owner chooses interface equality after removing state.
 This states no equality of clause behaviour, state translation, build or host execution. -/
 @[semantics "host-session-protocol" (requirement := R6)]
-proof_goal wrap_tensor (a b : Application NativeOp) (ms : List (Application.Imposed NativeOp))
+theorem wrap_tensor (a b : Application NativeOp) (ms : List (Application.Imposed NativeOp))
     (service : String) (combined left right : List (DefSrc NativeOp))
     (declarations : a.declarations = b.declarations)
-    (disjoint : ∀ e ∈ a.entries, ∀ e' ∈ b.entries, e.name ≠ e'.name)
-    (wraps : ∀ m ∈ ms, ∀ around ∈ m.around, around.1 ∈ a.entryNames)
     (hc : Application.serviceDefs { a with entries := a.entries ++ b.entries, imposed := ms }
       service = .ok combined)
     (hl : Application.serviceDefs { a with imposed := ms } service = .ok left)
@@ -328,9 +315,22 @@ proof_goal wrap_tensor (a b : Application NativeOp) (ms : List (Application.Impo
     let read := fun (defs : List (DefSrc NativeOp)) =>
       let ds := defs.map DefSrc.decl
       (Handler.ofService ds ⟨service, 0, serviceMethods service ds⟩).bind (Handler.interface ds)
-    read combined = do
+    read combined = (do
       let cs ← read left
       let cs' ← read right
-      pure (cs ++ cs')
+      pure (cs ++ cs')) := by
+  obtain ⟨typed, found, first⟩ := interface_of_serviceDefs hl
+  obtain ⟨typed', found', second⟩ := interface_of_serviceDefs hr
+  obtain ⟨joined, foundJoined, both⟩ := interface_of_serviceDefs hc
+  simp only [← entryTy_declarations declarations] at found'
+  have split : joined = typed ++ typed' := by
+    have atLeft := Constructive.List.mapM_ok_iff.mp found
+    have atRight := Constructive.List.mapM_ok_iff.mp found'
+    refine Except.ok.inj (foundJoined.symm.trans (Constructive.List.mapM_ok_iff.mpr ?_))
+    rw [List.map_append, List.map_append]
+    exact (congrArg (· ++ _) atLeft).trans (congrArg (_ ++ ·) atRight)
+  dsimp only
+  rw [first, second, both, split, List.map_append]
+  rfl
 
 end Effect4.Program
