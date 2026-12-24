@@ -49,7 +49,7 @@ def Reactor.queue : Reactor (List Val) := fun row _sent pending =>
 
 /-- **A host that answers from a list**: each call takes the next exit, whatever its row and its
 request. An empty list declines, so the call waits (`Tree.Host.tape` is the call tree's). It tells
-calls apart by their order alone (`E4-HOST-CE-006`). `runWith_tape_guarded`
+calls apart by their order alone (`E4-HOST-CE-006`). `runWith_tape`
 (`src/Effect4/Laws/Api/HostDrive.lean`) reads its run as the run of the table's reply host. -/
 def Reactor.tape : Reactor (List ExitV) := fun _row _request exits =>
   match exits with

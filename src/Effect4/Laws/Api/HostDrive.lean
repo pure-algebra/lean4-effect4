@@ -24,7 +24,7 @@ Any host of the row signature drives a run too. A reactor finds its row by key a
 at that row's position (`Reactor.ofHost`), since a table's keys are distinct. Read back behind
 the rows' types, it is the host behind them (`reactorHost_ofHost`). So every construction of
 `Effects.Comodel` drives a run under H9 (`runWith_host_denotes`). The host that answers from a
-list is one of them, and the core has it with no comodel (`runWith_tape_guarded`).
+list is one of them, and the core has it with no comodel (`runWith_tape`).
 
 Placement: concept `translation-simulation`, role simulation; claim `rows-denotation-driver`;
 requirement R6, the part "the host as a relation between the machine's calls and its answers".
@@ -595,23 +595,42 @@ theorem hostGuard_of_meets (types : TyDecls) (table : RowTable) {σ : Type}
     hostGuard types table host = host :=
   Effects.Comodel.guard_of_meets h
 
+/-- Step of `rowPosition_external` and of `rowPosition_found`: an external row has the key of the
+table's row at its position. -/
+theorem rowKey_external {table : RowTable} {i : Nat} {row : Program.Row}
+    (hrow : externalRow table i = some row) :
+    rowKey row = rowKey (table[i]'(lt_of_externalRow hrow)) := by
+  have hi := lt_of_externalRow hrow
+  unfold externalRow at hrow
+  obtain ⟨w, hw, hsome⟩ := Option.bind_eq_some_iff.mp hrow
+  obtain ⟨_, -, hsome⟩ := Option.bind_eq_some_iff.mp hsome
+  cases hsome
+  rw [List.getElem?_eq_getElem hi, Option.some.injEq] at hw
+  subst hw
+  rfl
+
 /-- Step of `reactorHost_ofHost`: an external row of a table with distinct keys is found at its
 own position. -/
 theorem rowPosition_external {table : RowTable} (hkeys : (table.map rowKey).Nodup) {i : Nat}
     {row : Program.Row} (hrow : externalRow table i = some row) :
     rowPosition table row = some ⟨i, lt_of_externalRow hrow⟩ := by
   have hi := lt_of_externalRow hrow
-  have hkey : rowKey row = rowKey table[i] := by
-    unfold externalRow at hrow
-    obtain ⟨w, hw, hsome⟩ := Option.bind_eq_some_iff.mp hrow
-    obtain ⟨_, -, hsome⟩ := Option.bind_eq_some_iff.mp hsome
-    cases hsome
-    rw [List.getElem?_eq_getElem hi, Option.some.injEq] at hw
-    subst hw
-    rfl
   unfold rowPosition
-  rw [hkey, rowIndex_roundTrip table hkeys i hi]
+  rw [rowKey_external hrow, rowIndex_roundTrip table hkeys i hi]
   exact dite_eq_left hi
+
+/-- Step of `ofHost_tapeHost`: an external row of any table is found, at the first row of its key. -/
+theorem rowPosition_found {table : RowTable} {i : Nat} {row : Program.Row}
+    (hrow : externalRow table i = some row) : ∃ j, rowPosition table row = some j := by
+  have hi := lt_of_externalRow hrow
+  unfold rowPosition
+  cases found : table.findIdx? (fun r => decide (rowKey r = rowKey row)) with
+  | none =>
+    have absent := List.findIdx?_eq_none_iff.mp found table[i] (List.getElem_mem hi)
+    exact absurd (rowKey_external hrow).symm (of_decide_eq_false absent)
+  | some k =>
+    have hk : k < table.length := (List.findIdx?_eq_some_iff_getElem.mp found).1
+    exact ⟨⟨k, hk⟩, dite_eq_left hk⟩
 
 /-- Two hosts that answer alike are one. -/
 theorem comodel_ext {S : Effects.Signature.{0, 0}} {σ : Type} {a b : Effects.Comodel S σ}
@@ -713,14 +732,13 @@ theorem runWith_host_denotes {σ : Type} (b : Api.Built) (host : Effects.Comodel
 
 The table's reply host (`tapeHost`) answers every operation with the list's next exit. Read as a
 reactor, it asks nothing of the row but its position. So the reactor that never looks at the row
-(`Reactor.tape`, `src/Effect4/Run/Runner.lean`) drives any program over a table of distinct keys
-as it does. -/
+(`Reactor.tape`, `src/Effect4/Run/Runner.lean`) drives any built program as it does. -/
 
 /-- **A drive reads its reactor at the table's rows alone.** Two reactors that agree on each row of
 the run's table drive one run, to one host state. The drive asks at a call that the session waits
 on, and such a call has its row in the table (`rowOf_external`). It establishes no answer and no
 progress. A step of claim `rows-denotation-driver` (concept `translation-simulation`, R6). Its
-consumer is `runWith_tape_guarded`. -/
+consumers are `runWith_tape` and `runWith_tape_guarded`. -/
 theorem driveFrom_congr {σ : Type} (table : RowTable) (r other : Reactor σ)
     (agree : ∀ i row, externalRow table i = some row → ∀ request st,
       r row request st = other row request st) :
@@ -749,33 +767,44 @@ theorem driveFrom_congr {σ : Type} (table : RowTable) (r other : Reactor σ)
       dsimp only
       rw [ih _ _ (by rw [play_built]; exact ht)]
 
-/-- Step of `runWith_tape_guarded`: at a row of the table, the reply host answers what the list
+/-- Step of `runWith_tape`: at an external row of the table, the reply host answers what the list
 does. -/
-theorem ofHost_tapeHost (table : RowTable) {row : Program.Row} {i : Fin table.length}
-    (hpos : rowPosition table row = some i) (request : Val) (exits : List ExitV) :
+theorem ofHost_tapeHost (table : RowTable) {row : Program.Row} {i : Nat}
+    (hrow : externalRow table i = some row) (request : Val) (exits : List ExitV) :
     Reactor.ofHost table (tapeHost table) row request exits = Reactor.tape row request exits := by
+  obtain ⟨j, hpos⟩ := rowPosition_found hrow
   unfold Reactor.ofHost
   rw [hpos]
   cases exits <;> rfl
 
-/-- **A run under the list host is a run under the table's reply host**, each behind its rows'
-types. At a table of distinct row keys the two leave one run and one rest of the list. The left
-side is the drive that H9 states for a host of the row signature (`runWith_host_denotes`), so H9
-reads runs that the core makes with no law module. It establishes no progress. An exit that the
-row does not admit still leaves its call waiting. A step of claim `rows-denotation-driver`
-(concept `translation-simulation`, R6). Its reader is `todo_runWith_tape`
-(`Test/Api/SessionMeaning.lean`). -/
-theorem runWith_tape_guarded (b : Api.Built) (types : TyDecls)
-    (hkeys : (b.table.map rowKey).Nodup) (exits : List ExitV) (id : String) (budget : Api.Budget)
+/-- **A run under the list host is a run under the table's reply host**: the two leave one run and
+one rest of the list, for every built program, every list, budget and round count. It asks nothing
+of the rows' keys: the reply host answers alike at every position. It establishes no answer and no
+progress. A step of claim `rows-denotation-driver` (concept `translation-simulation`, R6). Its
+reader is `list_run` (`Test/Api/SessionMeaning.lean`). -/
+theorem runWith_tape (b : Api.Built) (exits : List ExitV) (id : String) (budget : Api.Budget)
     (rounds : Nat) :
+    Run.runWith b (Reactor.ofHost b.table (tapeHost b.table)) exits id budget rounds =
+      Run.runWith b Reactor.tape exits id budget rounds := by
+  unfold Run.runWith Run.drive
+  rw [driveFrom_congr b.table _ Reactor.tape
+    (fun _ _ hrow request st => ofHost_tapeHost b.table hrow request st) rounds _ _
+    (by rw [play_built]; rfl)]
+
+/-- **The same, each host behind its rows' types.** The left side is the drive that H9 states for a
+host of the row signature (`runWith_host_denotes`), so H9 reads runs that the core makes with no law
+module. H9 asks for distinct row keys, and this does not. An exit that the row does not admit still
+leaves its call waiting. A step of claim `rows-denotation-driver` (concept `translation-simulation`,
+R6). Its reader is `todo_runWith_tape` (`Test/Api/SessionMeaning.lean`). -/
+theorem runWith_tape_guarded (b : Api.Built) (types : TyDecls) (exits : List ExitV) (id : String)
+    (budget : Api.Budget) (rounds : Nat) :
     Run.runWith b ((Reactor.ofHost b.table (tapeHost b.table)).guardRows types) exits id budget
         rounds =
       Run.runWith b (Reactor.tape.guardRows types) exits id budget rounds := by
   unfold Run.runWith Run.drive
-  rw [driveFrom_congr b.table _ (Reactor.tape.guardRows types) (fun i row hext request st => by
+  rw [driveFrom_congr b.table _ (Reactor.tape.guardRows types) (fun _ _ hrow request st => by
     unfold Reactor.guardRows
-    rw [ofHost_tapeHost b.table (rowPosition_external hkeys hext)]) rounds _ _
-      (by rw [play_built]; rfl)]
+    rw [ofHost_tapeHost b.table hrow]) rounds _ _ (by rw [play_built]; rfl)]
 
 /-! ## Typed layers need no guard
 

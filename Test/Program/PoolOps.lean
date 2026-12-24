@@ -134,9 +134,8 @@ theorem returnRow_item (caller : Env) :
   refine ⟨by simp only [returnRow, hookRow, named, Env.push, List.append_assoc, List.cons_append,
     List.nil_append], fun name member => ?_⟩
   rw [List.mem_singleton.mp member]
-  exact later_mint_ne_answer (b := 101)
-    (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-    (by decide) (Or.inr (by decide))
+  exact mint_ne_of_level
+    (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
 
 -- Red control of the premise: where a later binder has the item's own name, the name resolves
 -- to the later level, and the return would read that binder's value there.

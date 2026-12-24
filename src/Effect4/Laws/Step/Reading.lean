@@ -260,12 +260,14 @@ theorem mint_inj {env outer : Env} {stem other : String} (same : env.mint stem =
   exact ⟨text (List.append_cancel_left stems), Data.NatDecimal.repr_inj (text levels),
     Data.NatDecimal.repr_inj (text closures)⟩
 
-/-- Two stems give two names, at any two scopes. -/
+/-- Two stems give two names, at any two scopes. A reading of `mint_inj`; its consumers are the lemmas
+below for a fold's two names and for a row's binder. -/
 theorem mint_ne_of_stem {stem other : String} (apart : stem ≠ other) (env outer : Env) :
     env.mint stem ≠ outer.mint other :=
   fun same => apart (mint_inj same).1
 
-/-- A mint at a deeper level has another name, whatever the two stems. -/
+/-- A mint at a deeper level has another name, whatever the two stems. A reading of `mint_inj`; its
+consumers are `kept_push` and `kept_bound` (`src/Effect4/Laws/Step/Waiting.lean`). -/
 theorem mint_ne_of_level {env outer : Env} (deeper : outer.names.length < env.names.length)
     (stem other : String) : env.mint stem ≠ outer.mint other :=
   fun same => Nat.ne_of_gt deeper (mint_inj same).2.1

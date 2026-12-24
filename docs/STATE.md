@@ -38,8 +38,8 @@ One example that sleeps and calls a host also runs to its end: the rate limiter.
 1. **Move the reactor's door to the core.** Landed 2026-12-24 (row 450 (2)). The host that answers
    from a list is `Reactor.tape` (`src/Effect4/Run/Runner.lean`), and the executable imports no law
    module. `Reactor.ofHost` and `tapeHost` stay in the law graph: they read a comodel of the `Effects`
-   package, which the core does not import. `Run.runWith_tape_guarded` states that
-   the two hosts give one run.
+   package, which the core does not import. `Run.runWith_tape` states that
+   the two hosts give one run, for every built program.
 2. **Give the drive a clock.** `Run.driveFrom` (`src/Effect4/Run/Basic.lean`) stops when only a timer
    can move. A policy parameter advances the clock to the earliest timer, as a journal row. Row 449
    (6), gap 6.

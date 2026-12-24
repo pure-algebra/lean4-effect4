@@ -199,12 +199,10 @@ theorem takeRow_identity (caller : Env) :
     List.nil_append], fun name member => ?_⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl
-  · exact later_mint_ne_answer (b := 99)
-      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inr (by decide))
-  · exact later_mint_ne_answer (b := 97)
-      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
+  · exact mint_ne_of_level
+      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
+      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
 
 /-- **The take's row: the scope binds the hint last**, so no later binder exists. -/
 theorem takeRow_hint (caller : Env) :
@@ -225,20 +223,16 @@ theorem takeWithdrawRow_identity (caller : Env) :
     List.append_assoc, List.cons_append, List.nil_append], fun name member => ?_⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl
-  · exact later_mint_ne_answer (b := 99)
-      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inr (by decide))
-  · exact later_mint_ne_answer (b := 97)
-      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 97)
+  · exact mint_ne_of_level
+      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
+      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [takeRow, looped, named, Env.push_length, List.length_cons,
-        List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 101)
+        List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [takeReplied, takeRow, looped, named, Env.push_length, List.length_cons,
-        List.length_nil]; omega)
-      (by decide) (Or.inr (by decide))
+        List.length_nil]; omega) _ _
 
 /-- **A visit's row: the scope binds the walk's cursor last**, so no later binder exists. -/
 theorem walkRow_cursor (caller : Env) :

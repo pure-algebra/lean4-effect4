@@ -47,7 +47,8 @@ theorem Prepared.step_eq (prepared : Prepared) (fuel : Nat) (machine : NativeMac
   unfold Prepared.step
   rw [prepared.interp_eq, prepared.evaluator_eq]
 
-/-- The executable lookup reads exactly the handle kinds counted by `MintedIn`. -/
+/-- The executable lookup is `Handle.existsIn` at a registered kind, and false at any other byte.
+`MintedIn` counts no such frame, so `mintedIn_iff_MintedIn` has a second part. -/
 theorem handleLive_eq (m : NativeMachine) (code : UInt8 × Nat) :
     handleLive m code =
       match Handle.ofCode code with

@@ -202,21 +202,6 @@ row's own binder shadows no identity and no hint. -/
 theorem mint_current_ne_answer (env outer : Env) : env.mint "current" ≠ outer.mint "answer" :=
   mint_ne_of_head (b := 99) (c := 97) (by decide) (by decide) (by decide) env outer
 
-/-- **A later minted binder shadows no name that `bindWith` minted before it**, where the later
-binder's stem is `answer` itself or begins with another byte. A later `answer` is minted at a
-deeper scope, so it ends in other digits (`mint_depth_inj`). Any other stem of the surface
-begins with another byte: `cursor`, `exit`, `payload`, `restore` and `current`. This discharges
-the premise that no later binder shadows a request's identity or its hint, at a wrapper's own
-binders. -/
-theorem later_mint_ne_answer {outer env : Env} {stem : String} {b : UInt8}
-    (deeper : outer.names.length < env.names.length)
-    (head : stem.toByteArray.data.toList.head? = some b)
-    (apart : stem = "answer" ∨ b ≠ 97) : env.mint stem ≠ outer.mint "answer" := by
-  rcases apart with rfl | other
-  · intro same
-    exact absurd (mint_depth_inj same) (Nat.ne_of_gt deeper)
-  · exact mint_ne_of_head (c := 97) head (by decide) other env outer
-
 /-- A scope with one more minted name is one level deeper: one more value, or one more type. -/
 theorem push_minted_length {α : Type} {env : Env} {xs : List α}
     (depth : xs.length = env.names.length) (stem : String) (x : α) :
@@ -458,9 +443,11 @@ open Effect4.Machine.Env (Requirement)
 
 /-! ## Typed scopes -/
 
-/-- The roles of the names that the surface mints: the stems of `Env.mint`. -/
+/-- The roles of the names that the surface mints: the stems of `Env.mint`. A builder's stem is a
+fixed word. An `eff` block's `let hint ← …` mints the hint that the author wrote (`bindAs`). -/
 inductive Stem
   | answer | cursor | payload | exit | current | restore | acc | item
+  | bound (hint : String)
 
 /-- A role's stem, as a builder writes it. -/
 def Stem.text : Stem → String
@@ -472,6 +459,7 @@ def Stem.text : Stem → String
   | .restore => "restore"
   | .acc => "acc"
   | .item => "item"
+  | .bound hint => hint
 
 /-- **A typed scope**: the names in scope, and the type of each. -/
 structure TypedScope where
@@ -618,8 +606,9 @@ theorem kept_var {x : String} {s : TypedScope} {i : Nat} {T : Ty}
 /-- **A variable that an `eff` block binds keeps its type under the surface's binders**, at every
 scope below its binder. `outer` is the scope of the `let`, and `hint` is the variable's name
 (`bindAs`, `src/Effect4/Program/Authoring/Sugar.lean`). Each later binder stands at a deeper level,
-so it has another name, whatever the hint (`mint_ne_of_level`). It is `kept_var` for a variable of
-a block, and it asks nothing of the hint: a block may bind `answer`. -/
+so it has another name, whatever the hint (`mint_ne_of_level`). The block's own later `let`s are
+among them (`Stem.bound`). It is `kept_var` for a variable of a block, and it asks nothing of the
+hint: a block may bind `answer`. -/
 theorem kept_bound {outer : Env} {hint : String} {s : TypedScope} {i : Nat} {T : Ty}
     (bound : s.env.names.resolve (outer.mint hint) = some i) (held : s.types[i]? = some T)
     (below : outer.names.length < s.env.names.length) :
@@ -632,19 +621,6 @@ theorem kept_bound {outer : Env} {hint : String} {s : TypedScope} {i : Nat} {T :
   rfl
 
 /-! ## The names that a builder binds -/
-
-/-- A later minted binder has no name that `bindWith` minted at a shallower scope. -/
-theorem apart_answer (outer e : Env) (later : Stem)
-    (deeper : outer.names.length < e.names.length) :
-    e.mint later.text ≠ outer.mint "answer" :=
-  mint_ne_of_level deeper _ _
-
-/-- A later minted binder has no name that a mask minted for its saved state at a shallower
-scope. -/
-theorem apart_restore (outer e : Env) (later : Stem)
-    (deeper : outer.names.length < e.names.length) :
-    e.mint later.text ≠ outer.mint "restore" :=
-  mint_ne_of_level deeper _ _
 
 /-- The last name of a scope has the last type. -/
 theorem held_last (s : TypedScope) (X : Ty) :
@@ -661,71 +637,33 @@ theorem deeper_push (s : TypedScope) (stem : Stem) (X : Ty) {e : Env}
     rfl
   omega
 
+/-- **A name that the surface binds keeps its type under the surface's binders**, whatever its stem:
+a builder's own word, or the variable of an `eff` block. Each later binder stands at a deeper level,
+so it has another name (`mint_ne_of_level`). -/
+theorem kept_push (s : TypedScope) (stem : Stem) (X : Ty) :
+    Kept sig (minted (s.env.mint stem.text)) (s.push stem X) X :=
+  kept_minted (i := s.env.names.length) (resolve_last s.env.names _) (held_last s X)
+    fun _ later le => mint_ne_of_level (deeper_push s stem X le) later.text stem.text
+
 /-- **The name that `bindWith` mints keeps its type under the surface's binders.** -/
 theorem kept_answer (s : TypedScope) (X : Ty) :
-    Kept sig (minted (s.env.mint "answer")) (s.push .answer X) X :=
-  kept_minted (i := s.env.names.length) (resolve_last s.env.names _) (held_last s X)
-    fun e stem le => apart_answer s.env e stem (deeper_push s .answer X le)
+    Kept sig (minted (s.env.mint "answer")) (s.push .answer X) X := kept_push s .answer X
 
 /-- **The name that a mask mints for its saved state keeps its type under the surface's
 binders.** -/
 theorem kept_restore (s : TypedScope) (X : Ty) :
-    Kept sig (minted (s.env.mint "restore")) (s.push .restore X) X :=
-  kept_minted (i := s.env.names.length) (resolve_last s.env.names _) (held_last s X)
-    fun e stem le => apart_restore s.env e stem (deeper_push s .restore X le)
-
-/-- A later minted binder has no name that a loop minted for its cursor at a shallower scope.
-The row's own binder is told apart at the stems' fourth byte (`mint_current_ne_cursor`). -/
-theorem apart_cursor (outer e : Env) (later : Stem)
-    (deeper : outer.names.length < e.names.length) :
-    e.mint later.text ≠ outer.mint "cursor" := by
-  cases later with
-  | cursor => exact fun same => absurd (mint_depth_inj same) (Nat.ne_of_gt deeper)
-  | current => exact mint_current_ne_cursor e outer
-  | answer => exact mint_ne_of_head (b := 97) (c := 99) (by decide) (by decide) (by decide) e outer
-  | payload =>
-    exact mint_ne_of_head (b := 112) (c := 99) (by decide) (by decide) (by decide) e outer
-  | exit => exact mint_ne_of_head (b := 101) (c := 99) (by decide) (by decide) (by decide) e outer
-  | restore =>
-    exact mint_ne_of_head (b := 114) (c := 99) (by decide) (by decide) (by decide) e outer
-  | acc => exact mint_ne_of_head (b := 97) (c := 99) (by decide) (by decide) (by decide) e outer
-  | item => exact mint_ne_of_head (b := 105) (c := 99) (by decide) (by decide) (by decide) e outer
+    Kept sig (minted (s.env.mint "restore")) (s.push .restore X) X := kept_push s .restore X
 
 /-- **The name that a loop mints for its cursor keeps its type under the surface's binders.** So
 a loop's body may hand its cursor to a row's step, which reads it under its own binder. -/
 theorem kept_cursor (s : TypedScope) (X : Ty) :
-    Kept sig (minted (s.env.mint "cursor")) (s.push .cursor X) X :=
-  kept_minted (i := s.env.names.length) (resolve_last s.env.names _) (held_last s X)
-    fun e stem le => apart_cursor s.env e stem (deeper_push s .cursor X le)
-
-/-- A later minted binder has no name that a selection minted for its payload at a shallower
-scope: every other stem of the surface begins with another byte. -/
-theorem apart_payload (outer e : Env) (later : Stem)
-    (deeper : outer.names.length < e.names.length) :
-    e.mint later.text ≠ outer.mint "payload" := by
-  cases later with
-  | payload => exact fun same => absurd (mint_depth_inj same) (Nat.ne_of_gt deeper)
-  | answer =>
-    exact mint_ne_of_head (b := 97) (c := 112) (by decide) (by decide) (by decide) e outer
-  | cursor =>
-    exact mint_ne_of_head (b := 99) (c := 112) (by decide) (by decide) (by decide) e outer
-  | exit =>
-    exact mint_ne_of_head (b := 101) (c := 112) (by decide) (by decide) (by decide) e outer
-  | current =>
-    exact mint_ne_of_head (b := 99) (c := 112) (by decide) (by decide) (by decide) e outer
-  | restore =>
-    exact mint_ne_of_head (b := 114) (c := 112) (by decide) (by decide) (by decide) e outer
-  | acc => exact mint_ne_of_head (b := 97) (c := 112) (by decide) (by decide) (by decide) e outer
-  | item =>
-    exact mint_ne_of_head (b := 105) (c := 112) (by decide) (by decide) (by decide) e outer
+    Kept sig (minted (s.env.mint "cursor")) (s.push .cursor X) X := kept_push s .cursor X
 
 /-- **The name that a selection mints for its payload keeps its type under the surface's
 binders.** So the second arm may read the payload under more binders: the walk of Semaphore's
 release reads a selected waiter's stamp after it resolves that waiter's hint. -/
 theorem kept_payload (s : TypedScope) (X : Ty) :
-    Kept sig (minted (s.env.mint "payload")) (s.push .payload X) X :=
-  kept_minted (i := s.env.names.length) (resolve_last s.env.names _) (held_last s X)
-    fun e stem le => apart_payload s.env e stem (deeper_push s .payload X le)
+    Kept sig (minted (s.env.mint "payload")) (s.push .payload X) X := kept_push s .payload X
 
 /-- The name that a builder binds has its type at the builder's scope. -/
 theorem typed_bound (s : TypedScope) (stem : Stem) (X : Ty) :

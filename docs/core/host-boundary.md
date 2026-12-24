@@ -251,7 +251,7 @@ accepted.
 | `Api.replayChecked` | low-level evidence; budgets separated; no claim of host-envelope conformance |
 | raw `Api.replay` | a named test entry; the caller admits decisions (row 373 (8)) |
 | `replayAdmitted` | gone (row 373 (8)) |
-| a list of host answers | deleted from the machine and the run entries (DI-23, DI-58). A host that answers from a list drives the session: `Run.runWith` (`src/Effect4/Run/Basic.lean`) with `Reactor.tape` (`src/Effect4/Run/Runner.lean`). Behind its rows' types it is the table's reply host, `tapeHost`, by `runWith_tape_guarded` (`src/Effect4/Laws/Api/HostDrive.lean`) |
+| a list of host answers | deleted from the machine and the run entries (DI-23, DI-58). A host that answers from a list drives the session: `Run.runWith` (`src/Effect4/Run/Basic.lean`) with `Reactor.tape` (`src/Effect4/Run/Runner.lean`). It is the table's reply host, `tapeHost`, by `runWith_tape` (`src/Effect4/Laws/Api/HostDrive.lean`) |
 | timers, yields, deferred deliveries | typed through their own delivery paths, never through external reply admission |
 | the OCaml engine | needs a table-aware keyed entry path of its own: the session note's slice DM7, after the first share (row 373 (2)) |
 

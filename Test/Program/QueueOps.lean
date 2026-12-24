@@ -216,12 +216,10 @@ theorem takeRow_identity (caller : Env) :
     List.nil_append], fun name member => ?_⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl
-  · exact later_mint_ne_answer (b := 99)
-      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inr (by decide))
-  · exact later_mint_ne_answer (b := 97)
-      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
+  · exact mint_ne_of_level
+      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
+      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
 
 /-- **`take`'s attempt: the row's scope binds the hint last**, so no later binder exists. -/
 theorem takeRow_hint (caller : Env) :
@@ -246,28 +244,22 @@ theorem takeWithdrawRow_identity (caller : Env) :
     fun name member => ?_⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact later_mint_ne_answer (b := 99)
-      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inr (by decide))
-  · exact later_mint_ne_answer (b := 97)
-      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 97)
+  · exact mint_ne_of_level
+      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
+      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [takeRow, looped, named, Env.push_length, List.length_cons,
-        List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 97)
+        List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [takeReplied, takeRow, looped, named, Env.push_length, List.length_cons,
-        List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 97)
+        List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [takePosted, takeReplied, takeRow, looped, named, Env.push_length,
-        List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 101)
+        List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [takeWaiting, takePosted, takeReplied, takeRow, looped, named,
-        Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inr (by decide))
+        Env.push_length, List.length_cons, List.length_nil]; omega) _ _
 
 /-- **`offer`'s attempt: the row's scope binds the identity, and the hint does not shadow
 it.** -/
@@ -278,9 +270,8 @@ theorem offerRow_identity (caller : Env) :
   refine ⟨by simp only [offerRow, named, Env.push, List.append_assoc, List.cons_append,
     List.nil_append], fun name member => ?_⟩
   rw [List.mem_singleton.mp member]
-  exact later_mint_ne_answer (b := 97)
-    (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-    (by decide) (Or.inl rfl)
+  exact mint_ne_of_level
+    (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
 
 /-- **`offer`'s attempt: the row's scope binds the hint last.** -/
 theorem offerRow_hint (caller : Env) :
@@ -301,20 +292,16 @@ theorem offerWithdrawRow_identity (caller : Env) :
     List.append_assoc, List.cons_append, List.nil_append], fun name member => ?_⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl
-  · exact later_mint_ne_answer (b := 97)
-      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 97)
-      (by simp only [offerRow, named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 97)
+  · exact mint_ne_of_level
+      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
+      (by simp only [offerRow, named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [offerReplied, offerRow, named, Env.push_length, List.length_cons,
-        List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 101)
+        List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [offerWaiting, offerReplied, offerRow, named, Env.push_length,
-        List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inr (by decide))
+        List.length_cons, List.length_nil]; omega) _ _
 
 -- Red control of the premise: where a later binder has the identity's own name, the name
 -- resolves to the later level, and a step would read that binder's value there.
@@ -698,6 +685,13 @@ example (table : RowTable) (A : Ty) (message : MessageTy A) (outer : Env) (s : T
     (below : outer.names.length < s.env.names.length) :
     Answers (nativeSignature table) (Queue.take A (mintedAs "q" (outer.mint "q"))) s A :=
   Queue.take_types A message (kept_bound bound held below)
+
+-- And below the block's next `let`: `let q ← …; let r ← …; take q`.
+example (table : RowTable) (A X : Ty) (message : MessageTy A) (s : TypedScope) :
+    Answers (nativeSignature table) (Queue.take A (mintedAs "q" (s.env.mint "q")))
+      ((s.push (.bound "q") (.refOf (Queue.cellTy A))).push (.bound "r") X) A :=
+  Queue.take_types A message (kept_bound (outer := s.env) (i := s.env.names.length)
+    (resolve_last s.env.names _) (held_last s _) (deeper_push s (.bound "q") _ (Nat.le_refl _))).push
 
 -- `offer` at two variables: the handle and the message.
 example (table : RowTable) (A : Ty) (message : MessageTy A) (s : TypedScope) (i j : Nat)

@@ -7,11 +7,10 @@ import Effect4.Api.Codegen
 A program run under a host that answers from a list (`Run.Reactor.tape`): the run is opened, its
 root evaluated, and each call the session meets takes the list's next exit, whatever its row and
 request. This is what a list of preloaded answers was before DI-23 deleted it. Each answer is now
-a decision that the session checks and applies. Behind its rows' types, at a table of distinct
-keys, it is the run under the table's reply host (`runWith_tape_guarded`,
-`src/Effect4/Laws/Api/HostDrive.lean`), so on H9's fragment H9 gives the run's meaning
-(`runWith_host_denotes`). The runs here take the list with no guard: a handle row allocates, and
-the guard refuses it.
+a decision that the session checks and applies. It is the run under the table's reply host
+(`runWith_tape`, `src/Effect4/Laws/Api/HostDrive.lean`). H9 gives a run's meaning behind its rows'
+types (`runWith_host_denotes`, `runWith_tape_guarded`). The runs here take the list with no guard: a
+handle row allocates, and the guard refuses it.
 
 This file and `Test/Api/PackagesContract.lean` import no law module: the executable reads its
 programs through them, and it links what they import.

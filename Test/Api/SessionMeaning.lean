@@ -1,5 +1,6 @@
 import Effect4.Laws.Api.SessionMeaning
 import Effect4.Laws.Api.HostDrive
+import Test.Api.HostList
 import Test.Dogfood.Scenario.Todo
 import Test.Dogfood.Scenario.Routing
 
@@ -300,6 +301,19 @@ def recordReplay (main : Src NativeOp) (state : Repo) :
     recordReplay (remove (nat 7)) (3, [(1, "milk", false)])].all
   (· = some (true, true, true, true, true, true))
 
+/-- **Reader of `runWith_tape`**: the run that the batteries and the truth lane take under a list of
+exits (`Test/Api/HostList.lean`) is the run under the table's reply host, at every admitted program
+and with no guard. -/
+theorem list_run (p : Api.Program) (table : RowTable) (exits : List ExitV) (budget : Api.Budget)
+    {admitted : AdmittedProgram p (.ofTable table)}
+    (h : Api.admitProgram p (.ofTable table) = .ok admitted) :
+    Test.Api.HostList.run p table exits budget =
+      some (Run.runWith ⟨table, p, admitted⟩ (Run.Reactor.ofHost table (tapeHost table)) exits "list"
+        budget).1 := by
+  unfold Test.Api.HostList.run
+  rw [h]
+  exact congrArg (fun run => some run.1) (Run.runWith_tape ⟨table, p, admitted⟩ exits "list" budget _).symm
+
 /-- **Reader of `runWith_tape_guarded`, then of H9**: at the to-do's table the row keys are
 distinct. So what `runWith_host_denotes` says of the table's reply host it says of the drive that
 the core makes from a list: the root's exit is the program's meaning under that host. -/
@@ -318,7 +332,7 @@ theorem todo_runWith_tape (b : Api.Built) (htable : b.table = application.table)
         rounds).1.machine.state,
         (Run.runWith b (Run.Reactor.tape.guardRows b.app.types) exits id budget rounds).2)) := by
   have hkeys : (b.table.map rowKey).Nodup := by rw [htable]; decide +kernel
-  rw [← Run.runWith_tape_guarded b b.app.types hkeys] at hfund hrest hex ⊢
+  rw [← Run.runWith_tape_guarded b b.app.types] at hfund hrest hex ⊢
   exact Run.runWith_host_denotes b _ exits id budget rounds hkeys hfrag hfund hrest ex hex
 
 -- control: a transcript short of its last exit leaves the replay's last call waiting
