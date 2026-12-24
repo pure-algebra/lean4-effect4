@@ -126,6 +126,9 @@ cache-sweep: ## @measurements what no build uses, out of Lake's cache on this ma
 	$(LAKE) env lean --run tools/Tools/LakeCache.lean $(ARGS)
 
 build-tools: build # the generator and checker roots (Tools, OCaml5, Conform, Effect4Gen and its native guard)
+	@# These alone first: Lake can fetch a `dynlibs` library from two modules at once, and then two
+	@# jobs write one read-only file (CI failed on it, 2026-12-23).
+	$(LAKE) build @typescript/TypeScript:shared @hash/Hash:shared Effect4:shared
 	$(LAKE) build Tools OCaml5 Conform Effect4Gen Effect4GenNative
 
 # ---------------------------------------------------------------------------- gen
