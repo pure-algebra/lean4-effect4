@@ -42,7 +42,7 @@ claim" lists the claims that did not hold.
 | `captured_bound` | `translation-simulation`, R10 | the `Captured` premises of the step statements of Queue, Semaphore and Pool, at a variable of an `eff` block; a reader in `Test/Program/PoolRelation.lean` | every hint, and every scope below the binder | a wrapper's typing, a run |
 | `mint_ne_of_level` | `translation-simulation`, authoring elaboration, R10 | `kept_push`, `kept_bound` | two scopes at two levels, any stems | two scopes at one level |
 | `split_last_mark`, `digits_ne`, `repr_bytes_ne` | the same | steps of `mint_inj` | lists; the decimal digits of every number | a name |
-| `rowKey_external`, `rowPosition_found`, `ofHost_tapeHost` | `translation-simulation`, R6 | steps of `runWith_tape` | every external row of every table | the position, where two rows share a key |
+| `findIdx?_lt`, `rowKey_external`, `rowPosition_found`, `ofHost_tapeHost` | `translation-simulation`, R6 | steps of `runWith_tape` | every external row of every table | the position, where two rows share a key |
 | `mintedAs_scoped` | `initial-algebras-folds`, R4 | a step of `bindAs_scoped` | every hint and every name | capture |
 | `bindAs_scoped` | `initial-algebras-folds`, R4 | a step of the claim `operation-data-scoped`; `authoring_scoped` finds it by name | every hint | capture: that is `mint_inj` |
 

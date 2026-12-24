@@ -619,6 +619,23 @@ theorem rowPosition_external {table : RowTable} (hkeys : (table.map rowKey).Nodu
   rw [rowKey_external hrow, rowIndex_roundTrip table hkeys i hi]
   exact dite_eq_left hi
 
+/-- Step of `rowPosition_found`: a found index is in the list. The core lemma
+`List.findIdx?_eq_some_iff_getElem` says it too, and it reaches `Classical.choice`. -/
+theorem findIdx?_lt {α : Type} {p : α → Bool} :
+    ∀ {l : List α} {k : Nat}, l.findIdx? p = some k → k < l.length
+  | [], _, found => by rw [List.findIdx?_nil] at found; cases found
+  | a :: rest, k, found => by
+    rw [List.findIdx?_cons] at found
+    cases here : p a with
+    | true =>
+      rw [ite_eq_left here] at found
+      cases found
+      exact Nat.zero_lt_succ _
+    | false =>
+      rw [ite_eq_right (by rw [here]; exact Bool.false_ne_true)] at found
+      obtain ⟨j, inRest, same⟩ := Option.map_eq_some_iff.mp found
+      exact same ▸ Nat.succ_lt_succ (findIdx?_lt inRest)
+
 /-- Step of `ofHost_tapeHost`: an external row of any table is found, at the first row of its key. -/
 theorem rowPosition_found {table : RowTable} {i : Nat} {row : Program.Row}
     (hrow : externalRow table i = some row) : ∃ j, rowPosition table row = some j := by
@@ -629,7 +646,7 @@ theorem rowPosition_found {table : RowTable} {i : Nat} {row : Program.Row}
     have absent := List.findIdx?_eq_none_iff.mp found table[i] (List.getElem_mem hi)
     exact absurd (rowKey_external hrow).symm (of_decide_eq_false absent)
   | some k =>
-    have hk : k < table.length := (List.findIdx?_eq_some_iff_getElem.mp found).1
+    have hk : k < table.length := findIdx?_lt found
     exact ⟨⟨k, hk⟩, dite_eq_left hk⟩
 
 /-- Two hosts that answer alike are one. -/
