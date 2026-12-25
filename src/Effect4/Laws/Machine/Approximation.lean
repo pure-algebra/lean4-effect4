@@ -694,7 +694,6 @@ theorem fire_extends [evaluator.KeepsTrace]
     {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {owner : FiberId} :
     Extends m (stepDecision.fire interp fuel m owner) := by
   unfold stepDecision.fire fireState
-  try dsimp only
   split
   · exact Extends.refl _
   · next o _ =>

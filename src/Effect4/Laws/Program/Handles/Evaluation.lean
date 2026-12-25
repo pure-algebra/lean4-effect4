@@ -1,3 +1,4 @@
+import Effect4.Laws.Api.Frontier
 import Effect4.Laws.Program.Handles.Hooks
 
 /-!
@@ -302,14 +303,6 @@ instance (program : Api.Program) (fuel : Nat) (tape : List Api.Decision) :
     Decidable (AnswersValid program fuel tape) := by
   unfold AnswersValid
   infer_instance
-
-theorem Api.replay_machine (program : Api.Program) (fuel : Nat) (tape : List Api.Decision) :
-    letI := evaluatorFor program
-    (Api.replay program fuel tape).machine =
-      (replayEval (interpOf program) fuel tape (Api.load program fuel)).machine := by
-  letI := evaluatorFor program
-  unfold Api.replay
-  cases replayEval (interpOf program) fuel tape (Api.load program fuel) <;> rfl
 
 /-- A loaded program holds no handle: a literal is a unit, a number or a boolean, and the root
 point has nothing in scope. -/

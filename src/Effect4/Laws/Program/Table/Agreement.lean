@@ -42,7 +42,7 @@ role simulation; requirement R6. Consumer: `session_eq_ref`. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem run_eq_ref_table : RunEqRefTable := by
   intro e table fuel tape compileFuel
-  rw [replay_outcome, replay_machine]
+  rw [replay_outcome, Api.replay_machine]
   exact replayRel_classify_obs (replay_rel (table := table) e compileFuel fuel tape)
 
 

@@ -1,6 +1,7 @@
 import Effect4.Api.HostProtocol
 import Effect4.Laws.Auto.Inversion
 import Effect4.Laws.Auto.Semantics
+import Effect4.Laws.Machine.Approximation
 
 /-! P2b observation laws. Host waits take priority over aggregate exit and
 runnable observations. Driver completion is not inferred from these predicates.
@@ -8,6 +9,15 @@ R12-b closes the module: the tape frontier is empty exactly at a deadlock. -/
 set_option autoImplicit false
 namespace Effect4.Api
 open Effect4 Effect4.Machine Effect4.Program
+
+/-- A public run's machine is the machine of its replay, however the replay ended. -/
+theorem replay_machine (p : Api.Program) (fuel : Nat) (tape : List Api.Decision) (table : RowTable)
+    (compileFuel : Nat) :
+    (Api.replay p fuel tape table compileFuel).machine =
+      (replayEval (evaluator := evaluatorFor p table) (interpOf p table) fuel tape
+        (Api.load p compileFuel)).machine := by
+  unfold Api.replay
+  split <;> next same => rw [same]; rfl
 
 theorem awaitHost_mem (why : Exhaustion) (m : NativeMachine) (key : HostProtocol.Key) :
     .awaitHost key ∈ frontierReasons why m ↔ .awaitHost key ∈ hostReasons m := by

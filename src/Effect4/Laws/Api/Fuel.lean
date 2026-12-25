@@ -33,15 +33,6 @@ theorem replay_commandFuel (p : Api.Program) (f : Nat) (tape : List Api.Decision
   · rfl
   · cases spent
 
-/-- A public run's machine is the machine of its replay. -/
-theorem replay_machine (p : Api.Program) (f : Nat) (tape : List Api.Decision) (table : RowTable)
-    (cf : Nat) :
-    (Api.replay p f tape table cf).machine =
-      (replayEval (evaluator := evaluatorFor p table) (interpOf p table) f tape
-        (Api.load p cf)).machine := by
-  unfold Api.replay
-  split <;> next same => rw [same]; rfl
-
 /-- A public run that does not name the command budget had fuel for each decision. -/
 theorem replay_suffices (p : Api.Program) (f : Nat) (tape : List Api.Decision) (table : RowTable)
     (cf : Nat) (enough : .commandFuel ∉ (Api.replay p f tape table cf).reasons) :
