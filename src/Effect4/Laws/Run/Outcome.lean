@@ -26,7 +26,7 @@ Placement (`AGENTS.md`, five points), shared by the theorems below:
 2. Questions: the claims `rows-loop-driver` (R6), `rows-loop-frontier-host` (R12) and
    `rows-divergence-adequate` (R12), a planned goal.
 3. Reach: the row fragment with loops (`LoopedRows`, `LoopedDataRows`), a reactor inside the
-   envelope that answers with exits, every budget, every round count.
+   envelope, every budget, every round count.
 4. Does not establish: that a drive finishes, that its rounds or budget suffice, or anything of a
    fork, a scope or an interruption. The host boundary stays where `docs/core/host-boundary.md`
    puts it.
@@ -40,16 +40,15 @@ namespace Effect4.Run
 
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote Effect4.Program.Agreement
 
-/-- **A driven run's exit is its chain's finish.** Open a program of the row fragment with
-loops and drive it with a reactor inside the envelope that answers with exits. When the run is
-funded, at rest and its root exited, the program's chain finishes under the reactor read as a
-host, with the root's exit, the run's stores and the drive's state. Placement: concept
-`host-session-protocol`, a step of the claim `rows-loop-driver`, role simulation; requirement
-R6. Route: `runWith_denotesB` at its lower bound. Consumer: `runWith_exit_of_diverges` and
-`effEquiv_runWith`. -/
+/-- **A driven run's exit is its chain's finish.** Open a program of the row fragment with loops and
+drive it with a reactor inside the envelope. When the run is funded, at rest and its root exited,
+the program's chain finishes under the reactor read as a host, with the root's exit, the run's
+stores and the drive's state. Placement: concept `host-session-protocol`, a step of the claim
+`rows-loop-driver`, role simulation; requirement R6. Route: `runWith_denotesB` at its lower bound.
+Consumer: `runWith_exit_of_diverges` and `effEquiv_runWith`. -/
 @[semantics "host-session-protocol" (requirement := R6)]
 theorem runWith_finishes {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (id : String)
-    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app) (hexits : r.ExitsOnly)
+    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
     (hroot : LoopedRows b.program = true) (hfrag : LoopedDataRows b.table b.program = true)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true)
     (hrest : atRest (Run.runWith b r st id budget rounds).1 = true)
@@ -58,7 +57,7 @@ theorem runWith_finishes {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) 
       (Stores.empty, st) ex
       ((Run.runWith b r st id budget rounds).1.machine.state, (Run.runWith b r st id budget rounds).2) := by
   obtain ⟨lower, hlow⟩ :=
-    runWith_denotesB b r st id budget rounds henv hexits hroot hfrag hfund hrest ex hex
+    runWith_denotesB b r st id budget rounds henv hroot hfrag hfund hrest ex hex
   exact ⟨lower, hlow lower (Nat.le_refl lower)⟩
 
 /-- **A diverging chain has no exiting run**: under any budget and round count, a funded run at
@@ -70,7 +69,7 @@ divergence adequacy, with the planned goal `rows_divergence_adequate`. -/
 @[semantics "host-session-protocol" (requirement := R12)]
 theorem runWith_exit_of_diverges {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ)
     (id : String) (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
-    (hexits : r.ExitsOnly) (hroot : LoopedRows b.program = true)
+    (hroot : LoopedRows b.program = true)
     (hfrag : LoopedDataRows b.table b.program = true)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true)
     (hrest : atRest (Run.runWith b r st id budget rounds).1 = true)
@@ -80,7 +79,7 @@ theorem runWith_exit_of_diverges {σ : Type} (b : Api.Built) (r : Reactor σ) (s
   rcases hex : (Run.runWith b r st id budget rounds).1.exit with _ | ex
   · rfl
   · exact absurd hdiv
-      (runWith_finishes b r st id budget rounds henv hexits hroot hfrag hfund hrest ex hex).not_diverges
+      (runWith_finishes b r st id budget rounds henv hroot hfrag hfund hrest ex hex).not_diverges
 
 /-- A wait of the detailed observation is a wait of the budgeted run under the host. -/
 theorem hostRunB_none_of_waiting {σ : Type} {table : RowTable}
@@ -154,7 +153,7 @@ as the closed entry of `effChain_bind_succeed`. -/
 @[semantics "host-session-protocol" (requirement := R6)]
 theorem effEquiv_runWith {σ : Type} (b : Api.Built) (e : NativeEff)
     (hequiv : EffEquiv b.table b.program e) (r : Reactor σ) (st : σ) (id : String)
-    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app) (hexits : r.ExitsOnly)
+    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
     (hroot : LoopedRows b.program = true) (hfrag : LoopedDataRows b.table b.program = true)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true)
     (hrest : atRest (Run.runWith b r st id budget rounds).1 = true)
@@ -162,14 +161,14 @@ theorem effEquiv_runWith {σ : Type} (b : Api.Built) (e : NativeEff)
     (effChain b.table e []).Finishes (rowsHost (reactorHost b.table r)) (Stores.empty, st) ex
       ((Run.runWith b r st id budget rounds).1.machine.state, (Run.runWith b r st id budget rounds).2) :=
   ((hequiv []).finishes_iff _ _ _ _).mp
-    (runWith_finishes b r st id budget rounds henv hexits hroot hfrag hfund hrest ex hex)
+    (runWith_finishes b r st id budget rounds henv hroot hfrag hfund hrest ex hex)
 
 /-- **Divergence adequacy at the driver, on loops** (planned goal): a program whose driven run,
 at every budget and every round count, neither exits nor waits on a call has a diverging chain
 under the reactor. Placement: concept `host-session-protocol`, the claim
 `rows-divergence-adequate`, role adequacy; requirement R12, the system map's open part "divergence
 is witnessed by compatible finite prefixes". Reach: the row fragment with loops, a reactor inside
-the envelope that answers with exits. Both quantifiers are needed: a drive spends a round on each
+the envelope. Both quantifiers are needed: a drive spends a round on each
 flush, so at a fixed round count a long loop stays yielded at each budget tested while its chain
 finishes (`E4-HOST-CE-013`, `Test/Counterexamples/Machine/Runtime/DriveRounds.lean`).
 Route: at a depth `k`, case on the chain's run under the reactor host. A cut is the goal. A finish
@@ -180,7 +179,7 @@ It establishes no progress and no fairness. Consumer: R12's divergence adequacy,
 `runWith_exit_of_diverges` its other direction. -/
 @[semantics "host-session-protocol" (requirement := R12)]
 proof_goal rows_divergence_adequate (σ : Type) (b : Api.Built) (r : Reactor σ) (st : σ)
-    (id : String) (henv : r.Envelops b.app) (hexits : r.ExitsOnly)
+    (id : String) (henv : r.Envelops b.app)
     (hroot : LoopedRows b.program = true) (hfrag : LoopedDataRows b.table b.program = true) :
     (∀ (budget : Api.Budget) (rounds : Nat),
       (Run.runWith b r st id budget rounds).1.exit = none ∧

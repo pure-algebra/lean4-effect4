@@ -218,17 +218,16 @@ theorem hostRunB_of_meaningUnderB {σ : Type} {table : RowTable}
     cases h
     rfl
 
-/-- **H9 at the driver, on loops** (Q9): open a program of the row fragment with loops, evaluate
-its root and drive it with a reactor inside the envelope that answers with exits. When the run is
-funded, at rest and its root exited, past a budget bound the reactor read as a host runs the
-budgeted call tree to the root's exit with the run's stores, and ends at the drive's state.
-`runWith_denotes` with H9 on loops in place of H9. It does not establish that the drive
-finishes, that its rounds suffice, or that the run is funded. Concept `translation-simulation`,
-claim `rows-loop-driver`, role simulation; requirement R6. Consumer: the run interface's hosts
-on stream and paging modules. -/
+/-- **H9 at the driver, on loops** (Q9): open a program of the row fragment with loops, evaluate its
+root and drive it with a reactor inside the envelope. When the run is funded, at rest and its root
+exited, past a budget bound the reactor read as a host runs the budgeted call tree to the root's
+exit with the run's stores, and ends at the drive's state. `runWith_denotes` with H9 on loops in
+place of H9. It does not establish that the drive finishes, that its rounds suffice, or that the run
+is funded. Concept `translation-simulation`, claim `rows-loop-driver`, role simulation; requirement
+R6. Consumer: the run interface's hosts on stream and paging modules. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem runWith_denotesB {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (id : String)
-    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app) (hexits : r.ExitsOnly)
+    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
     (hroot : LoopedRows b.program = true) (hfrag : LoopedDataRows b.table b.program = true)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true)
     (hrest : atRest (Run.runWith b r st id budget rounds).1 = true)
@@ -238,7 +237,7 @@ theorem runWith_denotesB {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) 
         some (some ex, ((Run.runWith b r st id budget rounds).1.machine.state,
           (Run.runWith b r st id budget rounds).2)) := by
   obtain ⟨hreach, hbuilt, hbudget, hA, hhost⟩ :=
-    runWith_session b r st id budget rounds henv hexits hfund
+    runWith_session b r st id budget rounds henv hfund
   have h := denoteRowsB_eq_session_host (Run.runWith b r st id budget rounds).1 hreach hfund hrest
     hhost
   rw [hbuilt, hbudget] at h
@@ -259,7 +258,7 @@ theorem runWith_guarded_denotesB {σ : Type} (b : Api.Built) (r : Reactor σ) (s
         some (some ex, ((Run.runWith b (r.guardRows b.app.types) st id budget rounds).1.machine.state,
           (Run.runWith b (r.guardRows b.app.types) st id budget rounds).2)) :=
   runWith_denotesB b (r.guardRows b.app.types) st id budget rounds (guardRows_envelops r b.app)
-    (guardRows_exitsOnly r b.app.types) hroot hfrag hfund hrest ex hex
+    hroot hfrag hfund hrest ex hex
 
 /-- **H9 at the driver on loops, for any host**: a host of the row signature read as a reactor
 behind its rows' types, at a table with distinct keys (`runWith_host_denotes` on loops). The

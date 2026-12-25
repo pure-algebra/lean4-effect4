@@ -9,8 +9,8 @@ import Effect4.Run.Runner
 `Run.runWith` opens a program, evaluates its root and then drives it with a reactor
 (`Run.driveFrom`, `src/Effect4/Run/Basic.lean`): it answers each fresh call with the reactor's
 completion and flushes between rounds. Read the reactor as a host (`reactorHost`). When the
-reactor stays inside the envelope (`Reactor.Envelops`) and answers with exits only, every answer
-the drive plays is one the host gives, at the machine's own request. So a funded run of the
+reactor stays inside the envelope (`Reactor.Envelops`), every answer the drive plays holds an exit
+(`admitted_exit`), and it is one the host gives, at the machine's own request. So a funded run of the
 driver meets H9's premises (`runWith_hostAnswered`), and H9 gives its meaning
 (`runWith_denotes`): the reactor's run of the program's call tree is the root's exit with the
 stores, and the reactor ends where the drive left it.
@@ -28,8 +28,8 @@ list is one of them, and the core has it with no comodel (`runWith_tape`).
 
 Placement: concept `translation-simulation`, role simulation; claim `rows-denotation-driver`;
 requirement R6, the part "the host as a relation between the machine's calls and its answers".
-Reach: H9's reach (`StraightRows`, one fiber, finished runs), a reactor inside the envelope that
-answers with exits, and a funded run at rest. It does not establish that a drive finishes or
+Reach: H9's reach (`StraightRows`, one fiber, finished runs), a reactor inside the envelope, and a
+funded run at rest. It does not establish that a drive finishes or
 that its rounds suffice (progress), that a run is funded (the open part
 `embedded-budget-sufficient` of R12), or anything of a reactor outside the envelope, whose refused
 answers move its state with no decision on the tape. Consumer: the run interface's hosts
@@ -43,11 +43,6 @@ namespace Effect4.Run
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote Effect4.Program.Agreement
 open Effect4.Api.HostSession (Key Call Reply Answer Phase BoundCall Session ReplySlot)
 open Effect4.Api.Runner (Command)
-
-/-- A reactor that answers each call with an exit, never with a read of a cell. -/
-def Reactor.ExitsOnly {σ : Type} (r : Reactor σ) : Prop :=
-  ∀ (row : Program.Row) (request : Val) (st : σ) (c : Answer) (next : σ),
-    r row request st = some (c, next) → ∃ ex, c = .ofExit ex
 
 /-- The machine that the raw stepper leaves on a tape of decisions. -/
 def stepsBy (program : Api.Program) (fuel : Nat) (table : RowTable) (m : Api.Machine)
@@ -256,7 +251,7 @@ answered: at each answer, the host gives the machine's request the answer's exit
 moves as the reactor's did. Every decision of the tape is a host's (`hostDecision`). Reach: any
 run of the table, any rounds. Not established: that the drive finishes or reads every row. -/
 theorem drive_hostAnswered {σ : Type} (app : SigApp) (r : Reactor σ)
-    (henv : r.Envelops app) (hexits : r.ExitsOnly) :
+    (henv : r.Envelops app) :
     ∀ (rounds : Nat) (s : Run) (st : σ), s.built.app = app →
       (tapeFrom s (driveFrom r rounds s st).2.1).2 = [] →
       HostAnswered app.rows (reactorHost app.rows r) s.built.program s.budget.fuel
@@ -280,17 +275,18 @@ theorem drive_hostAnswered {σ : Type} (app : SigApp) (r : Reactor σ)
           obtain ⟨hmem, hactive, hpending⟩ := freshCall_facts s await hfreshCall
           obtain ⟨i, hop, hext⟩ := rowOf_external s await.op row hrow
           replace hext : externalRow app.rows i = some row := by rw [← htable]; exact hext
-          obtain ⟨ex, rfl⟩ := hexits row await.request st c next hreact
           have hreq : requestOf s.machine await.fiber await.token =
               some (.external i, await.request) := by
             rw [← hop]
             exact requestOf_of_mem_awaits s.machine await hmem
+          have hadmit := henv s.machine await.fiber await.token i row await.request st c next
+            hreq hext hreact
+          obtain ⟨ex, rfl⟩ := admitted_exit hadmit
           have hfits : admit s.built.app s.machine
               (.answerAsync (⟨await.fiber, await.token⟩ : Key).fiber
                 (⟨await.fiber, await.token⟩ : Key).token (.ofExit ex)) = none := by
             rw [htable]
-            exact henv s.machine await.fiber await.token i row await.request st (.ofExit ex) next
-              hreq hext hreact
+            exact hadmit
           obtain ⟨hA, hB, htape⟩ := tapeFrom_append_read s _ _ hread
           have hans := answer_tape s ⟨await.fiber, await.token⟩ (.ofExit ex)
             (Api.HostSession.Call.claim s ⟨await.fiber, await.token⟩ (.external i) await.request)
@@ -298,7 +294,7 @@ theorem drive_hostAnswered {σ : Type} (app : SigApp) (r : Reactor σ)
             hactive hpending hfits hA
           have hmach := play_machine_stepsBy s _ hA
           rw [hans] at hmach
-          obtain ⟨hrest, hall⟩ := drive_hostAnswered app r henv hexits rounds
+          obtain ⟨hrest, hall⟩ := drive_hostAnswered app r henv rounds
             (s.play (Rows.answer s ⟨await.fiber, await.token⟩ (.ofExit ex))) next
             (by rw [play_built]; exact htable) hB
           rw [hmach, play_built, play_budget] at hrest
@@ -332,7 +328,7 @@ theorem drive_hostAnswered {σ : Type} (app : SigApp) (r : Reactor σ)
           dsimp only at hread ⊢
           obtain ⟨hA, hB, htape⟩ := tapeFrom_append_read s _ _ hread
           have hmach := play_machine_stepsBy s _ hA
-          obtain ⟨hrest, hall⟩ := drive_hostAnswered app r henv hexits rounds
+          obtain ⟨hrest, hall⟩ := drive_hostAnswered app r henv rounds
             (s.play Rows.flush) st (by rw [play_built]; exact htable) hB
           rw [hmach, play_built, play_budget] at hrest
           simp only [Api.Built.table, htable] at hrest
@@ -352,12 +348,12 @@ theorem openedOf_play_open (b : Api.Built) (id : String) (budget : Api.Budget)
   rw [openedOf, play_built, play_id, play_budget, play_profile]
   rfl
 
-/-- **The driver's run is answered by its reactor.** Open a program, evaluate its root, and
-drive it with a reactor inside the envelope that answers with exits. When the run is funded, the
-reactor read as a host answered the run's tape from the program's load, its state going from the
-start to the drive's end, and every decision of the tape is a host's. -/
+/-- **The driver's run is answered by its reactor.** Open a program, evaluate its root, and drive it
+with a reactor inside the envelope. When the run is funded, the reactor read as a host answered the
+run's tape from the program's load, its state going from the start to the drive's end, and every
+decision of the tape is a host's. -/
 theorem runWith_hostAnswered {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (id : String)
-    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app) (hexits : r.ExitsOnly)
+    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true) :
     HostAnswered b.table (reactorHost b.table r) b.program budget.fuel
         (tapeOf (Run.runWith b r st id budget rounds).1)
@@ -385,7 +381,7 @@ theorem runWith_hostAnswered {σ : Type} (b : Api.Built) (r : Reactor σ) (st : 
   obtain ⟨hA, hB, htape⟩ := tapeFrom_append_read _ _ _ hread
   have hstart : ∀ x ∈ (tapeFrom (Run.open b id budget) Rows.start).1.map (·.decision),
       x = Api.evaluate := tapeFrom_control _ Api.evaluate
-  obtain ⟨hdrive, hall⟩ := drive_hostAnswered b.app r henv hexits rounds
+  obtain ⟨hdrive, hall⟩ := drive_hostAnswered b.app r henv rounds
     ((Run.open b id budget).play Rows.start) st (by rw [play_built]; rfl) hB
   rw [play_built, play_budget, play_machine_stepsBy _ _ hA] at hdrive
   refine ⟨?_, ?_⟩
@@ -402,7 +398,7 @@ theorem runWith_hostAnswered {σ : Type} (b : Api.Built) (r : Reactor σ) (st : 
 on loops): it is reached, at its program and budget, answered by its reactor read as a host and
 driven by it. -/
 theorem runWith_session {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (id : String)
-    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app) (hexits : r.ExitsOnly)
+    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true) :
     Run.Reached (Run.runWith b r st id budget rounds).1 ∧
       (Run.runWith b r st id budget rounds).1.built = b ∧
@@ -411,7 +407,7 @@ theorem runWith_session {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (
         (tapeOf (Run.runWith b r st id budget rounds).1)
         (Api.load b.program budget.compileFuel) st (Run.runWith b r st id budget rounds).2 ∧
       hostDriven (Run.runWith b r st id budget rounds).1 = true := by
-  obtain ⟨hA, hhost⟩ := runWith_hostAnswered b r st id budget rounds henv hexits hfund
+  obtain ⟨hA, hhost⟩ := runWith_hostAnswered b r st id budget rounds henv hfund
   refine ⟨?_, ?_, ?_, hA, hhost⟩
   · show Run.Reached (driveFrom r rounds ((Run.open b id budget).play Rows.start) st).1
     rw [drive_eq_play]
@@ -423,17 +419,16 @@ theorem runWith_session {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (
     rw [drive_eq_play, play_budget, play_budget]
     rfl
 
-/-- **H9 at the driver**: the reactor's run of the call tree is the driver's. Open a program of
-the fragment, evaluate its root and drive it with a reactor inside the envelope that answers
-with exits. When the run is funded, at rest and its root exited, the reactor read as a host runs
-the program's call tree to the root's exit with the run's stores, and ends at the drive's state.
-Reach: `StraightRows`, one fiber, a reactor inside the envelope that answers with exits. It does
-not establish that the drive finishes, that its rounds suffice, or that the run is funded.
-Concept `translation-simulation`, role simulation; requirement R6. Consumer: the run
-interface's hosts, composed by `Effects.Comodel` (slice CO-6). -/
+/-- **H9 at the driver**: the reactor's run of the call tree is the driver's. Open a program of the
+fragment, evaluate its root and drive it with a reactor inside the envelope. When the run is funded,
+at rest and its root exited, the reactor read as a host runs the program's call tree to the root's
+exit with the run's stores, and ends at the drive's state. Reach: `StraightRows`, one fiber, a
+reactor inside the envelope. It does not establish that the drive finishes, that its rounds suffice,
+or that the run is funded. Concept `translation-simulation`, role simulation; requirement R6.
+Consumer: the run interface's hosts, composed by `Effects.Comodel` (slice CO-6). -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem runWith_denotes {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (id : String)
-    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app) (hexits : r.ExitsOnly)
+    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
     (hfrag : StraightRows b.table b.program = true)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true)
     (hrest : atRest (Run.runWith b r st id budget rounds).1 = true)
@@ -442,7 +437,7 @@ theorem runWith_denotes {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (
       some (ex, ((Run.runWith b r st id budget rounds).1.machine.state,
         (Run.runWith b r st id budget rounds).2)) := by
   obtain ⟨hreach, hbuilt, hbudget, hA, hhost⟩ :=
-    runWith_session b r st id budget rounds henv hexits hfund
+    runWith_session b r st id budget rounds henv hfund
   have h := denoteRows_eq_session_host (Run.runWith b r st id budget rounds).1 hreach hfund hrest
     hhost
   rw [hbuilt, hbudget] at h
@@ -511,25 +506,6 @@ theorem guardRows_envelops {σ : Type} (r : Reactor σ) (app : SigApp) :
       · cases hguard
   exact admit_of_answerAdmits app m fiber token i row request c hreq hrow hadmits
 
-/-- A reactor behind its rows' types answers with exits. -/
-theorem guardRows_exitsOnly {σ : Type} (r : Reactor σ) (types : TyDecls) :
-    (r.guardRows types).ExitsOnly := by
-  intro row request st c next hguard
-  unfold Reactor.guardRows at hguard
-  cases hr : r row request st with
-  | none =>
-    rw [hr] at hguard
-    cases hguard
-  | some result =>
-    rw [hr, Option.filter_some] at hguard
-    split at hguard
-    · rename_i hadmits
-      cases hguard
-      cases c with
-      | ofExit ex => exact ⟨ex, rfl⟩
-      | ofRefGet cell => cases hadmits
-    · cases hguard
-
 /-- **H9 at the driver, for any reactor behind its rows' types.** Guard a reactor by its rows'
 columns and drive a `StraightRows` program with it. When the run is funded, at rest and its root
 exited, the guarded reactor, read as a host, runs the program's call tree to the root's exit
@@ -548,7 +524,7 @@ theorem runWith_guarded_denotes {σ : Type} (b : Api.Built) (r : Reactor σ) (st
       some (ex, ((Run.runWith b (r.guardRows b.app.types) st id budget rounds).1.machine.state,
         (Run.runWith b (r.guardRows b.app.types) st id budget rounds).2)) :=
   runWith_denotes b (r.guardRows b.app.types) st id budget rounds (guardRows_envelops r b.app)
-    (guardRows_exitsOnly r b.app.types) hfrag hfund hrest ex hex
+    hfrag hfund hrest ex hex
 
 /-! ## Any host drives the run
 

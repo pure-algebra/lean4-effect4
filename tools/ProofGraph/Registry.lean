@@ -1272,7 +1272,7 @@ def registry : Registry where
       title := "In a funded, at-rest, host-driven recorded LoopedRows and LoopedDataRows run, under any host whose answers are the run's and which leaves the waited call unanswered, past a budget bound the meaning waits at that call with the machine's stores and the host where the answers left it; the host's silence is a premise"
       pointer := .witness `Effect4.Run.rows_loop_frontier_host },
     { id := "rows-divergence-adequate", concept := "host-session-protocol", role := .adequacy
-      title := "On the row fragment with loops, a program whose driven run, at every budget and round count, neither exits nor waits on a call has a diverging chain under the reactor; a reactor inside the envelope that answers with exits; a planned goal; it establishes no progress and no fairness"
+      title := "On the row fragment with loops, a program whose driven run, at every budget and round count, neither exits nor waits on a call has a diverging chain under the reactor; a reactor inside the envelope; a planned goal; it establishes no progress and no fairness"
       pointer := .witness `Effect4.Run.rows_divergence_adequate },
     { id := "replay-at-call-instance", concept := "host-session-protocol", role := .preservation
       title := "At an applied row of a live run, the session held the reply and preflight admitted it, at instanceAt on the program; a success is PreparedSuccess (membership only for a shape-decided answer column) or a member of the call's checked instance; a failure holds no shape defect; nothing of progress (decisions rows 98, 373 (8))"
@@ -1348,7 +1348,7 @@ def registry : Registry where
       title := "H9 on definition blocks: a reached, funded, at-rest, host-driven BlockRows run already has a root exit. Under matching host answers, its budgeted meaning eventually has that exit, stores and host state. One fiber; empty initial context; no progress claim. Context admission and scheduler generalization remain planned (decisions row 379)."
       pointer := .witness `Effect4.Run.h9_blocks },
     { id := "rows-loop-driver", concept := "translation-simulation", role := .simulation
-      title := "H9 at the driver on loops: open a LoopedRows program the row fragment with loops admits, evaluate its root and drive it with a reactor inside the envelope that answers with exits (Run.runWith); when the run is funded, at rest and its root exited, past a budget bound the reactor read as a host runs the budgeted call tree to the root's exit with the stores and ends at the drive's state (no progress claim; the host-meaning widening, Q9)"
+      title := "H9 at the driver on loops: open a LoopedRows program the row fragment with loops admits, evaluate its root and drive it with a reactor inside the envelope (Run.runWith); when the run is funded, at rest and its root exited, past a budget bound the reactor read as a host runs the budgeted call tree to the root's exit with the stores and ends at the drive's state (no progress claim; the host-meaning widening, Q9)"
       pointer := .witness `Effect4.Run.runWith_denotesB },
     { id := "call-chain-outcome", concept := "translation-simulation", role := .compatibility
       title := "A call chain that waits under a host from a start state does not diverge there: a frontier is no divergence; every signature, host, start state and chain; the exclusions of a finish are separate theorems (Chain.Finishes.not_diverges, Chain.Finishes.not_waits); nothing of the machine, and no progress"

@@ -1824,7 +1824,7 @@ def allows (source : State) (label : Label) (target : State) : Bool :=
   `Run.conforms_sat` states it in `src/Effect4/Laws/Program/Validated.lean`. Its role is adequacy, and it serves R6.
   It does not show that a host conforms, that the root exits, or anything of the protocols' demands on requests.
 - **Divergence at the driver (`rows-divergence-adequate`, planned goal)**: The statement ranges over every budget and every round count.
-  Assume a reactor inside the envelope that answers with exits, and a program in the row fragment with loops.
+  Assume a reactor inside the envelope, and a program in the row fragment with loops.
   Assume that at every budget and round count the driven run neither exits nor waits on a call.
   A fixed round count is not enough: a long loop can stay yielded while its chain finishes (`E4-HOST-CE-013`).
   Then the program's call chain diverges under the reactor.
@@ -2042,14 +2042,14 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   Both laws are in `src/Effect4/Laws/Api/SessionMeaning.lean`.
   At the driver, `Run.runWith` opens a `StraightRows` program, evaluates its root and drives it
   with a reactor.
-  The reactor stays inside the envelope and answers with exits.
+  The reactor stays inside the envelope, so each of its answers holds an exit (`admitted_exit`).
   The law's premises are that the run is funded, at rest and its root exited.
   Then the reactor read as a host runs the call tree to that exit with the stores.
   It ends at the drive's state (`Run.runWith_denotes` (`src/Effect4/Laws/Api/HostDrive.lean`),
   slice CO-6).
   Nothing shows that the drive finishes, that its rounds suffice or that the run is funded.
   Each law takes one fiber and claims no progress.
-  None says anything of an interruption, a clock step, a delayed cell read or a handle row.
+  None says anything of an interruption, a clock step or a handle row.
   H9 says nothing of a run stopped at a call.
 - **A run that a model validates (`run-agrees-model`)**: take a reached, funded, at-rest, host-driven `StraightRows` run whose root exited.
   Assume the reference model gives the run's answers from `start` to `finish`. Then its host run of the call tree gives that exit and stores. That run ends at `finish`.
