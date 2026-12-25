@@ -17,8 +17,11 @@ private def one : Concept :=
 private def two : Concept :=
   { id := "fixture-two", title := "Second fixture concept" }
 
-private def claim (id : String) (pointer : Pointer) : Claim :=
-  { id, concept := "fixture-one", role := .compatibility, title := "Fixture claim", pointer }
+/-- A fixture claim: a headline when it names a theorem, unless `place` says otherwise. -/
+private def claim (id : String) (pointer : Pointer)
+    (place : Place :=
+      if pointer matches .witness _ then .headline "Fixture sentence." else .step) : Claim :=
+  { id, concept := "fixture-one", role := .compatibility, title := "Fixture claim", pointer, place }
 
 private def base : Registry :=
   { roots := [fixtureModule], concepts := [one, two]
@@ -132,6 +135,39 @@ private def negativeCases : Array ReportCase := #[
     registry := { base with claims := [{ (claim "fixture-claim" (.witness (fixtureName `firstWitness))) with
                                         contestedBy := ["E4-TEST-CE-003", "E4-TEST-CE-003"] }] }
     expected := #[#["fixture-claim", "E4-TEST-CE-003", "duplicate"]] },
+  -- the places (`placeClaims`): each control is one that the compiled proofs or the text contradict
+  { label := "step that no proof uses"
+    registry := { base with claims := base.claims ++
+      [claim "loose-step" (.witness (fixtureName `secondWitness)) .step] }
+    expected := #[#["loose-step", "no proof of a headline or beside one uses its theorem"]] },
+  { label := "claim beside a headline whose proof uses it"
+    registry := { base with claims := [
+      claim "resting" (.witness (fixtureName `restingWitness)),
+      claim "stale" (.witness (fixtureName `wantedGoal)) (.beside "resting" "A reason.")] }
+    expected := #[#["stale", "[resting]", "it is a step"]] },
+  { label := "claim beside a headline that another claim beside it uses"
+    registry := { base with claims := base.claims ++ [
+      claim "resting" (.witness (fixtureName `restingWitness))
+        (.beside "fixture-claim" "A reason."),
+      claim "stale" (.witness (fixtureName `wantedGoal)) (.beside "fixture-claim" "A reason.")] }
+    expected := #[#["stale", "[resting]", "it is a step"]] },
+  { label := "claim beside an unknown headline"
+    registry := { base with claims := base.claims ++
+      [claim "lost" (.witness (fixtureName `secondWitness))
+        (.beside "no-such-headline" "A reason.")] }
+    expected := #[#["lost", "unknown headline no-such-headline"]] },
+  { label := "claim beside a headline with no reason"
+    registry := { base with claims := base.claims ++
+      [claim "bare" (.witness (fixtureName `secondWitness)) (.beside "fixture-claim" " ")] }
+    expected := #[#["bare", "beside fixture-claim with no reason"]] },
+  { label := "blank headline sentence"
+    registry := { base with claims :=
+      [claim "mute" (.witness (fixtureName `firstWitness)) (.headline " ")] }
+    expected := #[#["mute", "blank headline sentence"]] },
+  { label := "headline with no theorem"
+    registry := { base with claims :=
+      [claim "empty" (.absent "No fixture witness") (.headline "A result.")] }
+    expected := #[#["empty", "a place needs a theorem"]] },
   { label := "missing decision", registry := { base with cuts := [cut "fixture-one" 999] }
     expected := #[#["999", "unknown decision row"]] },
   { label := "requirement without evidence or open part"
@@ -205,9 +241,11 @@ private def checkPositive : MetaM Unit := do
   let report ← accepted "all statuses" { base with
     claims := [claim "plain" (.witness (fixtureName `firstWitness)),
                claim "resting" (.witness (fixtureName `restingWitness)),
-               { (claim "wanted" (.witness (fixtureName `wantedGoal))) with contestedBy := ["E4-TEST-CE-003"] },
-               claim "sketched" (.witness (fixtureName `sketchedGoal)),
-               claim "part" (.witness (fixtureName `sketchedGoal.part1)),
+               { (claim "wanted" (.witness (fixtureName `wantedGoal)) .step) with
+                 contestedBy := ["E4-TEST-CE-003"] },
+               claim "sketched" (.witness (fixtureName `sketchedGoal))
+                 (.beside "plain" "A reason."),
+               claim "part" (.witness (fixtureName `sketchedGoal.part1)) .step,
                claim "refuted" (.refutedBy "E4-TEST-CE-001" (fixtureName `firstWitness)),
                claim "absent" (.absent "No fixture witness is claimed"),
                claim "assumed" (.assumed "External fixture" "Not locally proved")]
@@ -223,6 +261,12 @@ private def checkPositive : MetaM Unit := do
     expectString (← field (← named claims "id" id) "status") "_tag" status
   expectString (← field (← named claims "id" "plain") "status") "by" "theorem"
   expectString (← field (← named claims "id" "wanted") "status") "by" "goal"
+  -- what a claim serves: a step the headline whose proof uses it, a step that only a claim beside
+  -- a headline uses that claim, and a claim beside a headline that headline
+  for (id, served) in #[("plain", #[]), ("wanted", #["resting"]), ("part", #["sketched"]),
+                       ("sketched", #["plain"])] do
+    unless (← arrayField (← named claims "id" id) "serves") == served.map toJson do
+      throwError "semantics controls: {id} does not serve exactly {served}"
   -- a theorem that uses a goal is proved modulo exactly the goals its proof reaches
   let restsOn (id : String) : MetaM (Array Json) := do
     arrayField (← field (← named claims "id" id) "status") "restsOn"

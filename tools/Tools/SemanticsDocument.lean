@@ -111,15 +111,58 @@ private def evidenceCell (e : Evidence) : Line :=
   | .assumed source _ => [.text "assumed: ", .text source]
   | e => (e.declaration?.map fun d => [code d.name]).getD []
 
+/-- Claims by their ids, each a link; a dash for none. -/
+private def claimRefs (ids : List String) : Line :=
+  if ids.isEmpty then [.text "—"] else
+    List.intercalate [.text ", "] (ids.map fun id => [.ref (claimKey id) id])
+
+/-- Where a claim stands: a headline, a step with the first two claims that it serves, or beside a
+headline. A claim with no theorem of its own has no place. -/
+private def placeCell (c : ClaimEntry) : Line :=
+  match c.claim.place with
+  | .headline _ => [.text "headline"]
+  | .beside h _ => .text "beside " :: claimRefs [h]
+  | .step =>
+    if c.serves.isEmpty then [.text "—"] else
+      .text "step of " :: claimRefs (c.serves.take 2) ++
+        (if c.serves.length > 2 then [.text s!" and {c.serves.length - 2} more"] else [])
+
+/-- **The headlines**: one row for each, its sentence first. The steps are counted, since each
+step's own row names what it serves, and the claims beside a headline are named. -/
+private def headlinesPart (claims : List ClaimEntry) : Block :=
+  let serving (h : String) (beside : Bool) := claims.filter fun c =>
+    c.serves.contains h && (c.claim.place matches .beside _ _) == beside
+  let rows := claims.filterMap fun c => match c.claim.place with
+    | .headline sentence => some [[.text sentence], claimRefs [c.claim.id],
+        [.status c.evidence.tag], [.text (toString (serving c.claim.id false).length)],
+        claimRefs ((serving c.claim.id true).map (·.claim.id))]
+    | _ => none
+  .part "headlines" "Headlines" [
+    .para [.text s!"{rows.length} headlines state the main results in plain words. ",
+      .text "Each other claim whose witness is a theorem is a step or stands beside a headline."],
+    .para [.text "The report checks two things in the compiled proofs. ",
+      .text "The proof of a headline, or of a claim beside one, uses the theorem of each step. ",
+      .text "No such proof uses the theorem of a claim beside a headline. ",
+      .text "A step that only claims beside a headline use is a step of those claims."],
+    .para [.text "The author judges the rest: which claims are headlines, their sentences, ",
+      .text "the headline that a claim stands beside, and the reason. No check compares ",
+      .text "a sentence with its theorem. The claim's own part prints the exact statement."],
+    .table ["Headline", "Claim", "Status", "Steps", "Beside it"] rows]
+
 /-- A register record a claim cites, as its id, status and verbatim row. -/
 private def recordBlocks (r : RegisterRow) : List Block :=
   [.para [.text "Register record ", .code r.id, .text s!" ({r.registerStatus})"], .code "text" r.record]
 
-/-- A claim's own part: its title, what its table row leaves out (the evidence's module, an
-assumption's reason, the literature), its statement and the register records it cites. -/
+/-- A claim's own part: its title, what its table row leaves out (a headline's sentence, the reason
+of a claim beside one, the evidence's module, an assumption's reason, the literature), its
+statement and the register records it cites. -/
 private def claimPart (c : ClaimEntry) : Block :=
   let e := c.evidence
   let fields : List (String × Line) :=
+    (match c.claim.place with
+      | .headline sentence => [("Headline", [.text sentence])]
+      | .beside h why => [("Beside", claimRefs [h] ++ [.text s!". {why}"])]
+      | .step => []) ++
     (e.declaration?.map fun d => ("Module", [code d.module])).toList ++
     (match e with | .assumed _ reason => [("Reason", [.text reason])] | _ => []) ++
     c.claim.literature.map fun l =>
@@ -155,10 +198,12 @@ private def conceptPart (concept : Concept) (claims : List ClaimEntry) : Block :
   let contested := claims.any (!·.contestedBy.isEmpty)
   .part ("concept:" ++ concept.id) name <|
     [.para ((if description.isEmpty then [] else [.text (description ++ ". ")]) ++ statusCounts claims),
-     .table (["Claim", "Role", "Status", "Evidence"] ++ (if contested then ["Contested by"] else []))
+     .table (["Claim", "Role", "Place", "Status", "Evidence"] ++
+         (if contested then ["Contested by"] else []))
        (claims.map fun c =>
-         [[.ref (claimKey c.claim.id) c.claim.id], [.text (roleName c.claim.role)], [.status c.evidence.tag],
-          evidenceCell c.evidence] ++ (if contested then [codes id (c.contestedBy.map (·.id))] else []))] ++
+         [[.ref (claimKey c.claim.id) c.claim.id], [.text (roleName c.claim.role)], placeCell c,
+          [.status c.evidence.tag], evidenceCell c.evidence] ++
+            (if contested then [codes id (c.contestedBy.map (·.id))] else []))] ++
     claims.map claimPart
 
 private def applicabilityPart (cuts : List CutEntry) : Block :=
@@ -401,7 +446,7 @@ def Report.document (r : Report) : Document :=
   let byConcept : Std.HashMap String (Array ClaimEntry) :=
     r.claims.foldl (fun m c => m.insert c.claim.concept ((m.getD c.claim.concept #[]).push c)) {}
   { title := "Semantics evidence"
-    producer := [producer, "format: effect4-semantics-report v8", s!"command: {command}",
+    producer := [producer, "format: effect4-semantics-report v9", s!"command: {command}",
       s!"inputs: {", ".intercalate inputs}"]
     body :=
       [.para ([.text "Effect4 makes "] ++ statusCounts r.claims "claims about Effect's runtime"),
@@ -423,7 +468,7 @@ def Report.document (r : Report) : Document :=
            [.status "absent", .text ": no declaration states the claim yet; its row gives the reason."],
            [.status "assumed", .text ": the claim is taken from an outside source, with its reason."],
            [.status "missing", .text ": in the plan, a name that no node holds."]]],
-       openPart r.plan r.claims] ++
+       headlinesPart r.claims, openPart r.plan r.claims] ++
       r.concepts.map (fun c => conceptPart c (byConcept.getD c.id #[]).toList) ++
       [applicabilityPart r.cuts, placementPart r.placement,
        planPart r.plan r.concepts (r.claims.foldl (init := {}) fun m c =>

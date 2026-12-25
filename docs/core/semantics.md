@@ -9,6 +9,8 @@ What this document does not own, and who does:
 - **Status.** `generated/semantics.md` measures whether each property is proved, modulo, goal, refuted, absent or assumed.
   `make gen-semantics` produces it from `tools/ProofGraph/Registry.lean` and the loaded environment (`docs/GENERATED.md`, group `semantics`).
   `ProofRef.validate` and `ProofGraph.check` derive every status.
+- **Headlines.** The registry names the claims that state the main results (`Place`, `tools/ProofGraph/Registry.lean`).
+  `generated/semantics.md` lists them first, with the claims that serve each.
 - **Decisions.** `docs/core/decisions.md`; the cuts below cite its rows by number.
 - **The goal, the sorts, the arrows and the requirements.** `docs/core/system-map.md`.
 - **What is next.** `docs/STATE.md`.
