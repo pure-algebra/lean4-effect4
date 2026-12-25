@@ -3,7 +3,7 @@ inputs: docs/core/controlled-english.md, the files its anchors name
 -->
 # dictionary
 
-entries: 371 · anchors: 529 · declaration: 501 · word: 9 · file: 19 · missing: 0 · no file: 0
+entries: 372 · anchors: 531 · declaration: 503 · word: 9 · file: 19 · missing: 0 · no file: 0
 
 ## 3.1 Compilers and intermediate representations
 
@@ -286,6 +286,8 @@ entries: 371 · anchors: 529 · declaration: 501 · word: 9 · file: 19 · missi
 | `place (of a claim)` | `Place` | `tools/ProofGraph/Registry.lean` | declaration |
 |  | `placeClaims` | `tools/Tools/Semantics.lean` | declaration |
 | `headline (headline claim)` | `Place` | `tools/ProofGraph/Registry.lean` | declaration |
+| `shared term (of the headlines)` | `Term` | `tools/ProofGraph/Registry.lean` | declaration |
+|  | `termErrors` | `tools/Tools/Semantics.lean` | declaration |
 | `step (of a claim)` | `Place` | `tools/ProofGraph/Registry.lean` | declaration |
 | `beside (a headline)` | `Place` | `tools/ProofGraph/Registry.lean` | declaration |
 | `concept` | `Concept` | `tools/ProofGraph/Registry.lean` | declaration |
