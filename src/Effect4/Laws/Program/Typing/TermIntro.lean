@@ -9,7 +9,7 @@ import Effect4.Laws.Program.Bounds
 
 The term checker is `argTy` and `argsTy` (`src/Effect4/Program/Typing/Rules.lean`), and `termTy`
 is its projection outside a const-generic atom. The laws beside it are inversions: each reads a
-successful check (`termTy_record_inv`, `termTy_fold_inv`,
+successful check (`termTy_record_invIn`, `termTy_fold_invIn`,
 `src/Effect4/Laws/Program/Typed.lean`). This file gives the other direction: from the parts'
 types to the whole's type. Each rule is stated once, and it names no module.
 
@@ -381,7 +381,7 @@ theorem argTy_record_intro (const : Bool) {fields : List (String × Bool × Ty)}
   rw [formed, hvalues]
   exact Record.checkIn_of_check hcheck
 
-/-- **A fold** (the introduction form of `termTy_fold_inv`). The list has a list type. The
+/-- **A fold** (the introduction form of `termTy_fold_invIn`). The list has a list type. The
 accumulator's type is the stated one, or the initial value's. The initial value's type is below
 it in the checker's order. Under the accumulator at the fold's level and the element one above
 it, the body's type is below it too. The fold has the accumulator's type. -/

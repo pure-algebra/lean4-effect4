@@ -7,7 +7,7 @@ The bank carries the list arena's definitions (`instArenaList`, `Arena.size`, `A
 for unfolding inside the store-kernel modules. Its controls, which the bank census found missing
 (`make bank-census`, 2026-10-04): a fact about the list arena that `aesop` closes with the clause,
 and the same goal with **no clause at all**, which fails, so the bank is what closed it. The
-clause is omitted rather than negated, as in `Test/Program/AtomRulesRed.lean`.
+clause is omitted rather than negated, as in `Test/Program/CheckerRulesRed.lean`.
 -/
 
 namespace Test.Machine.StoreKernelBank

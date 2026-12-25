@@ -46,17 +46,17 @@ open Effect4 Effect4.Machine
 
 /-! ## Membership under a table, as an inductive predicate -/
 
-/-- **Membership under a declaration table**: the one judgment (`Member`) at the reading that asks
+/-- **Membership under a declaration table**: the one judgment (`MemberAt`) at the reading that asks
 nothing of a handle. -/
 abbrev MemberIn (decls : TyDecls) (allocated : List String) : Val → Ty → Prop :=
-  Member (.shape decls allocated)
+  MemberAt (.shape decls allocated)
 
 /-- A value whose shape fits a head, with every question of the step answered. -/
 theorem MemberIn.step {decls : TyDecls} {allocated : List String} {v : Val} {t : Ty}
     {ps : List (Val × Ty)} (hu : decls.unfold? t = none)
     (ho : Val.obligations v t allocated = some ps)
     (h : ∀ p ∈ ps, MemberIn decls allocated p.1 p.2) : MemberIn decls allocated v t :=
-  Member.step hu ho h Reading.shape_asks
+  MemberAt.step hu ho h Reading.shape_asks
 
 /-! ## The heads: a union's members -/
 

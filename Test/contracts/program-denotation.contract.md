@@ -421,8 +421,8 @@ and target type/runtime controls. This amendment supplies no whole-host theorem.
 This amendment changes items 2 and 37. Every other item keeps its statement.
 
 - **Item 2.** `Program.Fits` is no longer an inductive of its own. It is the shared list relation
-  `ListRel` at `Val.hasTy`. `Fits.length` and `Fits.append` keep their statements. `Fits.get?` is
-  `ListRel.get?` (`src/Effect4/Laws/Program/MemberAtoms.lean`).
+  `ListRel` at `Val.hasTy`. `Fits.get?`, `Fits.length` and `Fits.append` keep their names and their
+  statements (`src/Effect4/Laws/Program/Typed.lean`). Each is now a corollary of a law of `ListRel`.
 - **Item 37.** `Fits` is therefore not byte-unchanged. `Fits` and `FitsIn []` are one relation by
   definition, and `Fits_iff_FitsIn_nil` keeps its statement.
 - **Items 5, 6 and 7** keep their statements. Each is now a corollary of one theorem of a term or an
@@ -430,4 +430,4 @@ This amendment changes items 2 and 37. Every other item keeps its statement.
   proof.
 
 The reason is one proof for each law. The shape check, the declared names and the typed world read one
-judgment, `Member` (`src/Effect4/Laws/Program/Member.lean`).
+judgment, `MemberAt` (`src/Effect4/Laws/Program/Member.lean`).

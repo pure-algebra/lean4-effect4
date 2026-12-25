@@ -127,7 +127,7 @@ theorem ReachesAvoid.of_members {decls : TyDecls} {seen : List String} {t u x : 
 /-- A chain's end membership is membership at its start, under a table within the reading's. -/
 theorem member_of_reaches {r : Reading} {decls : TyDecls} (hw : decls.Within r.types)
     {seen : List String} {t x : Ty} {v : Val} (h : ReachesAvoid decls seen t x)
-    (hv : Member r v x) : Member r v t := by
+    (hv : MemberAt r v x) : MemberAt r v t := by
   induction h with
   | here hm _ => exact (member_members _).mp ⟨_, hm, hv⟩
   | step hm hu _ _ ih => exact (member_members _).mp ⟨_, hm, .unfold (hw.unfold? hu) (ih hv)⟩
@@ -136,7 +136,7 @@ theorem member_of_reaches {r : Reading} {decls : TyDecls} (hw : decls.Within r.t
 the reading's, by induction on membership. -/
 theorem member_reaches {r : Reading} {decls : TyDecls} (hw : decls.Within r.types) {t : Ty}
     {v : Val}
-    (h : Member r v t) : ∃ x, ReachesAvoid decls [] t x ∧ Member r v x := by
+    (h : MemberAt r v t) : ∃ x, ReachesAvoid decls [] t x ∧ MemberAt r v x := by
   induction h with
   | left _ ih =>
     exact ih.imp fun _ h => ⟨h.1.of_members (List.subset_append_left _ _), h.2⟩
@@ -165,20 +165,21 @@ theorem member_reaches {r : Reading} {decls : TyDecls} (hw : decls.Within r.type
 @[semantics "store-typing" (requirement := R3)]
 theorem member_iff_membersIn {r : Reading} (law : r.Lawful) {decls : TyDecls}
     (hw : decls.Within r.types) (t : Ty) (v : Val) :
-    Member r v t ↔ ∃ x ∈ Ty.membersIn decls t, Member r v x := by
+    MemberAt r v t ↔ ∃ x ∈ Ty.membersIn decls t, MemberAt r v x := by
   rw [Ty.membersIn_eq, ← member_normalize law t v]
   exact ⟨fun h => (member_reaches hw h).imp fun _ h => ⟨reaches_iff.mpr h.1, h.2⟩,
     fun ⟨_, hx, hv⟩ => member_of_reaches hw (reaches_iff.mp hx) hv⟩
 
 /-- **A lifted rule under a table within the reading's carries a property of its members.** -/
+@[semantics "store-typing" (requirement := R3)]
 theorem member_liftIn_transfer {α : Type} [UnionRule.Answer α] {r : Reading} (law : r.Lawful)
     {decls : TyDecls} (hw : decls.Within r.types) {P : Val → α → Prop}
     (left : ∀ {v : Val} (a b : α), P v a → P v (UnionRule.Answer.join a b))
     (right : ∀ {v : Val} (a b : α), P v b → P v (UnionRule.Answer.join a b))
     {rule : Ty → Option α} {t : Ty}
     (member : ∀ {m : Ty} {a : α} {v : Val}, m ∈ Ty.membersIn decls t → rule m = some a →
-      Member r v m → P v a)
-    {a : α} {v : Val} (typed : UnionRule.liftIn decls rule t = some a) (fit : Member r v t) :
+      MemberAt r v m → P v a)
+    {a : α} {v : Val} (typed : UnionRule.liftIn decls rule t = some a) (fit : MemberAt r v t) :
     P v a := by
   rw [UnionRule.liftIn_eq] at typed
   obtain ⟨answers, hanswers, rfl⟩ := Option.map_eq_some_iff.mp typed
@@ -188,10 +189,11 @@ theorem member_liftIn_transfer {α : Type} [UnionRule.Answer α] {r : Reading} (
     (member hm hrule hfit)
 
 /-- **The fold of a written field is sound for membership.** -/
+@[semantics "store-typing" (requirement := R3)]
 theorem member_fieldAdmitsIn {r : Reading} (law : r.Lawful) {decls : TyDecls}
     (hw : decls.Within r.types) {v : Val} {actual declared : Ty}
-    (h : Record.fieldAdmitsIn decls actual declared = true) (fit : Member r v actual) :
-    Member r v declared := by
+    (h : Record.fieldAdmitsIn decls actual declared = true) (fit : MemberAt r v actual) :
+    MemberAt r v declared := by
   cases decls with
   | nil => exact fit.subN law h
   | cons d ds =>
@@ -205,8 +207,8 @@ theorem member_fieldAdmitsIn {r : Reading} (law : r.Lawful) {decls : TyDecls}
 
 /-- **The list rule under a table within the reading's bounds a member.** -/
 theorem member_listOfIn {r : Reading} (law : r.Lawful) {decls : TyDecls} (hw : decls.Within r.types)
-    {t item : Ty} {v : Val} (typed : Checker.listOfIn decls t = some item) (fit : Member r v t) :
-    Member r v (.list item) := by
+    {t item : Ty} {v : Val} (typed : Checker.listOfIn decls t = some item) (fit : MemberAt r v t) :
+    MemberAt r v (.list item) := by
   cases decls with
   | nil => exact fit.subN law (listOf_upper typed)
   | cons d ds =>
@@ -219,7 +221,7 @@ theorem member_listOfIn {r : Reading} (law : r.Lawful) {decls : TyDecls} (hw : d
       exact fit
     | none =>
       rw [hl] at typed
-      exact member_liftIn_transfer law hw (P := fun v a => Member r v (.list a))
+      exact member_liftIn_transfer law hw (P := fun v a => MemberAt r v (.list a))
         (fun a b h => h.subN law ((Ty.subN_list_iff a _).mpr (Ty.subN_join_left a b)))
         (fun a b h => h.subN law ((Ty.subN_list_iff b _).mpr (Ty.subN_join_right a b)))
         (fun _ hrule hfit => by
@@ -229,9 +231,9 @@ theorem member_listOfIn {r : Reading} (law : r.Lawful) {decls : TyDecls} (hw : d
 /-- **The option rule under a table within the reading's bounds a member.** -/
 theorem member_optionTyIn {r : Reading} (law : r.Lawful) {decls : TyDecls}
     (hw : decls.Within r.types)
-    {t a : Ty} {v : Val} (typed : optionTyIn decls t = some a) (fit : Member r v t) :
-    Member r v (.option a) :=
-  member_liftIn_transfer law hw (P := fun v a => Member r v (.option a))
+    {t a : Ty} {v : Val} (typed : optionTyIn decls t = some a) (fit : MemberAt r v t) :
+    MemberAt r v (.option a) :=
+  member_liftIn_transfer law hw (P := fun v a => MemberAt r v (.option a))
     (fun a b h => h.subN law ((Ty.subN_option_iff a _).mpr (Ty.subN_join_left a b)))
     (fun a b h => h.subN law ((Ty.subN_option_iff b _).mpr (Ty.subN_join_right a b)))
     (fun _ hrule hfit => by

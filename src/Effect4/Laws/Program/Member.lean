@@ -6,16 +6,23 @@ import Effect4.Laws.Auto.Semantics
 /-!
 # Membership of a value in a type: one judgment
 
-`Member r v t` says that the value `v` is a member of the type `t`, as the reading `r` sees it. The
-shape is the checker's own step (`Val.obligations`, `src/Effect4/Program/TyDecls.lean`). A reading
-holds the declaration table, the machine's allocation table, and one condition that is asked at the
-seven capability heads alone. The two proof judgments are readings of it: `MemberIn` asks nothing
-there, and `Typed.Fits` asks what the world declares.
+`MemberAt r v t` says that the value `v` is a member of the type `t`, as the membership reading `r`
+sees it. The shape is the checker's own step (`Val.obligations`,
+`src/Effect4/Program/TyDecls.lean`). A membership reading (`Reading`) holds the declaration table,
+the machine's allocation table, and one capability condition. The condition is asked at the seven
+capability heads alone. Both words are in the dictionary (`docs/core/controlled-english.md`).
 
-So a law of membership has one proof. `Member.map` is every change of what is read: a later world, a
-longer allocation table, a larger table of names. `Member.congrOver` is every change of a type under
-its head: subtyping, normalization, a template's bindings. `Reading.Lawful` is what a condition owes
-for the order, the atoms and the terms.
+The two proof judgments are readings of it. `MemberIn` asks nothing there. `Typed.Fits` asks for
+declared handles and services, for live handles, and for an exit without a machine defect
+(`Typed.Capability`).
+
+`Effect4.Program.Member` is another name. It is the namespace of the rules on one union member
+(`Member.list`, `Member.fiber`, `src/Effect4/Program/Typing/Rules.lean`).
+
+So a law of membership has one proof. `MemberAt.map` is every change of what is read: a later world,
+a longer allocation table, a larger table of names. `MemberAt.congrOver` is every change of a type
+under its head: subtyping, normalization, a template's bindings. `Reading.Lawful` is what a
+condition owes for the order, the atoms and the terms.
 
 Placement (`AGENTS.md`, five points), shared by the declarations below:
 
@@ -61,9 +68,10 @@ theorem Val.obligations_mono {v : Val} {t : Ty} {a b : List String} (ext : Exten
 
 /-! ## The judgment -/
 
-/-- **What a membership judgment reads besides the value and the type**: the application's
-declaration table, the machine's allocation table, and a condition at the capability heads, the
-types whose members are handles or hold them unseen. -/
+/-- **A membership reading**: what the membership judgment reads besides the value and the type. It
+holds the application's declaration table, the machine's allocation table, and the capability
+condition. The condition is asked at the seven capability heads. Six are the types whose members are
+handles, or can hold handles unseen. The seventh is the exit type, whose failure carries a cause. -/
 structure Reading where
   types : TyDecls
   allocated : List String
@@ -82,18 +90,18 @@ def Reading.asks (r : Reading) (v : Val) : Ty → Prop
 
 /-- **Membership**: the least relation closed under four rules. The shape is the checker's own step
 (`Val.obligations`), and the reading's condition is asked at the head. -/
-inductive Member (r : Reading) : Val → Ty → Prop
+inductive MemberAt (r : Reading) : Val → Ty → Prop
   /-- A member of a union's left side is a member of the union. -/
-  | left {v : Val} {a b : Ty} : Member r v a → Member r v (.union a b)
+  | left {v : Val} {a b : Ty} : MemberAt r v a → MemberAt r v (.union a b)
   /-- A member of a union's right side is a member of the union. -/
-  | right {v : Val} {a b : Ty} : Member r v b → Member r v (.union a b)
+  | right {v : Val} {a b : Ty} : MemberAt r v b → MemberAt r v (.union a b)
   /-- A member of a declared name's body is a member of every reference to the name. -/
   | unfold {v : Val} {t : Ty} {name : String} {body : Ty} :
-      r.types.unfold? t = some (name, body) → Member r v body → Member r v t
+      r.types.unfold? t = some (name, body) → MemberAt r v body → MemberAt r v t
   /-- A value whose shape fits a head, with every question of the step answered. -/
   | step {v : Val} {t : Ty} {ps : List (Val × Ty)} :
       r.types.unfold? t = none → Val.obligations v t r.allocated = some ps →
-      (∀ p ∈ ps, Member r p.1 p.2) → r.asks v t → Member r v t
+      (∀ p ∈ ps, MemberAt r p.1 p.2) → r.asks v t → MemberAt r v t
 
 theorem Reading.asks_mono {r s : Reading}
     (capability : ∀ v t, r.capability v t → s.capability v t) {v : Val} {t : Ty} (h : r.asks v t) :
@@ -141,9 +149,9 @@ theorem TyDecls.Within.unfold? {decls outer : TyDecls}
   simp only [TyDecls.unfold?, Ty.refName?, Option.bind_some, hw _ _ hb, Option.map_some]
 
 /-- **Membership is monotone in what it reads**: a longer allocation table, a weaker condition. -/
-theorem Member.map {r s : Reading} {v : Val} {t : Ty} (h : Member r v t)
+theorem MemberAt.map {r s : Reading} {v : Val} {t : Ty} (h : MemberAt r v t)
     (types : r.types.Within s.types) (ext : Extends r.allocated s.allocated)
-    (capability : ∀ v t, r.capability v t → s.capability v t) : Member s v t := by
+    (capability : ∀ v t, r.capability v t → s.capability v t) : MemberAt s v t := by
   induction h with
   | left _ ih => exact .left ih
   | right _ ih => exact .right ih
@@ -158,14 +166,14 @@ theorem Member.map {r s : Reading} {v : Val} {t : Ty} (h : Member r v t)
 
 /-! ## Reading the rules backwards -/
 
-theorem member_never {r : Reading} {v : Val} : ¬ Member r v .never := by
+theorem member_never {r : Reading} {v : Val} : ¬ MemberAt r v .never := by
   intro h
   cases h with
   | unfold hu _ => cases hu
   | step _ ho _ _ => cases ho
 
 theorem member_union {r : Reading} {v : Val} {a b : Ty} :
-    Member r v (.union a b) ↔ Member r v a ∨ Member r v b := by
+    MemberAt r v (.union a b) ↔ MemberAt r v a ∨ MemberAt r v b := by
   refine ⟨fun h => ?_, fun h => h.elim .left .right⟩
   cases h with
   | left h => exact .inl h
@@ -175,7 +183,7 @@ theorem member_union {r : Reading} {v : Val} {a b : Ty} :
 
 /-- **The iso-recursive unfolding**: a declared reference has its body's members. -/
 theorem member_unfold {r : Reading} {v : Val} {t : Ty} {name : String} {body : Ty}
-    (hu : r.types.unfold? t = some (name, body)) : Member r v t ↔ Member r v body := by
+    (hu : r.types.unfold? t = some (name, body)) : MemberAt r v t ↔ MemberAt r v body := by
   refine ⟨fun h => ?_, .unfold hu⟩
   cases h with
   | left _ => cases hu
@@ -191,8 +199,8 @@ theorem member_unfold {r : Reading} {v : Val} {t : Ty} {name : String} {body : T
 /-- A head that is no reference and no union has exactly its step's members. -/
 theorem member_step {r : Reading} {v : Val} {t : Ty} (hr : t.refName? = none)
     (hm : t.isMember = true) :
-    Member r v t ↔ (∃ ps, Val.obligations v t r.allocated = some ps ∧
-      ∀ p ∈ ps, Member r p.1 p.2) ∧ r.asks v t := by
+    MemberAt r v t ↔ (∃ ps, Val.obligations v t r.allocated = some ps ∧
+      ∀ p ∈ ps, MemberAt r p.1 p.2) ∧ r.asks v t := by
   have hu : r.types.unfold? t = none := by
     unfold TyDecls.unfold?
     rw [hr]
@@ -208,8 +216,8 @@ theorem member_step {r : Reading} {v : Val} {t : Ty} (hr : t.refName? = none)
 
 
 /-- A reference reads its name alone. -/
-theorem Member.app_args {r : Reading} {v : Val} {name : String} {xs ys : List Ty}
-    (h : Member r v (.app name xs)) : Member r v (.app name ys) := by
+theorem MemberAt.app_args {r : Reading} {v : Val} {name : String} {xs ys : List Ty}
+    (h : MemberAt r v (.app name xs)) : MemberAt r v (.app name ys) := by
   cases h with
   | unfold hu hb => exact .unfold hu hb
   | step _ ho _ _ => cases ho
@@ -219,7 +227,7 @@ theorem Member.app_args {r : Reading} {v : Val} {name : String} {xs ys : List Ty
 One lemma for each list that a step reads: when two lists of types agree in shape and each type of
 the first is related to its partner, the second list asks its questions of the same values, each at
 a type related to the first list's. `Ty.Lift` states the agreement at a head, and
-`Member.congr` is the one congruence of membership: the order, normalization and a template's
+`MemberAt.congr` is the one congruence of membership: the order, normalization and a template's
 bindings read it at each head. -/
 
 section Parametric
@@ -436,9 +444,9 @@ theorem Reading.asks_lift {R : Ty → Ty → Prop} {r : Reading} {t u : Ty} (h :
 /-- **The congruence of membership**, across two readings and two types of one head: where each
 child of the first type has its members among its partner's, the first type's members are the
 second's. -/
-theorem Member.congrOver {r s : Reading} {t u : Ty} {v : Val} (hv : Member r v t)
-    (h : Ty.Lift (fun a b => ∀ v, Member r v a → Member s v b) t u)
-    (asks : r.asks v t → s.asks v u) : Member s v u := by
+theorem MemberAt.congrOver {r s : Reading} {t u : Ty} {v : Val} (hv : MemberAt r v t)
+    (h : Ty.Lift (fun a b => ∀ v, MemberAt r v a → MemberAt s v b) t u)
+    (asks : r.asks v t → s.asks v u) : MemberAt s v u := by
   have ht : t.refName? = none ∧ t.isMember = true ∧ u.refName? = none ∧ u.isMember = true := by
     cases h <;> exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨⟨ps, ho, ih⟩, hn⟩ := (member_step ht.1 ht.2.1).mp hv
@@ -449,10 +457,10 @@ theorem Member.congrOver {r s : Reading} {t u : Ty} {v : Val} (hv : Member r v t
   exact hR _ (ih p hp)
 
 /-- The congruence at one reading: only an exit asks there, and its condition reads no column. -/
-theorem Member.congr {r : Reading} {t u : Ty}
+theorem MemberAt.congr {r : Reading} {t u : Ty}
     (exit : ∀ {v a e a' e'}, r.capability v (.exitOf a e) → r.capability v (.exitOf a' e'))
-    (h : Ty.Lift (fun a b => ∀ v, Member r v a → Member r v b) t u) {v : Val}
-    (hv : Member r v t) : Member r v u :=
+    (h : Ty.Lift (fun a b => ∀ v, MemberAt r v a → MemberAt r v b) t u) {v : Val}
+    (hv : MemberAt r v t) : MemberAt r v u :=
   hv.congrOver h (Reading.asks_lift h exit)
 
 /-! ## Leaves -/
@@ -471,7 +479,7 @@ def Ty.capabilityLeaf : Ty → Bool
 private theorem leaf_step {r : Reading} {v : Val} {t : Ty} (hr : t.refName? = none)
     (hm : t.isMember = true) (ho : Val.obligations v t r.allocated =
       if Val.hasTy v t r.allocated then some [] else none) :
-    Member r v t ↔ Val.hasTy v t r.allocated = true ∧ r.asks v t := by
+    MemberAt r v t ↔ Val.hasTy v t r.allocated = true ∧ r.asks v t := by
   rw [member_step hr hm, ho]
   refine and_congr_left fun _ => ⟨fun ⟨ps, h, _⟩ => ?_, fun h => ?_⟩
   · cases hv : Val.hasTy v t r.allocated with
@@ -481,7 +489,7 @@ private theorem leaf_step {r : Reading} {v : Val} {t : Ty} (hr : t.refName? = no
 
 /-- **At a plain leaf membership is the shape check**, at every reading. -/
 theorem member_leaf {r : Reading} {v : Val} {t : Ty} (h : t.plainLeaf = true) :
-    Member r v t ↔ Val.hasTy v t r.allocated = true := by
+    MemberAt r v t ↔ Val.hasTy v t r.allocated = true := by
   cases t
   case unit | nat | int | string | bool | lit | null | undefined | number | bytes =>
     exact (leaf_step rfl rfl rfl).trans (and_iff_left trivial)
@@ -489,10 +497,10 @@ theorem member_leaf {r : Reading} {v : Val} {t : Ty} (h : t.plainLeaf = true) :
 
 /-! The four scalar leaves, by their images. -/
 
-theorem Member.leaf {r : Reading} {v : Val} {t : Ty} (plain : t.plainLeaf = true)
-    (h : Val.hasTy v t r.allocated = true) : Member r v t := (member_leaf plain).mpr h
+theorem MemberAt.leaf {r : Reading} {v : Val} {t : Ty} (plain : t.plainLeaf = true)
+    (h : Val.hasTy v t r.allocated = true) : MemberAt r v t := (member_leaf plain).mpr h
 
-theorem member_unit {r : Reading} {v : Val} : Member r v .unit ↔ v = .unit := by
+theorem member_unit {r : Reading} {v : Val} : MemberAt r v .unit ↔ v = .unit := by
   rw [member_leaf rfl]
   simp only [Val.hasTy]
   split
@@ -500,7 +508,7 @@ theorem member_unit {r : Reading} {v : Val} : Member r v .unit ↔ v = .unit := 
   · rename_i h
     exact iff_of_false Bool.false_ne_true h
 
-theorem member_nat {r : Reading} {v : Val} : Member r v .nat ↔ ∃ n, v = .nat n := by
+theorem member_nat {r : Reading} {v : Val} : MemberAt r v .nat ↔ ∃ n, v = .nat n := by
   rw [member_leaf rfl]
   simp only [Val.hasTy]
   split
@@ -508,7 +516,7 @@ theorem member_nat {r : Reading} {v : Val} : Member r v .nat ↔ ∃ n, v = .nat
   · rename_i h
     exact iff_of_false Bool.false_ne_true fun ⟨n, hn⟩ => h n hn
 
-theorem member_bool {r : Reading} {v : Val} : Member r v .bool ↔ ∃ b, v = .bool b := by
+theorem member_bool {r : Reading} {v : Val} : MemberAt r v .bool ↔ ∃ b, v = .bool b := by
   rw [member_leaf rfl]
   simp only [Val.hasTy]
   split
@@ -516,7 +524,7 @@ theorem member_bool {r : Reading} {v : Val} : Member r v .bool ↔ ∃ b, v = .b
   · rename_i h
     exact iff_of_false Bool.false_ne_true fun ⟨n, hn⟩ => h n hn
 
-theorem member_string {r : Reading} {v : Val} : Member r v .string ↔ ∃ s, v = .str s := by
+theorem member_string {r : Reading} {v : Val} : MemberAt r v .string ↔ ∃ s, v = .str s := by
   rw [member_leaf rfl]
   simp only [Val.hasTy]
   split
@@ -526,17 +534,19 @@ theorem member_string {r : Reading} {v : Val} : Member r v .string ↔ ∃ s, v 
 
 /-- **At a capability leaf membership is the shape check and the reading's condition.** -/
 theorem member_capability {r : Reading} {v : Val} {t : Ty} (h : t.capabilityLeaf = true) :
-    Member r v t ↔ Val.hasTy v t r.allocated = true ∧ r.capability v t := by
+    MemberAt r v t ↔ Val.hasTy v t r.allocated = true ∧ r.capability v t := by
   cases t
   case handle | fiberOf | refOf | deferredOf | contextOf | unknown => exact leaf_step rfl rfl rfl
   all_goals cases h
 
 /-! ## Laws at a lawful reading -/
 
-/-- **What the order asks of a reading's condition**: a member is a member of the top, and the
-condition at a handle moves along the checker's order, both ways at an invariant column. -/
+/-- **What the order asks of a reading's condition.** Every member meets the condition at `unknown`.
+The condition at one exit type gives the condition at every exit type. At a fiber, a cell, a
+deferred and a context the condition moves along the checker's order. An invariant column asks for
+the order both ways. -/
 structure Reading.Lawful (r : Reading) : Prop where
-  unknown : ∀ {v t}, Member r v t → r.capability v .unknown
+  unknown : ∀ {v t}, MemberAt r v t → r.capability v .unknown
   exitOf : ∀ {v a e a' e'}, r.capability v (.exitOf a e) → r.capability v (.exitOf a' e')
   fiberOf : ∀ {v a e a' e'}, Ty.subN a a' = true → Ty.subN e e' = true →
     r.capability v (.fiberOf a e) → r.capability v (.fiberOf a' e')
@@ -559,7 +569,7 @@ theorem Ty.plainLeaf_of_leafHead {t : Ty} {x : Ty.LeafHead} (h : Ty.leafHead t =
 arms: a leaf by the shape check (`hasTy_sub`), a head with questions by the congruence, a handle by
 the reading's law. -/
 theorem member_sub {r : Reading} (law : r.Lawful) {a b : Ty} (hsub : Ty.sub a b = true) :
-    ∀ v, Member r v a → Member r v b := by
+    ∀ v, MemberAt r v a → MemberAt r v b := by
   fun_induction Ty.sub a b
   case case1 => exact fun _ h => h
   case case2 hl =>
@@ -624,8 +634,8 @@ theorem member_sub {r : Reading} (law : r.Lawful) {a b : Ty} (hsub : Ty.sub a b 
           (law.contextOf (of_decide_eq_true hsub)))
   case case21 => exact Bool.noConfusion hsub
 
-theorem Member.sub {r : Reading} {a b : Ty} {v : Val} (hv : Member r v a) (law : r.Lawful)
-    (h : Ty.sub a b = true) : Member r v b := member_sub law h v hv
+theorem MemberAt.sub {r : Reading} {a b : Ty} {v : Val} (hv : MemberAt r v a) (law : r.Lawful)
+    (h : Ty.sub a b = true) : MemberAt r v b := member_sub law h v hv
 
 /-- **The shape reading**: a declaration table, an allocation table, and nothing asked of a
 handle. It is what a host value, a codec value and the runtime check are read at. -/
@@ -643,17 +653,17 @@ theorem Reading.shape_lawful {types : TyDecls} {allocated : List String} :
 /-! ## Reading a union by its members, and a product by its factors -/
 
 theorem member_ofMembers {r : Reading} {v : Val} :
-    ∀ xs : List Ty, Member r v (Ty.ofMembers xs) ↔ ∃ t ∈ xs, Member r v t
+    ∀ xs : List Ty, MemberAt r v (Ty.ofMembers xs) ↔ ∃ t ∈ xs, MemberAt r v t
   | [] => ⟨fun h => absurd h member_never, fun ⟨_, hx, _⟩ => nomatch hx⟩
   | [x] => ⟨fun h => ⟨x, List.mem_cons_self, h⟩, fun ⟨_, hx, h⟩ => List.mem_singleton.mp hx ▸ h⟩
   | x :: y :: ys => by
-    show Member r v (.union x (Ty.ofMembers (y :: ys))) ↔ _
+    show MemberAt r v (.union x (Ty.ofMembers (y :: ys))) ↔ _
     rw [member_union, member_ofMembers (y :: ys)]
     simp only [List.mem_cons, or_and_right, exists_or, exists_eq_left]
 
 /-- Membership in a type is membership in one of its union members. -/
 theorem member_members {r : Reading} {v : Val} (t : Ty) :
-    (∃ x ∈ t.members, Member r v x) ↔ Member r v t := by
+    (∃ x ∈ t.members, MemberAt r v x) ↔ MemberAt r v t := by
   induction t with
   | never => exact ⟨fun ⟨_, hx, _⟩ => (nomatch hx), fun h => absurd h member_never⟩
   | union a b iha ihb =>
@@ -661,14 +671,14 @@ theorem member_members {r : Reading} {v : Val} (t : Ty) :
   | _ => simp only [Ty.members, List.mem_singleton, exists_eq_left]
 
 theorem member_factors {r : Reading} {v : Val} (t : Ty) :
-    (∃ x ∈ t.factors, Member r v x) ↔ Member r v t := by
+    (∃ x ∈ t.factors, MemberAt r v x) ↔ MemberAt r v t := by
   cases t with
   | never => simp only [Ty.factors, List.mem_singleton, exists_eq_left]
   | _ => exact member_members _
 
 /-- The antichain keeps a member above every dropped one, so it keeps membership. -/
 theorem member_normalizeRow {r : Reading} (law : r.Lawful) {v : Val} (xs : List Ty) :
-    (∃ t ∈ (Ty.normalizeRow xs).elems, Member r v t) ↔ ∃ t ∈ xs, Member r v t := by
+    (∃ t ∈ (Ty.normalizeRow xs).elems, MemberAt r v t) ↔ ∃ t ∈ xs, MemberAt r v t := by
   constructor
   · rintro ⟨t, ht, hv⟩
     exact ⟨t, ((Ty.mem_normalizeRow t xs).mp ht).1, hv⟩
@@ -678,7 +688,7 @@ theorem member_normalizeRow {r : Reading} (law : r.Lawful) {v : Val} (xs : List 
     exact ⟨u, hu, member_sub law htu v hv⟩
 
 theorem member_prod {r : Reading} {v : Val} {a b : Ty} :
-    Member r v (.prod a b) ↔ ∃ x y, v = .list [x, y] ∧ Member r x a ∧ Member r y b := by
+    MemberAt r v (.prod a b) ↔ ∃ x y, v = .list [x, y] ∧ MemberAt r x a ∧ MemberAt r y b := by
   rw [member_step rfl rfl]
   simp only [Reading.asks, and_true, Val.obligations]
   constructor
@@ -694,7 +704,7 @@ theorem member_prod {r : Reading} {v : Val} {a b : Ty} :
 
 /-- Distributing a product over its factors keeps membership exactly. -/
 theorem member_productMembers {r : Reading} {v : Val} (a b : Ty) :
-    (∃ x ∈ Ty.productMembers a b, Member r v x) ↔ Member r v (.prod a b) := by
+    (∃ x ∈ Ty.productMembers a b, MemberAt r v x) ↔ MemberAt r v (.prod a b) := by
   rw [member_prod]
   constructor
   · rintro ⟨z, hz, hv⟩
@@ -710,7 +720,7 @@ theorem member_productMembers {r : Reading} {v : Val} (a b : Ty) :
 
 /-- A pair tuple and a product ask the same questions. -/
 theorem member_tuple_pair {r : Reading} {v : Val} {a b : Ty} :
-    Member r v (.tuple [a, b]) ↔ Member r v (.prod a b) := by
+    MemberAt r v (.tuple [a, b]) ↔ MemberAt r v (.prod a b) := by
   rw [member_step rfl rfl, member_step rfl rfl]
   have ho : Val.obligations v (.tuple [a, b]) r.allocated =
       Val.obligations v (.prod a b) r.allocated := by
@@ -750,24 +760,24 @@ theorem Ty.Lift.tuple_map {ts : List Ty} {f g : Ty → Ty} (h : ∀ t ∈ ts, R 
 end Mapped
 
 theorem member_normalize_prod {r : Reading} (law : r.Lawful) {a b : Ty} {v : Val}
-    (iha : ∀ v, Member r v a.normalize ↔ Member r v a)
-    (ihb : ∀ v, Member r v b.normalize ↔ Member r v b) :
-    Member r v (Ty.normalize (.prod a b)) ↔ Member r v (.prod a b) := by
-  show Member r v (Ty.ofMembers (Ty.normalizeRow
+    (iha : ∀ v, MemberAt r v a.normalize ↔ MemberAt r v a)
+    (ihb : ∀ v, MemberAt r v b.normalize ↔ MemberAt r v b) :
+    MemberAt r v (Ty.normalize (.prod a b)) ↔ MemberAt r v (.prod a b) := by
+  show MemberAt r v (Ty.ofMembers (Ty.normalizeRow
     (Ty.productMembers a.normalize b.normalize)).elems) ↔ _
   rw [member_ofMembers, member_normalizeRow law, member_productMembers, member_prod, member_prod]
   simp only [iha, ihb]
 
 /-- **Membership is invariant under normalization**, at every lawful reading. -/
 theorem member_normalize {r : Reading} (law : r.Lawful) (t : Ty) :
-    ∀ v, Member r v t.normalize ↔ Member r v t := by
-  have both : ∀ {t u : Ty}, Ty.Lift (fun a b => ∀ v, Member r v a → Member r v b) t u →
-      Ty.Lift (fun a b => ∀ v, Member r v a → Member r v b) u t →
-      ∀ v, Member r v t ↔ Member r v u :=
+    ∀ v, MemberAt r v t.normalize ↔ MemberAt r v t := by
+  have both : ∀ {t u : Ty}, Ty.Lift (fun a b => ∀ v, MemberAt r v a → MemberAt r v b) t u →
+      Ty.Lift (fun a b => ∀ v, MemberAt r v a → MemberAt r v b) u t →
+      ∀ v, MemberAt r v t ↔ MemberAt r v u :=
     fun h h' _ => ⟨.congr law.exitOf h, .congr law.exitOf h'⟩
   have handle : ∀ {t u : Ty} {v : Val}, t.capabilityLeaf = true → u.capabilityLeaf = true →
       Val.hasTy v t r.allocated = Val.hasTy v u r.allocated →
-      (r.capability v t ↔ r.capability v u) → (Member r v t ↔ Member r v u) := by
+      (r.capability v t ↔ r.capability v u) → (MemberAt r v t ↔ MemberAt r v u) := by
     intro t u v ht hu hs hc
     rw [member_capability ht, member_capability hu, hs, hc]
   have down : ∀ t : Ty, Ty.subN t.normalize t = true := fun t => by
@@ -801,7 +811,7 @@ theorem member_normalize {r : Reading} (law : r.Lawful) (t : Ty) :
       law.deferredOf (up a) (down a) (up e) (down e)⟩
   | union a b iha ihb =>
     intro v
-    show Member r v (Ty.ofMembers (Ty.normalizeRow
+    show MemberAt r v (Ty.ofMembers (Ty.normalizeRow
       (a.normalize.members ++ b.normalize.members)).elems) ↔ _
     rw [member_ofMembers, member_normalizeRow law, member_union, ← iha, ← ihb,
       ← member_members a.normalize, ← member_members b.normalize]
@@ -835,8 +845,8 @@ theorem member_normalize {r : Reading} (law : r.Lawful) (t : Ty) :
     exact fun v => ⟨.app_args, .app_args⟩
 
 /-- **Membership is closed under the checker's order.** -/
-theorem Member.subN {r : Reading} {a b : Ty} {v : Val} (hv : Member r v a) (law : r.Lawful)
-    (h : Ty.subN a b = true) : Member r v b :=
+theorem MemberAt.subN {r : Reading} {a b : Ty} {v : Val} (hv : MemberAt r v a) (law : r.Lawful)
+    (h : Ty.subN a b = true) : MemberAt r v b :=
   (member_normalize law b v).mp (((member_normalize law a v).mpr hv).sub law h)
 
 /-! ## The heads with questions, one reading each
@@ -971,7 +981,7 @@ theorem causeFits_iff (e : Ty) (rs : List (Reason Err Defect FiberId Ann)) :
 end Reads
 
 theorem member_option {r : Reading} {v : Val} {a : Ty} :
-    Member r v (.option a) ↔ v = .none ∨ ∃ x, v = .some x ∧ Member r x a := by
+    MemberAt r v (.option a) ↔ v = .none ∨ ∃ x, v = .some x ∧ MemberAt r x a := by
   rw [member_step rfl rfl]
   simp only [Reading.asks, and_true, Val.obligations]
   constructor
@@ -986,7 +996,7 @@ theorem member_option {r : Reading} {v : Val} {a : Ty} :
 /-- A list's members read one decoded element view: a list value's items, or a snapshot's fiber
 handles. -/
 theorem member_list {r : Reading} {v : Val} {a : Ty} :
-    Member r v (.list a) ↔ ∃ xs, Val.asList? v = some xs ∧ ∀ x ∈ xs, Member r x a := by
+    MemberAt r v (.list a) ↔ ∃ xs, Val.asList? v = some xs ∧ ∀ x ∈ xs, MemberAt r x a := by
   have ho : Val.obligations v (.list a) r.allocated =
       (Val.asList? v).map fun xs => xs.map fun x => (x, a) := by
     simp only [Val.obligations, Val.asList?]
@@ -1015,8 +1025,8 @@ theorem member_list {r : Reading} {v : Val} {a : Ty} :
     exact h x hx
 
 theorem member_except {r : Reading} {v : Val} {e a : Ty} :
-    Member r v (.except e a) ↔
-      (∃ x, v = .ctor 0 [x] ∧ Member r x e) ∨ ∃ x, v = .ctor 1 [x] ∧ Member r x a := by
+    MemberAt r v (.except e a) ↔
+      (∃ x, v = .ctor 0 [x] ∧ MemberAt r x e) ∨ ∃ x, v = .ctor 1 [x] ∧ MemberAt r x a := by
   rw [member_step rfl rfl]
   simp only [Reading.asks, and_true, Val.obligations]
   constructor
@@ -1028,8 +1038,8 @@ theorem member_except {r : Reading} {v : Val} {e a : Ty} :
       exact ⟨_, rfl, fun p hp => by cases List.mem_singleton.mp hp; exact hx⟩
 
 theorem member_causeOf {r : Reading} {v : Val} {e : Ty} :
-    Member r v (.causeOf e) ↔
-      ∃ c, Val.cause? v = some c ∧ CauseFits (fun x => Member r x e) c := by
+    MemberAt r v (.causeOf e) ↔
+      ∃ c, Val.cause? v = some c ∧ CauseFits (fun x => MemberAt r x e) c := by
   rw [member_step rfl rfl]
   simp only [Reading.asks, and_true, Val.obligations, Option.bind_eq_some_iff]
   constructor
@@ -1040,9 +1050,9 @@ theorem member_causeOf {r : Reading} {v : Val} {e : Ty} :
     exact ⟨ps, ⟨c, hc, ho⟩, h⟩
 
 theorem member_exit {r : Reading} {v : Val} {a e : Ty} :
-    Member r v (.exitOf a e) ↔ ((∃ x, v = Val.exitOk x ∧ Member r x a) ∨
+    MemberAt r v (.exitOf a e) ↔ ((∃ x, v = Val.exitOk x ∧ MemberAt r x a) ∨
       ∃ w c, v = Value.exitErr w ∧ causeImage.ofVal w = some c ∧
-        CauseFits (fun x => Member r x e) c) ∧ r.capability v (.exitOf a e) := by
+        CauseFits (fun x => MemberAt r x e) c) ∧ r.capability v (.exitOf a e) := by
   rw [member_step rfl rfl]
   refine and_congr_left fun _ => ?_
   simp only [Val.obligations]
@@ -1060,8 +1070,8 @@ theorem member_exit {r : Reading} {v : Val} {a e : Ty} :
       exact ⟨ps, Option.bind_eq_some_iff.mpr ⟨c, hc, ho⟩, h⟩
 
 theorem member_record {r : Reading} {v : Val} {fs : List (String × Bool × Ty)} :
-    Member r v (.record fs) ↔ ∃ ns xs, recordParts? v = some (ns, xs) ∧
-      Typed.NamedFit ((Ty.canon fs).map fun c => (c.1, c.2.1, fun x => Member r x c.2.2)) ns xs :=
+    MemberAt r v (.record fs) ↔ ∃ ns xs, recordParts? v = some (ns, xs) ∧
+      Typed.NamedFit ((Ty.canon fs).map fun c => (c.1, c.2.1, fun x => MemberAt r x c.2.2)) ns xs :=
           by
   rw [member_step rfl rfl]
   simp only [Reading.asks, and_true, Val.obligations, Option.bind_eq_some_iff]
@@ -1073,8 +1083,8 @@ theorem member_record {r : Reading} {v : Val} {fs : List (String × Bool × Ty)}
     exact ⟨ps, ⟨(ns, xs), hp, ho⟩, h⟩
 
 theorem member_map {r : Reading} {v : Val} {k t : Ty} :
-    Member r v (.map k t) ↔ ∃ es, v = .list es ∧
-      EntriesFit (fun a => Member r a k) (fun x => Member r x t) es := by
+    MemberAt r v (.map k t) ↔ ∃ es, v = .list es ∧
+      EntriesFit (fun a => MemberAt r a k) (fun x => MemberAt r x t) es := by
   rw [member_step rfl rfl]
   simp only [Reading.asks, and_true, Val.obligations]
   constructor
@@ -1090,8 +1100,8 @@ theorem member_map {r : Reading} {v : Val} {k t : Ty} :
     exact ⟨ps, by simp only [hs, ite_true]; exact ho, h⟩
 
 theorem member_tuple {r : Reading} {v : Val} {ts : List Ty} :
-    Member r v (.tuple ts) ↔ ∃ xs, v = .list xs ∧
-      ItemsFit (ts.map fun t x => Member r x t) xs := by
+    MemberAt r v (.tuple ts) ↔ ∃ xs, v = .list xs ∧
+      ItemsFit (ts.map fun t x => MemberAt r x t) xs := by
   rw [member_step rfl rfl]
   simp only [Reading.asks, and_true, Val.obligations]
   constructor

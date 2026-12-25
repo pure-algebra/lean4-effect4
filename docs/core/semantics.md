@@ -213,7 +213,7 @@ method of formalization projects, with the edges read from proof terms rather th
   Its explicit partitions hold fibers ($\Gamma$), promises ($\Pi$), heap references (`Ρ`, Greek rho, field `w.Ρ`), and ghost resume states ($\Theta$).
 - **Exclusion of Stored Functions (Row 163)**: Stored `Eff` syntax and stored values `Val` contain
   no function values or closures (`../research/history/language-cut.md` §1). Consequently, `Fits` contains **no arrow clause**
-  and recurses over finite type structure. A declared type name is read at a least fixed point, by the rule `Member.unfold`. Worlds carry syntactic type declarations. Reference
+  and recurses over finite type structure. A declared type name is read at a least fixed point, by the rule `MemberAt.unfold`. Worlds carry syntactic type declarations. Reference
   membership reads those declarations instead of recursively interpreting stored contents. These
   choices avoid a recursive semantic-store definition here. No-arrow syntax alone would not justify
   excluding step indices from every future extension (Ahmed §2.2.5 and §3.2.3).
@@ -230,13 +230,13 @@ method of formalization projects, with the edges read from proof terms rather th
 #### 3. Project Definition and Judgment
 Value membership in Effect4 is defined by the judgment `Effect4.Program.Typed.Fits`:
 ```lean
-inductive Member (r : Reading) : Val → Ty → Prop
-abbrev Fits (w : World) (v : Val) (t : Ty) : Prop := Member w.reading v t
+inductive MemberAt (r : Reading) : Val → Ty → Prop
+abbrev Fits (w : World) (v : Val) (t : Ty) : Prop := MemberAt w.reading v t
 ```
 (`src/Effect4/Laws/Program/Member.lean`, `src/Effect4/Laws/Program/Typed/Membership.lean`). It asserts that
-runtime value `v` inhabits semantic type `t` under world `w`. `Member` is the one judgment, and a
-`Reading` is what it reads besides the value and the type. `MemberIn` is the reading that asks
-nothing of a handle. So each law of membership has one proof, for the world and for the shape check. Handle leaves verify capability declarations against `w.Ρ`, `w.«Π»`, `w.Γ`, and scope
+runtime value `v` inhabits semantic type `t` under world `w`. `MemberAt` is the one judgment.
+A membership reading (`Reading`) is what it reads besides the value and the type. `MemberIn` is the
+reading that asks nothing of a handle. So each law of membership has one proof, for the world and for the shape check. Handle leaves verify capability declarations against `w.Ρ`, `w.«Π»`, `w.Γ`, and scope
 persistence `ScopeLive w sc`. At exit types (`.exitOf a e`), the reified cause is checked to be `ShapeFree`
 (it excludes the machine's own defects, `machineDie`; decisions rows 107, 117 and 152).
 

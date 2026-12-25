@@ -417,7 +417,7 @@ Four structural obligations, decided once over the whole inventory rather than a
 They are the invariants a reader of the table may assume and an appended atom must satisfy;
 what they are *not* is the semantic obligation (`typeOf` answers a type the atom's `eval`
 inhabits), which quantifies over all `Ty` and all `Val` and is therefore not decidable at all —
-that one is `NativeAtom.Sound` in `Laws/Program/Typed.lean`. -/
+that one is `NativeAtom.answers` in `Laws/Program/MemberAtoms.lean`. -/
 
 /-- Every structural obligation on one row of the table, as a Boolean over the row's own
 columns and an ambient inventory of names:

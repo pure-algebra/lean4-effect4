@@ -90,13 +90,6 @@ theorem Val.hasTy_nat_inv {v : Val} (h : Val.hasTy v .nat = true) : ∃ n, v = V
   · next n => exact ⟨n, rfl⟩
   · exact nomatch h
 
-/-- A `.bool` is a `Val.bool`. -/
-theorem Val.hasTy_bool_inv {v : Val} (h : Val.hasTy v .bool = true) : ∃ b, v = Val.bool b := by
-  simp only [Val.hasTy] at h
-  split at h
-  · next b => exact ⟨b, rfl⟩
-  · exact nomatch h
-
 /-- A `.string` is a `Val.str` (DB-15). -/
 theorem Val.hasTy_string_inv {v : Val} (h : Val.hasTy v .string = true) : ∃ s, v = Val.str s := by
   simp only [Val.hasTy] at h
@@ -213,13 +206,6 @@ theorem Val.hasTy_list_inv_at {v : Val} {t : Ty} {allocated : List String}
     exact List.all_eq_true.mp h x hx
   · exact nomatch h
 
-/-- A `.list ty` value produces an element list under `Val.asList?`, all of whose elements
-satisfy `ty`. -/
-theorem Val.hasTy_list_inv {v : Val} {t : Ty}
-    (h : Val.hasTy v (.list t) = true) :
-    ∃ vs, Val.asList? v = some vs ∧ ∀ x ∈ vs, Val.hasTy x t = true :=
-  Val.hasTy_list_inv_at h
-
 /-! ## Allocation
 
 Row DI-17. `Val.hasTy` takes an allocation table (`allocated : List String`, the target
@@ -313,6 +299,12 @@ theorem hasTy_append (ty : Ty) (v : Val) (a added : List String)
 ENSURES 2). -/
 abbrev Fits : List Val → TyEnv → Prop := FitsWith fun v t => Val.hasTy v t = true
 
+/-- The value at a position has the type at that position: `ListRel.get?`. The denotation contract
+names this fact (`Test/contracts/program-denotation.contract.md`, item 2). -/
+theorem Fits.get? {env : List Val} {tys : TyEnv} (h : Fits env tys) {i : Nat} {v : Val}
+    {t : Ty} (hv : env[i]? = some v) (ht : tys[i]? = some t) : Val.hasTy v t = true :=
+  ListRel.get? h hv ht
+
 /-- The two environments have one length (plan §2.2). -/
 theorem Fits.length {env : List Val} {tys : TyEnv} (h : Fits env tys) : env.length = tys.length :=
   ListRel.length h
@@ -324,12 +316,12 @@ theorem Fits.append {env : List Val} {tys : TyEnv} (h : Fits env tys) {v : Val} 
   ListRel.append h (.cons hvt .nil)
 
 /-- **The Boolean check is membership at the empty table and the empty allocation.** -/
-theorem member_shape {v : Val} {t : Ty} : Member (.shape [] []) v t ↔ Val.hasTy v t = true :=
+theorem member_shape {v : Val} {t : Ty} : MemberAt (.shape [] []) v t ↔ Val.hasTy v t = true :=
   memberIn_nil
 
 /-- A fit is one of members at that reading. -/
 theorem Fits.members {vs : List Val} {ts : List Ty} (h : Fits vs ts) :
-    FitsWith (Member (.shape [] [])) vs ts := h.weaken fun _ _ => member_shape.mpr
+    FitsWith (MemberAt (.shape [] [])) vs ts := h.weaken fun _ _ => member_shape.mpr
 
 /-! ### Environments at an allocation state
 
@@ -403,7 +395,7 @@ theorem NativeAtom.isSome_some (v : Val) :
 /-- **An atom's name at members answers a member** (`nativeAtomTy` against `nativeAtom`; plan
 §2.2): `NativeAtom.answers` through the name table. -/
 theorem nativeAtom_answers {r : Reading} (law : r.Lawful) {atom : String} {tys : List Ty} {ty : Ty}
-    {vs : List Val} (hty : nativeAtomTy atom tys = some ty) (hfit : FitsWith (Member r) vs tys) :
+    {vs : List Val} (hty : nativeAtomTy atom tys = some ty) (hfit : FitsWith (MemberAt r) vs tys) :
     Answers r (nativeAtom atom vs) ty := by
   obtain ⟨named, hname, hty⟩ := Option.bind_eq_some_iff.mp hty
   simp only [nativeAtom, hname, Option.bind_some]
@@ -418,23 +410,6 @@ theorem nativeAtom_typed (atom : String) (tys : List Ty) (ty : Ty) (vs : List Va
 
 /-! ## Terms -/
 
-/-- `termTy` on an application is the atom's type at the arguments' types, typed under the
-atom's const-generic flag (`Typing/Rules.lean`, `argTy`), as an `Option.bind`. `argsTy_cons`
-is the cons equation, with `argTy` for the head. -/
-theorem termTy_app (tys : TyEnv) (atom : String) (args : Terms) :
-    termTy nativeSignature tys (.app atom args) =
-      (argsTy nativeSignature tys (nativeConstAtom atom) args).bind (nativeAtomTy atom) := rfl
-
-/-- `evalTerm` on an application is the atom at the arguments' values (`Native.lean:91-93`). -/
-theorem evalTerm_app (env : List Val) (atom : String) (args : Terms) :
-    evalTerm env (.app atom args) = (evalTerms env args).bind (nativeAtom atom) := rfl
-
-/-- `evalTerms` on a cons (`Native.lean:96-99`). -/
-theorem evalTerms_cons (env : List Val) (head : Term) (tail : Terms) :
-    evalTerms env (.cons head tail) =
-      (evalTerm env head).bind fun v =>
-        (evalTerms env tail).bind fun rest => some (v :: rest) := rfl
-
 /-- Record typing supplies checked argument types after the formation guard, by the record check
 under the signature's declaration table (the fold of a written field, `Record.checkIn`). -/
 theorem termTy_record_invIn {Op : Type} {sig : Signature Op} {env : TyEnv}
@@ -447,22 +422,11 @@ theorem termTy_record_invIn {Op : Type} {sig : Signature Op} {env : TyEnv}
   · cases h
   · exact Option.bind_eq_some_iff.mp h
 
-/-- Record typing supplies checked argument types after the formation guard, at a signature that
-declares no type: the record check itself. A concrete signature discharges the premise by `rfl`. -/
-theorem termTy_record_inv {Op : Type} {sig : Signature Op} {env : TyEnv}
-    {fields : List (String × Bool × Ty)} {names : List String} {values : Terms} {ty : Ty}
-    (h : termTy sig env (.record fields names values) = some ty)
-    (htypes : sig.types = [] := by rfl) :
-    ∃ types, argsTy sig env true values = some types ∧ Record.check fields names types = some ty := by
-  obtain ⟨types, ht, hc⟩ := termTy_record_invIn h
-  rw [htypes] at hc
-  exact ⟨types, ht, hc⟩
-
 /-- Fold typing supplies its parts (decisions row 228): the list's type has the list head; the
 fold's type is the stated accumulator type, or the initial value's where none is stated; the
 initial value's type and the body's are below it in the checker's order; and the body is typed
 under the accumulator at the fold's level and the element one above it. Step of
-`fold-typed-atomic-update` (R4); its consumers are the fold cases of both value judgments. -/
+`fold-typed-atomic-update` (R4); its consumer is the fold case of `evalTerm_answers`. -/
 theorem termTy_fold_invIn {Op : Type} {sig : Signature Op} {env : TyEnv} {accTy : Option Ty}
     {list init body : Term} {ty : Ty}
     (h : termTy sig env (.fold accTy list init body) = some ty) :
@@ -489,37 +453,19 @@ theorem termTy_fold_invIn {Op : Type} {sig : Signature Op} {env : TyEnv} {accTy 
     · exact nomatch h4
   · exact nomatch h3
 
-/-- Fold typing supplies its parts, at a signature that declares no type: the list rule itself.
-A concrete signature discharges the premise by `rfl`. -/
-theorem termTy_fold_inv {Op : Type} {sig : Signature Op} {env : TyEnv} {accTy : Option Ty}
-    {list init body : Term} {ty : Ty}
-    (h : termTy sig env (.fold accTy list init body) = some ty)
-    (htypes : sig.types = [] := by rfl) :
-    ∃ listType item initType bodyType,
-      termTy sig env list = some listType ∧
-      Checker.listOf? listType = some item ∧
-      termTy sig env init = some initType ∧
-      ty = accTy.getD initType ∧
-      Ty.subN initType ty = true ∧
-      termTy sig (env ++ [ty, item]) body = some bodyType ∧
-      Ty.subN bodyType ty = true := by
-  obtain ⟨listType, item, initType, bodyType, hlist, hitem, rest⟩ := termTy_fold_invIn h
-  rw [htypes] at hitem
-  exact ⟨listType, item, initType, bodyType, hlist, hitem, rest⟩
-
 /-- **The list fold's semantic rule** (decisions row 228): the list evaluates to a member of
 `list A`, the initial value to a member of `B`, and the body maps a member of `B` and one of `A`
 to a member of `B`. Then the fold answers a member of `B`. -/
 theorem fold_answers {r : Reading} {vals : List Val} {accTy : Option Ty} {list init body : Term}
     {A B : Ty} {value start : Val}
-    (hlist : evalTerm vals list = some value) (hvalue : Member r value (.list A))
-    (hinit : evalTerm vals init = some start) (hstart : Member r start B)
-    (hbody : ∀ acc x, Member r acc B → Member r x A →
+    (hlist : evalTerm vals list = some value) (hvalue : MemberAt r value (.list A))
+    (hinit : evalTerm vals init = some start) (hstart : MemberAt r start B)
+    (hbody : ∀ acc x, MemberAt r acc B → MemberAt r x A →
       Answers r (evalTerm (vals ++ [acc, x]) body) B) :
     Answers r (evalTerm vals (.fold accTy list init body)) B := by
   obtain ⟨items, hitems, hall⟩ := member_list.mp hvalue
-  obtain ⟨v, hv, hfitv⟩ := foldlM_answers (P := fun acc => Member r acc B)
-    (Q := fun x => Member r x A) hbody items start hall hstart
+  obtain ⟨v, hv, hfitv⟩ := foldlM_answers (P := fun acc => MemberAt r acc B)
+    (Q := fun x => MemberAt r x A) hbody items start hall hstart
   refine ⟨v, ?_, hfitv⟩
   rw [evalTerm_fold, hlist, Option.bind_some, hitems, Option.bind_some, hinit, Option.bind_some]
   exact hv
@@ -534,9 +480,9 @@ the signature's is within. -/
 @[semantics "store-typing" (requirement := R9)]
 theorem evalTerm_answers {vals : List Val} {env : List Ty} (law : r.Lawful)
     (hatom : sig.atomOf = nativeAtomTy)
-    (htypes : TyDecls.Within sig.types r.types) (hfit : FitsWith (Member r) vals env) :
+    (htypes : TyDecls.Within sig.types r.types) (hfit : FitsWith (MemberAt r) vals env) :
     ∀ (t : Term) (ty : Ty), termTy sig env t = some ty →
-      ∃ v, evalTerm vals t = some v ∧ Member r v ty
+      ∃ v, evalTerm vals t = some v ∧ MemberAt r v ty
   | .var i, ty, hty => hfit.getElem? hty
   | .lit l, ty, hty => by
     have hty' : some (litArgTy false l) = some ty := hty
@@ -576,7 +522,8 @@ theorem evalTerm_answers {vals : List Val} {env : List Ty} (law : r.Lawful)
     obtain ⟨targetType, ht, hc⟩ := Option.bind_eq_some_iff.mp ht
     obtain ⟨replacementType, hr, hc⟩ := Option.bind_eq_some_iff.mp hc
     obtain ⟨value, he, hfitvalue⟩ := evalTerm_answers law hatom htypes hfit target targetType ht
-    have hnext : ∃ next, evalTerm vals replacement = some next ∧ Member r next replacementType := by
+    have hnext : ∃ next, evalTerm vals replacement = some next ∧
+        MemberAt r next replacementType := by
       rcases argTy_cases _ _ _ replacement replacementType hr with ⟨l, rfl, rfl⟩ | hr
       · exact l.toVal_answers r true
       · exact evalTerm_answers law hatom htypes hfit replacement replacementType hr
@@ -616,10 +563,10 @@ termination_by t => sizeOf t
 /-- The argument list's form. -/
 theorem evalTerms_answers {vals : List Val} {env : List Ty} (law : r.Lawful)
     (hatom : sig.atomOf = nativeAtomTy) (htypes : TyDecls.Within sig.types r.types)
-    (hfit : FitsWith (Member r) vals env) :
+    (hfit : FitsWith (MemberAt r) vals env) :
     ∀ (const : Bool) (ts : Terms) (tl : List Ty),
       argsTy sig env const ts = some tl → ∃ vs, evalTerms vals ts = some vs ∧
-          FitsWith (Member r) vs tl
+          FitsWith (MemberAt r) vs tl
   | _, .nil, tl, hty => by
     have hty' : some ([] : List Ty) = some tl := hty
     cases hty'
@@ -631,7 +578,7 @@ theorem evalTerms_answers {vals : List Val} {env : List Ty} (law : r.Lawful)
     cases hcons
     obtain ⟨vrest, hvrest, hfitrest⟩ :=
         evalTerms_answers law hatom htypes hfit const tail rest hrest
-    have hhead : ∃ v1, evalTerm vals head = some v1 ∧ Member r v1 t1 := by
+    have hhead : ∃ v1, evalTerm vals head = some v1 ∧ MemberAt r v1 t1 := by
       rcases argTy_cases _ _ _ head t1 ht1 with ⟨value, rfl, rfl⟩ | ht1'
       · exact value.toVal_answers r const
       · exact evalTerm_answers law hatom htypes hfit head t1 ht1'

@@ -112,10 +112,9 @@ structure ListFoldRules (sig : Signature NativeOp) : Prop where
         ∃ v, evalTerm vals (.fold accTy list init body) = some v ∧ Fits w v B
   /-- **Typed evaluation: preservation.** A fold that the checker types and that answers, over
   values that fit, answers a member of its type. It takes the answer as a premise and proves
-  no answer: its premises differ from `typed`'s, and it is a separate theorem. -/
-  preserved : sig.atomOf = nativeAtomTy → sig.constAtom = nativeConstAtom →
-    ∀ (w : World) (vals : List Val) (env : List Ty), TyDecls.Within sig.types w.types →
-      FitsAll w vals env →
+  no answer. It follows from `typed`, because `evalTerm` is a function. -/
+  preserved : sig.atomOf = nativeAtomTy → ∀ (w : World) (vals : List Val) (env : List Ty),
+    TyDecls.Within sig.types w.types → FitsAll w vals env →
       ∀ (accTy : Option Ty) (list init body : Term) (B : Ty) (v : Val),
         termTy sig env (.fold accTy list init body) = some B →
           evalTerm vals (.fold accTy list init body) = some v → Fits w v B
@@ -161,7 +160,7 @@ theorem fold_typed_atomic_update (sig : Signature NativeOp) : ListFoldRules sig 
     fold_answers hlist hvalue hinit hstart hbody
   typed := fun hatom _ _ _ htypes hfit accTy list init body B hty =>
     evalTerm_progress hatom htypes hfit (.fold accTy list init body) B hty
-  preserved := fun hatom _ _ _ _ htypes hfit accTy list init body B _ hty hev => by
+  preserved := fun hatom _ _ _ htypes hfit accTy list init body B _ hty hev => by
     obtain ⟨_, he, h⟩ := evalTerm_progress hatom htypes hfit (.fold accTy list init body) B hty
     cases he.symm.trans hev
     exact h

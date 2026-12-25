@@ -1605,7 +1605,7 @@ Each repair changed statements only, no runtime code.
   (`src/Effect4/Laws/Program/Typed/Validity.lean`), `leHost_refl`
   (`src/Effect4/Laws/Program/Typed/Validity.lean`), `leHost_trans`
   (`src/Effect4/Laws/Program/Typed/Validity.lean`). Membership: `Val.hasTy`
-  (`src/Effect4/Program/Typed.lean`), `Member`
+  (`src/Effect4/Program/Typed.lean`), `MemberAt`
   (`src/Effect4/Laws/Program/Member.lean`), `HandleFits`
   (`src/Effect4/Laws/Program/Typed/Membership.lean`), `Fits`
   (`src/Effect4/Laws/Program/Typed/Membership.lean`), `FitsExit`
