@@ -1,4 +1,5 @@
 import Tools.SemanticsDocument
+import ProofGraph.Reach
 
 /-!
 Finite acceptance and refusal controls for the semantics report. The fixture is imported at
@@ -438,6 +439,65 @@ private def checkNames : MetaM Nat := do
     throwError "semantics controls: the two steps of one name are not told apart"
   return cases.length + 1
 
+/-- The modules that nothing needs (`ProofGraph.unneeded`), on the module `Test.Audit.ReachFixture`,
+whose one step holds a tag and a docstring. The first three cases are the red controls: neither
+the tag, nor the docstring, nor a word of a contract that names no declaration keeps the module. -/
+private def checkUnneeded : MetaM Nat := do
+  let env ← getEnv
+  let module : Name := `Test.Audit.ReachFixture
+  let listed : ProofGraph.Unneeded := { byNothing := #[module] }
+  let words (text : String) : ProofGraph.Outside :=
+    { contracts := .ofList (ProofGraph.contractNames text) }
+  let beside := #[("fixture-claim", module ++ `result)]
+  let cases : List (String × Array Name × Array (String × Name) × ProofGraph.Outside ×
+      ProofGraph.Unneeded) := [
+    ("nothing needs it", #[], #[], {}, listed),
+    ("a root in another module does not reach it", #[fixtureName `firstWitness], #[], {}, listed),
+    ("a contract's plain word names nothing", #[], #[], words "the `step` of a run", listed),
+    ("only a claim beside a headline needs it", #[], beside, {},
+      { byBeside := #[(module, #["fixture-claim"])] }),
+    ("a headline and a claim beside it need it", #[module ++ `result], beside, {}, {}),
+    ("a root is in it", #[module ++ `result], #[], {}, {}),
+    ("a battery names it", #[], #[], { names := .ofList [module ++ `step] }, {}),
+    ("a battery imports it for a bank or a command", #[], #[], { imports := .ofList [module] }, {}),
+    ("a contract names it", #[], #[], words "see `ReachFixture.step`", {})]
+  for (label, roots, besides, out, expected) in cases do
+    let got := ProofGraph.unneeded env module roots besides out
+    unless got == expected do
+      throwError "semantics controls: {label}: got {repr got}"
+  -- over both fixture modules, a result that no root reaches (`looseWitness`) uses the step: its
+  -- module stays, so the step's module stays too
+  unless ProofGraph.unneeded env `Test.Audit #[fixtureName `firstWitness] #[] {} == {} do
+    throwError "semantics controls: a listed module is used by a module that stays"
+  return cases.length + 1
+
+/-- The reading of the files outside (`ProofGraph.readOutside`). With a reference file for each file
+that a library builds, no file is unread. With one of them away, exactly that file is. Each entry
+of `ProofGraph.notBuilt` names a path of the tree. A full build is the other half of the control:
+`make unneeded` refuses when it leaves a file unread. -/
+private def checkOutside : MetaM Nat := do
+  for (path, _) in ProofGraph.notBuilt do
+    unless ← System.FilePath.pathExists path do
+      throwError "semantics controls: {path} is excepted and is not in the tree"
+  let sample ← IO.FS.readBinFile ".lake/build/lib/lean/Test/Audit/ReachFixture.ilean"
+  let build ← IO.FS.createTempDir
+  try
+    let files ← ProofGraph.outsideFiles build
+    for (_, ref) in files do
+      if let some folder := ref.parent then IO.FS.createDirAll folder
+      IO.FS.writeBinFile ref sample
+    let whole ← ProofGraph.readOutside build
+    unless whole.unread.isEmpty do
+      throwError "semantics controls: a complete build leaves {whole.unread.size} files unread"
+    unless whole.names.contains `Test.Audit.ReachFixture.step do
+      throwError "semantics controls: a reference file's names are not read"
+    let some (file, ref) := files[0]? | throwError "semantics controls: no file outside the graph"
+    IO.FS.removeFile ref
+    unless (← ProofGraph.readOutside build).unread.map (·.toString) == #[file.toString] do
+      throwError "semantics controls: a file with no reference file is not reported"
+  finally IO.FS.removeDirAll build
+  return ProofGraph.notBuilt.length + 3
+
 def run : MetaM Unit := do
   checkPositive
   for test in negativeCases do
@@ -446,7 +506,9 @@ def run : MetaM Unit := do
   let parsing ← checkParsing
   let reach ← checkReach
   let names ← checkNames
-  IO.println s!"PASS semantics controls: imported tags and all statuses; {negativeCases.size + 1} report refusals; {parsing} register controls; {reach} traversal controls; {names} name controls"
+  let unneeded ← checkUnneeded
+  let outside ← checkOutside
+  IO.println s!"PASS semantics controls: imported tags and all statuses; {negativeCases.size + 1} report refusals; {parsing} register controls; {reach} traversal controls; {names} name controls; {unneeded} controls of the unneeded modules; {outside} of the files outside"
 
 end Tools.Semantics.Controls
 
