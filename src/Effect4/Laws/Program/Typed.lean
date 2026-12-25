@@ -313,6 +313,12 @@ theorem hasTy_append (ty : Ty) (v : Val) (a added : List String)
 ENSURES 2). -/
 abbrev Fits : List Val → TyEnv → Prop := FitsWith fun v t => Val.hasTy v t = true
 
+/-- The value at a position has the type at that position: `ListRel.get?`. The denotation contract
+names this fact (`Test/contracts/program-denotation.contract.md`, item 2). -/
+theorem Fits.get? {env : List Val} {tys : TyEnv} (h : Fits env tys) {i : Nat} {v : Val}
+    {t : Ty} (hv : env[i]? = some v) (ht : tys[i]? = some t) : Val.hasTy v t = true :=
+  ListRel.get? h hv ht
+
 /-- The two environments have one length (plan §2.2). -/
 theorem Fits.length {env : List Val} {tys : TyEnv} (h : Fits env tys) : env.length = tys.length :=
   ListRel.length h

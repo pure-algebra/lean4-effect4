@@ -171,6 +171,7 @@ theorem member_iff_membersIn {r : Reading} (law : r.Lawful) {decls : TyDecls}
     fun ⟨_, hx, hv⟩ => member_of_reaches hw (reaches_iff.mp hx) hv⟩
 
 /-- **A lifted rule under a table within the reading's carries a property of its members.** -/
+@[semantics "store-typing" (requirement := R3)]
 theorem member_liftIn_transfer {α : Type} [UnionRule.Answer α] {r : Reading} (law : r.Lawful)
     {decls : TyDecls} (hw : decls.Within r.types) {P : Val → α → Prop}
     (left : ∀ {v : Val} (a b : α), P v a → P v (UnionRule.Answer.join a b))
@@ -188,6 +189,7 @@ theorem member_liftIn_transfer {α : Type} [UnionRule.Answer α] {r : Reading} (
     (member hm hrule hfit)
 
 /-- **The fold of a written field is sound for membership.** -/
+@[semantics "store-typing" (requirement := R3)]
 theorem member_fieldAdmitsIn {r : Reading} (law : r.Lawful) {decls : TyDecls}
     (hw : decls.Within r.types) {v : Val} {actual declared : Ty}
     (h : Record.fieldAdmitsIn decls actual declared = true) (fit : Member r v actual) :

@@ -713,11 +713,9 @@ theorem checked_provideService_arm (root : ProgramSource) (w : World) (p : Point
     rw [root.scopeSig_serviceTy] at declared
     exact declared
   have declaredWorld : w.serviceTy key = some carrier := services.services ▸ declaredRoot
-  have constants : (root.scopeSig p.path).constAtom = nativeConstAtom :=
-    (root.scopeSig_extends p.path).constAtom.trans rfl
   have atoms : (root.scopeSig p.path).atomOf = nativeAtomTy :=
     (root.scopeSig_extends p.path).atomOf.trans rfl
-  have valueFit := evalTerm_fits (sig := root.scopeSig p.path) atoms constants
+  have valueFit := evalTerm_fits (sig := root.scopeSig p.path) atoms
     (TyDecls.within_of_eq ((root.scopeSig_extends p.path).types.trans services.types.symm)) values
     termCheck evaluated
   have carrierFit : Fits w provided carrier := fits_subN w orderedValue provided valueFit

@@ -89,8 +89,7 @@ evaluates there evaluates to a value of the term's type, where the signature's d
 is within the world's (`TyDecls.Within`: empty, or the world's own). The proof is
 `evalTerm_answers` (`Laws/Program/Typed.lean`) at the world's reading. -/
 theorem evalTerm_fits {sig : Signature NativeOp} (hatom : sig.atomOf = nativeAtomTy)
-    (_hconst : sig.constAtom = nativeConstAtom) {w : World}
-    (htypes : TyDecls.Within sig.types w.types) {env : List Ty}
+    {w : World} (htypes : TyDecls.Within sig.types w.types) {env : List Ty}
     {vals : List Val} {t : Term} {ty : Ty} {v : Val} (henv : EnvTyped w env vals)
     (hty : termTy sig env t = some ty) (hev : evalTerm vals t = some v) : Fits w v ty := by
   obtain ⟨_, he, h⟩ :=
@@ -103,7 +102,7 @@ theorem evalTerm_fits_native (table : RowTable) {w : World} {env : List Ty} {val
     {t : Term} {ty : Ty} {v : Val} (henv : EnvTyped w env vals)
     (hty : termTy (nativeSignature table) env t = some ty) (hev : evalTerm vals t = some v) :
     Fits w v ty :=
-  evalTerm_fits rfl rfl (TyDecls.within_nil _) henv hty hev
+  evalTerm_fits rfl (TyDecls.within_nil _) henv hty hev
 
 /-- The program the typed state is about, with its signature (decisions row 111: the host-row
 table, the service declarations and the named types, Σ_app) and the evidence that the signature is lawful
