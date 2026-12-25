@@ -69,7 +69,7 @@ identifies `suspend e` with `e` gives the run's exit at each budget
 | Step | What | Needs | Done when |
 | --- | --- | --- | --- |
 | 1 | The control tree, its congruence, and `EffEquiv` with its fragment. **This landing.** | — | section 6 |
-| 2 | The tools' call tree is the meaning, and a larger budget extends it. Both are Lean theorems. **This landing.** Then `DenoteCtl.lean` goes, and the callers of the older readings move. | 1 | the two statements rest on no goal |
+| 2 | The tools' call tree is the meaning, and a larger budget extends it. Both are Lean theorems. **This landing.** The control tree is the one meaning (decision 3), and `DenoteCtl.lean` is gone. The callers of the older readings move, each for its own reason. | 1 | the two statements rest on no goal |
 | 3 | Headline claims, about programs, types, values and library modules, are the only roots. Each other claim names the headline that it serves. The report prints what nothing reaches. Then cuts in batches. | — | each surviving module is reached from a headline, a test, a tool, a contract, a search bank or a command |
 | 4 | A test of the step relation (`probes/StepMoves.lean.txt`). First the driver chain of `Handles` goes onto `Lift`. Then one command split of the finalizer ledgers uses the relation. | 3 | the family is shorter. If not, the relation does not land. |
 | 5 | One membership judgment, then one theorem per atom for its result type | — | the four spellings are instances of one definition |
@@ -105,7 +105,7 @@ build time and explain none of the six problems.
 2. **In step 3: may a law go when nothing reaches it, and may the source-address finalizer claim go?**
    Recommended: yes to both, with the wider roots. This amends rows 453 (3) and 394 (7).
 3. **In step 2: is the control tree the one meaning, with the block meaning as its reading at one
-   fiber?** Recommended: yes. This amends row 389 (1). It is needed before callers move.
+   fiber?** **Ruled yes by the owner, 2026-12-25.** This amends rows 344, 389 (1) and 394 (3).
 4. **Does the Rocq copy of the call tree stay?** No declared fact cites it now. Recommended: retire
    the skeleton and its proof, and keep the store's proofs.
 5. **Before step 10: may the stored form of a program break once?** Recommended: yes, in one planned
@@ -155,8 +155,11 @@ Step 7 does, one operation at a time.
 - **New.** The redesign of the core, by the owner's direction of 2026-12-25: this note's order. The
   control tree lands beside the older meanings, with `EffEquiv` restated and `E4-DEN-CE-006` to
   `E4-DEN-CE-009` registered.
-- **Row 389 (1), to be ruled.** The control tree is the one meaning, and the block meaning is its
-  reading at one fiber.
+- **Rows 344 (1), 389 (1) and 394 (3), amended by the owner's ruling of 2026-12-25.** The control tree
+  is the one meaning, and the block meaning is its reading at one fiber. `Ctl`, `denoteCtl` and the
+  claim `rows-meaning-control-instance` are gone: nothing used them. `denoteCtl_inl`, which row 394 (3)
+  kept them for, is not in the tree. C4b closes with them. `Folds/Denote.lean` stays while `denote` and
+  its budgeted forms do, because the traversal census reads its connectors.
 - **Row 411 (1), (3), (4) and (6), amended.** `Tree.ofProgram_approx` and
   `Tree.ofProgram_eq_denoteRowsB` are Lean theorems, and the tree holds no declared fact. Their claims
   are `run-tree-extends` and `run-tree-meaning`.

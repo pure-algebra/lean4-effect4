@@ -104,8 +104,8 @@ import Effect4.Laws.Library.Stream.Array
 import Effect4.Laws.Machine.IntegerProfile
 import Effect4.Laws.Machine.Refinement
 import Effect4.Laws.Api.ControlTreeRuns
-import Effect4.Laws.Program.DenoteCtl
 import Effect4.Laws.Program.DenoteRowsAppend
+import Effect4.Laws.Program.Folds.Denote
 import Effect4.Laws.Program.IterLimit
 import Effect4.Laws.Program.ProfileSupport
 import Effect4.Laws.Program.ScopeMarkers

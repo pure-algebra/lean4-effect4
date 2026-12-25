@@ -1124,9 +1124,6 @@ def registry : Registry where
     { id := "source-session-undo", concept := "initial-algebras-folds", role := .compatibility
       title := "A draft filling of a sketch as written, then the draft filling that puts back the old sub-program, restores a coherent source session exactly; nothing of an omission, of other feed policies, or of undoing a run (decisions row 373 (7))"
       pointer := .witness `Effect4.Program.SourceSession.feed_undo },
-    { id := "rows-meaning-control-instance", concept := "initial-algebras-folds", role := .fundamentalProperty
-      title := "The budgeted meaning with host rows is the control algebra's instance at the rows' signature, by equality of folds; the other five call-tree meanings have the same connector (decisions row 344)"
-      pointer := .witness `Effect4.Program.Denote.denoteRowsB_eq_ctl },
     { id := "control-tree-congruence", concept := "initial-algebras-folds", role := .compatibility
       title := "Equality of control trees is a congruence: exchange, at an address, one part of a program for a part with the same control tree, and the whole keeps its control tree; every row table, program and address whose parents are programs, program lists or fiber actions, a definition body included; nothing under a layer or a generator statement, and nothing of types or of runs: a layer reference is a path into the program's text, which the tree does not hold, so an exchange can change what it names (E4-DEN-CE-007), and a yield follows from the count of the operations (E4-DEN-CE-008)"
       pointer := .witness `Effect4.Program.Control.SameTree.replaceAt },

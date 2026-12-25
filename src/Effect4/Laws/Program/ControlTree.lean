@@ -11,6 +11,9 @@ fragment is a node of its own and never an exit. So the meaning is one fold (`tr
 29 constructors, and equal parts give equal wholes
 (`src/Effect4/Laws/Program/ControlTree/Equal.lean`).
 
+This is the one meaning of a program (owner, 2026-12-25). An older meaning is a reading of the tree
+on a fragment, and it goes when its last caller moves. The block meaning is the reading at one fiber.
+
 The budgets stay out of the meaning. A loop node holds its header, its cursor and its body, and a
 call node holds the definition's index, the request and the arguments. The reading at one fiber
 (`src/Effect4/Laws/Program/ControlTree/Blocks.lean`) spends the budget.

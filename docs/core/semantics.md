@@ -1413,9 +1413,6 @@ def inhabited (t : Ty) : Bool := cata_ty inhabitedAlg t
 - **The handler fold at a block (`handler-fold-root`)**: at a definition block, `handlersOf` joins the handlers of the block's services, bodies, main program and layers.
   `handlersOf_defs` states it in `src/Effect4/Laws/Program/Handler.lean`, for every operation alphabet. Its role is fundamental property and it serves R14.
   It states the fold equation, not clause meaning or host behaviour.
-- **The call-tree connector (`rows-meaning-control-instance`)**: at every row table, budget, program and environment, `denoteRowsB` is `denoteCtl` at `rowsCtl`.
-  `Denote.denoteRowsB_eq_ctl` states it in `src/Effect4/Laws/Program/DenoteCtl.lean`. The same file holds the connectors of the other five meanings; the unbudgeted ones have cut-free trees (`some <$>`).
-  Its role is fundamental property. It adds no machine, typing or host claim.
 - **Program equality is a congruence (`control-tree-congruence`)**: Two programs are the same (`SameTree`) when their control trees are equal at every environment.
   Exchange one part of a program for a part that is the same. The whole keeps its control tree.
   `Control.SameTree.replaceAt` states it in `src/Effect4/Laws/Program/ControlTree/Equal.lean`; its role is compatibility and it serves R10.
@@ -2012,7 +2009,8 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   The fragment is a part of the relation. The call trees answer one exit for a scope, a mask, a fork and each other construct that they do not read.
   Without the fragment, the relation held between `scoped (succeed 1)` and `scoped (succeed 2)` (`E4-DEN-CE-006`).
   It establishes nothing of equal budgets, of waits or of the machine.
-- **The control tree at one fiber (`control-tree-blocks`)**: The control tree (`treeOf`) is one fold over all 29 constructors of `Eff`.
+- **The control tree at one fiber (`control-tree-blocks`)**: The control tree (`treeOf`) is the one meaning of a program (owner, 2026-12-25).
+  It is one fold over all 29 constructors of `Eff`. Each older meaning is a reading of it on a fragment.
   A control node holds the meanings of its own bodies. A definition block holds the trees of its definitions.
   On `BlockRows`, the reading of a block's tree at one fiber is its block meaning, at every budget, context and environment.
   `Control.flatProgram_treeOf` states it in `src/Effect4/Laws/Program/ControlTree/Blocks.lean` (R6); its role is simulation.

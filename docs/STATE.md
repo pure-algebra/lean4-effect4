@@ -41,8 +41,9 @@ expansion with an equality theorem, and not a primitive.
 1. **A meaning that keeps every body, and an equality of programs.** Landed 2026-12-25: the control
    tree (`src/Effect4/Laws/Program/ControlTree.lean`), its congruence (`SameTree.replaceAt`), and equal
    completed runs on the block fragment (`SameTree.completed_blocks`).
-2. **The tools' call tree is the meaning.** Its two theorems landed 2026-12-25
-   (`src/Effect4/Laws/Run/Tree.lean`). The older readings go next.
+2. **One meaning.** The owner ruled on 2026-12-25 that the control tree is the meaning of a program.
+   The tools' call tree agrees with it on the row fragment with loops
+   (`src/Effect4/Laws/Run/Tree.lean`). An older reading goes when its last caller moves.
 3. **Results apart from scaffolding.** Headline claims become the only roots of the proof graph.
 4. **A test of one step relation** on a hard family of proofs.
 5. **One membership judgment** for a value in a type.
