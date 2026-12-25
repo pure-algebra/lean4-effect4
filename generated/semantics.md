@@ -42,9 +42,9 @@ The author judges the rest: which claims are headlines, their sentences, the hea
 | On each fiber, each start of an onExit finalizer uses up one earlier registration of that finalizer, and no registration starts twice. This speaks of starts and not of completion, and it leaves out the finalizers that a scope holds. | `finalizer-registration-once` | proved | 3 | `answer-flow-history`, `finalizer-starts-bounded`, `scope-registration-once`, `ledger-run`, `close-twice`, `close-reentrant-add` |
 | When a fiber has exited, each finalizer that onExit registered on it has started exactly once. Two kinds are excepted and start at most once: a finalizer that an interrupt may skip, and a scoped region's own cleanup. | `finalizer-exit-settles` | proved | 3 | — |
 | A region that changes whether its fiber can be interrupted saves the earlier setting at its entry. An exit that reaches the saved setting restores it, on success, failure and interruption alike. | `saved-mask-restoration` | proved | 0 | `saved-mask-image-membership`, `scoped-body-substitution-boundary`, `saved-mask-pop-discipline`, `saved-mask-chain-runs`, `saved-mask-region-bracket`, `stack-local`, `mask-printed-form-profile` |
-| When the machine runs its queue of ready fibers, each of them gets a turn within as many turns as the queue is long. The queue must hold no fiber twice, and each queued fiber must exist. The machine must not halt during these turns, and the budget must suffice for each. | `flush-fair` | proved | 0 | `random-descent`, `fair-tape-drains-armed` |
+| When a program's machine runs its queue of ready fibers, each of them gets a turn within as many turns as the queue is long. The queue must hold no fiber twice, and each queued fiber must exist. The machine must not halt during these turns. The command budget must suffice for each turn, and it must be at least the length of the queue. | `flush-fair` | proved | 0 | `random-descent`, `fair-tape-drains-armed` |
 | Take an unfinished machine that has not halted and has no decision left. The list of what it waits for is empty exactly when it is deadlocked. | `frontier-names-work` | proved | 0 | `run-work-selection`, `view-names-waits` |
-| With the same decisions, a larger budget keeps a finished or halted result, and it only extends the trace of an unfinished one. | `replay-fuel-refines` | proved | 0 | — |
+| Run one program twice with the same table of host calls and the same decisions, the second time with a larger command budget. The budget for compiling the program stays the same. Where the first command budget did not run out, the whole result is the same. So a finished or halted result stays. Where it ran out, the second trace begins with the first. | `replay-fuel-refines` | proved | 0 | — |
 | A host request still stands after each decision that does not answer it, unless its fiber is then interrupted or has exited. | `outstanding-request-persists` | proved | 3 | `single-fiber-request-persists` |
 | JSON decodes to a value exactly when it is that value's encoding, whatever the order of the keys. | `decode-iff` | proved | 0 | `error-payload-exact`, `json-read-located`, `json-refusal-placed`, `json-trees-agree`, `json-text-round-trip` |
 | A Schema that reads as a type is that type's own Schema, apart from annotations that change no decoding. | `of-schema-exact` | proved | 0 | `of-schema-schema`, `document-json-exact`, `document-json-complete` |
@@ -72,8 +72,8 @@ The author judges the rest: which claims are headlines, their sentences, the hea
 | Take a program built only from pure steps, failures, sequencing, branches, catchCause, matchCause, onExit and store operations that do not wait. At every budget past a bound that its text gives, it finishes with its meaning's exit and stores. | `run-eq-meaning` | proved | 0 | — |
 | Take a program built only from pure steps, failures, sequencing, branches, loops, catchCause, matchCause, onExit and store operations that do not wait. Let its meaning have an exit. At every budget past some bound, it finishes with that exit and the meaning's stores. | `loop-agreement` | proved | 0 | — |
 | Checked addition of two values inside the number profile answers their sum exactly when the sum is inside the profile. | `profile-plus-exact` | proved | 0 | `profile-mul-exact`, `profile-support-located` |
-| Take a program built only from pure steps, failures, sequencing, branches, loops, error handlers and onExit. Its only other parts are masks, services, definitions at its root and their calls, store operations that do not wait and host calls. Each host call is in the table and answers no handle. Let a host drive it to rest at an exit, with no budget cut. The exit, the stores and the host's state are then those of the program's meaning. | `rows-block-host` | proved | 4 | `block-handler-unfolds`, `run-tree-meaning`, `run-tree-extends` |
-| Take a program built only from pure steps, failures, sequencing, branches, loops, error handlers, onExit, store operations that do not wait and host calls. Each host call is in the table and answers no handle. Take a host whose answers are admitted. Let the driven run come to rest at an exit, with no budget cut. The exit, the stores and the host's state are then those of the program's meaning. | `rows-loop-driver` | proved | 7 | `queue-reactor`, `rows-divergence-adequate`, `run-conforms-postcondition`, `rows-denotation-append`, `rows-loop-looped`, `rows-denotation-driver`, `run-agrees-model` |
+| Take a program built only from pure steps, failures, sequencing, branches, loops, error handlers and onExit. Its only other parts are masks, services, definitions at its root and their calls, store operations that do not wait and host calls. Each host call is in the table and answers no handle. Let a host drive it to rest at an exit, with no budget cut. The exit, the stores and the host's state are then those of the program's meaning. | `rows-block-host` | proved | 4 | `run-conforms-postcondition`, `block-handler-unfolds`, `run-tree-meaning`, `run-tree-extends`, `run-agrees-model` |
+| Take a program built only from pure steps, failures, sequencing, branches, loops, error handlers, onExit, store operations that do not wait and host calls. Each host call is in the table and answers no handle. Take a host whose answers are admitted. Let the driven run come to rest at an exit, with no budget cut. The exit, the stores and the host's state are then those of the program's meaning. | `rows-loop-driver` | proved | 7 | `queue-reactor`, `rows-divergence-adequate`, `rows-denotation-append`, `rows-loop-looped`, `rows-denotation-driver` |
 | Take two equivalent programs built only from pure steps, failures, sequencing, branches, loops, error handlers, onExit, store operations that do not wait and host calls. Each host call is in the table and answers no handle. Under any host, the meaning of one can finish with an exit, stores and a host's state exactly when the other's can. | `call-chain-equivalence` | proved | 0 | `program-behaviour`, `call-chain-outcome` |
 | Take two programs with one control tree, built only from pure steps, failures, sequencing, branches, loops, error handlers and onExit. Their only other parts are masks, services, definitions at the root and their calls, store operations that do not wait and host calls. Each host call is in the table and answers no handle. Completed runs of both, under one host from one state, have the same exit, stores and final host state. | `control-tree-runs` | proved | 5 | — |
 | Take an accepted program that declares no host operation and requires no service. On every run with no host answer, the machine never halts, and the recorded exits and the stores keep their types. | `m7-admitted` | proved | 34 | `fold-typed-atomic-update`, `sound-at-app-signature`, `load-typed-layer-free`, `on-exit-typed`, `machine-typed-not-halted`, `m7-exit-handles-valid`, `m7-results-exit-hasty` |
@@ -1939,7 +1939,7 @@ Multi-fiber execution, decision steps, and configuration invariants. 31 claims: 
 | Claim | Role | Place | Status | Evidence | Contested by |
 | --- | --- | --- | --- | --- | --- |
 | `machine-typed-not-halted` | inversion | beside `m7-admitted` | proved | `Effect4.Program.Typed.machineTyped_not_halted` | — |
-| `flush-fair` | fundamentalProperty | headline | proved | `Effect4.Machine.Scheduling.flush_fair` | — |
+| `flush-fair` | fundamentalProperty | headline | proved | `Effect4.Api.flush_fair` | — |
 | `random-descent` | fundamentalProperty | beside `flush-fair` | proved | `Effect4.Machine.Descent.complete_unique` | — |
 | `step-loop-preserves` | preservation | step of `m7-admitted`, `closed-row-no-missing-service` | proved | `Effect4.Program.Typed.loop_preserves` | `E4-TYPED-CE-025` |
 | `step-deliver-preserves` | preservation | step of `m7-admitted`, `closed-row-no-missing-service` | proved | `Effect4.Program.Typed.deliver_preserves` | `E4-TYPED-CE-025` |
@@ -1952,7 +1952,7 @@ Multi-fiber execution, decision steps, and configuration invariants. 31 claims: 
 | `typed-state-admitted` | preservation | step of `m7-exit-handles-valid` | proved | `Effect4.Program.Typed.reachable_typed` | — |
 | `run-work-selection` | compatibility | beside `frontier-names-work` | proved | `Effect4.Run.nextControl_spec` | — |
 | `scheduler-progress` | progress | — | absent | Operational progress is an open obligation; machineTyped_not_halted provides an invariant consequence (stuck = none) without successor existence | — |
-| `fair-tape-drains-armed` | adequacy | beside `flush-fair` | proved | `Effect4.Machine.Scheduling.fairTape_unarmed` | — |
+| `fair-tape-drains-armed` | adequacy | beside `flush-fair` | proved | `Effect4.Api.fairTape_unarmed` | — |
 | `frontier-names-work` | inversion | headline | proved | `Effect4.Api.frontier_empty_iff_deadlocked` | — |
 | `view-names-waits` | inversion | beside `frontier-names-work` | proved | `Effect4.Live.view_classifies` | — |
 | `decision-keeps-typed` | preservation | step of `m7-admitted`, `closed-row-no-missing-service` | proved | `Effect4.Program.Typed.decision_preserves` | — |
@@ -1964,7 +1964,7 @@ Multi-fiber execution, decision steps, and configuration invariants. 31 claims: 
 | `queue-first-step-invariant` | preservation | step of `queue-first-run-flags` | proved | `Effect4.Queue.Model.first_step_inv` | — |
 | `queue-first-run-flags` | preservation | beside `queue-steps-agree` | proved | `Effect4.Queue.Model.first_run_flags` | — |
 | `pool-select-takes-first` | inversion | beside `pool-steps-agree` | proved | `Effect4.Pool.Model.select_takes_first` | — |
-| `replay-fuel-refines` | monotonicity | headline | proved | `Effect4.Machine.replay_obs_mono` | — |
+| `replay-fuel-refines` | monotonicity | headline | proved | `Effect4.Api.replay_mono_fuel` | — |
 | `evaluation-moves` | inversion | step of `finalizer-registration-once`, `finalizer-exit-settles` and 2 more | proved | `Effect4.Program.Moves.iteration_moves` | — |
 | `outstanding-request-persists` | preservation | headline | proved | `Effect4.Api.guard_persists` | — |
 | `single-fiber-request-persists` | preservation | beside `outstanding-request-persists` | proved | `Effect4.Api.guard_persists_single_tape` | — |
@@ -1987,35 +1987,79 @@ Beside: `m7-admitted`. It says that no halted machine is in the typed state, for
 
 ### flush-fair
 
-Where FlushReady holds for the initial queue (enough command fuel, no halt, each owner present), every initially armed owner of a duplicate-free queue is entered within that queue's length in rounds
+At every program, row table and machine: where FlushReady holds for the initial queue (enough command fuel, no halt, each owner present), every initially armed owner of a duplicate-free queue is entered within that queue's length in rounds, and the flush decision serves it when the command budget, which is also the decision's count of rounds, is at least that length (the general law, Machine.Scheduling.flush_fair, holds for each evaluator that keeps the queue; no end of a callback, and no host fairness)
 
-LIVE/fair: under enough command fuel for the initial queue, every initially armed owner is entered within its length in rounds, even if callbacks rearm.
+One flush of a program's machine serves each queued owner. The queue has no owner twice. `FlushReady` holds for as many rounds as the queue is long: the command budget suffices for each round, its owner is a fiber, and no round starts at a halted machine. Then the callback of each queued owner is entered within these rounds, also when callbacks arm owners again.
 
-Headline: When the machine runs its queue of ready fibers, each of them gets a turn within as many turns as the queue is long. The queue must hold no fiber twice, and each queued fiber must exist. The machine must not halt during these turns, and the budget must suffice for each. · Module: `Effect4.Laws.Machine.Scheduling` · Literature: LynchVaandrager1995, audit C4 (proofTechnique)
+A flush decision makes at most as many rounds as its command budget (`stepDecisionState`). So the budget is at least the length of the queue (`bound`), and then the flush decision itself serves each owner (`Services`). `FlushReady` does not give `bound` (`E4-LIVE-CE-003`).
+
+Headline: When a program's machine runs its queue of ready fibers, each of them gets a turn within as many turns as the queue is long. The queue must hold no fiber twice, and each queued fiber must exist. The machine must not halt during these turns. The command budget must suffice for each turn, and it must be at least the length of the queue. · Module: `Effect4.Laws.Api.Fairness` · Literature: LynchVaandrager1995, audit C4 (proofTechnique)
 
 ```lean
-∀ {ν σ : Type u} {β : Type v} {ε δ ι α χ : Type u} {St : Type (max u v)} [inst : DecidableEq ε]
-  [inst_1 : DecidableEq δ] [inst_2 : DecidableEq ι] [inst_3 : DecidableEq α]
-  (interp : Effect4.Machine.RunInterp ν σ β ε δ ι α χ St) (fuel rounds : Nat)
-  (m : Effect4.Machine.RunMachine ν σ β ε δ ι α χ St),
-  (m.armed (Effect4.Prim ν σ β ε δ ι α) (Effect4.FrameFiber ν σ β ε δ ι α)
-        (Effect4.FrameEvent ν σ β ε δ ι α)).Nodup →
+∀ (p : Effect4.Api.Program) (table : Effect4.Program.RowTable) (fuel : Nat)
+  (m : Effect4.Api.Machine),
+  (m.armed
+        (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk Effect4.Machine.Val
+          Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann)
+        (Effect4.FrameFiber Effect4.Program.EffName Effect4.Program.EffThunk Effect4.Machine.Val
+          Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann)
+        (Effect4.FrameEvent Effect4.Program.EffName Effect4.Program.EffThunk Effect4.Machine.Val
+          Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann)).Nodup →
     Eq
-        (Effect4.Machine.Scheduling.FlushReady interp fuel
-          (m.armed (Effect4.Prim ν σ β ε δ ι α) (Effect4.FrameFiber ν σ β ε δ ι α)
-              (Effect4.FrameEvent ν σ β ε δ ι α)).length
+        (Effect4.Machine.Scheduling.FlushReady (Effect4.Program.interpOf p table) fuel
+          (m.armed
+              (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk Effect4.Machine.Val
+                Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann)
+              (Effect4.FrameFiber Effect4.Program.EffName Effect4.Program.EffThunk
+                Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
+                Effect4.Machine.Ann)
+              (Effect4.FrameEvent Effect4.Program.EffName Effect4.Program.EffThunk
+                Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
+                Effect4.Machine.Ann)).length
           m)
         Bool.true →
       instLENat.le
-          (m.armed (Effect4.Prim ν σ β ε δ ι α) (Effect4.FrameFiber ν σ β ε δ ι α)
-              (Effect4.FrameEvent ν σ β ε δ ι α)).length
-          rounds →
+          (m.armed
+              (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk Effect4.Machine.Val
+                Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann)
+              (Effect4.FrameFiber Effect4.Program.EffName Effect4.Program.EffThunk
+                Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
+                Effect4.Machine.Ann)
+              (Effect4.FrameEvent Effect4.Program.EffName Effect4.Program.EffThunk
+                Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
+                Effect4.Machine.Ann)).length
+          fuel →
         ∀ (owner : Effect4.FiberId),
           List.instMembership.mem
-              (m.armed (Effect4.Prim ν σ β ε δ ι α) (Effect4.FrameFiber ν σ β ε δ ι α)
-                (Effect4.FrameEvent ν σ β ε δ ι α))
+              (m.armed
+                (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk Effect4.Machine.Val
+                  Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann)
+                (Effect4.FrameFiber Effect4.Program.EffName Effect4.Program.EffThunk
+                  Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
+                  Effect4.Machine.Ann)
+                (Effect4.FrameEvent Effect4.Program.EffName Effect4.Program.EffThunk
+                  Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
+                  Effect4.Machine.Ann))
               owner →
-            Eq (Effect4.Machine.Scheduling.FiredWithin interp fuel rounds m owner) Bool.true
+            And
+              (Eq
+                (Effect4.Machine.Scheduling.FiredWithin (Effect4.Program.interpOf p table) fuel
+                  (m.armed
+                      (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk
+                        Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                        Effect4.FiberId Effect4.Machine.Ann)
+                      (Effect4.FrameFiber Effect4.Program.EffName Effect4.Program.EffThunk
+                        Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                        Effect4.FiberId Effect4.Machine.Ann)
+                      (Effect4.FrameEvent Effect4.Program.EffName Effect4.Program.EffThunk
+                        Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                        Effect4.FiberId Effect4.Machine.Ann)).length
+                  m owner)
+                Bool.true)
+              (Eq
+                (Effect4.Machine.Scheduling.Services (Effect4.Program.interpOf p table) fuel m owner
+                  Effect4.Machine.RunDecision.flush)
+                Bool.true)
 ```
 
 ### random-descent
@@ -2280,29 +2324,30 @@ Every non-halted machine of a typed configuration takes a successor step or wait
 
 ### fair-tape-drains-armed
 
-A fair finite tape that suffices leaves no armed owner when its replay ends without being stuck; not general fairness, nor infinite tapes
+A fair finite tape of a program leaves no armed owner when its public replay is not stuck and does not name the command budget; not general fairness, nor infinite tapes
 
-A fair finite tape leaves nothing armed at its live end (R12-a, the finite endpoint consequence): when the whole tape suffices and its replay is not stuck, `FairTape` at the split `tape ++ []` asks each armed owner for a later servicing decision inside the empty suffix, so no owner is armed. Concept `reactive-scheduling`, claim `fair-tape-drains-armed`. Reach: one finite tape, at any interpreter and fuel. It does not establish liveness on infinite tapes, termination, host progress, general scheduler fairness (`flush_fair` permits rearming), or that the frontier names the remaining waits (R12-b). It serves R12 as the finite half of "liveness under `FairTape`".
+A fair tape leaves no owner armed at the end of a public run. The command budget did not run out, and the run is not halted.
 
-Beside: `flush-fair`. It says that a fair and sufficient tape leaves no fiber waiting for a turn. · Module: `Effect4.Laws.Machine.Scheduling`
+Beside: `flush-fair`. It says that a fair tape leaves no fiber of a program waiting for a turn, when the command budget did not run out and the run is not halted. · Module: `Effect4.Laws.Api.Fairness`
 
 ```lean
-∀ {ν σ : Type u} {β : Type v} {ε δ ι α χ : Type u} {St : Type (max u v)} [inst : DecidableEq ε]
-  [inst_1 : DecidableEq δ] [inst_2 : DecidableEq ι] [inst_3 : DecidableEq α]
-  (interp : Effect4.Machine.RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-  (m : Effect4.Machine.RunMachine ν σ β ε δ ι α χ St)
-  (tape : List (Effect4.Machine.RunDecision ν σ β ε δ ι α)),
-  Effect4.Machine.Scheduling.FairTape interp fuel m tape →
-    Eq (Effect4.Machine.Suffices interp fuel tape m) Bool.true →
-      Eq
-          ((Effect4.Machine.replayEval interp fuel tape m).machine.stuck
-            (Effect4.Prim ν σ β ε δ ι α) (Effect4.FrameFiber ν σ β ε δ ι α)
-            (Effect4.FrameEvent ν σ β ε δ ι α))
-          Option.none →
+∀ (p : Effect4.Api.Program) (tape : List Effect4.Api.Decision) (table : Effect4.Program.RowTable)
+  (fuel cf : Nat),
+  Effect4.Machine.Scheduling.FairTape (Effect4.Program.interpOf p table) fuel
+      (Effect4.Api.load p cf) tape →
+    Not
+        (List.instMembership.mem (Effect4.Api.replay p fuel tape table cf).reasons
+          Effect4.Api.FrontierReason.commandFuel) →
+      (∀ (why : Effect4.Machine.Stuck),
+          Ne (Effect4.Api.replay p fuel tape table cf).outcome (Effect4.Api.Outcome.stuck why)) →
         Eq
-          ((Effect4.Machine.replayEval interp fuel tape m).machine.armed
-            (Effect4.Prim ν σ β ε δ ι α) (Effect4.FrameFiber ν σ β ε δ ι α)
-            (Effect4.FrameEvent ν σ β ε δ ι α))
+          ((Effect4.Api.replay p fuel tape table cf).machine.armed
+            (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk Effect4.Machine.Val
+              Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann)
+            (Effect4.FrameFiber Effect4.Program.EffName Effect4.Program.EffThunk Effect4.Machine.Val
+              Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann)
+            (Effect4.FrameEvent Effect4.Program.EffName Effect4.Program.EffThunk Effect4.Machine.Val
+              Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann))
           List.nil
 ```
 
@@ -2563,20 +2608,23 @@ Beside: `pool-steps-agree`. It says that a selection takes the first waiters. It
 
 ### replay-fuel-refines
 
-More command fuel refines a replay on every tape from one machine: a frontier's trace is a prefix, and a finished or stuck result is unchanged; no progress
+More command fuel refines Api.replay at every program, row table, tape and compile fuel: with no commandFuel reason the whole result is unchanged (a finished or stuck result has none, replay_commandFuel), and otherwise the trace is a prefix (the general law, Machine.replay_obs_mono, holds from every machine for each evaluator that keeps the trace; no progress, and nothing of the compile fuel)
 
-More fuel refines replay on every tape. A frontier is compared by trace prefix; finished and stuck results are unchanged. The initial machine is fixed.
+A larger command budget refines a public run. Fix the program, the row table, the tape and the compile budget. Where the smaller command budget did not run out, the larger one gives the same whole result. That is the outcome, the machine with its trace and stores, and the reasons. Where it ran out, the larger one only extends the trace. The exits, the stores and the reasons can change.
 
-Headline: With the same decisions, a larger budget keeps a finished or halted result, and it only extends the trace of an unfinished one. · Module: `Effect4.Laws.Machine.Approximation`
+Headline: Run one program twice with the same table of host calls and the same decisions, the second time with a larger command budget. The budget for compiling the program stays the same. Where the first command budget did not run out, the whole result is the same. So a finished or halted result stays. Where it ran out, the second trace begins with the first. · Module: `Effect4.Laws.Api.Fuel`
 
 ```lean
-∀ {ν σ : Type u} {β : Type v} {ε δ ι α χ : Type u} {St : Type (max u v)} [inst : DecidableEq ε]
-  [inst_1 : DecidableEq δ] [inst_2 : DecidableEq ι] [inst_3 : DecidableEq α]
-  (interp : Effect4.Machine.RunInterp ν σ β ε δ ι α χ St) {n n' : Nat},
-  instLENat.le n n' →
-    ∀ (tape : List (Effect4.Machine.RunDecision ν σ β ε δ ι α))
-      (m : Effect4.Machine.RunMachine ν σ β ε δ ι α χ St),
-      (Effect4.Machine.replayEval interp n tape m).le (Effect4.Machine.replayEval interp n' tape m)
+∀ (p : Effect4.Api.Program) (tape : List Effect4.Api.Decision) (table : Effect4.Program.RowTable)
+  (cf : Nat) {f f' : Nat},
+  instLENat.le f f' →
+    And
+      (Not
+          (List.instMembership.mem (Effect4.Api.replay p f tape table cf).reasons
+            Effect4.Api.FrontierReason.commandFuel) →
+        Eq (Effect4.Api.replay p f' tape table cf) (Effect4.Api.replay p f tape table cf))
+      ((Effect4.Api.replay p f tape table cf).trace.IsPrefix
+        (Effect4.Api.replay p f' tape table cf).trace)
 ```
 
 ### evaluation-moves
@@ -5627,7 +5675,7 @@ Session automaton, external reply ingestion, and boundary capabilities. 35 claim
 | `rows-loop-frontier-host` | simulation | headline | proved | `Effect4.Run.rows_loop_frontier_host` | — |
 | `rows-divergence-adequate` | adequacy | beside `rows-loop-driver` | goal | `Effect4.Run.rows_divergence_adequate` | — |
 | `replay-at-call-instance` | preservation | headline | proved | `Effect4.Live.replay_at_call_instance` | — |
-| `run-conforms-postcondition` | adequacy | beside `rows-loop-driver` | proved | `Effect4.Run.conforms_sat` | — |
+| `run-conforms-postcondition` | adequacy | beside `rows-block-host` | proved | `Effect4.Run.conforms_sat_blocks` | — |
 
 ### checker-ask-value
 
@@ -6339,13 +6387,13 @@ Headline: Each host reply that a run applied had passed the session's check of i
 
 ### run-conforms-postcondition
 
-A reached, funded, at-rest, host-driven StraightRows run that conforms to the declared row protocols meets every postcondition its call tree satisfies under them; nothing of non-conforming runs or of the protocols' demands
+A reached, funded, at-rest, host-driven BlockRows run that conforms to the declared row protocols, and whose root exited, meets every postcondition that the finished leaves of its budgeted meaning satisfy under them at every budget; nothing of non-conforming runs or of the protocols' demands (on StraightRows, with no budget: conforms_sat)
 
-A conforming run has every postcondition that its call tree meets under the declared protocols. For a recorded run of a `StraightRows` program that is funded, at rest, driven by a host and conforms, a postcondition that the call tree meets under the stores and the declared protocols (`Effects.Program.Sat`) holds of the root's exit.
+A conforming run has every postcondition that its meaning meets under the declared protocols. Take a recorded run of a `BlockRows` program that is funded, at rest, driven by a host and conforms. Take a postcondition that the exits of the budgeted meaning meet at each budget, under the stores and the declared protocols (`Effects.Program.Sat`). It holds of the root's exit. A budget cut meets it vacuously.
 
-Placement: concept `host-session-protocol`, role adequacy; question: the registry claim `run-conforms-postcondition`; consumer: `Todo.complete_answers_requested` (`git:451b05e15:Test/Dogfood/Scenario/Todo/Claims.lean`, retired by row 410). Reach: H9's (`denoteRows_eq_session_host`), the run's own tape. Does not establish: that a host conforms; the demand on the requests, which the proof does not read; progress. Unlocks: a claim under a promise of the rows, read on a real run by a decided premise (R6).
+Placement: concept `host-session-protocol`, role adequacy; question: the registry claim `run-conforms-postcondition`; consumers: the claim and `conforms_sat`. Reach: H9's on blocks (`h9_blocks`), the run's own tape. Does not establish: that a host conforms; the demand on the requests, which the proof does not read; progress. Unlocks: a claim under a promise of the rows, read on a real run by a decided premise (R6).
 
-Beside: `rows-loop-driver`. It carries a postcondition of the meaning to a run that keeps its host's promises. · Module: `Effect4.Laws.Program.Validated`
+Beside: `rows-block-host`. It carries a postcondition of the meaning to a run that keeps its host's promises. · Module: `Effect4.Laws.Program.Validated`
 
 ```lean
 ∀ (protocols : Effect4.Program.RowProtocols) (s : Effect4.Run),
@@ -6353,11 +6401,17 @@ Beside: `rows-loop-driver`. It carries a postcondition of the meaning to a run t
     Eq s.funded Bool.true →
       Eq s.atRest Bool.true →
         Eq s.hostDriven Bool.true →
-          Eq (Effect4.Program.Denote.StraightRows s.built.table s.built.program) Bool.true →
+          Eq (Effect4.Program.Denote.BlockRows s.built.table s.built.program) Bool.true →
             Eq (Effect4.Run.conforms protocols s) Bool.true →
               ∀ {Q : Effect4.Machine.ExitV → Prop},
-                Effects.Program.Sat (Effect4.Run.rowsProtocol s.built.table protocols) Q
-                    (Effect4.Program.Denote.denoteRows s.built.table s.built.program List.nil) →
+                (∀ (k : Nat),
+                    Effects.Program.Sat (Effect4.Run.rowsProtocol s.built.table protocols)
+                      (fun result =>
+                        Effect4.Run.conforms_sat_blocks.match_1 (fun result => Prop) result
+                          (fun _ => True) fun ex => Q ex)
+                      (Effect4.Program.Denote.denoteBlockB s.built.table
+                        (Effect4.Program.Denote.bodiesOf s.built.program) k List.nil s.built.program
+                        Effect4.Program.Denote.Ambient.root List.nil)) →
                   ∀ (ex : Effect4.Machine.ExitV), Eq s.exit (Option.some ex) → Q ex
 ```
 
@@ -6382,7 +6436,7 @@ Semantic preservation, replay relations, and capstone M7. 65 claims: 65 proved.
 | `run-eq-ref-table` | simulation | step of `session-eq-ref` | proved | `Effect4.Program.Sched.run_eq_ref_table` |
 | `session-eq-ref` | simulation | beside `funded-run-replay` | proved | `Effect4.Run.session_eq_ref` |
 | `rows-denotation-session` | simulation | step of `ref-cache-agrees` | proved | `Effect4.Run.denoteRows_eq_session` |
-| `rows-denotation-host` | simulation | step of `run-conforms-postcondition`, `rows-denotation-driver` and 1 more | proved | `Effect4.Run.denoteRows_eq_session_host` |
+| `rows-denotation-host` | simulation | step of `rows-denotation-driver` | proved | `Effect4.Run.denoteRows_eq_session_host` |
 | `rows-loop-session` | simulation | step of `ref-cache-agrees` | proved | `Effect4.Run.h8_loopedRows` |
 | `rows-loop-host` | simulation | step of `rows-loop-driver` | proved | `Effect4.Run.denoteRowsB_eq_session_host` |
 | `rows-block-host` | simulation | headline | proved | `Effect4.Run.h9_blocks` |
@@ -6426,7 +6480,7 @@ Semantic preservation, replay relations, and capstone M7. 65 claims: 65 proved.
 | `pull-completion-recovery` | compatibility | beside `stream-array-step-agreement` | proved | `Effect4.Pull.catchDone_meaning` |
 | `stream-array-step-agreement` | simulation | headline | proved | `Effect4.Stream.arrayStep_agrees` |
 | `ref-steps-agree` | simulation | headline | proved | `Effect4.Ref.ref_steps_agree` |
-| `run-agrees-model` | simulation | beside `rows-loop-driver` | proved | `Effect4.Run.agrees_hostRun` |
+| `run-agrees-model` | simulation | beside `rows-block-host` | proved | `Effect4.Run.agrees_hostRun_blocks` |
 | `cas-restore-roots` | compatibility | beside `cas-interrupted-roots` | proved | `Effect4.Store.restore_roots` |
 | `cas-restore-closed` | preservation | beside `cas-interrupted-roots` | proved | `Effect4.Store.restore_closed` |
 | `cas-restore-targets` | preservation | beside `cas-interrupted-roots` | proved | `Effect4.Store.restore_targets` |
@@ -7870,13 +7924,13 @@ Effect4.Ref.StepsAgree
 
 ### run-agrees-model
 
-A reached, funded, at-rest, host-driven StraightRows run whose root exited and that a reference model validates has the exit and stores that the model's host gives its call tree; nothing of runs the model does not validate, or of termination
+A reached, funded, at-rest, host-driven BlockRows run whose root exited and that a reference model validates has, past a budget bound, the exit, the stores and the final model state that the model's host gives its budgeted meaning; nothing of runs the model does not validate, or of termination (on StraightRows, with no budget: agrees_hostRun)
 
-A run that agrees with a model is a run of its call tree under the model. For a recorded run of a `StraightRows` program that is funded, at rest, driven by a host, and whose root exited, where the model gave the run's answers from `start` to `finish`, the model's run of the call tree is the root's exit with the run's stores, and the model ends at `finish`.
+A run that agrees with a model is a run of its meaning under the model. Take a recorded run of a `BlockRows` program that is funded, at rest, driven by a host, and whose root exited. Let the model give the run's answers from `start` to `finish`. Past a budget bound, the budgeted meaning under the model then has the root's exit and the run's stores, and the model ends at `finish`.
 
-Placement: concept `translation-simulation`, role simulation; question: the registry claim `run-agrees-model`; consumers: `Todo.list_after_add` and `Todo.complete_idempotent` (`git:451b05e15:Test/Dogfood/Scenario/Todo/Claims.lean`, retired by row 410). Reach: H9's (`denoteRows_eq_session_host`), with its premise `HostAnswered` decided by `agrees` (`hostAnsweredCheck_sound`). Does not establish: that a host agrees with the model on another run; progress. Unlocks: a claim under the laws of the rows, read on a real run by a decided premise (R6).
+Placement: concept `translation-simulation`, role simulation; question: the registry claim `run-agrees-model`; consumer: the claim. Reach: H9's on blocks (`h9_blocks`), with its premise `HostAnswered` decided by `agrees` (`hostAnsweredCheck_sound`). Does not establish: that a host agrees with the model on another run; progress. Unlocks: a claim under the laws of the rows, read on a real run by a decided premise (R6).
 
-Beside: `rows-loop-driver`. It reads a checked model as the host, for a program with no loop. · Module: `Effect4.Laws.Program.Validated`
+Beside: `rows-block-host`. It reads a checked model as the host. · Module: `Effect4.Laws.Program.Validated`
 
 ```lean
 ∀ {σ : Type} (model : Effect4.Run.Reactor σ) (s : Effect4.Run),
@@ -7884,30 +7938,39 @@ Beside: `rows-loop-driver`. It reads a checked model as the host, for a program 
     Eq s.funded Bool.true →
       Eq s.atRest Bool.true →
         Eq s.hostDriven Bool.true →
-          Eq (Effect4.Program.Denote.StraightRows s.built.table s.built.program) Bool.true →
+          Eq (Effect4.Program.Denote.BlockRows s.built.table s.built.program) Bool.true →
             ∀ (start finish : σ),
               Eq (Effect4.Run.agrees model s start) (Option.some finish) →
                 ∀ (ex : Effect4.Machine.ExitV),
                   Eq s.exit (Option.some ex) →
-                    Eq
-                      (Effect4.Program.Denote.hostRun (Effect4.Run.reactorHost s.built.table model)
-                        s.built.program List.nil Effect4.Machine.Stores.empty start)
-                      (Option.some
-                        { fst := ex,
-                          snd :=
-                            {
-                              fst :=
-                                s.machine.state
-                                  (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk
-                                    Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
-                                    Effect4.FiberId Effect4.Machine.Ann)
-                                  (Effect4.FrameFiber Effect4.Program.EffName
-                                    Effect4.Program.EffThunk Effect4.Machine.Val Effect4.Machine.Err
-                                    Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann)
-                                  (Effect4.FrameEvent Effect4.Program.EffName
-                                    Effect4.Program.EffThunk Effect4.Machine.Val Effect4.Machine.Err
-                                    Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann),
-                              snd := finish } })
+                    Exists fun lower =>
+                      ∀ (k : Nat),
+                        instLENat.le lower k →
+                          Eq
+                            (Effect4.Program.Denote.hostRunBlockB
+                              (Effect4.Run.reactorHost s.built.table model)
+                              (Effect4.Program.Denote.bodiesOf s.built.program) k List.nil
+                              s.built.program Effect4.Program.Denote.Ambient.root List.nil
+                              Effect4.Machine.Stores.empty start)
+                            (Option.some
+                              { fst := Option.some ex,
+                                snd :=
+                                  {
+                                    fst :=
+                                      s.machine.state
+                                        (Effect4.Prim Effect4.Program.EffName
+                                          Effect4.Program.EffThunk Effect4.Machine.Val
+                                          Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
+                                          Effect4.Machine.Ann)
+                                        (Effect4.FrameFiber Effect4.Program.EffName
+                                          Effect4.Program.EffThunk Effect4.Machine.Val
+                                          Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
+                                          Effect4.Machine.Ann)
+                                        (Effect4.FrameEvent Effect4.Program.EffName
+                                          Effect4.Program.EffThunk Effect4.Machine.Val
+                                          Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
+                                          Effect4.Machine.Ann),
+                                    snd := finish } })
 ```
 
 ### cas-restore-roots
@@ -8044,7 +8107,7 @@ Beside: `ref-cache-agrees`. It says that a read after an invalidation asks the s
 
 theorems of the registry's concept-named modules; auxiliary names and planned goals excluded
 
-Tagged: 377; inherited (provisional): 2232; unplaced: 0.
+Tagged: 377; inherited (provisional): 2234; unplaced: 0.
 
 ## Plan
 
@@ -8777,7 +8840,7 @@ R6 by concept: each concept its nodes are placed at, by tag or by module. An arr
 ```mermaid
 flowchart TB
   n0["No concept<br/>proved · 37 nodes"]
-  n1["Host Session Protocol<br/>proved · 44 nodes"]
+  n1["Host Session Protocol<br/>proved · 45 nodes"]
   n2["Translation & Simulation<br/>proved · 120 nodes"]
   n3["Store Typing<br/>proved · 23 nodes"]
   n4["Initial Algebras & Folds<br/>proved · 24 nodes"]
@@ -8955,7 +9018,7 @@ flowchart TB
 | `agrees_hostRun` | proved | — | `denoteRows_eq_session_host` |
 | `agrees_hostRun_blocks` | proved | — | `h9_blocks` |
 | `applied_selects` | proved | — | — |
-| `conforms_sat` | proved | — | `denoteRows_eq_session_host` |
+| `conforms_sat` | proved | — | `denoteBlockB_straight`, `conforms_sat_blocks` |
 | `conforms_sat_blocks` | proved | — | `h9_blocks` |
 | `control_retires` | proved | — | — |
 | `denoteRows_eq_session` | proved | — | `denoteRowsB_straight`, `h8_loopedRows` |
@@ -9017,6 +9080,7 @@ flowchart TB
 | `reached_history` | proved | — | — |
 | `normalize_idem` | proved | — | `normal_normalize` |
 | `bodyAt_sig` | proved | — | — |
+| `denoteBlockB_straight` | proved | — | `denoteRowsB_straight`, `denoteBlockB_loopedDataRows` |
 | `memberIn_mono` | proved | — | `hom_eq_cata_ty` |
 | `eq_uncached` | proved | — | — |
 | `get_exact` | proved | — | — |
