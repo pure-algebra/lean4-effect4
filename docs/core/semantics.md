@@ -2033,7 +2033,7 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   The reading carries what a program on one fiber can read of its place (`Ambient`): the context and the mask flag.
   A mask runs its body at the mask's flag. A finalizer runs masked. `getInterruptible` answers the flag.
   `denoteBlockB_mask` states that a mask is transparent around a program whose trees read no flag (`Flagless`), its definitions included.
-  It fails around a program that reads the flag (`E4-DEN-CE-010`).
+  It can fail around a program that reads the flag (`E4-DEN-CE-010`).
   A scope, a layer, a generator and a second fiber read as a cut there. No theorem connects their trees to a run yet.
   `Control.SameTree.effEquiv` gives `EffEquiv` from equal control trees, on the row fragment with loops.
 - **Equal trees, equal completed runs (`control-tree-runs`)**: The claim is about two programs of `BlockRows` with one control tree, and a completed run of each.

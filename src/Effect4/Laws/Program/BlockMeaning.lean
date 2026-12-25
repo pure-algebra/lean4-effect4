@@ -440,7 +440,7 @@ theorem denoteBlockB_straight (table : RowTable) (bodies : List NativeEff) (k : 
   exact (denoteBlockB_loopedDataRows table bodies k params e here env hl).trans
     (denoteRowsB_straight table k e env hs)
 
-/-- Step of `block-handler-monotone`, R10. Consumer: `flat_approx` at a call of a definition. -/
+/-- Step of `block-handler-monotone`, R10. Consumer: `denoteBlockB_approx`, at the definitions. -/
 theorem calls_approx {table : RowTable} (bodies : Nat → Val → ControlTree table) :
     ∀ (k : Nat) (j : Nat) (v : Val) (as bs : List (ParamTreeB table)), ParamsBelow as bs → ∀ here,
       Effects.Program.Approx (calls bodies k j v as here) (calls bodies (k + 1) j v bs here)

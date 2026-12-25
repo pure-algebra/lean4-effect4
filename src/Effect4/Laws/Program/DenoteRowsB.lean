@@ -93,7 +93,7 @@ theorem thenOpt_done (p : Effects.Program S (Option ExitV)) :
   congr 1; funext o; cases o <;> rfl
 
 /-- **One turn of a loop** at a budget: its test, its body, its step, and the rest of the turns with
-one unit less. Consumer: `loop_reachesBlk`. -/
+one unit less. Consumer: `iterate_eq_turns`. -/
 theorem iterate_turn (body : List Val → Effects.Program S (Option ExitV)) (env : List Val)
     (test step result : Term) (j : Nat) (c : Val) :
     Option.join <$> iter (loopStep body env test step result) (j + 1) c =

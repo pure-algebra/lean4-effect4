@@ -165,7 +165,7 @@ the saved flag. The environment holds `depth` values. -/
 private def saving (depth : Nat) (e : NativeEff) : NativeEff :=
   .bind (.withFiber .getInterruptible) (.uninterruptible (.restore (.var depth) e))
 
-/-- **A reader of `rows-block-host` at the mask forms**: under `uninterruptibleMask`, `restore`
+/-- **A reader of the mask equations of the block meaning**: under `uninterruptibleMask`, `restore`
 gives its part the flag of the caller. -/
 theorem restored_flag (table : RowTable) (bodies : List NativeEff) (k : Nat)
     (params : List (ParamTreeB table)) (e : NativeEff) (here : Ambient) (env : List Val) :

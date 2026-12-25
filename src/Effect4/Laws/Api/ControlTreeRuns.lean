@@ -47,7 +47,7 @@ structure Completed {table : RowTable} {σ : Type} (host : Effects.Comodel (RowS
   exitOf : run.exit = some exit
 
 /-- A completed run of a `BlockRows` program is its block meaning at every large budget. Consumer:
-`SameTree.completed_blocks`. -/
+`Completed.agree`. -/
 theorem Completed.meaning {table : RowTable} {σ : Type} {host : Effects.Comodel (RowSig table) σ}
     {program : NativeEff} {start finish : σ} {run : Run} {exit : ExitV}
     (h : Completed host program start run exit finish) (block : BlockRows table program = true) :
