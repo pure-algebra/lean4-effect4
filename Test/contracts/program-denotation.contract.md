@@ -415,3 +415,19 @@ collection iteration and an effectful option binder remain separate obligations.
 Acceptance: none/some equations, nested options, subtype defaults, invalid default
 and non-option refusals, allocated handle payloads, eager malformed-default refusal,
 and target type/runtime controls. This amendment supplies no whole-host theorem.
+
+## Amendment, 2026-12-25: one membership judgment
+
+This amendment changes items 2 and 37. Every other item keeps its statement.
+
+- **Item 2.** `Program.Fits` is no longer an inductive of its own. It is the shared list relation
+  `ListRel` at `Val.hasTy`. `Fits.length` and `Fits.append` keep their statements. `Fits.get?` is
+  `ListRel.get?` (`src/Effect4/Laws/Program/MemberAtoms.lean`).
+- **Item 37.** `Fits` is therefore not byte-unchanged. `Fits` and `FitsIn []` are one relation by
+  definition, and `Fits_iff_FitsIn_nil` keeps its statement.
+- **Items 5, 6 and 7** keep their statements. Each is now a corollary of one theorem of a term or an
+  atom at members: `NativeAtom.answers` and `evalTerm_answers`. The world's judgment has the same
+  proof.
+
+The reason is one proof for each law. The shape check, the declared names and the typed world read one
+judgment, `Member` (`src/Effect4/Laws/Program/Member.lean`).

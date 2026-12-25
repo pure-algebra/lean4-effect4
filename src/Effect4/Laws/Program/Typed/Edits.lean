@@ -342,7 +342,7 @@ theorem edit_clockNone (root : ProgramSource) (rootTy : EffTy) : EditClockNone r
 (a)'s demand on a sleeper's token. -/
 theorem completionStrong_sleep {w : World} {ty : EffTy} (demand : SleepDemand ty) :
     CompletionStrong w ty (.ofExit (.success .unit)) :=
-  ⟨fitsExit_success w ty Val.unit (fits_sub w demand Val.unit trivial), trivial⟩
+  ⟨fitsExit_success w ty Val.unit (fits_sub w demand Val.unit (.leaf rfl rfl)), trivial⟩
 
 /-- **`clockSome` keeps `J` and `I`**, at the world over the advanced store. A clock step that
 fires a sleep pops its waiter (`Guard.timer_clockStep_keys`: the timers' keys only shrink, so the

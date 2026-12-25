@@ -657,7 +657,7 @@ theorem walk_typed {root : ProgramSource} (hwf : SourceWF root) {w : World}
         cases fall with
         | top hunit =>
           rw [blockExit_top]
-          exact fits_subN w hunit _ trivial
+          exact fits_subN w hunit _ (.leaf rfl rfl)
       | branch c k' sel =>
         cases fall with
         | branch test a b rest hnode next =>

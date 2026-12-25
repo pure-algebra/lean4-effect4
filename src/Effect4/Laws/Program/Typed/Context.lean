@@ -540,8 +540,8 @@ theorem ambient_foreign_registration_typed (root : ProgramSource) {w : World}
   · intro later _ answer post
     refine .pure ⟨⟨?_, True.intro⟩, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
     rcases post with rfl | ⟨exit, rfl, member⟩
-    · exact Or.inl True.intro
-    · exact Or.inr member
+    · exact .left (.leaf rfl rfl)
+    · exact .right ((fitsExit_iff ..).mp member)
 
 /-- A terminal fiber leaf reuses its existing unit certificate and actual answer proof. The side
 conditions hold by computation at an operation that is no bracket and answers a value.

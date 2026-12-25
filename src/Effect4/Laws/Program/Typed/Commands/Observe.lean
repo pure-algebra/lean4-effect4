@@ -454,7 +454,7 @@ theorem fits_exits_tuple {w : World} {cols : FiberId → Ty × Ty} :
     unfold exitsVal at ih ⊢
     rw [fits_tuple] at ih ⊢
     simp only [List.map_cons]
-    exact ⟨h, ih⟩
+    exact ⟨(fitsExit_iff ..).mp h, ih⟩
 
 /-! ## The countdown's record, before and after -/
 
@@ -544,7 +544,7 @@ theorem resumePrim_typed (root : ProgramSource) {w : World} {resumeWith : Resume
   | void =>
     rw [hr] at resume
     subst resume
-    exact TypedProg.pure ⟨trivial, trivial⟩
+    exact TypedProg.pure ⟨(.leaf rfl rfl), trivial⟩
   | continueWith name =>
     rw [hr] at resume
     show TypedProg root w tt (restoreR (.pure (.success (exitsVal exits))) name)

@@ -22,13 +22,14 @@ abbrev W := Effect4.Program.Typed.World
 
 def natErr (n : Nat) : CauseV := ⟨[.fail (.tag n) .empty]⟩
 
-theorem fitsExit_unit (w : W) : FitsExit w (EffTy.pure .unit) (.success .unit) := trivial
+theorem fitsExit_unit (w : W) : FitsExit w (EffTy.pure .unit) (.success .unit) :=
+  fits_unit w
 
 theorem fitsExit_nat (w : W) (ty : EffTy) (n : Nat) (answer : ty.answer = .nat) :
     FitsExit w ty (.success (.nat n)) := by
   change Fits w (.nat n) ty.answer
   rw [answer]
-  trivial
+  exact fits_nat w n
 
 /-- A Nat failure fits a Nat error column (and is shape-free, decisions row 152). -/
 theorem natErr_fits (w : W) (ty : EffTy) (n : Nat) (error : ty.error = .nat) :
@@ -40,7 +41,7 @@ theorem natErr_fits (w : W) (ty : EffTy) (n : Nat) (error : ty.error = .nat) :
     subst hr
     refine ⟨.nat n, rfl, ?_⟩
     rw [error]
-    trivial
+    exact fits_nat w n
   · intro r hr
     simp only [natErr, List.mem_singleton] at hr
     subst hr
@@ -152,7 +153,7 @@ theorem natToBool_typed (root : NativeEff) (w : W) :
   · exact TypedProg.unguard (exitOk_nat w _ 1 rfl)
   · intro w' _ ex hpost
     cases ex with
-    | success v => exact TypedProg.pure ⟨trivial, trivial⟩
+    | success v => exact TypedProg.pure ⟨fits_bool w' true, trivial⟩
     | failure c => exact Bool.noConfusion hpost.1
   · intro w' _ ex hex miss
     cases ex with
@@ -178,11 +179,11 @@ theorem leakyGuard_rejected (root : NativeEff) (w : W) :
   have inner := unguard_payload_inv root w mid _ _ body
   have failed := fitsExit_failure_cause (skip w (leHost_refl w) _ inner rfl).1
   obtain ⟨v, _, hv⟩ := failed (.fail (.tag 7) .empty) (List.mem_singleton_self _)
-  exact hv
+  exact member_never hv
 
 /-- A top-level `unguard` payload outside the current type is refused. -/
 theorem unguard_payload_rejected (root : NativeEff) (w : W) (k : ExitV → RProgram) :
     ¬ TypedProg root w (EffTy.pure .unit) (.vis (.inr (.unguard (.success (.nat 1)))) k) :=
-  fun h => (unguard_payload_inv root w _ _ k h).1
+  fun h => nomatch fits_unit_inv (unguard_payload_inv root w _ _ k h).1
 
 end Test.Program.TypedControl

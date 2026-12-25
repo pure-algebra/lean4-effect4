@@ -116,7 +116,7 @@ gives `K` its native carrier, `nat`. -/
 theorem builtCtx_fits (w : W) (table : w.serviceTy = nativeServiceTy) :
     Fits w (Val.context builtCtx) (.contextOf (Env.Requirement.single K)) := by
   have declared : w.serviceTy K = some .nat := by rw [table]; rfl
-  have value : Fits w (Val.nat 7) .nat := trivial
+  have value : Fits w (Val.nat 7) .nat := fits_nat w 7
   refine fits_contextOf_intro
     (servicesFit_addV (servicesFit_empty w) declared (fits_flatFits rfl value)
       (fits_live w _ _ value))

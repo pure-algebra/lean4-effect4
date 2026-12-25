@@ -118,7 +118,11 @@ twice fits `prod (refOf nat) (refOf string)` in no world, since one key has one 
 `nat`, `string` are not equal normal forms. -/
 theorem shared_key_not_fits (w : Typed.World) :
     ¬ Typed.Fits w (.list [Val.cell ⟨0⟩, Val.cell ⟨0⟩]) (.prod (.refOf .nat) (.refOf .string)) := by
-  rintro ⟨⟨t1, h1, hnat, _⟩, ⟨t2, h2, _, hstr⟩⟩
+  intro h
+  obtain ⟨_, _, hv, hl, hr⟩ := member_prod.mp h
+  cases hv
+  obtain ⟨t1, h1, hnat, _⟩ := Typed.fits_cell.mp hl
+  obtain ⟨t2, h2, _, hstr⟩ := Typed.fits_cell.mp hr
   rw [h1] at h2
   cases h2
   have hbad : Ty.subN .string .nat = true := Ty.subN_trans hstr hnat

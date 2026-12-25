@@ -307,8 +307,8 @@ theorem saved_mask_image_membership : SavedMaskImage where
   shape := hasTy_maskRestore_iff
   reads := Val.savedMask?_savedMask
   exact := fun _ _ h => Val.savedMask?_exact h
-  notBool := fun _ _ h => h
-  boolNot := fun _ _ h => absurd h.1 (by decide)
+  notBool := fun _ _ h => nomatch (member_leaf rfl).mp h
+  boolNot := fun _ _ h => let ⟨_, h⟩ := fits_maskRestore_inv h; nomatch h
   unrelated := by decide +kernel
   external := ⟨by decide, fun allocated index => by
     show (if externalHandleTarget Ty.maskRestoreTarget && index == allocated.length then

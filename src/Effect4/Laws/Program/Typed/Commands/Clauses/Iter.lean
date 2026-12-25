@@ -100,7 +100,7 @@ theorem clause_gen_of (root : ProgramSource) (rootTy : EffTy) (producer : GenPro
     (producer ev.typed.machine.sourceWF w ⟨ev.typed.machine.services, ev.typed.machine.types⟩ row p body cert hat hpt coverage
       params)
   have step := entry w (leHost_refl w) m.completedExits ev.view .unit
-    (show Fits w Val.unit Ty.unit from trivial)
+    (show Fits w Val.unit Ty.unit from .leaf rfl rfl)
   rw [evaluateFiberR_gen]
   revert step
   cases ((interpRAt root.program m.completedExits).iterNext (.gen p [] false) .unit).2 with

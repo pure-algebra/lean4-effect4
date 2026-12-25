@@ -10,12 +10,12 @@ value of its type. Positive controls on the two places the coarse law could not 
 * `pair_fits`: the TY-01 child's `pair(x, undefined)` with `x : nat | string` (the raw product
   the checker certifies) evaluates to a value fitting the raw product;
 * `fst_union_fits`: `fst` over a union of products answers at the join of the projections,
-  which only the checker's join closure covers (`projectProduct_fits`).
+  which only the checker's join closure covers (`NativeAtom.projectProduct_answers`).
 
 Red control (proved): the template widening needs its parameters under value formers. At
 `refOf (var 0)`, widening the binding from `nat` to `nat | string` loses the cell
 (`widens_needs_valueVars`), which is why `Ty.valueVars` is a premise of
-`fits_instantiate_widens` and every `poly` atom template satisfies it (`decide`, in `atomFits`).
+`fits_instantiate_widens` and every `poly` atom template satisfies it (`Ty.valueVars`).
 -/
 
 set_option autoImplicit false
@@ -44,7 +44,7 @@ theorem env_u (w : Typed.World) : EnvTyped w [u] [Val.nat 1] := by
   | zero =>
     cases Option.some.inj hty
     cases Option.some.inj hv
-    exact (fits_normalize w (.union .nat .string) (Val.nat 1)).mpr (Or.inl trivial)
+    exact (fits_normalize w (.union .nat .string) (Val.nat 1)).mpr (.left (.leaf rfl rfl))
   | succ i => cases hty
 
 /-- **Positive control (proved).** The pair fits the raw product, at every world. -/
@@ -69,7 +69,7 @@ theorem env_P (w : Typed.World) : EnvTyped w [P] [Val.list [Val.str "a", Val.uni
   | zero =>
     cases Option.some.inj hty
     cases Option.some.inj hv
-    exact Or.inr ⟨trivial, trivial⟩
+    exact .right (fits_pair (.leaf rfl rfl) (.leaf rfl rfl))
   | succ i => cases hty
 
 /-- **Positive control (proved).** `fst` over a union of products answers at the join. -/
@@ -98,9 +98,9 @@ theorem widens_needs_valueVars :
       exact ⟨_, rfl, by decide +kernel⟩
     | succ j => cases hj
   have hfit : Typed.Fits wCell (Val.cell ⟨0⟩) (Ty.instantiate [(0, .nat)] (.refOf (.var 0))) :=
-    ⟨.nat, rfl, Ty.subN_refl _, Ty.subN_refl _⟩
+    fits_cell.mpr ⟨.nat, rfl, Ty.subN_refl _, Ty.subN_refl _⟩
   have hbad := h _ _ wCell (.refOf (.var 0)) _ hw hfit
-  obtain ⟨t', hΡ, _, hback⟩ := hbad
+  obtain ⟨t', hΡ, _, hback⟩ := fits_cell.mp hbad
   cases Option.some.inj hΡ
   change Ty.subN (.union .nat .string) .nat = true at hback
   rw [union_not_subN_nat] at hback

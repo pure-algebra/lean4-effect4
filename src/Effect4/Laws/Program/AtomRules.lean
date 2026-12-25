@@ -27,17 +27,14 @@ namespace Effect4.Program
 open Effect4 Effect4.Machine
 
 attribute [aesop safe destruct (rule_sets := [Effect4.Atoms])]
-  Fits.singleton_inv
-  Fits.pair_inv
+  ListRel.singleton_inv
+  ListRel.pair_inv
   Val.hasTy_nat_inv
   Val.hasTy_bool_inv
   Val.hasTy_string_inv
 
-attribute [aesop safe forward (rule_sets := [Effect4.Atoms])]
-  Fits.all_sub_string
-
 /-- The bank's control: two values fitting two `nat`s are two `Val.nat`s. Every step of it is
-one of the six rules — `Fits.pair_inv` and twice `Val.hasTy_nat_inv` — and the same goal is
+one of the five rules — `ListRel.pair_inv` and twice `Val.hasTy_nat_inv` — and the same goal is
 not closed by `aesop` without the clause (`Test/Program/AtomRulesRed.lean`). -/
 theorem pair_inv_closes {vs : List Val} (h : Fits vs [Ty.nat, Ty.nat]) :
     ∃ m n : Nat, vs = [Val.nat m, Val.nat n] := by

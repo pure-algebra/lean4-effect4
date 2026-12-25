@@ -914,7 +914,7 @@ theorem awaitValue_delivered {w : World} {target : FiberId} {ty : EffTy} {ex : E
     (cert : FiberCert (.await target .awaitValue)) (declared : w.Γ target = some ty)
     (typed : FitsExit w ty ex) :
     fiberPost w (.await target .awaitValue) cert (reifyExitVal ex) :=
-  ⟨ty, declared, typed⟩
+  ⟨ty, declared, (fitsExit_iff ..).mp typed⟩
 
 theorem joinEffect_frame {root : ProgramSource} {w : World} {outer ty : EffTy} {target : FiberId}
     {next : ExitV → RProgram} (declared : w.Γ target = some ty)
@@ -936,9 +936,9 @@ certificate's list of exits when each fits the columns the pre bounds the target
 theorem awaitAll_delivered {w : World} {targets : List FiberId} {a e : Ty} {exits : List ExitV}
     (typed : ∀ ex ∈ exits, FitsExit w ⟨a, e, Env.Requirement.empty⟩ ex) :
     fiberPost w (.awaitAll targets) (.list (.exitOf a e)) (exitsVal exits) := by
-  intro x hx
+  refine member_list.mpr ⟨_, rfl, fun x hx => ?_⟩
   obtain ⟨ex, hex, rfl⟩ := List.mem_map.mp hx
-  exact typed ex hex
+  exact (fitsExit_iff ..).mp (typed ex hex)
 
 /-! The rows answered at once, through the reference interpreter's value hooks. -/
 
@@ -947,7 +947,8 @@ are declared, fits the context handle. -/
 theorem getContext_answers (root : ProgramSource) (w : World) (ctx : Ctx)
     (services : ServicesFit w ctx.services) (live : Live w (Val.context ctx)) :
     fiberPost w .getContext (.handle Ty.contextTarget) ((interpR root.program).contextValue ctx) :=
-  ⟨rfl, ctx, Val.context?_context ctx, services, live⟩
+  (fits_capability (t := .handle Ty.contextTarget) rfl).mpr
+    ⟨rfl, ctx, Val.context?_context ctx, services, live⟩
 
 /-- A child snapshot fits the list of fibers at `(unknown, unknown)` when each child is declared. -/
 theorem snapshotChildren_answers (root : ProgramSource) (w : World) (children : List FiberId)
@@ -961,7 +962,7 @@ theorem snapshotChildren_answers (root : ProgramSource) (w : World) (children : 
   refine ⟨children.map Val.fiber, view, fun x hx => ?_⟩
   obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hx
   obtain ⟨fty, hfty⟩ := Option.isSome_iff_exists.mp (declared c hc)
-  exact ⟨fty, hfty, Ty.sub_unknown _, Ty.sub_unknown _⟩
+  exact fits_fiber.mpr ⟨fty, hfty, Ty.sub_unknown _, Ty.sub_unknown _⟩
 
 /-! ## What the close-scope row installs -/
 
@@ -1005,7 +1006,7 @@ theorem voidedClose_typed (root : ProgramSource) {w : World} {fin : FinName} {ex
     (h : TypedProg root w ⟨.unknown, .never, Env.Requirement.empty⟩ (denoteFin fin exit)) :
     TypedProg root w (EffTy.pure .unit)
       ((guardR .onSuccess (denoteFin fin exit)).bind (seqR fun _ => .pure (.success .unit))) :=
-  seq_typed root h (fun _ _ _ _ => TypedProg.pure ⟨trivial, trivial⟩) rfl
+  seq_typed root h (fun _ _ _ _ => TypedProg.pure ⟨(.leaf rfl rfl), trivial⟩) rfl
 
 /-- Every finalizer a close snapshot captures is one a scope of the store holds. -/
 theorem mem_of_snapshot {scope : Nat} {exit : ExitV} {st state : Stores}

@@ -12,9 +12,8 @@ the children with this relation, so it is the list case of each abstraction theo
 Question: a step of the claim `names-parametric` (`git:9455bff50:docs/research/2026-10-11-handles/`,
 §8). Its first consumer is `Laws/Store/Names.lean`.
 
-`Book.lean` and `Laws/Step/Reading.lean` use this relation directly.
-`Fits` (`Laws/Program/Typed.lean`) remains a copy.
-`Laws/Data/ListRelConnectors.lean` relates it to this one. The callers move before each copy goes.
+`Book.lean`, `Laws/Step/Reading.lean` and the environments of `Laws/Program/Typed.lean`
+(`FitsWith`, `Fits`) use this relation directly.
 The lemmas named as `Book.lean`'s retain its statements.
 
 What this module does not claim: anything about a carrier. It is the list part of a relation.

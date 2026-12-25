@@ -128,7 +128,7 @@ def preds (root : ProgramSource) : Preds World where
     ∀ c, cell.completion = some c → CompletionStrong w ⟨a, e, Env.Requirement.empty⟩ c
   FinalizerOk w _ fin := FinalizerAdmitted root w fin
   CaptureOk w _ c := CaptureTyped root w c
-  ScopeExitOk w _ ex := Fits w (reifyExitVal ex) (.exitOf .unknown .unknown)
+  ScopeExitOk w _ ex := FitsExit w ⟨.unknown, .unknown, Env.Requirement.empty⟩ ex
 
 /-- The active park and saved stack agree on what the declared token delivers; the stack may hold
 row 188 (b)'s injected registration callback (`HostStack`). -/
@@ -933,7 +933,7 @@ their programs, the foreign one by its capture's typing. -/
 /-- The void answer at rc.112's finalizer type. -/
 theorem exitOk_unit_finalizer (w : World) :
     ExitOk w ⟨.unknown, .never, Env.Requirement.empty⟩ (.success .unit) :=
-  ⟨(fitsExit_success_iff w _ _).mpr (live_of_handles_nil rfl), trivial⟩
+  ⟨(fitsExit_success_iff w _ _).mpr ((fits_capability rfl).mpr (live_of_handles_nil rfl)), trivial⟩
 
 /-- An exit at a type whose error column normalizes to `never` is an exit at the finalizer type
 `⟨unknown, never⟩`: the answer column is below `unknown`, the error column below `never`. -/
@@ -1004,13 +1004,13 @@ theorem finalizerTyped_of_admitted (root : ProgramSource) (w : World) (fin : Fin
     -- carried through the guard at `unit | Scope`; the last observer closes that scope
     refine seq_typed root (mid := ⟨.union .unit Ty.scope, .never, Env.Requirement.empty⟩) ?_ ?_ rfl
     · refine TypedProg.store () trivial fun w'' _ ans post => TypedProg.pure ⟨?_, trivial⟩
-      show Fits w'' ans .unit ∨ Fits w'' ans Ty.scope
+      refine member_union.mpr (?_ : Fits w'' ans .unit ∨ Fits w'' ans Ty.scope)
       rcases post with unit | scope
       · subst unit
-        exact Or.inl trivial
+        exact Or.inl (.leaf rfl rfl)
       · exact Or.inr scope
     · intro w'' o'' v hv
-      rcases hv with unit | scope
+      rcases member_union.mp hv with unit | scope
       · rw [fits_unit_inv unit]
         exact TypedProg.pure (exitOk_unit_finalizer w'')
       · obtain ⟨sc, rfl, live⟩ := fits_scope_inv scope
@@ -1046,14 +1046,15 @@ theorem finalizerTyped_of_admitted (root : ProgramSource) (w : World) (fin : Fin
       · refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
           (fun _ _ _ h => nomatch h) () (servicesFit_merge hprevious hsvc) fun w3 _ ans post => ?_
         subst post
-        exact TypedProg.pure ⟨trivial, trivial⟩
+        exact TypedProg.pure ⟨(.leaf rfl rfl), trivial⟩
       · intro w3 o3 _ _
         -- the construction query, then the masked release
         refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
           (fun _ _ _ h => nomatch h) () trivial fun w4 o4 completed hview => ?_
         have o14 : w'.leHost w4 := leHost_trans _ _ _ o12 (leHost_trans _ _ _ o3 o4)
         obtain ⟨rty, hpt, hnever⟩ := capture_release root w4 c completed (reifyExitVal ex)
-          (finalizerAdmitted_mono root o14 (.foreign c) hc) (fitsExit_mono o14 hex) hview
+          (finalizerAdmitted_mono root o14 (.foreign c) hc)
+            ((fitsExit_iff ..).mp (fitsExit_mono o14 hex)) hview
         exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
           (fun _ _ _ h => nomatch h) rty
           (.release _ _ rty hpt (servicesFit_mono (leHost_trans _ _ _ o3 o4) hprevious))

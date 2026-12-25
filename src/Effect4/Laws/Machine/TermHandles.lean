@@ -202,9 +202,8 @@ supply registration of all output frames.
 
 The fold's clause of `evalTerm` as nested `Option.bind`s, and the two facts every law about it
 reads: a fold keeps what each step keeps, and a fold answers where each step answers. They are
-stated of any step, so the handle laws below, the two value judgments
-(`src/Effect4/Laws/Program/Typed.lean`, `src/Effect4/Laws/Program/Typed/RecordOperations.lean`)
-and term progress (`src/Effect4/Laws/Program/Typed/Denotation.lean`) read the same two. Steps of
+stated of any step, so the handle laws below and the one theorem of a term at members
+(`evalTerm_answers`, `src/Effect4/Laws/Program/Typed.lean`) read the same two. Steps of
 `fold-typed-atomic-update` and `handle-identity-laws` (R4). -/
 
 namespace Effect4.Program

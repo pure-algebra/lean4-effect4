@@ -1,4 +1,4 @@
-import Effect4.Laws.Program.Typed.RecordOperations
+import Effect4.Laws.Program.Typed.Declared
 import Effect4.Program.Checker
 import Effect4.Laws.Program.Sched
 import Effect4.Laws.Program.Signature
@@ -87,14 +87,16 @@ state reads (`PointTyped`): under a signature whose atoms are the native table's
 `nativeSignature`, every source signature), a term that types in a typed environment and
 evaluates there evaluates to a value of the term's type, where the signature's declaration table
 is within the world's (`TyDecls.Within`: empty, or the world's own). The proof is
-`evalTerm_fitsAll` (`Typed/RecordOperations.lean`) through `fitsAll_of_pointwise`. -/
+`evalTerm_answers` (`Laws/Program/Typed.lean`) at the world's reading. -/
 theorem evalTerm_fits {sig : Signature NativeOp} (hatom : sig.atomOf = nativeAtomTy)
-    (hconst : sig.constAtom = nativeConstAtom) {w : World}
+    (_hconst : sig.constAtom = nativeConstAtom) {w : World}
     (htypes : TyDecls.Within sig.types w.types) {env : List Ty}
     {vals : List Val} {t : Term} {ty : Ty} {v : Val} (henv : EnvTyped w env vals)
-    (hty : termTy sig env t = some ty) (hev : evalTerm vals t = some v) : Fits w v ty :=
-  evalTerm_fitsAll sig hatom hconst w htypes t vals env ty v (fitsAll_of_pointwise henv.1 henv.2)
-    hty hev
+    (hty : termTy sig env t = some ty) (hev : evalTerm vals t = some v) : Fits w v ty := by
+  obtain ⟨_, he, h⟩ :=
+      evalTerm_answers w.lawful hatom htypes (fitsAll_of_pointwise henv.1 henv.2) t ty hty
+  cases he.symm.trans hev
+  exact h
 
 /-- `evalTerm_fits` at a native signature over any row table. -/
 theorem evalTerm_fits_native (table : RowTable) {w : World} {env : List Ty} {vals : List Val}

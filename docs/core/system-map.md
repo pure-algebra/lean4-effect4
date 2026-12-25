@@ -169,8 +169,9 @@ injectivity of the behaviour map, which nothing needs (row 146).
 
 **Value fits type.** The runtime has one executable check, `Val.hasTy`, and no types in values.
 The proof side has one judgment, `Fits` (`Laws/Program/Typed/Membership.lean`): constructor-complete
-over the actual encoding, shape and handle evidence in one derivation, with its generated fold
-connector; it replaced `StrongValue` on 2026-09-30 (row 96, landed). Declared types of handles come from
+over the actual encoding, shape and handle evidence in one derivation. It replaced `StrongValue` on
+2026-09-30 (row 96, landed). Since 2026-12-25 it is `Member` (`Laws/Program/Member.lean`) at the
+world's reading, and membership at an application's declared names is the same judgment at another. Declared types of handles come from
 creation evidence and the checker, not from values (row 97). Anything else that checks a value
 against a type is a leak by §6.
 

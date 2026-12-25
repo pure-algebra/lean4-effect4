@@ -72,7 +72,7 @@ identifies `suspend e` with `e` gives the run's exit at each budget
 | 2 | The tools' call tree is the meaning, and a larger budget extends it. Both are Lean theorems. **This landing.** The control tree is the one meaning (decision 3), and `DenoteCtl.lean` is gone. The callers of the older readings move, each for its own reason. | 1 | the two statements rest on no goal |
 | 3 | Headline claims, about programs, types, values and library modules, are the only roots. Each other claim names the headline that it serves. The report prints what nothing reaches. Then cuts in batches. | — | each surviving module is reached from a headline, a test, a tool, a contract, a search bank or a command |
 | 4 | A test of the step relation. It passed, and the relation landed (section 8). The driver chain of `Handles` went onto `Lift` first. Two families of the release custody wait for decision 2. | — | each family that moves gets shorter |
-| 5 | One membership judgment, then one theorem per atom for its result type | — | the four spellings are instances of one definition |
+| 5 | One membership judgment, then one theorem per atom for its result type. **Landed** (section 8). | — | the four spellings are instances of one definition (`Member`) |
 | 6 | Safety reads the requirement row. **Landed** (section 8). | — | an admitted program with an empty row never records a missing service (`m7_no_missingService`) |
 | 7 | The reading at one fiber, one operation at a time: masks, then scopes and releases, then layers | 1, 2 | each operation's cut becomes a reading, with its agreement with the machine |
 | 8 | The language repair: raise a cause held in a value; one handler; an operation that registers a finalizer. Then `acquireRelease`, `scoped`, `forkScoped` and the layers as expansions. | 7, the first decision | each constructor goes after its equality theorem |
@@ -168,7 +168,7 @@ Step 7 does, one operation at a time.
 - **Row 456 (7), amended.** Two of its open goals remain: `once_placed_outside_census` and
   `rows_divergence_adequate`.
 
-## 8. Steps 4 and 6
+## 8. Steps 4, 5 and 6
 
 An agent designed each step with compiled proofs, and a second one attacked the design.
 
@@ -196,6 +196,35 @@ What the relation does not give:
   owner. So the guard cannot read it as it stands.
 - It says nothing of the order of the commands left (`driveStep_emitted`).
 
+**One membership judgment** (`src/Effect4/Laws/Program/Member.lean`). `Member r v t` is one inductive
+over the checker's own step, `Val.obligations`. A reading `r` holds three things: the table of
+declared names, the allocation table, and one condition that the seven capability heads ask. Before,
+four spellings said when a value is in a type, and each had its own monotonicity, order and term laws.
+
+| Before | Now |
+| --- | --- |
+| `Fits w`, a recursion with a fixed point for names (`FitsAt`, `NameFits`) | `Member` at the world's reading |
+| `MemberIn`, an inductive under a table | `Member` at the reading that asks nothing |
+| `Val.hasTy`, the Boolean check | unchanged; under a table, `Val.hasTyIn` decides the second reading (`hasTyIn_iff`) |
+| the pointwise environments `Fits`, `FitsIn`, `FitsWith` | `ListRel` at a membership |
+
+| Theorem | Concept and requirement | Consumer | Reach | What it does not establish |
+| --- | --- | --- | --- | --- |
+| `Member.map` | `store-typing`, R3 | `fits_mono`, `memberIn_mono` | every change of what is read | that a world is reachable |
+| `Member.congrOver` | `store-typing`, R3 | `member_sub`, `member_normalize`, `fits_instantiate_widens` | every change of a type under its head | an order between two bodies of declared names |
+| `NativeAtom.answers` | `store-typing`, R4 | `evalTerm_answers`, `nativeAtom_typed` | every native atom at every lawful reading | an atom of another signature |
+| `evalTerm_answers` | `store-typing`, R4 | `evalTerm_fits`, `evalTerm_progress`, `evalTerm_hasTy`, `evalTerm_isSome` | every typed term over members, at a table within the reading's | a host row; a term the checker refuses |
+
+Every registry claim keeps its statement. A new constructor of `Ty` now owes one arm of the step and
+its congruence. A new atom owes one case of `NativeAtom.owes`. Three costs are real:
+
+- A closed membership no longer reduces by `rfl`. Its proof names the rule: `Member.leaf rfl rfl`,
+  `fits_capability` or a `member_*` inversion.
+- The premise that a signature's atoms are the native table's (`atomOf = nativeAtomTy`) stays. It goes
+  when the signature loses that field, which is a separate step.
+- `ShapeFree` stays a condition of the world's reading. So `MemberIn` at an exit type admits a cause
+  that `Fits` refuses, as before.
+
 **Safety and the requirement row.** The tree has held the needed fact since 2026-10-12. Each code
 position is typed at a row that its fiber's context covers (`AmbientProg`). So the exit
 judgment does not read the row. It refuses `die missingService` at every type, and a frame has nothing
@@ -206,4 +235,5 @@ so a reply can carry it. The controls stand in
 
 Proposed rows: row 117 is closed, part two included. Row 94 gets a note: the bank `StepInv` is gone,
 because its one family reads the relation. Row 454 (2) gets a note: `driveStep_transports` is proved
-from `driveStep_writes`.
+from `driveStep_writes`. Row 132 gets a note: a person writes a case on `Ty` in two modules now,
+`Laws/Program/Member.lean` and `Laws/Program/Typed/Membership.lean`.

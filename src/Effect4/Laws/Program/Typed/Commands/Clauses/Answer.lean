@@ -82,6 +82,7 @@ theorem clause_interrupt (root : ProgramSource) (rootTy : EffTy) (target : Fiber
     ⟨Row.subset_refl _, Row.subset_refl _⟩
   change ans = Val.unit at post
   subst post
-  exact .pure (ambientExit_const (strongExit_success w' _ _ trivial)) ⟨Row.subset_refl _, Row.subset_refl _⟩
+  exact .pure (ambientExit_const (strongExit_success w' _ _ (.leaf rfl rfl)))
+      ⟨Row.subset_refl _, Row.subset_refl _⟩
 
 end Effect4.Program.Typed

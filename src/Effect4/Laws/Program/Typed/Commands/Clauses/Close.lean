@@ -74,7 +74,8 @@ theorem ambient_exitR {w : World} {row : Env.Requirement} {body : RProgram}
   ambient_guardBind root h
     (fun later _ ex _ hex => by
       rw [ambientInput_const]
-      exact .pure (ambientExit_const (strongExit_success later _ _ hex.1.1))
+      exact .pure (ambientExit_const (strongExit_success later _ _
+        ((fitsExit_iff later ⟨.unknown, .never, Env.Requirement.empty⟩ ex).mp hex.1.1)))
         ⟨Row.subset_refl _, Row.subset_refl _⟩)
     (fun _ _ ex _ hmiss => absurd (show GuardKind.all.hasExitArm ex = true by cases ex <;> rfl)
       (by rw [hmiss]; exact Bool.false_ne_true))
@@ -160,7 +161,7 @@ theorem closeSeqTyped_closed :
   | nil =>
     rw [show closeSeqStepR [] ex captured v = closeDone (captured ++ reasonsOfVal v) from rfl]
     cases hc : captured ++ reasonsOfVal v with
-    | nil => exact ⟨trivial, trivial⟩
+    | nil => exact ⟨(.leaf rfl rfl), trivial⟩
     | cons r rs =>
       rw [hc] at hcap'
       exact hcap'
@@ -222,7 +223,8 @@ theorem clause_closeIter_sequential (root : ProgramSource) (rootTy : EffTy) (ord
     have same : ty' = ty := Option.some.inj (declared'.symm.trans declared)
     subst same
     exact ⟨row, (((EffTy.pure .unit, row, row) : AmbientPosition), f.frame.interruptible), flag,
-      covered, rfl, .pure (ambientExit_const ⟨trivial, trivial⟩) ⟨Row.subset_refl _, Row.subset_refl _⟩,
+      covered, rfl, .pure (ambientExit_const ⟨(.leaf rfl rfl), trivial⟩)
+          ⟨Row.subset_refl _, Row.subset_refl _⟩,
       .cons (.inl answer) stack, ⟨prov.recorded, prov.deferred⟩⟩
   | cons fin rest' =>
     rw [show closeSeqStepR (fin :: rest') ex [] Val.unit = IterStep.resume (exitR (denoteFin fin ex))
@@ -297,7 +299,7 @@ theorem closeParTyped_closed : ∀ s, CloseParTyped s → AmbientIteratorStep ro
   rw [hstep]
   have hcap := exitOk_reasons_of_list hv
   cases hc : reasonsOfVal v with
-  | nil => exact ⟨trivial, trivial⟩
+  | nil => exact ⟨(.leaf rfl rfl), trivial⟩
   | cons r rs =>
     rw [hc] at hcap
     exact hcap

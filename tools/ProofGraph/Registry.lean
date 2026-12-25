@@ -353,7 +353,7 @@ def registry : Registry where
       title := "A stored step translates to its indexed type from native atom typing, typed caller inputs and Step.Facts; records retain formation and normality, and empty-value subtyping follows from the shared construction law; a fold additionally requires the caller type list to match the source scope length; Step.normal derives Facts for a closed step; no run, optional field, allocation or host behavior follows (decisions row 330)"
       pointer := .witness `Effect4.Modules.Step.typed },
     { id := "recursive-types-decided", concept := "store-typing", role := .decidability
-      title := "Membership under a declaration table is an inductive predicate, MemberIn: a union holds its sides' members, a declared reference its body's, and a head its step's when every question holds (Val.obligations); the checker Val.hasTyIn, well founded on the value's size and then on the declared names not yet unfolded, with no fuel, decides it on every table, guarded or not, so it computes the least fixed point; nothing of Fits, a world, a parameter or a target (decisions rows 124, 158 and 400)"
+      title := "Membership under a declaration table is the one membership judgment, Member, at the reading that asks nothing of a handle (MemberIn): a union holds its sides' members, a declared reference its body's, and a head its step's when every question holds (Val.obligations); the checker Val.hasTyIn, well founded on the value's size and then on the declared names not yet unfolded, with no fuel, decides it on every table, guarded or not, so it computes the least fixed point; nothing of Fits, a world, a parameter or a target (decisions rows 124, 158 and 400)"
       pointer := .witness `Effect4.Program.hasTyIn_iff
       literature := [
         { work := "TAPL", locator := "§21.1–§21.2, pp. 282–284 (audit T110)", relation := "definitionUsed" }
@@ -365,7 +365,7 @@ def registry : Registry where
         { work := "TAPL", locator := "§20.2, p. 275 (audit T110)", relation := "adaptedResult" }
       ] },
     { id := "recursive-types-conservative", concept := "store-typing", role := .compatibility
-      title := "On the empty table the checker is Val.hasTy from any set of unfolded names, MemberIn is Val.hasTy's answer, and inhabitance is inhabited, so every statement over them reads the empty table unchanged; nothing of Fits, which takes no table yet (decisions row 400)"
+      title := "On the empty table the checker is Val.hasTy from any set of unfolded names, MemberIn is Val.hasTy's answer, and inhabitance is inhabited, so every statement over them reads the empty table unchanged; nothing of Fits, which reads the world's table (decisions row 400)"
       pointer := .witness `Effect4.Program.tyDecls_conservative },
     { id := "recursive-types-sub", concept := "store-typing", role := .preservation
       title := "The order stays nominal and sound: Ty.sub, unchanged, keeps the members of every table; MemberIn is the admission fold Val.hasTy.alg with each declared name read from the checker (memberIn_iff_cata), so the fold condition AdmitsSub applies; a declared reference is below itself by name, and no rule compares two bodies; Ty.subN under a table follows with recursive-types-normalize (decisions rows 124 and 158)"

@@ -40,7 +40,8 @@ abbrev W := Effect4.Program.Typed.World
 /-- The empty fiber context fits the context type at every world: it carries no service and no
 handle. Consumer: `Test/Program/LayerDenotation.lean`. -/
 theorem emptyCtx_fits (w : W) : Fits w (Val.context emptyCtx) (.handle Ty.contextTarget) := by
-  refine ⟨rfl, emptyCtx, Val.context?_context emptyCtx, ?_, ?_⟩
+  refine (fits_capability (t := .handle Ty.contextTarget) rfl).mpr
+    ⟨rfl, emptyCtx, Val.context?_context emptyCtx, ?_, ?_⟩
   · exact servicesFit_empty _
   · intro hd hm
     have none : Store.Val.handles (Val.context emptyCtx) = [] := rfl
@@ -157,7 +158,7 @@ theorem view_env : EnvTyped w1 [.fiberOf .nat .never] viewPoint.env := by
   | zero =>
     cases hty
     cases hv
-    exact ⟨EffTy.pure .nat, rfl, Ty.subN_refl _, Ty.subN_refl _⟩
+    exact fits_fiber.mpr ⟨EffTy.pure .nat, rfl, Ty.subN_refl _, Ty.subN_refl _⟩
   | succ i => cases hty
 
 /-- **The repair (row 175)**: the point typing reads the completed view, so the witness point is
@@ -172,7 +173,7 @@ theorem view_point_refused (ty : EffTy) : ¬ PointTyped awaitSrc w1 viewPoint ty
     cases hfty
     rfl
   subst same
-  exact ok.1
+  exact nomatch (member_leaf (t := .nat) rfl).mp ok.1
 
 /-! ## `E4-TYPED-CE-022`: the service table (decisions row 175) -/
 
@@ -204,7 +205,8 @@ def strCtx : Ctx := ⟨Machine.Env.Context.empty.addV K (Val.str "x"), defaultBu
 /-- At the empty table membership reads no service's carrier, so a context holding a string under
 the `nat` key fits: the red case that the table premise excludes (`table_world_excluded`). -/
 theorem strCtx_fits : Fits w2 (Val.context strCtx) (.handle Ty.contextTarget) := by
-  refine ⟨rfl, strCtx, Val.context?_context strCtx, ⟨(fun key sv sty _ hty => by cases hty),
+  refine (fits_capability (t := .handle Ty.contextTarget) rfl).mpr
+      ⟨rfl, strCtx, Val.context?_context strCtx, ⟨(fun key sv sty _ hty => by cases hty),
     entriesLive_of_flatMap fun x hx => by
       change x ∈ ([] : List (UInt8 × Nat)) at hx
       cases hx⟩, ?_⟩

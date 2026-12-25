@@ -47,7 +47,9 @@ expansion with an equality theorem, and not a primitive.
 3. **Results apart from scaffolding.** Headline claims become the only roots of the proof graph.
 4. **One step relation.** Landed 2026-12-25 (`src/Effect4/Laws/Machine/Writes.lean`): five families of
    proofs read what a command wrote, and no longer take the command apart. Two more wait for step 3.
-5. **One membership judgment** for a value in a type.
+5. **One membership judgment.** Landed 2026-12-25 (`src/Effect4/Laws/Program/Member.lean`): the typed
+   world, the declared names and the shape check read one relation of a value and a type. The term
+   and atom laws have one proof each.
 6. **Safety reads the requirement row.** Landed 2026-12-25: an admitted program with an empty
    requirement row never records a missing service (`m7_no_missingService`).
 

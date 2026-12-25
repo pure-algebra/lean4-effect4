@@ -13,11 +13,13 @@ example : Typed.RefDeclared declaredWorld ⟨9⟩ .nat :=
 example (w : Typed.World) (key : RefKey) (h : Typed.RefDeclared w key .nat) :
     ∃ out, Val.tupleAt? (.list [.nat 1, Store.Val.some (Val.cell key), .str "x"]) 1 = some out ∧
       Typed.Fits w out (.option (.refOf .nat)) := by
-  apply Typed.tuple_typeAt_fits (input := .tuple [.nat, .option (.refOf .nat), .string]) rfl
-  exact ⟨True.intro, h, True.intro, True.intro⟩
+  apply Tuple.typeAt_answers w.lawful (input := .tuple [.nat, .option (.refOf .nat), .string]) rfl
+  exact member_tuple.mpr
+      ⟨_, rfl, .leaf rfl rfl, member_option.mpr (.inr ⟨_, rfl, Typed.fits_cell.mpr h⟩),
+    .leaf rfl rfl, trivial⟩
 example (w : Typed.World) (key : RefKey) (h : ¬ Typed.RefDeclared w key .nat) :
     ¬ Typed.Fits w (.list [Val.cell key]) (.tuple [.refOf .nat]) := by
   intro hf
-  exact h hf.1
+  exact h (Typed.fits_cell.mp ((Typed.fits_tuple ..).mp hf).1)
 
 end Effect4.Test.TupleMembership

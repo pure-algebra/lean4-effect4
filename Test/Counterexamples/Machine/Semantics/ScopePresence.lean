@@ -250,23 +250,10 @@ theorem old_denotation_shape_false :
   exact old_forkAfterMake_denotation_refused startingWorld _ rfl
     (law startingWorld point forkAfterMake _ rfl (point_admitted startingWorld))
 
-/-! ## Codex's one-line controls, pinned failing against the current definitions -/
+/-! ## Codex's one-line control, pinned failing against the current definition -/
 
--- The old allocation post's witness: the current post is membership at `Ty.scope`, which reads
--- presence, so the anonymous constructor no longer elaborates.
-/--
-error: Application type mismatch: The argument
-  scope
-has type
-  Nat
-of sort `Type` but is expected to have type
-  Ty.scopeTarget = Ty.scopeTarget
-of sort `Prop` in the application
-  And.intro scope
--/
-#guard_msgs (error) in
-example (w : W) (scope : Nat) :
-    storePost w (.scopeMake .sequential) () (Val.scopeHandle scope) := ⟨scope, rfl⟩
+-- The old allocation post held of every number. `scopeMake_post_needs_presence` and
+-- `scopeMake_post_iff`, below, state the current one.
 
 -- The old membership's witness: a handle of an absent scope fit `Ty.scope`.
 /--
@@ -311,7 +298,8 @@ theorem close_live (root : ProgramSource) (w : W) (scope : Nat) (live : ScopeLiv
     TypedProg root w unitTy
       (.vis (.inr (.closeScope scope (.success .unit))) Effects.Program.pure) :=
   TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h) () ⟨live, live_of_handles_nil rfl⟩
+    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h) ()
+    ⟨live, (fits_capability rfl).mpr (live_of_handles_nil rfl)⟩
     (fun _ _ _ post => TypedProg.pure post)
 
 /-- Codex's passing control `allocation_alone_typed`: the allocator alone answers at `Ty.scope`
@@ -386,7 +374,8 @@ theorem forkAfterMake_typed (w : W) :
         stackTyped_nil _ _ _⟩
     · intro w''' _ ans post
       obtain ⟨id, rfl, declared⟩ := post
-      exact TypedProg.pure (strongExit_success w''' _ _ ⟨unitTy, declared, Ty.subN_refl _, Ty.subN_refl _⟩)
+      exact TypedProg.pure (strongExit_success w''' _ _
+        (fits_fiber.mpr ⟨unitTy, declared, Ty.subN_refl _, Ty.subN_refl _⟩))
 
 /-- At Codex's `startingWorld`, whose store holds no scope. -/
 theorem forkAfterMake_at_start :

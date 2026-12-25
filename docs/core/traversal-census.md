@@ -37,7 +37,7 @@ transitively: the matcher, the sparse `casesOn` a `match` with a catch-all compi
 well-founded definition of two or more arguments, the `_f` functional of a structural one. Never
 a definition a person wrote (handing a value to one is `delegates`), never the family's own
 recursors, never a derived `sizeOf`. The recursion may be on the family value, on another
-argument the value is read in step with (`Typed.Fits` reads a `Val` in step with its `Ty`), or
+argument the value is read in step with (`Val.hasTy` reads a `Val` in step with its `Ty`), or
 on fuel (`runStmts`); the instrument does not ask which, and §7.4 gives the reason for each row
 without a fold. A definition that reads two families is a row in each. Helpers the compiler
 makes (`noConfusion`, `ctorIdx`, `brecOn.go`, a derived `decEq_n`, a match splitter — 77 of the
@@ -685,6 +685,6 @@ searches, a hit predicate; the union-spine folds, one fold at four atoms; the mi
 reflection at five carriers. The rule for a constructor append is "no hand case analysis on `Ty`
 outside the generated folds and `Laws/Program/Typed/Membership.lean`", once checked by
 `git:370300fba78b2b53bd2730854ea4b681463b4223:scripts/check-ty-rule.py` over this instrument's output (R1–R4), which row 410 deleted; its distance at `630e6c37` is 78 rows (R1 21, R2 13, R3 38, R4 6), the gate on at
-the wave's commit 4. The named exemptions for `Ty` are `Fits` and `FlatFits` (the typed state's
-module), the derived `Repr` and `DecidableEq` until generated, the two pass-through matchers
+the wave's commit 4. The named exemptions for `Ty` are `Typed.Capability` and `FlatFits` (the typed
+state's module), the derived `Repr` and `DecidableEq` until generated, the two pass-through matchers
 (`selectRefusal`, `Decision.arms`' outer match), and the `Test` fixtures and counterexample models.

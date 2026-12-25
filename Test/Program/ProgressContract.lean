@@ -213,9 +213,11 @@ cell 1 is declared equivalent to `nat`, and it is declared at `string`. -/
 theorem coarseWorld_not_cells : ¬ Typed.CellsTyped coarseWorld := by
   intro cells
   have h := cells.values 0 (Val.cell ⟨1⟩) rfl (.refOf .nat) rfl
-  obtain ⟨t, declared, equiv⟩ : Typed.RefDeclared coarseWorld ⟨1⟩ .nat := h
+  obtain ⟨t, declared, equiv⟩ : Typed.RefDeclared coarseWorld ⟨1⟩ .nat :=
+    Typed.fits_cell.mp h
   cases declared
-  obtain ⟨n, hn⟩ := Typed.fits_nat_inv (Typed.fits_subN coarseWorld equiv.1 (Val.str "s") trivial)
+  obtain ⟨n, hn⟩ := Typed.fits_nat_inv (Typed.fits_subN coarseWorld equiv.1 (Val.str "s")
+    (.leaf rfl rfl))
   cases hn
 
 end Coarse

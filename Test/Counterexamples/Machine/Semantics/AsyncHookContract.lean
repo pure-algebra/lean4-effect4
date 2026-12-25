@@ -29,7 +29,7 @@ theorem does_not_fit (w : W) : ¬ FitsExit w (EffTy.pure .unit) (.failure poison
   intro h
   have failed := fitsExit_failure_cause h
   obtain ⟨v, _, hv⟩ := failed (.fail (.tag 42) .empty) List.mem_cons_self
-  exact hv
+  exact member_never hv
 
 def sleeping : NativeEff := .perform .sleep (.lit (.nat 1))
 #guard typeOf nativeSignature sleeping = some (EffTy.pure .unit)
@@ -198,7 +198,7 @@ theorem control_cancellation_cannot_type (root : NativeEff) (w : W) (cause : Cau
     | vis_inl _ _ _ _ nextStore =>
       have marker := nextStore w (leHost_refl w) (.nat 42)
       have fit := reviewed_unguard_payload_inv root w (EffTy.pure .unit) (.success (.nat 42)) _ marker
-      exact fit
+      exact nomatch member_unit.mp (show Fits w (.nat 42) .unit from fit)
 
 -- The same source completes normally when its timer fires.
 #guard (((replayR sleeping 40 [.evaluate Api.root, .advance (ClockMillis.ofNat 1)]).machine.fiber? Api.root).bind RunFiber.exit) == some (.success .unit)

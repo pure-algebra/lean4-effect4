@@ -507,7 +507,7 @@ theorem handles_of_payloadFieldTy :
     exact nomatch hp
 
 /-- **A value of an admitted record error type is a payload** (decisions row 120): a record
-frame (`RecordChecks.entries`) that holds no handle (`handles_of_payloadFieldTy`), at any
+frame (`record_entries_of_fits`) that holds no handle (`handles_of_payloadFieldTy`), at any
 allocation table. Concept `residual-program-typing`, R3; consumer
 `valOfErr_errOf_rawSupported`'s record arm, hence `errOf_ne_boom_of_supported`. -/
 @[semantics "residual-program-typing" (requirement := R3)]
@@ -517,7 +517,7 @@ theorem isPayload_of_hasTy_record {fs : List (String × Bool × Ty)} {v : Val}
   have hv' : Val.hasTy v (.record fs) = true := by
     rw [← hasTy_payloadFieldTy_allocation (.record fs) hfs v allocated]
     exact hv
-  obtain ⟨es, hes, _⟩ := RecordChecks.entries hv'
+  obtain ⟨es, hes, _⟩ := record_entries_of_fits (member_shape.mpr hv')
   have hh := handles_of_payloadFieldTy (.record fs) hfs v hv'
   unfold isPayload
   rw [hes, hh]

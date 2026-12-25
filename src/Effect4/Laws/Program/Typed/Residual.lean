@@ -726,7 +726,8 @@ theorem ambient_getContext_answers {root : ProgramSource} {w : World} {available
   refine ⟨?_, ctx, Val.context?_context ctx, coverage⟩
   rcases pre with coarse | ⟨keys, same, sub, declared⟩
   · subst cert
-    exact ⟨rfl, ctx, Val.context?_context ctx, services, live_context_of_servicesFit services⟩
+    exact (fits_capability (t := .handle Ty.contextTarget) rfl).mpr
+        ⟨rfl, ctx, Val.context?_context ctx, services, live_context_of_servicesFit services⟩
   · subst cert
     exact fits_contextOf_intro services (fun key member => coverage key (sub key member)) declared
 
@@ -786,7 +787,7 @@ theorem ambient_setContext_guarantees (root : ProgramSource) (w : World)
   intro _ _ answer post
   change answer = Val.unit at post
   subst answer
-  exact .pure ⟨strongExit_success _ _ _ True.intro, Row.subset_refl _⟩ ⟨returned, returned⟩
+  exact .pure ⟨strongExit_success _ _ _ (.leaf rfl rfl), Row.subset_refl _⟩ ⟨returned, returned⟩
 
 namespace TypedProg
 

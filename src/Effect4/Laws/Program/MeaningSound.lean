@@ -263,7 +263,7 @@ theorem exitOk_fail {w : Typed.World} {ty : Ty} {x : Val} (hs : admittedErrTy ty
 theorem reify_ok {w : Typed.World} {a e e' : Ty} {ex : ExitV}
     (h : Typed.ExitOk w ⟨a, e, Env.Requirement.empty⟩ ex) :
     Typed.ExitOk w ⟨.exitOf a e, e', Env.Requirement.empty⟩ (Exit.success (reifyExitVal ex)) :=
-  ⟨h.1, trivial⟩
+  ⟨(Typed.fitsExit_iff ..).mp h.1, trivial⟩
 
 /-- The exit a finalizer leaves: the body's exit, or the finalizer's failure, or both combined, at
 the body's answer and the join of the two error columns. -/
@@ -441,7 +441,7 @@ theorem sound (bad : ExitV) : ∀ (e : NativeEff) (tys : TyEnv) (env : List Val)
     have ihf := sound bad f (tys ++ [.exitOf tb.answer tb.error])
       (env ++ [reifyExitVal (runP (denote b env) w.state).1]) w₁ tf hsf htf
       (hat.push ok₁ (show Typed.Fits w₁ (reifyExitVal (runP (denote b env) w.state).1)
-        (.exitOf tb.answer tb.error) from hex₁.1))
+        (.exitOf tb.answer tb.error) from (Typed.fitsExit_iff ..).mp hex₁.1))
     exact SoundP.bind ihf _ _ (fun w₂ _ ok₂ hex₂ =>
       SoundP.pure ok₂.store _ (restore_ok (Typed.strongExit_mono _ _ _ _ ok₂.le hex₁) hex₂))
   | .perform op r, tys, env, w, t, hs, hty, hat => by

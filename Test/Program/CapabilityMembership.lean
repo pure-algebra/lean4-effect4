@@ -45,11 +45,11 @@ theorem absent_memo_refused (ty : Ty) : ¬ Fits empty (Val.memoMap ⟨0⟩) ty :
 
 /-- A present memo map's handle fits the memo map type. -/
 theorem present_memo_fits : Fits withMemo (Val.memoMap ⟨0⟩) Ty.memoMap :=
-  ⟨rfl, rfl⟩
+  (fits_capability (t := .handle Ty.memoMapTarget) rfl).mpr ⟨rfl, rfl⟩
 
 /-- A scalar fits `unknown` at every world. -/
 theorem scalar_unknown (w : W) : Fits w (Val.nat 3) .unknown :=
-  live_of_handles_nil rfl
+  (fits_capability rfl).mpr (live_of_handles_nil rfl)
 
 /-- …and is valid in every store. -/
 theorem scalar_valid (s : Stores) : Val.validIn s (Val.nat 3) = true := rfl

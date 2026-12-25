@@ -66,7 +66,7 @@ theorem storeCancelThenFail_typed (root : ProgramSource) {w : World} {ty : EffTy
   refine TypedProg.store cert pre ?_
   intro w' _ ans post
   rw [unit w' ans post]
-  exact TypedProg.pure ⟨trivial, trivial⟩
+  exact TypedProg.pure ⟨(.leaf rfl rfl), trivial⟩
 
 /-- The same program is administrative: a store row under its guard, then the failure. -/
 theorem storeCancelThenFail_admin {op : SyncOp} (notForeign : ∀ scope capture, op ≠ .scopeAdd scope (.foreign capture))

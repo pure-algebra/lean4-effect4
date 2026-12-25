@@ -53,7 +53,6 @@ import Effect4.Laws.Program.Typing.Closed
 import Effect4.Laws.Slice.Lattice
 
 -- 7. `initial-algebras-folds`: Initial Algebras & Folds
-import Effect4.Laws.Data.ListRelConnectors
 import Effect4.Laws.Effects.Sum
 import Effect4.Laws.Machine.Folds.Stores
 import Effect4.Laws.Machine.Folds.Val
@@ -126,7 +125,6 @@ import Effect4.Laws.Auto.KernelRfl
 import Effect4.Laws.Machine.Clock
 import Effect4.Laws.Library.Stream.Model
 import Effect4.Laws.Program.FinalizerRun
-import Effect4.Laws.Program.MemberFits
 
 /-!
 # Effect4 proof graph

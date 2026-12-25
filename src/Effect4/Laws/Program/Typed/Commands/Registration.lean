@@ -126,7 +126,7 @@ theorem raceCancelThenFail_typed (root : ProgramSource) {w : World} {ty : EffTy}
   intro w' _ ans post
   have unit : ans = Val.unit := post
   subst unit
-  exact TypedProg.pure ⟨trivial, trivial⟩
+  exact TypedProg.pure ⟨(.leaf rfl rfl), trivial⟩
 
 /-- The race's cancel frame on top of a stack accepted at the race's type. -/
 theorem stackAccepts_raceFinalizer (root : ProgramSource) {w : World} {ty final : EffTy}
