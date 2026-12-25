@@ -8,8 +8,8 @@ import Effect4.Laws.Machine.Writes
 LIVE/fair. `QueueKeeps` proves that a synchronous command cannot overtake an
 already armed owner. A command arms through its evaluation (`ArmsOwn`) or through one write
 (`Write.arm`), so the proof is one case for each. `FiredWithin` records callbacks
-actually entered by the flush recursion. `flush_fair` discharges every initially armed owner when the
-queue has no duplicates, the round bound covers it, and those rounds have valid
+actually entered by the flush recursion. `flush_fair` discharges every initially armed owner
+when the queue has no duplicates, the round bound covers it, and those rounds have valid
 owners and sufficient command fuel (`FlushReady`).
 
 `LIVE-FB-FUEL` refuses the unconditional bound: a fuel frontier stops before

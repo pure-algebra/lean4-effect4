@@ -731,8 +731,10 @@ in the typed world is governed by `ScopeLive w sc` (World.lean (`src/Effect4/Law
   The premises are `FiberEvaluator.KeepsTrace` and `FiberEvaluator.KeepsQueue`. Both evaluators meet both (`src/Effect4/Laws/Program/EvaluatorKeeps.lean`).
   The semantics report refuses a claim that speaks of the bare evaluator when its title does not say so (`standIns`, `tools/ProofGraph/Registry.lean`).
 - **Finite Fairness**: `Api.flush_fair` guarantees actual callback entry within a round bound for armed owners,
-  at each machine that decisions reach from a loaded program (`FlushRuns`). There the queue holds no owner twice, and each owner is a fiber.
-  `Guard.readyOk_reachable` proves both (`src/Effect4/Laws/Program/Guard/ReadyQueue.lean`). A flush decision has as many rounds as its command budget.
+  at each machine that decisions reach from a loaded program (`Guard.Reachable`). There the queue holds no owner twice, and each owner is a fiber.
+  `Guard.readyOk_reachable` proves both (`src/Effect4/Laws/Program/Guard/ReadyQueue.lean`).
+  The premise `FlushRuns` says that no round starts at a halted machine, and that the command budget suffices for each round.
+  A flush decision has as many rounds as its command budget.
   So the law also asks for a budget of at least the length of the queue (`E4-LIVE-CE-003`). It does not promise eventual callback termination or external host response.
 - **Exclusions (Rows 106, 107, 134, 188, 189)**: Unbounded tokens are excluded by `GuardState.keysBelow` in `QueueOk` (Row 106).
   Defect-bearing exits are excluded by `NoShapeDefect` (Row 107). Timer and race columns are separated in configuration typing;

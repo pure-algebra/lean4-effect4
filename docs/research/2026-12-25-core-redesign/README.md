@@ -631,11 +631,15 @@ says that one evaluation keeps the queue as a prefix. Both are proved at each pr
 | Theorem | Concept and requirement | Claim | Reach | What it does not establish |
 | --- | --- | --- | --- | --- |
 | `Api.replay_mono_fuel` | `reactive-scheduling`, R12 | `replay-fuel-refines` | each program, row table and tape, at one compile budget | a law on the compile budget; progress |
-| `Api.flush_fair` | `reactive-scheduling`, R12 | `flush-fair` | each machine whose queue meets `FlushReady`, with a command budget of at least the queue's length | that a reached queue has no duplicate; a budget that suffices |
+| `Api.flush_fair` | `reactive-scheduling`, R12 | `flush-fair` | each machine that decisions reach from the loaded program, where `FlushRuns` holds, with a command budget of at least the queue's length | that no turn starts at a halted machine; a budget that suffices |
 | `Api.fairTape_unarmed` | `reactive-scheduling`, R12 | `fair-tape-drains-armed` | one finite tape | liveness on infinite tapes |
 
 A flush decision makes at most as many rounds as its command budget. A real program with seven ready
 fibers refuted the first sentence of `flush-fair`, which left that out (`E4-LIVE-CE-003`).
+
+A reached queue holds no fiber twice, and each queued fiber exists. `Guard.readyOk_reachable` proves
+both (`src/Effect4/Laws/Program/Guard/ReadyQueue.lean`). So `Api.flush_fair` asks for a reached machine
+in place of these two premises.
 
 The registry now names its stand-ins (`standIns`). The report reads each claim's statement through
 its definitions. It refuses one that speaks of `frameEvaluator` when the title does not say so.

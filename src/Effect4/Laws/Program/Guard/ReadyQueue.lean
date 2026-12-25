@@ -16,7 +16,7 @@ Placement (`AGENTS.md`, five points):
 3. Reach: every program, row table, compile budget and decision history (`Guard.Reachable`), so also
    every tape of a public run and every history of a host session.
 4. Does not establish: that a queued fiber gets a turn, or that its dispatcher holds a task.
-5. Unlocks: the two premises of the fairness law that a caller could not check from a program (R9).
+5. Unlocks: the two premises of the fairness law that a caller could not check from a program (R12).
 -/
 
 set_option autoImplicit false
