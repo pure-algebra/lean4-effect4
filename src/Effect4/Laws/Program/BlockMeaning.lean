@@ -541,6 +541,64 @@ theorem denoteBlockB_exit (table : RowTable) (bodies : List NativeEff) (k : Nat)
         (fun ex => pure (some (.success (reifyExitVal ex)))) := by
   cases k <;> rfl
 
+/-! The equations of the control arms, one for each. Consumers: the arms of `compilesBlk`, R6. -/
+
+section arms
+
+variable (table : RowTable) (bodies : List NativeEff) (k : Nat) (params : List (ParamTreeB table))
+  (a b c : NativeEff) (ctx : Ctx) (env : List Val)
+
+theorem denoteBlockB_suspend : denoteBlockB table bodies k params (.suspend a) ctx env =
+    denoteBlockB table bodies k params a ctx env := by
+  cases k <;> rfl
+
+theorem denoteBlockB_catchCause : denoteBlockB table bodies k params (.catchCause a b) ctx env =
+    thenOpt (denoteBlockB table bodies k params a ctx env) (fun
+      | .success v => pure (some (.success v))
+      | .failure cause =>
+        denoteBlockB table bodies k params b ctx (env ++ [Val.exitErr cause])) := by
+  cases k <;> rfl
+
+theorem denoteBlockB_catchIf (t : Term) :
+    denoteBlockB table bodies k params (.catchIf t a b) ctx env =
+      thenOpt (denoteBlockB table bodies k params a ctx env) (fun
+        | .success v => pure (some (.success v))
+        | .failure cause => match caughtErrorValue? env t cause with
+          | some value => denoteBlockB table bodies k params b ctx (env ++ [value])
+          | none => pure (some (.failure cause))) := by
+  cases k <;> rfl
+
+theorem denoteBlockB_matchCause : denoteBlockB table bodies k params (.matchCause a b c) ctx env =
+    thenOpt (denoteBlockB table bodies k params a ctx env) (fun
+      | .success v => denoteBlockB table bodies k params b ctx (env ++ [v])
+      | .failure cause =>
+        denoteBlockB table bodies k params c ctx (env ++ [Val.exitErr cause])) := by
+  cases k <;> rfl
+
+theorem denoteBlockB_onExit : denoteBlockB table bodies k params (.onExit a b) ctx env =
+    thenOpt (denoteBlockB table bodies k params a ctx env) (fun ex =>
+      thenOpt (denoteBlockB table bodies k params b ctx (env ++ [reifyExitVal ex])) fun fex =>
+        pure (some (Exit.restoreAfterFinalizer ex (finVoid fex)))) := by
+  cases k <;> rfl
+
+theorem denoteBlockB_select (t : Term) (d : Decision) :
+    denoteBlockB table bodies k params (.select t d a b) ctx env =
+      match (evalTerm env t).bind d.decide with
+      | some (true, bound) => denoteBlockB table bodies k params a ctx (env ++ bound.toList)
+      | some (false, bound) => denoteBlockB table bodies k params b ctx (env ++ bound.toList)
+      | none => pure (some badShapeExit) := by
+  cases k <;> rfl
+
+theorem denoteBlockB_iterate (ty : Option Ty) (init test step result : Term) :
+    denoteBlockB table bodies k params (.iterate ty init test step result a) ctx env =
+      match evalTerm env init with
+      | some c => Option.join <$>
+          iter (loopStep (denoteBlockB table bodies k params a ctx) env test step result) k c
+      | none => pure (some badShapeExit) := by
+  cases k <;> rfl
+
+end arms
+
 /-- Step of rows-block-host (R6), consumed by `compilesBlk` at `exit`.
 An admitted body already compiled as an exit has that tree at every context and budget. -/
 @[semantics "translation-simulation" (requirement := R6)]
@@ -765,44 +823,58 @@ theorem denoteBlockB_invoke (table : RowTable) (bodies : List NativeEff) (k : Na
   simp only [blockAlgB, hr, hb, List.map_map]
   rfl
 
+/-- Step of rows-block-host (R6), consumed by `compilesBlk_invoke`.
+An invocation at a positive budget, with a malformed request and a missing body included. -/
+theorem denoteBlockB_invoke_succ (table : RowTable) (bodies : List NativeEff) (k : Nat)
+    (params : List (ParamTreeB table)) (j : Nat) (r : Term) (args : Effs NativeOp) (ctx : Ctx)
+    (env : List Val) : denoteBlockB table bodies (k + 1) params (.invoke j r args) ctx env =
+      match evalTerm env r with
+      | some v => match bodies[j]? with
+        | some body => denoteBlockB table bodies k (args.toList.map fun arg ctx' w =>
+            denoteBlockB table bodies (k + 1) params arg ctx' (env ++ [w])) body ctx [v]
+        | none => pure (some badShapeExit)
+      | none => pure (some badShapeExit) := by
+  cases hr : evalTerm env r with
+  | none => simp only [denoteBlockB, cata_eff, blockAlgB, hr]
+  | some v =>
+    cases hb : bodies[j]? with
+    | none => simp only [denoteBlockB, cata_eff, blockAlgB, hr, hb]
+    | some body => exact denoteBlockB_invoke table bodies k params j r args body ctx env v hb hr
+
 /-- Step of rows-block-host (R6), consumed by `compilesBlk` at a parameter call.
 A present parameter reads the current context at every budget. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem denoteBlockB_param (table : RowTable) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (j : Nat) (r : Term) (f : ParamTreeB table)
-    (ctx : Ctx) (env : List Val) (w : Val) (hf : params[j]? = some f)
-    (hr : evalTerm env r = some w) :
-    denoteBlockB table bodies k params (.perform (.param j) r) ctx env = f ctx w := by
-  cases k <;> change (match evalTerm env r, params[j]? with
-    | some w, some f => f ctx w
-    | _, _ => pure (some badShapeExit)) = _
-  all_goals rw [hr, hf]
+    (params : List (ParamTreeB table)) (j : Nat) (r : Term) (ctx : Ctx) (env : List Val) :
+    denoteBlockB table bodies k params (.perform (.param j) r) ctx env =
+      match evalTerm env r, params[j]? with
+      | some w, some f => f ctx w
+      | _, _ => pure (some badShapeExit) := by
+  cases k <;> rfl
 
-/-- Step of rows-block-host (R6), consumed by stage 4's context bracket proof.
+/-- Step of rows-block-host (R6), consumed by `compilesBlk_provideContext`.
 A decoded context updates the reader for its body; no scheduler agreement is claimed here. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem denoteBlockB_provideContext (table : RowTable) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (c : Term) (body : NativeEff)
-    (ctx built : Ctx) (env : List Val) (hc : (evalTerm env c).bind Val.context? = some built) :
+    (params : List (ParamTreeB table)) (c : Term) (body : NativeEff) (ctx : Ctx) (env : List Val) :
     denoteBlockB table bodies k params (.provideContext c body) ctx env =
-      denoteBlockB table bodies k params body (provided (.provide built.services) ctx) env := by
-  cases k <;> change (match (evalTerm env c).bind Val.context? with
-    | some built => _
-    | none => pure (some badShapeExit)) = _
-  all_goals rw [hc]; rfl
+      match (evalTerm env c).bind Val.context? with
+      | some built =>
+        denoteBlockB table bodies k params body (provided (.provide built.services) ctx) env
+      | none => pure (some badShapeExit) := by
+  cases k <;> rfl
 
-/-- Step of rows-block-host (R6), consumed by stage 4's service bracket proof.
+/-- Step of rows-block-host (R6), consumed by `compilesBlk_provideService`.
 The supplied value updates the reader; service keys and values remain unrestricted. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem denoteBlockB_provideService (table : RowTable) (bodies : List NativeEff) (k : Nat)
     (params : List (ParamTreeB table)) (key : ServiceKey) (value : Term) (body : NativeEff)
-    (ctx : Ctx) (env : List Val) (v : Val) (hv : evalTerm env value = some v) :
+    (ctx : Ctx) (env : List Val) :
     denoteBlockB table bodies k params (.provideService key value body) ctx env =
-      denoteBlockB table bodies k params body (provided (.provideService key v) ctx) env := by
-  cases k <;> change (match evalTerm env value with
-    | some v => _
-    | none => pure (some badShapeExit)) = _
-  all_goals rw [hv]; rfl
+      match evalTerm env value with
+      | some v => denoteBlockB table bodies k params body (provided (.provideService key v) ctx) env
+      | none => pure (some badShapeExit) := by
+  cases k <;> rfl
 
 /-- Step of rows-block-host (R6), consumed by stage 4's service lookup arm.
 A missing key dies with `missingService key`; this is only the tree equation. -/

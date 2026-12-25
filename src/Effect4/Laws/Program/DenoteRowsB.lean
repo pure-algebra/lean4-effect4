@@ -85,6 +85,46 @@ theorem thenOpt_map_some (p : Effects.Program S ExitV)
   unfold thenOpt
   rw [bind_map_left]
 
+/-- An exit that nothing follows is the first part alone. Consumer: `Follows.leave`. -/
+theorem thenOpt_done (p : Effects.Program S (Option ExitV)) :
+    thenOpt p (fun ex => pure (some ex)) = p := by
+  unfold thenOpt
+  conv => rhs; rw [← bind_pure p]
+  congr 1; funext o; cases o <;> rfl
+
+/-- **One turn of a loop** at a budget: its test, its body, its step, and the rest of the turns with
+one unit less. Consumer: `loop_reachesBlk`. -/
+theorem iterate_turn (body : List Val → Effects.Program S (Option ExitV)) (env : List Val)
+    (test step result : Term) (j : Nat) (c : Val) :
+    Option.join <$> iter (loopStep body env test step result) (j + 1) c =
+      match evalTerm (env ++ [c]) test with
+      | some (Val.bool true) => thenOpt (body (env ++ [c])) fun
+        | .failure cause => pure (some (.failure cause))
+        | .success a => match evalTerm (env ++ [c, a]) step with
+          | some next => Option.join <$> iter (loopStep body env test step result) j next
+          | none => pure (some badShapeExit)
+      | some (Val.bool false) => match evalTerm (env ++ [c]) result with
+        | some v => pure (some (.success v))
+        | none => pure (some badShapeExit)
+      | _ => pure (some badShapeExit) := by
+  rw [iter_succ, map_bind]
+  unfold loopStep
+  rcases evalTerm (env ++ [c]) test with _ | tested
+  · rfl
+  cases tested with
+  | bool flag =>
+    cases flag with
+    | false => dsimp only; cases evalTerm (env ++ [c]) result <;> rfl
+    | true =>
+      unfold thenOpt
+      rw [bind_assoc]
+      congr 1; funext o
+      rcases o with _ | a | cause
+      · rfl
+      · dsimp only; cases evalTerm (env ++ [c, a]) step <;> rfl
+      · rfl
+  | _ => rfl
+
 /-! ### The approximation order across budgets -/
 
 /-- Approximation is a congruence for a bind whose continuation keeps a cut a cut. A step of
