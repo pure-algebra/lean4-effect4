@@ -111,7 +111,7 @@ bank-census: ## @measurements every Effect4 aesop rule bank: its rules, simp lem
 # comes before a deletion.
 UNNEEDED_LIBS := Test Tools Compiler Conform Examples Effect4Gen Effect4Gen.Exe Effect4Gen.CatalogueExe \
   Effect4GenNative ProofGraph OCaml5
-unneeded: ## @measurements the law modules that nothing needs, and those that only claims beside a headline need, with their lines
+unneeded: ## @measurements the law modules that nothing needs, with their lines; then those that only a claim beside a headline or an import keeps
 	$(LAKE) build Effect4Laws $(UNNEEDED_LIBS)
 	$(LAKE) env lean --run tools/Drivers/Unneeded.lean
 

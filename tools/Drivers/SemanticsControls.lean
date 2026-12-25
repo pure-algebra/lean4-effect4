@@ -469,7 +469,22 @@ private def checkUnneeded : MetaM Nat := do
   -- module stays, so the step's module stays too
   unless ProofGraph.unneeded env `Test.Audit #[fixtureName `firstWitness] #[] {} == {} do
     throwError "semantics controls: a listed module is used by a module that stays"
-  return cases.length + 1
+  -- an import alone keeps the module, and it is named for that; with a name beside the import it
+  -- is not, and neither is a module that no import keeps
+  let imported : ProofGraph.Outside := { imports := .ofList [module] }
+  let imports : List (String × Array (String × Name) × ProofGraph.Outside ×
+      Array (Name × Array String)) := [
+    ("only an import keeps it", #[], imported, #[(module, #[])]),
+    ("an import keeps it, and a claim beside a headline needs it", beside, imported,
+      #[(module, #["fixture-claim"])]),
+    ("a battery imports it and names it", #[],
+      { imported with names := .ofList [module ++ `step] }, #[]),
+    ("nothing keeps it", #[], {}, #[])]
+  for (label, besides, out, expected) in imports do
+    let got := ProofGraph.importOnly env module #[] besides out
+    unless got == expected do
+      throwError "semantics controls: {label}: got {repr got}"
+  return cases.length + 1 + imports.length
 
 /-- The reading of the files outside (`ProofGraph.readOutside`). With a reference file for each file
 that a library builds, no file is unread. With one of them away, exactly that file is. Each entry

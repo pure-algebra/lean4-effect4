@@ -8,7 +8,8 @@ import ProofGraph.Population
 `unneeded` finds two groups of modules of the law graph: those that nothing needs, and those that
 only claims beside a headline need. Every other module has a root or a file outside the graph that
 needs it. The roots are the headlines, the top nodes of the requirements and the planned goals.
-`tools/Drivers/Unneeded.lean` prints the two groups (`make unneeded`), and
+`importOnly` finds, among the modules that stay, those that only an import by a file outside keeps.
+`tools/Drivers/Unneeded.lean` prints the three groups (`make unneeded`), and
 `tools/Drivers/SemanticsControls.lean` holds the controls.
 
 A module is needed when a needed module uses one of its declarations, in a statement or in a proof.
@@ -179,5 +180,17 @@ def unneeded (env : Environment) (graph : Name) (roots : Array Name)
     answer := if ids.isEmpty then { answer with byNothing := answer.byNothing.push m.module }
       else { answer with byBeside := answer.byBeside.push (m.module, ids) }
   return answer
+
+/-- The modules that only an import by a file outside keeps, straight or through a module that uses
+them: with no such import, `unneeded` lists them. Each stands with the claims beside a headline that
+need it. An import can be there for a bank, for a command or for nothing, and this measure does not
+tell which. -/
+def importOnly (env : Environment) (graph : Name) (roots : Array Name)
+    (beside : Array (String × Name)) (out : Outside) : Array (Name × Array String) :=
+  let listed (out : Outside) : Array (Name × Array String) :=
+    let answer := unneeded env graph roots beside out
+    answer.byNothing.map (·, #[]) ++ answer.byBeside
+  let now : Std.HashSet Name := .ofArray ((listed out).map (·.1))
+  (listed { out with imports := {} }).filter fun (m, _) => !now.contains m
 
 end ProofGraph
