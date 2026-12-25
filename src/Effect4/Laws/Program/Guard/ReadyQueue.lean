@@ -2,11 +2,11 @@ import Effect4.Laws.Program.EvaluatorKeeps
 import Effect4.Laws.Program.Guard.ForkLedger
 
 /-!
-# The queue of ready fibers at a reached machine
+# The queue of dispatchers at a reached machine
 
-A machine queues a fiber when it arms the fiber's dispatcher. At each machine that a history of
-decisions reaches from a loaded program, the queue holds no fiber twice, and each queued fiber
-exists (`readyOk_reachable`).
+A machine queues a fiber when it arms the fiber's dispatcher, and the fiber need not be ready. At
+each machine that a history of decisions reaches from a loaded program, the queue holds no fiber
+twice, and each queued fiber exists (`readyOk_reachable`).
 
 Placement (`AGENTS.md`, five points):
 

@@ -25,6 +25,10 @@ and it covers those machines. `Api.replay_reachable` gives the premise at each p
 `Run.HistoryOf.reachable` gives it at each host session. The battery holds the control: at
 `unknownHead` the predicate `FlushRuns` holds, and no real owner gets a turn.
 
+Amendment of 2026-12-25, the words. The queue (`RunMachine.armed`) holds the owners whose dispatcher
+has a scheduled callback. An owner need not be a ready fiber, and it can have exited. A turn runs the
+tasks posted on that dispatcher. No statement changes.
+
 `QueueKeeps` says the old armed queue is a prefix of the new one. An evaluation arms at most its own
 fiber (`ArmsOwn`), so the concrete frame evaluator keeps that prefix. So do `driveState` and a
 dispatcher snapshot's tasks, for each evaluator with `KeepsQueue`. Only entering a callback disarms
@@ -55,7 +59,7 @@ seven cannot advance to its real owners. These premises are necessary, not
 implicit host assumptions. No host fairness or infinite-run theorem is asserted.
 
 `E4-LIVE-CE-003` / `LIVE-FB-ROUNDS`: a flush decision makes at most as many rounds as its command
-fuel (`stepDecisionState`). A program with seven ready fibers runs at command fuel five.
+fuel (`stepDecisionState`). A program with seven armed owners runs at command fuel five.
 `FlushRuns` holds for the seven rounds, and the decision leaves two owners armed. So the public
 law `Api.flush_fair` asks for `m.armed.length ≤ fuel`. It concludes at the decision itself
 (`Services`), and at as many rounds as the queue is long. The battery is `Test/Api/RunLaws.lean`.

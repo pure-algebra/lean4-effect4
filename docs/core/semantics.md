@@ -373,9 +373,11 @@ persistence `ScopeLive w sc`. At exit types (`.exitOf a e`), the reified cause i
   It establishes no progress, release order or host observation.
 - **Handles name allocated objects (`handles-minted`)**: Assume the loaded machine holds only allocated handles.
   Assume each host answer of the tape names handles of the machine that it meets (`AnswersValid`).
-  Then the replayed machine holds only allocated handles, for every raw program, fuel and tape.
+  Then the replayed machine holds only allocated handles, for every raw program, row table, pair of budgets and tape.
+  A handle names a fiber, a cell, a deferred, a scope, a memo map or a host resource.
   `handles_minted` states it in `src/Effect4/Laws/Program/Handles/Evaluation.lean`.
   It establishes nothing of typing, or of a cause's interruptor (`E4-HANDLE-CE-002`).
+  The fibers that wait on a deferred, a race's recorded winner and the trace are not counted either.
 - **Memo map ids are distinct (`memo-ids-distinct`)**: Each reachable frame machine of a `NativeEff` program has distinct memo map ids, each below the next fresh name.
   Reachability takes every raw decision and fuel.
   `Guard.reachable_memoIdsOk` states it in `src/Effect4/Laws/Program/Guard/MemoIds.lean`.
@@ -732,6 +734,8 @@ in the typed world is governed by `ScopeLive w sc` (World.lean (`src/Effect4/Law
   The semantics report refuses a claim that speaks of the bare evaluator when its title does not say so (`standIns`, `tools/ProofGraph/Registry.lean`).
 - **Finite Fairness**: `Api.flush_fair` guarantees actual callback entry within a round bound for armed owners,
   at each machine that decisions reach from a loaded program (`Guard.Reachable`). There the queue holds no owner twice, and each owner is a fiber.
+  An armed owner is a fiber whose dispatcher has a scheduled callback. It is not a ready fiber: it can have exited, and a ready fiber need not be in the queue.
+  Its turn runs the tasks posted on its dispatcher, such as the start of a child.
   `Guard.readyOk_reachable` proves both (`src/Effect4/Laws/Program/Guard/ReadyQueue.lean`).
   The premise `FlushRuns` says that no round starts at a halted machine, and that the command budget suffices for each round.
   A flush decision has as many rounds as its command budget.
@@ -792,7 +796,8 @@ inductive RunDecision ...
   `m.stuck = none → m.finished = false → (frontierReasons .tape m = [] ↔ Deadlocked m)`
   (`frontier_empty_iff_deadlocked` (`src/Effect4/Laws/Api/Frontier.lean`)). It is R12-b, the
   frontier half of `scheduler-progress`'s classification. It says nothing about what a decision
-  does at a deadlock, about progress or about infinite tapes.
+  does at a deadlock, about progress or about infinite tapes. `Deadlocked` is defined by the
+  parts of the list, so the law unfolds a definition. It is no result about liveness.
 - **The view places each live fiber (`view-names-waits`)**: The statement ranges over each fiber with no exit in the machine of a `Live` run.
   The view lists it as runnable, on a host call, on a timer or in an internal wait.
   The lists need not be disjoint.
@@ -1039,13 +1044,19 @@ theorem ofSchema_exact (r : Representation) : ∀ t, ofSchema r = some t → nor
   The pointer is `interrupted_closed` (`src/Effect4/Store/Domain/Cas.lean`), with preservation role.
 - **`cas-interrupted-roots`**: An accepted cut retains the exact old root table or returns the exact committed store.
   The pointer is `interrupted_roots` (`src/Effect4/Store/Domain/Cas.lean`), with compatibility role.
+  It reads off the two constructors of `Cut`. That a real write stops only there is an assumption of the model.
   These transaction laws establish no host persistence, crash, or progress property.
+- **A reached store is sound (`cas-store-sound`)**: accepted commits, interrupted commits and checked restores build a store from the empty one.
+  Then each node lies at the hash of its bytes, and each checked reference names a resident node of its kind.
+  No node holds a handle, and one query has one result (`Store.Sound`).
+  The pointer is `Cas.sound` (`src/Effect4/Laws/Store/Results.lean`), with preservation role.
+  It says nothing of a store value that is built in another way, or of a host's disk.
 - **The result envelope (`cas-result-envelope`, seams ST3)**: a node answers a designated query exactly when it encodes that query's version-0 `Answered` envelope at the common specification.
   The pointer is `Node.resultQuery?_eq_some_iff` (`src/Effect4/Store/Domain/Action.lean`), with compatibility role.
   The designated query is the envelope's query field, never a reference inside the output.
   It establishes no result truth, host determinism, or hash injectivity.
 - **One result per query (`cas-result-once`, seams ST3)**: two bindings of a reached store that answer one designated
-  query hold the same node. The pointer is `Cas.result_once` (`src/Effect4/Laws/Store/Results.lean`), with preservation role.
+  query hold the same node. It is one rule of `cas-store-sound`. The pointer is `Cas.result_once` (`src/Effect4/Laws/Store/Results.lean`), with preservation role.
   Insertion, word admission and verification apply one result rule, `resultFault`, which scans every binding.
   A wrong first result can satisfy the rule; it establishes no result truth, host determinism, progress, or hash injectivity.
 - **Resident node identity (`cas-resident-injective`)**: two nodes resident at their own equal addresses in one store are equal.
@@ -1494,7 +1505,8 @@ def inhabited (t : Ty) : Bool := cata_ty inhabitedAlg t
   extension of the typing signature, at a hole table. It says nothing of a program that
   performs a hole.
 - **More holes keep a sketch (`sketch-weakening`)**: a sketch that the checker admits stays
-  admitted at its type when more holes are declared. The checker reads the rows of the holes
+  admitted at its type when more holes are declared after its own. This holds for a whole program, with
+  its definition block and its layer references, and for the check of one part. The checker reads the rows of the holes
   that the sketch performs and no later row
   (`sketch_weakening` (`src/Effect4/Laws/Program/Sketch.lean`)).
 - **The hole's rule (`hole-rule`)**: Consider a row with a unit request and closed, formed columns.
@@ -1515,7 +1527,10 @@ def inhabited (t : Ty) : Bool := cata_ty inhabitedAlg t
   no generic definition is typed.
 - **The module's check (`module-check`)**: the whole module's check agrees with the module
   judgment at the root, both ways (`checkModule_sound` and `checkModule_complete`
-  (`src/Effect4/Laws/Program/Definitions.lean`)). A block stands at the root only. The checker
+  (`src/Effect4/Laws/Program/Definitions.lean`)).
+  The whole-program check gives a type exactly when two things hold. The layer references are well
+  formed, and the judgment derives the type for the program with each reference expanded
+  (`wholeProgram_typed_iff` (`src/Effect4/Laws/Program/CheckedTyping.lean`)). A block stands at the root only. The checker
   refuses a block below the root. Neither the rule nor the check says that a declared row is
   inhabited, or that a body terminates.
 - **`checker-combine-deps`**: The combined actual dependency answers equal the complete verdict. This includes source layer projection for every module and part key.
@@ -1566,6 +1581,12 @@ def inhabited (t : Ty) : Bool := cata_ty inhabitedAlg t
 - **`pending-fill-publication`**: A successful publication agrees with old materialization at its exact coherent anchor, under positive-base and reference-free premises.
   The pointer is `FillSet.publish_eq_materialize` in `src/Effect4/Laws/Program/FillSet.lean`.
   These R14 properties establish no program admission, progress, or native execution.
+- **Replacement in a whole program (`module-replacement`)**: take a program below the root of a
+  typed whole program. It has an environment and a type, at the signature of its part. Every program of that type in
+  that environment can stand in its place, and the whole program keeps its type
+  (`moduleHasTy_replace` (`src/Effect4/Laws/Program/Typing/Parts.lean`)). Definition blocks are
+  covered. A program with a layer reference is outside, because the judgment has no rule for one.
+  The replacement can remove the layer that a reference names, and then the whole has no type.
 - **The replacement law (`typed-replacement`)**: a typed node splits at an address of a program
   into an environment and a type of the focus. Every program of that type in that environment
   stands in the focus's place, under every extension of the typing signature
@@ -1696,7 +1717,7 @@ are in `src/Effect4/Program/Provision.lean`.
   (`provide_discharges` (`src/Effect4/Program/Provision.lean`)).
 - **A closed program never lacks a service (`closed-row-no-missing-service`)**: Assume an admitted program whose requirement row is empty.
   Run it on a tape with no host answer, at the empty row table.
-  Then no fiber records an exit that dies of a missing service, at any budget.
+  Then no fiber records an exit that dies of a missing service, at any command budget and compile budget.
   `m7_no_missingService` states it in `src/Effect4/Laws/Program/Typed/AdmittedSource.lean` (R9); its role is preservation.
   A program with a row that is not empty can die so (`openRead`, `Test/Program/H2PartOne.lean`).
   A host's answer can carry the same failure, and admission takes it (row 191).
@@ -1805,8 +1826,8 @@ def allows (source : State) (label : Label) (target : State) : Bool :=
   `Run.reached_history` states the connection in `src/Effect4/Laws/Run/Frame.lean`.
   The history keeps the run's compile budget and records each accepted decision with its command budget.
   It covers arbitrary recorded commands and establishes no progress or outside-host behavior.
-- **Each key once (`keys-once`)**: A reached run binds, submits and applies each key at most once,
-  and applies no retired key.
+- **Each key once (`keys-once`)**: A reached run accepts at most one binding, one submission and one
+  application of each key, and applies no retired key. A refused command can stand in its journal.
   `Run.Reached s → (boundKeys s).Nodup ∧ (submittedKeys s).Nodup ∧ (appliedKeys s).Nodup ∧ ∀ k ∈ retiredKeys s, k ∉ appliedKeys s`
   (`session_keys_once` (`src/Effect4/Laws/Run/Journal.lean`)). It does not establish reply
   admission at the application, the retirement edge, the order of two applications, or which reply
@@ -1861,13 +1882,14 @@ def allows (source : State) (label : Label) (target : State) : Bool :=
   Past a budget bound, the detailed observation of the budgeted meaning under the run's reply
   tape waits at that row and request.
   It holds the machine's stores and reads the tape to its end.
+  Take a run of a `BlockRows` program under the same premises (`Run.h9_frontier_blocks`).
   Take any host whose answers are the run's and which leaves the waited call unanswered.
   Past a budget bound, the meaning under that host waits at that call too, with the machine's
   stores.
   The host stays where the answers left it.
   The host's silence is a premise.
   A wait is a frontier, never a failure, and no progress claim follows.
-  Neither law says anything of a fork, a scope or an interruption (slice L4,
+  Neither law says anything of a fork, a scope, a clock step or an interruption (slice L4,
   `git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-10-10-l4-frontiers.md`).
   (`Run.rows_loop_frontier`, `Run.rows_loop_frontier_host`
   (`src/Effect4/Laws/Api/SessionMeaningLoop.lean`)).
@@ -2058,7 +2080,7 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   `EffEquiv.hostRunB_iff` states it in `src/Effect4/Laws/Program/CallChain.lean` (R6); its role is compatibility.
   The fragment is a part of the relation. The call trees answer one exit for a scope, a mask, a fork and each other construct that they do not read.
   Without the fragment, the relation held between `scoped (succeed 1)` and `scoped (succeed 2)` (`E4-DEN-CE-006`).
-  It establishes nothing of equal budgets, of waits or of the machine.
+  It establishes nothing of equal budgets, of waits or of the machine. It applies the definition of `EffEquiv` at one host.
 - **The control tree at one fiber (`control-tree-blocks`)**: The control tree (`treeOf`) is the one meaning of a program (owner, 2026-12-25).
   It is one fold over all 29 constructors of `Eff`. Each older meaning is a reading of it on a fragment.
   A control node holds the meanings of its own bodies. A definition block holds the trees of its definitions.
@@ -2160,7 +2182,8 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   This is `Run.h9_blocks` at a program with no block, read through `denoteBlockB_loopedDataRows`.
   At the driver, the reactor read as a host runs the budgeted call tree to the root's exit with
   the stores.
-  That holds past a budget bound (`Run.runWith_denotesB`).
+  That holds past a budget bound at each `BlockRows` program (`Run.runWith_denotes_blocks`).
+  Its form on loops is `Run.runWith_denotesB`. The driver never moves the clock and never interrupts.
   Its premises are the straight driver's: a funded run at rest whose root exited.
   The session laws are in `src/Effect4/Laws/Api/SessionMeaningBlocks.lean`.
   The driver law is in `src/Effect4/Laws/Api/SessionMeaningLoop.lean`.
@@ -2187,9 +2210,12 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   The observed stores fit at a world that describes them (M7b).
   The frame machine never halts (M7c, row 139).
   (`m7_proved` (`src/Effect4/Laws/Program/Typed/Commands/Clauses/All.lean`)).
-  M7a–c hold for a program that the API admits at the empty row table, with a closed
-  requirement row and an answer-free tape.
+  For a program that the API admits, more holds at the empty row table, with a closed requirement row
+  and an answer-free tape. One world types the reference machine, the exits and the stores.
+  Where the tape goes on, a later world extends the first. So each fiber, cell and deferred keeps its type.
+  This holds at every command budget and compile budget
   (`m7_admitted` (`src/Effect4/Laws/Program/Typed/AdmittedSource.lean`)).
+  The world is existential. It fixes the program's own type alone, and not the type that the checker gave a fork.
 - **Typed exits and observations (`m7-exit-handles-valid`, `obs-typed-admitted`,
   `m7-results-exit-hasty`)**: Take a lawful, checked program with an empty requirement row.
   On every reference machine that an answer-free tape reaches, each recorded success value names

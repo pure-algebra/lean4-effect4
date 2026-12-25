@@ -2,7 +2,11 @@ import Effect4.Laws.Api.Fuel
 import Effect4.Laws.Program.Guard.ReadyQueue
 
 /-!
-# The queue of ready fibers in a public run
+# The queue of dispatchers in a public run
+
+A machine queues a fiber when a task is posted on its dispatcher (`RunMachine.armed`). Such a fiber
+is an armed owner. It need not be ready, and it can have exited. A turn of the owner runs the tasks
+posted on its dispatcher, such as the start of a child.
 
 The two fairness laws of `src/Effect4/Laws/Machine/Scheduling.lean`, at the evaluator that a
 compiled program runs on.

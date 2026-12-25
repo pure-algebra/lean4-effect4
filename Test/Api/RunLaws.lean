@@ -2,7 +2,7 @@ import Effect4.Laws.Api.Fairness
 import Effect4.Program.Profile
 import Test.Program.CompileContract
 
-/-! The laws of the command budget and of the ready queue, read at runs of `Api.replay`
+/-! The laws of the command budget and of the queue of armed owners, read at runs of `Api.replay`
 (`src/Effect4/Laws/Api/Fuel.lean`, `src/Effect4/Laws/Api/Fairness.lean`). The programs take the two
 paths that the bare primitive evaluator does not have: a host call, and a scoped region. -/
 set_option autoImplicit false
@@ -45,9 +45,9 @@ theorem finished_same (p : Api.Program) (f f' cf : Nat) (tape : List Api.Decisio
 #guard (Api.replay waiting 0 [] waitTable).reasons = [.compileFuel Api.root, .awaitDecision]
 #guard (Api.replay waiting 40 [] waitTable).reasons = [.awaitDecision]
 
-/-! ## The ready queue -/
+/-! ## The queue of armed owners -/
 
-/-- The root forks two children that wait for a turn, inside a scoped region. -/
+/-- The root forks two children inside a scoped region. Their starts are tasks on its dispatcher. -/
 def twoChildren : Api.Program :=
   .scoped (.bind (.withFiber (.fork (.succeed (.lit (.nat 1))) deferredChild))
     (.withFiber (.fork (.succeed (.lit (.nat 2))) deferredChild)))
@@ -80,7 +80,8 @@ def answered (n : Nat) : List Api.Decision :=
   [Api.evaluate, Api.flush] ++ (List.range n).map fun i =>
     .answerAsync ⟨i + 1⟩ i (.ofExit (.success (.nat 7)))
 
-/-- The machine at which each of the `n` children waits for a turn. -/
+/-- The machine at which each of the `n` children is queued: the start of the fiber that it forked
+is a task on its dispatcher. -/
 def queued (n : Nat) : Api.Machine := (Api.replay (parent n) 60 (answered n) waitTable 60).machine
 
 /-- `FlushRuns` at the queue of `n` children. -/
