@@ -3,7 +3,7 @@ inputs: docs/core/controlled-english.md, the files its anchors name
 -->
 # dictionary
 
-entries: 363 · anchors: 513 · declaration: 485 · word: 9 · file: 19 · missing: 0 · no file: 0
+entries: 367 · anchors: 524 · declaration: 496 · word: 9 · file: 19 · missing: 0 · no file: 0
 
 ## 3.1 Compilers and intermediate representations
 
@@ -104,10 +104,15 @@ entries: 363 · anchors: 513 · declaration: 485 · word: 9 · file: 19 · missi
 | `normal form (normalize, normalization)` | `normalize` | `src/Effect4/Program/Ty.lean` | declaration |
 |  | `normalize_idem` | `src/Effect4/Program/Ty.lean` | declaration |
 |  | `subN_equiv_iff` | `src/Effect4/Laws/Program/TypeAlgebra.lean` | declaration |
-| `membership (fits, member)` | `Member` | `src/Effect4/Laws/Program/Member.lean` | declaration |
+| `membership (fits, member)` | `MemberAt` | `src/Effect4/Laws/Program/Member.lean` | declaration |
 |  | `Fits` | `src/Effect4/Laws/Program/Typed/Membership.lean` | declaration |
 |  | `fits_hasTy` | `src/Effect4/Laws/Program/Typed/Membership.lean` | declaration |
 |  | `hasTy` | `src/Effect4/Program/Typed.lean` | declaration |
+| `membership reading` | `Reading` | `src/Effect4/Laws/Program/Member.lean` | declaration |
+|  | `Reading.Lawful` | `src/Effect4/Laws/Program/Member.lean` | declaration |
+|  | `World.reading` | `src/Effect4/Laws/Program/Typed/Membership.lean` | declaration |
+| `capability condition (capability head)` | `Reading.asks` | `src/Effect4/Laws/Program/Member.lean` | declaration |
+|  | `Capability` | `src/Effect4/Laws/Program/Typed/Membership.lean` | declaration |
 | `inhabitance (inhabited)` | `inhabited` | `src/Effect4/Program/Columns.lean` | declaration |
 |  | `inhabited_iff_fits` | `src/Effect4/Laws/Program/Typed/Membership.lean` | declaration |
 | `subtyping (subtype, supertype)` | `subN` | `src/Effect4/Laws/Program/TypeAlgebra.lean` | declaration |
@@ -153,7 +158,8 @@ entries: 363 · anchors: 513 · declaration: 485 · word: 9 · file: 19 · missi
 |  | `loopAgreement` | `src/Effect4/Laws/Program/Agreement/Loop.lean` | declaration |
 |  | `run_eq_ref` | `src/Effect4/Laws/Program/RuntimeR.lean` | declaration |
 | `equal-observation theorem` | `run_eq_meaning` | `src/Effect4/Laws/Program/Agreement/Segment.lean` | declaration |
-| `simulation relation` | `ReplayRel` | `src/Effect4/Laws/Machine/Book.lean` | declaration |
+| `simulation relation` | `Follows` | `src/Effect4/Laws/Program/Agreement/Follows.lean` | declaration |
+|  | `ReplayRel` | `src/Effect4/Laws/Machine/Book.lean` | declaration |
 |  | `BookMeans` | `src/Effect4/Laws/Machine/Book.lean` | declaration |
 |  | `replay_rel` | `src/Effect4/Laws/Program/RuntimeR.lean` | declaration |
 |  | `BMeans` | `src/Effect4/Laws/Program/Simulation/Fibers.lean` | declaration |
@@ -165,6 +171,7 @@ entries: 363 · anchors: 513 · declaration: 485 · word: 9 · file: 19 · missi
 |  | `M7Fragment` | `src/Effect4/Laws/Program/Typed/Assembly.lean` | declaration |
 | `adequacy` | `run_eq_meaning` | `src/Effect4/Laws/Program/Agreement/Segment.lean` | declaration |
 | `denotation (denote, meaning)` | `treeOf` | `src/Effect4/Laws/Program/ControlTree.lean` | declaration |
+|  | `denoteBlockB` | `src/Effect4/Laws/Program/BlockMeaning.lean` | declaration |
 |  | `denote` | `src/Effect4/Laws/Program/Denote.lean` | declaration |
 |  | `meaning` | `src/Effect4/Laws/Program/Denote.lean` | declaration |
 |  | `denoteR` | `src/Effect4/Laws/Program/DenoteR.lean` | declaration |
@@ -183,6 +190,8 @@ entries: 363 · anchors: 513 · declaration: 485 · word: 9 · file: 19 · missi
 |  | `treeOf` | `src/Effect4/Laws/Program/ControlTree.lean` | declaration |
 |  | `SameTree` | `src/Effect4/Laws/Program/ControlTree.lean` | word |
 |  | — | `src/Effect4/Laws/Program/ControlTree/Equal.lean` | file |
+| `ambient` | `Ambient` | `src/Effect4/Laws/Program/ControlTree/OneFiber.lean` | declaration |
+|  | `flat` | `src/Effect4/Laws/Program/ControlTree/OneFiber.lean` | declaration |
 | `protocol typing` | `TypedProg` | `src/Effect4/Laws/Program/Typed/Residual.lean` | declaration |
 |  | `typedProg_mono` | `src/Effect4/Laws/Program/Typed/Residual.lean` | declaration |
 |  | `Typed` | `src/Effect4/Laws/Effects/Protocol.lean` | declaration |
@@ -444,6 +453,8 @@ entries: 363 · anchors: 513 · declaration: 485 · word: 9 · file: 19 · missi
 | `scope (Effect scope)` | `Scope` | `src/Effect4/Machine/Scope.lean` | declaration |
 |  | `closeOrder_eq` | `src/Effect4/Machine/Scope.lean` | declaration |
 | `finalizer` | `closeOrder_eq` | `src/Effect4/Machine/Scope.lean` | declaration |
+| `registration (of a finalizer)` | `Registration.RegisteredAt` | `src/Effect4/Laws/Program/Registration/Book.lean` | declaration |
+|  | `ScopeKeys.Holds` | `src/Effect4/Laws/Program/ScopeKeys.lean` | declaration |
 | `cause` | `Cause` | `src/Effect4/Machine/Cause.lean` | declaration |
 | `exit` | `Exit` | `src/Effect4/Machine/Exit.lean` | declaration |
 | `typed failure (typed error)` | `Err` | `src/Effect4/Machine/Alphabets.lean` | declaration |
@@ -547,7 +558,7 @@ entries: 363 · anchors: 513 · declaration: 485 · word: 9 · file: 19 · missi
 | `tested` | — | — | — |
 | `stamped` | — | — | — |
 | `assumed` | `Pointer` | `tools/ProofGraph/Registry.lean` | declaration |
-| `reading` | — | — | — |
+| `reading (evidence word)` | — | — | — |
 | `declared (wanted)` | `isGoal` | `tools/ProofGraph/Goal.lean` | word |
 | `refuted` | `Pointer` | `tools/ProofGraph/Registry.lean` | declaration |
 | `absent` | `Pointer` | `tools/ProofGraph/Registry.lean` | declaration |
