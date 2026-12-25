@@ -3,7 +3,7 @@ inputs: docs/core/controlled-english.md, the files its anchors name
 -->
 # dictionary
 
-entries: 367 · anchors: 524 · declaration: 496 · word: 9 · file: 19 · missing: 0 · no file: 0
+entries: 371 · anchors: 529 · declaration: 501 · word: 9 · file: 19 · missing: 0 · no file: 0
 
 ## 3.1 Compilers and intermediate representations
 
@@ -283,6 +283,11 @@ entries: 367 · anchors: 524 · declaration: 496 · word: 9 · file: 19 · missi
 | `claim (registry claim)` | `Claim` | `tools/ProofGraph/Registry.lean` | declaration |
 | `role` | `Role` | `tools/ProofGraph/Registry.lean` | declaration |
 | `pointer` | `Pointer` | `tools/ProofGraph/Registry.lean` | declaration |
+| `place (of a claim)` | `Place` | `tools/ProofGraph/Registry.lean` | declaration |
+|  | `placeClaims` | `tools/Tools/Semantics.lean` | declaration |
+| `headline (headline claim)` | `Place` | `tools/ProofGraph/Registry.lean` | declaration |
+| `step (of a claim)` | `Place` | `tools/ProofGraph/Registry.lean` | declaration |
+| `beside (a headline)` | `Place` | `tools/ProofGraph/Registry.lean` | declaration |
 | `concept` | `Concept` | `tools/ProofGraph/Registry.lean` | declaration |
 | `cut` | `Cut` | `tools/ProofGraph/Registry.lean` | declaration |
 | `literature relation` | `LiteratureRef` | `tools/ProofGraph/Registry.lean` | declaration |
