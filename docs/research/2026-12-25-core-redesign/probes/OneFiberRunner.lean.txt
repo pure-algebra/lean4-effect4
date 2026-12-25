@@ -1,0 +1,460 @@
+import Effect4.Api
+import Effect4.Laws.Program.BlockMeaning
+import Effect4.Laws.Program.Sched
+set_option autoImplicit false
+namespace SF
+open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote Effect4.Program.Sched
+
+/-- a loop's header: data -/
+structure LoopHdr where
+  env : List Val
+  test : Term
+  step : Term
+  result : Term
+deriving DecidableEq
+
+/-- a fiber action with its arguments evaluated: no program inside -/
+inductive Act
+  | runIn (target scope : Val) | interrupt (target : Val) | interruptScoped (target : Val)
+  | interruptAll (targets : Val) (who : Option Val) | awaitAll (targets : Val)
+  | awaitAllFailFast (targets : Val) | snapshotChildren | awaitNewChildren (snapshot : Val)
+  | getId | closeScope (scope exit : Val) | getMask
+deriving DecidableEq
+
+/-- Control operations. A body is a branch of the answer, never an address. -/
+inductive Ctl
+  | guard (kind : GuardKind)            -- the body of a handler
+  | ensuring                            -- the body, or the finalizer at its exit; the node ends with the restored exit
+  | mask (flag : Bool)
+  | provide (u : Env.ContextUpdate)
+  | scoped
+  | acquire                             -- acquire, release (at resource, exit), or what follows
+  | context | service (key : ServiceKey)
+  | loop (h : LoopHdr) (cursor : Val)   -- one round at a cursor, or what follows
+  | call (k : Nat) (request : Val) (args : Nat) -- argument i at a request, or what follows
+  | param (i : Nat) (request : Val)
+  | yieldNow (priority : Nat)
+  | await (target : Val) (mode : Supervision.ObserverMode)
+  | fork (o : Supervision.ForkOptions)  -- none: the child; some v: the parent
+  | forkIn (o : Supervision.ForkOptions) (scope : Val)
+  | forkScoped (o : Supervision.ForkOptions)
+  | race (first : Bool) (n : Nat)       -- entrant i, or what follows
+  | act (a : Act)
+  | asyncOp (op : NativeOp) (request : Val)
+  -- two sorts still held as syntax: they leave with the expansion slices
+  | layer (l : LayerTerm NativeOp) (isLocal : Bool) (env : List Val)
+  | gen (body : Stmts NativeOp) (env : List Val)
+
+/-- the bodies of a control operation: what each is entered with -/
+abbrev Ctl.Body : Ctl → Type
+  | .guard _ | .mask _ | .provide _ | .scoped | .layer _ _ _ | .fork _ | .forkIn _ _ | .forkScoped _ => Unit
+  | .ensuring => Option ExitV
+  | .acquire => Option (Val × ExitV)
+  | .loop _ _ => Val
+  | .call _ _ _ => Nat × Val
+  | .race _ _ => Nat
+  | .context | .service _ | .param _ _ | .yieldNow _ | .await _ _ | .act _ | .asyncOp _ _ | .gen _ _ => Empty
+
+/-- **the meaning's codomain**: a finite tree. A call answers its value; a control node holds its
+bodies' meanings and continues with an exit -/
+inductive Tree (table : RowTable) : Type
+  | done (ex : ExitV)
+  | call (o : (RowsSig table).Op) (next : (RowsSig table).Answer o → Tree table)
+  | ctl (c : Ctl) (body : c.Body → Tree table) (next : ExitV → Tree table)
+
+variable {table : RowTable}
+
+/-- sequencing extends what follows a node, never its bodies -/
+def Tree.bind : Tree table → (ExitV → Tree table) → Tree table
+  | .done ex, f => f ex
+  | .call o k, f => .call o fun a => (k a).bind f
+  | .ctl c b k, f => .ctl c b fun ex => (k ex).bind f
+theorem Tree.bind_done (t : Tree table) : t.bind .done = t := by
+  induction t with
+  | done => rfl
+  | call o k ih => exact congrArg _ (funext ih)
+  | ctl c b k _ ih => exact congrArg _ (funext ih)
+theorem Tree.bind_assoc (t : Tree table) (f g : ExitV → Tree table) : (t.bind f).bind g = t.bind fun ex => (f ex).bind g := by
+  induction t with
+  | done => rfl
+  | call o k ih => exact congrArg _ (funext ih)
+  | ctl c b k _ ih => exact congrArg _ (funext ih)
+def ctl (c : Ctl) (b : c.Body → Tree table) : Tree table := .ctl c b .done
+def leaf (c : Ctl) (h : c.Body = Empty := by rfl) : Tree table := .ctl c (fun x => nomatch (h ▸ x : Empty)) .done
+def done (ex : ExitV) : Tree table := .done ex
+def orBad (o : Option Val) (k : Val → Tree table) : Tree table := match o with
+  | some v => k v | none => done badShapeExit
+/-- a guard around a finished body is what follows it -/
+def guarded (kind : GuardKind) (b : Tree table) (k : ExitV → Tree table) : Tree table := match b with
+  | .done ex => k ex
+  | b => .ctl (.guard kind) (fun _ => b) k
+def seqT (k : Val → Tree table) : ExitV → Tree table
+  | .success v => k v | .failure c => done (.failure c)
+
+abbrev Den (table : RowTable) := List Val → Tree table
+/-- a syntax sort kept beside its meaning, for the layers and the generators only -/
+abbrev Car (table : RowTable) : EffFam → Type
+  | .eff => NativeEff × Den table
+  | .effs => Effs NativeOp × List (Den table)
+  | .action => ActionTerm NativeOp × Den table
+  | .stmt => Stmt NativeOp | .stmts => Stmts NativeOp
+  | .layer => LayerTerm NativeOp | .layers => LayerTerms NativeOp
+
+def one? (r : List (Den table)) (i : Nat) (env : List Val) : Tree table := match r[i]? with
+  | some d => d env | none => done badShapeExit
+def callD (r : List (Den table)) (k : Nat) (v : Val) (env : List Val) : Tree table :=
+  ctl (.call k v r.length) fun (i, w) => one? r i (env ++ [w])
+def raceD (r : List (Den table)) (first : Bool) (env : List Val) : Tree table :=
+  ctl (.race first r.length) fun i => one? r i env
+def actD (o : Option Act) : Tree table := match o with
+  | some a => leaf (.act a) | none => done badShapeExit
+
+/-- **The meaning**: one fold over all 29 constructors; no root, no address, no fuel, no fallback exit -/
+def alg (table : RowTable) : EffAlgebra NativeOp (Car table) where
+  eff_succeed t := (.succeed t, fun env => orBad (evalTerm env t) fun v => done (.success v))
+  eff_fail t := (.fail t, fun env => orBad (evalTerm env t) fun v => done (.failure (Cause.fail (errOf v))))
+  eff_failCause t := (.failCause t, fun env => done (match causeOf env t with | some c => .failure c | none => badShapeExit))
+  eff_sync t := (.sync t, fun env => done (.success ((evalTerm env t).getD Val.unit)))
+  eff_suspend b := (.suspend b.1, b.2)
+  eff_perform op r := (.perform op r, fun env => match op with
+    | .call k => orBad (evalTerm env r) fun v => callD [] k v env
+    | .param i => orBad (evalTerm env r) fun v => leaf (.param i v)
+    | .external i => orBad (evalTerm env r) fun v =>
+        if h : i < table.length then .call (.inr ⟨⟨i, h⟩, v⟩) done else leaf (.asyncOp op v)
+    | _ => match (NativeOp.row op).kind with
+      | .sync => match (evalTerm env r).bind (NativeOp.syncOpOf op env) with
+        | some o => .call (.inl o) fun v => done (.success v)
+        | none => done badShapeExit
+      | _ => orBad (evalTerm env r) fun v => leaf (.asyncOp op v))
+  eff_bind a b := (.bind a.1 b.1, fun env => (a.2 env).bind (seqT fun v => b.2 (env ++ [v])))
+  eff_gen b := (.gen b, fun env => leaf (.gen b env))
+  eff_catchCause a h := (.catchCause a.1 h.1, fun env => guarded .onFailure (a.2 env) fun
+    | .success v => done (.success v) | .failure c => h.2 (env ++ [Val.exitErr c]))
+  eff_matchCause a v c := (.matchCause a.1 v.1 c.1, fun env => guarded .all (a.2 env) fun
+    | .success x => v.2 (env ++ [x]) | .failure e => c.2 (env ++ [Val.exitErr e]))
+  eff_onExit a f := (.onExit a.1 f.1, fun env => ctl .ensuring fun
+    | none => a.2 env | some ex => f.2 (env ++ [reifyExitVal ex]))
+  eff_exit a := (.exit a.1, fun env => guarded .all (a.2 env) fun ex => done (.success (reifyExitVal ex)))
+  eff_uninterruptible b := (.uninterruptible b.1, fun env => ctl (.mask false) fun _ => b.2 env)
+  eff_interruptible b := (.interruptible b.1, fun env => ctl (.mask true) fun _ => b.2 env)
+  eff_yieldNow p := (.yieldNow p, fun _ => leaf (.yieldNow p))
+  eff_awaitFiber t m := (.awaitFiber t m, fun env => orBad (evalTerm env t) fun v => leaf (.await v m))
+  eff_withFiber a := (.withFiber a.1, a.2)
+  eff_scoped b := (.scoped b.1, fun env => ctl .scoped fun _ => b.2 env)
+  eff_acquireRelease a r := (.acquireRelease a.1 r.1, fun env => ctl .acquire fun
+    | none => a.2 env | some (res, ex) => r.2 (env ++ [res, reifyExitVal ex]))
+  eff_provideLayer l i b := (.provideLayer l i b.1, fun env => ctl (.layer l i env) fun _ => b.2 env)
+  eff_service key := (.service key, fun _ => leaf (.service key))
+  eff_provideService key t b := (.provideService key t b.1, fun env => orBad (evalTerm env t) fun v =>
+    ctl (.provide (.provideService key v)) fun _ => b.2 env)
+  eff_catchIf t a h := (.catchIf t a.1 h.1, fun env => guarded .onFailure (a.2 env) fun
+    | .success v => done (.success v)
+    | .failure c => match caughtErrorValue? env t c with
+      | some v => h.2 (env ++ [v]) | none => done (.failure c))
+  eff_select t d a b := (.select t d a.1 b.1, fun env => match (evalTerm env t).bind d.decide with
+    | some (true, bound) => a.2 (env ++ bound.toList) | some (false, bound) => b.2 (env ++ bound.toList)
+    | none => done badShapeExit)
+  eff_iterate ty i t s r b := (.iterate ty i t s r b.1, fun env => orBad (evalTerm env i) fun c =>
+    ctl (.loop ⟨env, t, s, r⟩ c) fun c => b.2 (env ++ [c]))
+  eff_restore t b := (.restore t b.1, fun env => match (evalTerm env t).bind Val.savedMask? with
+    | some true => ctl (.mask true) fun _ => b.2 env
+    | some false => b.2 env | none => done badShapeExit)
+  eff_defs ds bs m ls := (.defs ds bs.1 m.1 ls, m.2)
+  eff_invoke k t args := (.invoke k t args.1, fun env => orBad (evalTerm env t) fun v => callD args.2 k v env)
+  eff_provideContext t b := (.provideContext t b.1, fun env => match (evalTerm env t).bind Val.context? with
+    | some c => ctl (.provide (.provide c.services)) fun _ => b.2 env
+    | none => done badShapeExit)
+  stmt_bindYield b := .bindYield b.1
+  stmt_yieldDiscard b := .yieldDiscard b.1
+  stmt_ret t := .ret t
+  stmt_ifElse t a b := .ifElse t a b
+  stmt_whileTrue b := .whileTrue b
+  stmt_breakLoop := .breakLoop
+  stmts_nil := .nil
+  stmts_cons a b := .cons a b
+  effs_nil := (.nil, [])
+  effs_cons a b := (.cons a.1 b.1, a.2 :: b.2)
+  action_fork b o := (.fork b.1 o, fun env => ctl (.fork o) fun _ => b.2 env)
+  action_forkIn b o s := (.forkIn b.1 o s, fun env => orBad (evalTerm env s) fun sc =>
+    ctl (.forkIn o sc) fun _ => b.2 env)
+  action_forkScoped b o := (.forkScoped b.1 o, fun env => ctl (.forkScoped o) fun _ => b.2 env)
+  action_runIn a b := (.runIn a b, fun env => actD (do pure (.runIn (← evalTerm env a) (← evalTerm env b))))
+  action_interrupt a := (.interrupt a, fun env => actD (do pure (.interrupt (← evalTerm env a))))
+  action_interruptScoped a := (.interruptScoped a, fun env => actD (do pure (.interruptScoped (← evalTerm env a))))
+  action_interruptAll a w := (.interruptAll a w, fun env => actD (match w with
+    | none => do pure (.interruptAll (← evalTerm env a) none)
+    | some w => do pure (.interruptAll (← evalTerm env a) (some (← evalTerm env w)))))
+  action_awaitAll a := (.awaitAll a, fun env => actD (do pure (.awaitAll (← evalTerm env a))))
+  action_awaitAllFailFast a := (.awaitAllFailFast a, fun env => actD (do pure (.awaitAllFailFast (← evalTerm env a))))
+  action_snapshotChildren := (.snapshotChildren, fun _ => actD (some .snapshotChildren))
+  action_awaitNewChildren a := (.awaitNewChildren a, fun env => actD (do pure (.awaitNewChildren (← evalTerm env a))))
+  action_raceAll es := (.raceAll es.1, fun env => raceD es.2 false env)
+  action_getId := (.getId, fun _ => actD (some .getId))
+  action_closeScope a b := (.closeScope a b, fun env => actD (do pure (.closeScope (← evalTerm env a) (← evalTerm env b))))
+  action_getInterruptible := (.getInterruptible, fun _ => actD (some .getMask))
+  action_raceAllFirst es := (.raceAllFirst es.1, fun env => raceD es.2 true env)
+  action_context ks := (.context ks, fun _ => leaf .context)
+  layer_succeed a b := .succeed a b
+  layer_effect k b := .effect k b.1
+  layer_effectDiscard b := .effectDiscard b.1
+  layer_provide a b := .provide a b
+  layer_provideMerge a b := .provideMerge a b
+  layer_merge a b := .merge a b
+  layer_fresh a := .fresh a
+  layer_orDie a := .orDie a
+  layer_ref p := .ref p
+  layer_mergeAll ls := .mergeAll ls
+  layers_nil := .nil
+  layers_cons a b := .cons a b
+
+/-- the meaning of a program at a row table -/
+def mean (table : RowTable) (e : NativeEff) : Den table := (cata_eff (alg table) e).2
+
+/-- program equality in every context: equal trees -/
+def Same (table : RowTable) (a b : NativeEff) : Prop := mean table a = mean table b
+
+end SF
+
+namespace SF
+open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote Effect4.Program.Sched
+def serviceExit (ctx : Ctx) (key : ServiceKey) : ExitV := match ctx.services.getV key with
+  | some v => .success v | none => .failure (Cause.die (Defect.missingService key))
+abbrev T := Tree ([] : RowTable)
+abbrev Stack := List (Nat → Val → T)
+/-- a registered release: a closure of the meaning, with the context and the passed programs -/
+structure Rel where
+  run : ExitV → T
+  ctx : Ctx
+  stack : Stack
+structure W where
+  stores : Stores
+  scopes : List (Nat × Option ExitV × List Rel) := []
+inductive Stop' | fuel | scheduler | syntaxNode deriving Repr, DecidableEq
+def upd (f : Option ExitV × List Rel → Option ExitV × List Rel) (sc : Nat) (l : List (Nat × Option ExitV × List Rel)) :=
+  l.map fun e => if e.1 = sc then (sc, f e.2) else e
+def voidAll (rs : List (Reason Err Defect FiberId Ann)) : ExitV := voidAllOf rs
+mutual
+/-- **one fiber, on the meaning alone**: scopes hold closures, no root and no address -/
+def go (defs : List (Den ([] : RowTable))) : Nat → T → Ctx → Bool → Stack → W → Except Stop' (ExitV × W)
+  | 0, _, _, _, _, _ => .error .fuel
+  | _ + 1, .done ex, _, _, _, w => .ok (ex, w)
+  | n + 1, .call (.inl o) k, c, f, ps, w => match syncOpStep o w.stores with
+    | some (st, v) => go defs n (k v) c f ps { w with stores := st }
+    | none => go defs n (k .unit) c f ps w
+  | _ + 1, .call (.inr o) _, _, _, _, _ => o.1.elim0
+  | n + 1, .ctl op b k, c, f, ps, w => do
+    let (ex, w) ← match op, b with
+      | .guard _, b => go defs n (b ()) c f ps w
+      | .ensuring, b => do
+        let (ex, w) ← go defs n (b none) c f ps w
+        let (fex, w) ← go defs n (b (some ex)) c false ps w
+        pure (Exit.restoreAfterFinalizer ex (finVoid fex), w)
+      | .mask m, b => go defs n (b ()) c m ps w
+      | .provide u, b => go defs n (b ()) (provided u c) f ps w
+      | .context, _ => pure (.success (Val.context c), w)
+      | .service key, _ => pure (serviceExit c key, w)
+      | .yieldNow _, _ => pure (.success .unit, w)
+      | .act .getMask, _ => pure (.success (Val.savedMask f), w)
+      | .act .getId, _ => pure (.success (.nat 0), w)
+      | .scoped, b => do
+        let sc := w.stores.nextName
+        let (ex, w) ← go defs n (b ()) (c.withScope sc) f ps
+          { stores := { w.stores with nextName := sc + 1 }, scopes := (sc, none, []) :: w.scopes }
+        let rels := ((w.scopes.find? (·.1 = sc)).map (·.2.2)).getD []
+        let w := { w with scopes := upd (fun _ => (some ex, [])) sc w.scopes }
+        match rels with
+        | [] => pure (ex, w)
+        | [r] => do
+          let (fex, w) ← go defs n (r.run ex) (releaseContext c r.ctx) false r.stack w
+          pure (Exit.restoreAfterFinalizer ex (finVoid fex), w)
+        | rels => do
+          let (rs, w) ← close defs n rels ex c w
+          pure (Exit.restoreAfterFinalizer ex (finVoid (voidAll rs)), w)
+      | .acquire, b => match c.ambientScope with
+        | none => pure (.failure (Cause.die (.missingService Env.scopeKey)), w)
+        | some sc => do
+          let (ex, w) ← go defs n (b none) c false ps w
+          match ex with
+          | .failure e => pure (.failure e, w)
+          | .success a =>
+            let r : Rel := ⟨fun ex => b (some (a, ex)), c, ps⟩
+            match w.scopes.find? (·.1 = sc) with
+            | some (_, some closed, _) => do
+              let (fex, w) ← go defs n (r.run closed) (releaseContext c c) false ps w
+              match fex with | .success _ => pure (.success a, w) | .failure e => pure (.failure e, w)
+            | _ => pure (.success a, { stores := { w.stores with nextName := w.stores.nextName + 1 },
+                                       scopes := upd (fun e => (e.1, r :: e.2)) sc w.scopes })
+      | .loop h cur, b => loop defs n h b cur c f ps w
+      | .call j v _, b => match defs[j]? with
+        | some d => go defs n (d [v]) c f ((fun i w => b (i, w)) :: ps) w
+        | none => pure (badShapeExit, w)
+      | .param i v, _ => match ps with
+        | top :: rest => go defs n (top i v) c f rest w
+        | [] => pure (badShapeExit, w)
+      | .layer _ _ _, _ | .gen _ _, _ => .error .syntaxNode
+      | _, _ => .error .scheduler
+    go defs n (k ex) c f ps w
+def close (defs : List (Den ([] : RowTable))) : Nat → List Rel → ExitV → Ctx → W → Except Stop' (List (Reason Err Defect FiberId Ann) × W)
+  | 0, _, _, _, _ => .error .fuel
+  | _ + 1, [], _, _, w => .ok ([], w)
+  | n + 1, r :: rs, ex, c, w => do
+    let (fex, w) ← go defs n (r.run ex) (releaseContext c r.ctx) false r.stack w
+    let (more, w) ← close defs n rs ex c w
+    pure (Exit.causeReasons fex ++ more, w)
+def loop (defs : List (Den ([] : RowTable))) : Nat → LoopHdr → (Val → T) → Val → Ctx → Bool → Stack → W → Except Stop' (ExitV × W)
+  | 0, _, _, _, _, _, _, _ => .error .fuel
+  | n + 1, h, b, cur, c, f, ps, w => match evalTerm (h.env ++ [cur]) h.test with
+    | some (.bool true) => do
+      let (ex, w) ← go defs n (b cur) c f ps w
+      match ex with
+      | .failure e => pure (.failure e, w)
+      | .success a => match evalTerm (h.env ++ [cur, a]) h.step with
+        | some cur => loop defs n h b cur c f ps w
+        | none => pure (badShapeExit, w)
+    | some (.bool false) => pure ((match evalTerm (h.env ++ [cur]) h.result with | some v => .success v | none => badShapeExit), w)
+    | _ => pure (badShapeExit, w)
+end
+def defsOfRoot : NativeEff → List (Den ([] : RowTable))
+  | .defs _ bs _ _ => (cata_effs (alg []) bs).2
+  | _ => []
+def runOne (e : NativeEff) : Except Stop' (ExitV × W) :=
+  go (defsOfRoot e) 4000 (mean [] e []) emptyCtx true [] { stores := Stores.empty }
+end SF
+
+set_option autoImplicit false
+open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Sched
+abbrev G := StateM Nat
+def rnd (n : Nat) : G Nat := fun s => let s' := (s * 6364136223846793005 + 1442695040888963407) % 18446744073709551616; ((s' / 4294967296) % n, s')
+def key1 : ServiceKey := ⟨⟨77⟩, ⟨4⟩⟩
+def term (n : Nat) : G Term := do
+  match ← rnd 9 with
+  | 0 => pure (.lit .unit)
+  | 1 => pure (.lit (.nat (← rnd 3)))
+  | 2 => pure (.lit (.bool true))
+  | 3 => pure (.lit (.bool false))
+  | _ => if n = 0 then pure (.lit (.nat 1)) else return .var (← rnd n)
+def bterm (n : Nat) : G Term := do
+  match ← rnd 4 with
+  | 0 => pure (.lit (.bool true)) | 1 | 2 => pure (.lit (.bool false)) | _ => term n
+def ctxOf (k : Nat) (t : Term) : NativeEff := .provideService ⟨⟨77 + k⟩, ⟨4⟩⟩ t (.withFiber (.context .empty))
+instance : Inhabited NativeEff := ⟨.succeed (.lit .unit)⟩
+instance : Inhabited (Stmts NativeOp) := ⟨.nil⟩
+instance : Inhabited (LayerTerm NativeOp) := ⟨.succeed key1 .unit⟩
+mutual
+partial def lay (d defs : Nat) : G (LayerTerm NativeOp) := do
+  let k : ServiceKey := ⟨⟨77 + (← rnd 2)⟩, ⟨4⟩⟩
+  if d = 0 then
+    match ← rnd 3 with
+    | 0 => return .succeed k (.nat (← rnd 3)) | 1 => return .effect k (← eff true true 0 0 defs 0) | _ => return .effectDiscard (← eff true true 0 0 defs 0)
+  match ← rnd 8 with
+  | 0 => return .succeed k (.nat (← rnd 3)) | 1 | 2 => return .effect k (← eff true true (d-1) 0 defs 0) | 3 => return .effectDiscard (← eff true true (d-1) 0 defs 0)
+  | 4 => return .provide (← lay (d-1) defs) (← lay (d-1) defs) | 5 => return .provideMerge (← lay (d-1) defs) (← lay (d-1) defs)
+  | 6 => return .fresh (← lay (d-1) defs) | _ => return .orDie (← lay (d-1) defs)
+partial def eff (gen svc : Bool) (d n : Nat) (defs params : Nat) : G NativeEff := do
+  if svc && d > 0 && (← rnd 2) = 0 then
+    let e := eff gen svc (d-1)
+    match ← rnd 9 with
+    | 0 => return .uninterruptible (← e n defs params)
+    | 1 => return .interruptible (← e n defs params)
+    | 2 => return .bind (.withFiber .getInterruptible) (.restore (.var n) (← e (n+1) defs params))
+    | 3 | 4 => return .scoped (← e n defs params)
+    | 5 | 6 => return .acquireRelease (← e n defs params) (← e (n+2) defs params)
+    | 7 => return .provideLayer (← lay (d-1) defs) ((← rnd 2) = 0) (← e n defs params)
+    | _ => return .bind (.yieldNow 0) (← e (n+1) defs params)
+  if d = 0 then
+    match ← rnd 9 with
+    | 0 => return .fail (← term n) | 1 => return .failCause (.die (← term n)) | 2 => return .sync (← term n)
+    | 3 => return .perform .refMake (← term n) | 4 => return .perform .refGet (← term n) | 5 => return .withFiber (.context .empty)
+    | 6 => if defs > 0 then return .perform (.call (← rnd defs)) (← term n) else return .succeed (← term n)
+    | 7 => if params > 0 then return .perform (.param (← rnd params)) (← term n) else return .succeed (← term n)
+    | _ => return .succeed (← term n)
+  let e := eff gen svc (d-1)
+  match ← rnd 17 with
+  | 0 | 1 | 2 => return .bind (← e n defs params) (← e (n+1) defs params)
+  | 3 => return .catchCause (← e n defs params) (← e (n+1) defs params)
+  | 4 => return .matchCause (← e n defs params) (← e (n+1) defs params) (← e (n+1) defs params)
+  | 5 => return .onExit (← e n defs params) (← e (n+1) defs params)
+  | 6 => return .exit (← e n defs params)
+  | 7 => return .select (← bterm n) .bool (← e n defs params) (← e n defs params)
+  | 8 => return .iterate none (← bterm n) (.var n) (← bterm (n+2)) (← term (n+1)) (← e (n+1) defs params)
+  | 9 => return .suspend (← e n defs params)
+  | 10 | 11 | 12 => if gen then return .gen (← stmts gen svc (d-1) 3 n defs params false) else return .bind (← e n defs params) (← e (n+1) defs params)
+  | 13 => do
+    let c ← if svc then (do return ctxOf (← rnd 2) (← term n)) else pure (.withFiber (.context .empty))
+    return .bind c (.provideContext (.var n) (← e (n+1) defs params))
+  | 14 => if defs > 0 then return .invoke (← rnd defs) (← term n) (.cons (← e (n+1) defs params) .nil) else return .succeed (← term n)
+  | 15 => if svc then return .provideService key1 (← term n) (← e n defs params) else return .catchIf (← bterm (n+1)) (← e n defs params) (← e (n+1) defs params)
+  | _ => if svc then return .service key1 else return .provideContext (← term n) (← e n defs params)
+partial def stmts (gen svc : Bool) (d len n defs params : Nat) (inLoop : Bool) : G (Stmts NativeOp) := do
+  if len = 0 then return .nil
+  match ← rnd (if d = 0 then 4 else 8) with
+  | 0 | 1 => return .cons (.bindYield (← eff gen svc (d-1) n defs params)) (← stmts gen svc d (len-1) (n+1) defs params inLoop)
+  | 2 => return .cons (.yieldDiscard (← eff gen svc (d-1) n defs params)) (← stmts gen svc d (len-1) n defs params inLoop)
+  | 3 => return .cons (.ret (← term n)) (← stmts gen svc d (len-1) n defs params inLoop)
+  | 4 | 5 => return .cons (.ifElse (← bterm n) (← stmts gen svc (d-1) 2 n defs params inLoop) (← stmts gen svc (d-1) 2 n defs params inLoop)) (← stmts gen svc d (len-1) n defs params inLoop)
+  | 6 => return .cons (.whileTrue (← do let b ← stmts gen svc (d-1) 2 n defs params true; pure (.cons (.ifElse (← bterm n) .nil (.cons .breakLoop .nil)) b))) (← stmts gen svc d (len-1) n defs params inLoop)
+  | _ => if inLoop then return .cons .breakLoop .nil else stmts gen svc d (len-1) n defs params inLoop
+end
+def prog (gen svc : Bool) (d : Nat) : G NativeEff := do
+  let nd ← rnd 3
+  if nd = 0 then eff gen svc d 0 0 0 else
+    let mut bodies : Effs NativeOp := .nil
+    for _ in [0:nd] do bodies := .cons (← eff gen svc (d-1) 1 nd 1) bodies
+    let decls := (List.range nd).map fun i => ({ name := s!"d{i}", request := .unit, answer := .unit } : DefDecl)
+    return .defs decls bodies (← eff gen svc d 0 nd 0) .nil
+def size (e : NativeEff) : Nat := foldMap_eff 0 (· + ·) e fun _ => 1
+partial def tm : Term → String
+  | .var i => s!"v{i}" | .lit .unit => "()" | .lit (.nat n) => s!"{n}" | .lit (.bool b) => s!"{b}" | _ => "?"
+mutual
+partial def sh : NativeEff → String
+  | .succeed t => s!"succeed {tm t}" | .fail t => s!"fail {tm t}" | .failCause _ => "die" | .sync t => s!"sync {tm t}" | .suspend b => s!"suspend({sh b})"
+  | .perform (.call i) t => s!"call{i} {tm t}" | .perform (.param i) t => s!"param{i} {tm t}" | .perform .refMake t => s!"mk {tm t}" | .perform _ t => s!"get {tm t}"
+  | .bind a b => s!"bind({sh a}, {sh b})" | .catchCause a b => s!"catchCause({sh a}, {sh b})" | .matchCause a b c => s!"match({sh a}, {sh b}, {sh c})"
+  | .onExit a b => s!"onExit({sh a}, {sh b})" | .exit b => s!"exit({sh b})" | .select t _ a b => s!"select({tm t}, {sh a}, {sh b})"
+  | .iterate _ i t s r b => s!"iter({tm i}; {tm t}; {tm s}; {tm r}; {sh b})" | .gen b => "gen{" ++ st b ++ "}"
+  | .provideContext t b => s!"provideContext({tm t}, {sh b})" | .invoke i t a => s!"invoke{i}({tm t}, [{", ".intercalate (a.toList.map sh)}])"
+  | .withFiber .getInterruptible => "getInterruptible" | .provideService _ t b => s!"provideService({tm t}, {sh b})" | .service _ => "service" | .withFiber _ => "context" | .catchIf t a b => s!"catchIf({tm t}, {sh a}, {sh b})"
+  | .uninterruptible b => s!"uninterruptible({sh b})" | .interruptible b => s!"interruptible({sh b})" | .restore t b => s!"restore({tm t}, {sh b})" | .scoped b => s!"scoped({sh b})"
+  | .acquireRelease a b => s!"acquire({sh a}, {sh b})" | .provideLayer l loc b => s!"provideLayer({ly l}, {loc}, {sh b})" | .yieldNow _ => "yieldNow"
+  | .defs _ bs m _ => s!"defs([{", ".intercalate (bs.toList.map sh)}], {sh m})" | _ => "?"
+partial def ly : LayerTerm NativeOp → String
+  | .succeed k v => s!"L.succeed {k.name.value} {tm (.lit v)}" | .effect k b => s!"L.effect {k.name.value} ({sh b})" | .effectDiscard b => s!"L.discard({sh b})" | .provide a b => s!"L.provide({ly a}, {ly b})"
+  | .provideMerge a b => s!"L.provideMerge({ly a}, {ly b})" | .fresh a => s!"L.fresh({ly a})" | .orDie a => s!"L.orDie({ly a})" | _ => "L?"
+partial def st : Stmts NativeOp → String
+  | .nil => "" | .cons (.bindYield e) r => s!"let {sh e}; {st r}" | .cons (.yieldDiscard e) r => s!"yield {sh e}; {st r}" | .cons (.ret t) r => s!"ret {tm t}; {st r}"
+  | .cons (.ifElse t a b) r => "if " ++ tm t ++ " {" ++ st a ++ "} else {" ++ st b ++ "}; " ++ st r | .cons (.whileTrue b) r => "while {" ++ st b ++ "}; " ++ st r | .cons .breakLoop r => s!"break; {st r}"
+end
+partial def vs : Val → String
+  | .nat n => s!"{n}" | .unit => "()" | .bool b => s!"{b}" | .list xs => s!"[{", ".intercalate (xs.map vs)}]" | .ctor i xs => s!"#{i}({", ".intercalate (xs.map vs)})" | .str s => s | .handle _ n => s!"h{n}" | _ => "?"
+def xs (ex : ExitV) : String := vs (reifyExitVal ex)
+
+def anyNew (e : NativeEff) : Bool := foldMap_eff false (· || ·) e fun
+  | .uninterruptible _ | .interruptible _ | .restore _ _ | .scoped _ | .acquireRelease _ _ | .provideLayer _ _ _ | .yieldNow _ => true | _ => false
+
+def isRes (e : NativeEff) : Bool := foldMap_eff false (· || ·) e fun
+  | .scoped _ | .acquireRelease _ _ | .uninterruptible _ | .interruptible _ | .restore _ _ => true | _ => false
+def isAcq (e : NativeEff) : Bool := foldMap_eff false (· || ·) e fun | .acquireRelease _ _ => true | _ => false
+def countT (seed n d : Nat) : IO Unit := do
+  let mut state := seed; let mut same := 0; let mut res := 0; let mut acq := 0; let mut cut := 0; let mut syn := 0; let mut sch := 0; let mut bad := 0; let mut ok := 0
+  let mut best : Array (Nat × String) := #[]
+  for _ in [0:n] do
+    let (e, st') := prog false true d state; state := st'
+    match SF.runOne e with
+    | .error .syntaxNode => syn := syn + 1
+    | .error .scheduler => sch := sch + 1
+    | .error .fuel => cut := cut + 1
+    | .ok (y, w) =>
+      let r := Api.run e 1500 [] 60
+      match r.exit with
+      | none => cut := cut + 1
+      | some x =>
+        if (match x with | .success _ => true | _ => false) then ok := ok + 1
+        if x == y && r.stores.refs == w.stores.refs && r.stores.nextName == w.stores.nextName then
+          same := same + 1; if isRes e then res := res + 1
+          if isAcq e then acq := acq + 1
+        else
+          bad := bad + 1
+          best := best.push (size e, s!"exit equal {x == y}, refs equal {r.stores.refs == w.stores.refs}, names equal {r.stores.nextName == w.stores.nextName}\n  {sh e}\n  machine {xs x}\n  tree    {xs y}")
+  IO.println s!"same {same} (with scope, mask or resource {res}; with acquireRelease {acq}) cut {cut} layer {syn} scheduler {sch} different {bad}; successes {ok}"
+  for (_, m) in (best.qsort fun a b => a.1 < b.1).toList.take 4 do IO.println m
+#eval countT 101 2000 3

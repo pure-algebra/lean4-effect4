@@ -189,6 +189,9 @@ theorem Refines.trans {f g h : Chain S A} (hfg : f.Refines g) (hgh : g.Refines h
 
 theorem Equiv.refl (f : Chain S A) : f.Equiv f := ⟨Refines.refl f, Refines.refl f⟩
 
+/-- Equal chains are equivalent. -/
+theorem Equiv.of_eq {f g : Chain S A} (h : f = g) : f.Equiv g := h ▸ Equiv.refl f
+
 theorem Equiv.symm {f g : Chain S A} (h : f.Equiv g) : g.Equiv f := ⟨h.2, h.1⟩
 
 theorem Equiv.trans {f g h : Chain S A} (hfg : f.Equiv g) (hgh : g.Equiv h) : f.Equiv h :=
@@ -367,19 +370,27 @@ theorem effChain_bind_succeed (table : RowTable) (t : Term) (b : NativeEff) (env
   simp only [denoteRowsB, denoteRows, h]
   rfl
 
-/-- **Program equivalence at a row table**: the two programs' chains are equivalent at every
-environment. A call tree has no silent node, so this is weak equivalence read on approximants. -/
-def EffEquiv (table : RowTable) (e₁ e₂ : NativeEff) : Prop :=
-  ∀ env, (effChain table e₁ env).Equiv (effChain table e₂ env)
+/-- **Program equivalence at a row table**, on the row fragment with loops: the two programs' chains
+are equivalent at every environment. A call tree has no silent node, so this is weak equivalence
+read on approximants. The fragment is a part of the relation. `denoteRowsB` answers one exit for a
+scope, a mask, a fork and each other construct that it does not read, so the chains alone would
+relate `scoped (succeed 1)` and `scoped (succeed 2)` (`E4-DEN-CE-006`). The fragment also leaves out
+a row that answers a handle, as the session theorems do. So the relation is a partial equivalence:
+`EffEquiv.refl` needs the fragment. -/
+structure EffEquiv (table : RowTable) (e₁ e₂ : NativeEff) : Prop where
+  left : LoopedDataRows table e₁ = true
+  right : LoopedDataRows table e₂ = true
+  chains : ∀ env, (effChain table e₁ env).Equiv (effChain table e₂ env)
 
-theorem EffEquiv.refl (table : RowTable) (e : NativeEff) : EffEquiv table e e :=
-  fun _ => Chain.Equiv.refl _
+theorem EffEquiv.refl (table : RowTable) (e : NativeEff) (he : LoopedDataRows table e = true) :
+    EffEquiv table e e := ⟨he, he, fun _ => Chain.Equiv.refl _⟩
 
 theorem EffEquiv.symm {table : RowTable} {e₁ e₂ : NativeEff} (h : EffEquiv table e₁ e₂) :
-    EffEquiv table e₂ e₁ := fun env => (h env).symm
+    EffEquiv table e₂ e₁ := ⟨h.right, h.left, fun env => (h.chains env).symm⟩
 
 theorem EffEquiv.trans {table : RowTable} {e₁ e₂ e₃ : NativeEff} (h₁ : EffEquiv table e₁ e₂)
-    (h₂ : EffEquiv table e₂ e₃) : EffEquiv table e₁ e₃ := fun env => (h₁ env).trans (h₂ env)
+    (h₂ : EffEquiv table e₂ e₃) : EffEquiv table e₁ e₃ :=
+  ⟨h₁.left, h₂.right, fun env => (h₁.chains env).trans (h₂.chains env)⟩
 
 /-- **Equivalent programs finish alike under every row host**, at some budget each. Placement:
 concept `translation-simulation`, the claim `call-chain-equivalence`, role
@@ -394,6 +405,6 @@ theorem EffEquiv.hostRunB_iff {table : RowTable} {e₁ e₂ : NativeEff} (h : Ef
     (ex : ExitV) (s' : Stores) (st' : σ) :
     (∃ k, hostRunB host k e₁ env s st = some (some ex, (s', st'))) ↔
       ∃ k, hostRunB host k e₂ env s st = some (some ex, (s', st')) :=
-  (h env).finishes_iff (rowsHost host) (s, st) ex (s', st')
+  (h.chains env).finishes_iff (rowsHost host) (s, st) ex (s', st')
 
 end Effect4.Program

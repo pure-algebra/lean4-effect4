@@ -1,0 +1,23 @@
+import Effect4.Laws.Program.Typed.AdmittedSource
+set_option autoImplicit false
+namespace Effect4.Program.Typed.RowProbe
+open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Typed Effect4.Program.Sched
+
+/-- the exit judgment does not read the requirement row -/
+theorem row_unread (w : Typed.World) (a e : Ty) (r r' : Env.Requirement) (ex : ExitV) :
+    ExitOk w ⟨a, e, r⟩ ex ↔ ExitOk w ⟨a, e, r'⟩ ex := Iff.rfl
+
+/-- M7a's conclusion at a closed row admits a death by a missing service, any key -/
+theorem missing_admitted (w : Typed.World) (a e : Ty) (k : ServiceKey) :
+    ExitOk w ⟨a, e, Env.Requirement.empty⟩ (.failure (Cause.die (.missingService k))) := by
+  refine strongExit_of_clean w _ _ rfl ?_
+  intro r hr
+  rcases List.mem_singleton.mp hr with rfl
+  exact ⟨by simp, by simp⟩
+
+/-- the run judged by M6 is at the empty host table, whatever the source's table -/
+theorem machine_is_tableless (root : ProgramSource) (fuel : Nat) (tape : List Api.Decision) :
+    (replayR root.program fuel tape).machine = (replayR root.program fuel tape fuel []).machine := rfl
+#check @reachable_typed_admitted
+#check @Api.replay
+end Effect4.Program.Typed.RowProbe

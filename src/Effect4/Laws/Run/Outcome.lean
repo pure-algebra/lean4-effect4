@@ -154,14 +154,14 @@ as the closed entry of `effChain_bind_succeed`. -/
 theorem effEquiv_runWith {σ : Type} (b : Api.Built) (e : NativeEff)
     (hequiv : EffEquiv b.table b.program e) (r : Reactor σ) (st : σ) (id : String)
     (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
-    (hroot : LoopedRows b.program = true) (hfrag : LoopedDataRows b.table b.program = true)
+    (hroot : LoopedRows b.program = true)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true)
     (hrest : atRest (Run.runWith b r st id budget rounds).1 = true)
     (ex : ExitV) (hex : (Run.runWith b r st id budget rounds).1.exit = some ex) :
     (effChain b.table e []).Finishes (rowsHost (reactorHost b.table r)) (Stores.empty, st) ex
       ((Run.runWith b r st id budget rounds).1.machine.state, (Run.runWith b r st id budget rounds).2) :=
-  ((hequiv []).finishes_iff _ _ _ _).mp
-    (runWith_finishes b r st id budget rounds henv hroot hfrag hfund hrest ex hex)
+  ((hequiv.chains []).finishes_iff _ _ _ _).mp
+    (runWith_finishes b r st id budget rounds henv hroot hequiv.left hfund hrest ex hex)
 
 /-- **Divergence adequacy at the driver, on loops** (planned goal): a program whose driven run,
 at every budget and every round count, neither exits nor waits on a call has a diverging chain

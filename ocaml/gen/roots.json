@@ -391,7 +391,6 @@
           "out": "ocaml/engine/test/rocq/rocq_gen.ml",
           "linkage": [
             "Effect4.Run.Tree.InRocq",
-            "Effect4.Run.Tree.Plain",
             "Effect4.Run.Tree.Eval.push",
             "Effect4.Run.Tree.Eval.test",
             "Effect4.Run.Tree.Eval.badShape",

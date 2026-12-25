@@ -259,6 +259,7 @@ import Test.Program.TableReference
 import Test.Program.ProvisionContract
 import Test.Program.ProvideRows
 import Test.Program.ConfigContract
+import Test.Program.ControlTreeContract
 import Test.Api.ApiContract
 import Test.Api.RecordAuthoring
 import Test.Api.MapAuthoring

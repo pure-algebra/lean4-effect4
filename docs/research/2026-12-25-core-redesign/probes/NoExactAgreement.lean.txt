@@ -1,0 +1,23 @@
+import Effect4.Laws.Program.Table.Agreement
+import Effect4.Laws.Program.CallChain
+import Effect4.Api
+set_option autoImplicit false
+namespace Attack
+open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote
+def one : NativeEff := .succeed (.lit (.nat 1))
+/-- the run's class separates a suspended program from its body at one budget -/
+theorem fuel_separates : (Api.run one 3).exit.isSome = true ∧ (Api.run (.suspend one) 3).exit.isSome = false := by
+  constructor <;> decide
+/-- so no reading that identifies them can satisfy an equation at every fuel -/
+theorem no_exact_agreement {M : Type} (mean : NativeEff → M) (same : ∀ a, mean (.suspend a) = mean a) :
+    ¬ ∃ F : M → Nat → Bool, ∀ e fuel, (Api.run e fuel).exit.isSome = F (mean e) fuel := by
+  rintro ⟨F, h⟩
+  have a := h one 3
+  have b := h (.suspend one) 3
+  rw [same] at b
+  rw [fuel_separates.1] at a; rw [fuel_separates.2] at b
+  exact Bool.noConfusion (a.trans b.symm)
+#print axioms no_exact_agreement
+/-- a loop whose test is false at once, against its result: equivalent chains, and different trees -/
+def idle : NativeEff := .iterate .nat (.lit (.nat 1)) (.lit (.bool false)) (.var 0) (.var 0) one
+def idle' (env : List Val) : (effChain [] idle env).approx 0 = pure none := rfl

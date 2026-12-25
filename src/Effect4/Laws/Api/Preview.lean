@@ -13,7 +13,7 @@ Slice P of `git:9455bff50:docs/research/2026-10-17-proof-scout/README.md` (§7.6
   compatibility), serving `live-session-total` (`Effect4.Live.reached`).
 * **Reach**: `Preview.checkedTape`, `Preview.hasHandle`, `externalValue`, and `Preview.rejected`.
 * **What it does not establish**: agreement of the call tree with the machine
-  (`Tree.ofProgram_eq_denoteRowsB` is a planned goal), or reply admission at generic rows or handle
+  (`Tree.ofProgram_eq_denoteRowsB` ties it to a meaning, on the row fragment with loops), or reply admission at generic rows or handle
   answers (which `Preview.admit` refuses).
 * **Consumer**: the tool's preview query (`Tool.Internal.preview`: `settle`, `frames`, `explore`) and
   `Test.Program.PreviewControls`.

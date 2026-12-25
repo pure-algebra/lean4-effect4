@@ -1127,6 +1127,9 @@ def registry : Registry where
     { id := "rows-meaning-control-instance", concept := "initial-algebras-folds", role := .fundamentalProperty
       title := "The budgeted meaning with host rows is the control algebra's instance at the rows' signature, by equality of folds; the other five call-tree meanings have the same connector (decisions row 344)"
       pointer := .witness `Effect4.Program.Denote.denoteRowsB_eq_ctl },
+    { id := "control-tree-congruence", concept := "initial-algebras-folds", role := .compatibility
+      title := "Equality of control trees is a congruence: exchange, at an address, one part of a program for a part with the same control tree, and the whole keeps its control tree; every row table, program and address whose parents are programs, program lists or fiber actions, a definition body included; nothing under a layer or a generator statement, and nothing of types or of runs: a layer reference is a path into the program's text, which the tree does not hold, so an exchange can change what it names (E4-DEN-CE-007), and a yield follows from the count of the operations (E4-DEN-CE-008)"
+      pointer := .witness `Effect4.Program.Control.SameTree.replaceAt },
     -- 8. context-requirements
     { id := "layer-provide-assoc-conditional", concept := "context-requirements", role := .compatibility
       title := "Provide associates when keys read from the inner layer remain provided by the middle or required by the inner"
@@ -1360,8 +1363,20 @@ def registry : Registry where
       title := "The budgeted row meaning extends the loop meaning: on Looped it is denoteB injected on the left of the coproduct, at the same budget (the host-meaning widening, Q1)"
       pointer := .witness `Effect4.Program.Denote.denoteRowsB_looped },
     { id := "call-chain-equivalence", concept := "translation-simulation", role := .compatibility
-      title := "Two programs equivalent at a row table (EffEquiv, at every environment) finish alike under every row host: one reaches an exit, stores and host state at some budget exactly when the other does; nothing of equal budgets, of waits (Chain.Equiv.waits_iff states them) or of the machine"
+      title := "Two programs of the row fragment with loops that are equivalent at a row table (EffEquiv, which holds its fragment, at every environment) finish alike under every row host: one reaches an exit, stores and host state at some budget exactly when the other does; nothing of a program outside the fragment (E4-DEN-CE-006), of equal budgets, of waits (Chain.Equiv.waits_iff states them) or of the machine"
       pointer := .witness `Effect4.Program.EffEquiv.hostRunB_iff },
+    { id := "control-tree-blocks", concept := "translation-simulation", role := .simulation
+      title := "The control tree of a definition block, read at one fiber, is its block meaning on BlockRows: at every row table, budget, context and environment (flat_treeOf states it for each part of a block); a scope, a mask, a layer, a generator and a second fiber read as a cut there, never as an exit; nothing of a machine by itself"
+      pointer := .witness `Effect4.Program.Control.flatProgram_treeOf },
+    { id := "control-tree-runs", concept := "translation-simulation", role := .simulation
+      title := "Two definition blocks with one control tree have equal completed runs: on BlockRows, at one row table, for reached, funded, at-rest, host-driven runs that one host answers from one state, the exits, the final stores and the final host states are equal; the budgets and the host-driven tapes are free; nothing of an interruption or a clock step (E4-DEN-CE-008), no claim that a run completes, and nothing of a scope, a mask, a layer or a second fiber"
+      pointer := .witness `Effect4.Program.Control.SameTree.completed_blocks },
+    { id := "run-tree-meaning", concept := "translation-simulation", role := .simulation
+      title := "The call tree ofProgram, which the tools run and whose lowering the native kit runs, is the budgeted meaning's: on the row fragment with loops (LoopedRows) it is denoteRowsB node for node, at every row table and budget; nothing of a generator, a definition block, a call, a service or a context region, of the lowering, or of the machine"
+      pointer := .witness `Effect4.Run.Tree.ofProgram_eq_denoteRowsB },
+    { id := "run-tree-extends", concept := "translation-simulation", role := .preservation
+      title := "A larger budget only extends the call tree, for every program and row table: cuts grow into more tree and nothing else changes, so an answer that is not a cut is the answer at every larger budget (settle_sound); no budget is said to suffice"
+      pointer := .witness `Effect4.Run.Tree.ofProgram_approx },
     { id := "rows-denotation-driver", concept := "translation-simulation", role := .simulation
       title := "If a reactor inside the envelope drives a StraightRows program to a funded, at-rest exit, the reactor read as a host runs the call tree to that exit and stores, ending at the drive's state; one fiber; no claim that the drive finishes, suffices or is funded"
       pointer := .witness `Effect4.Run.runWith_denotes },

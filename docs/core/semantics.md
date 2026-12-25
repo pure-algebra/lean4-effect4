@@ -1416,6 +1416,13 @@ def inhabited (t : Ty) : Bool := cata_ty inhabitedAlg t
 - **The call-tree connector (`rows-meaning-control-instance`)**: at every row table, budget, program and environment, `denoteRowsB` is `denoteCtl` at `rowsCtl`.
   `Denote.denoteRowsB_eq_ctl` states it in `src/Effect4/Laws/Program/DenoteCtl.lean`. The same file holds the connectors of the other five meanings; the unbudgeted ones have cut-free trees (`some <$>`).
   Its role is fundamental property. It adds no machine, typing or host claim.
+- **Program equality is a congruence (`control-tree-congruence`)**: Two programs are the same (`SameTree`) when their control trees are equal at every environment.
+  Exchange one part of a program for a part that is the same. The whole keeps its control tree.
+  `Control.SameTree.replaceAt` states it in `src/Effect4/Laws/Program/ControlTree/Equal.lean`; its role is compatibility and it serves R10.
+  The address passes through programs, program lists and fiber actions, a definition body included. It does not pass through a layer or a generator statement.
+  No equality of runs follows for every program. A yield follows from the count of the operations, and another fiber or the host's clock can act at a yield (`E4-DEN-CE-008`).
+  A layer reference is an absolute path into the program's text, and a tree holds neither the text nor a layer's identity (`E4-DEN-CE-007`).
+  On the block fragment, completed host-driven runs agree (`control-tree-runs`). The relation says nothing of types.
 - **The document fold's JSON reader (`document-json-fold-retraction`)**: the claim has no admitted witness.
   `Document.ofJson_json` in `tools/Tools/Document/Json.lean` states the unrestricted equation, but its `Lean.Json` carrier reaches `Classical.choice`.
   So neither the ceiling `[propext, Quot.sound]` nor the proof-plan gate admits it.
@@ -1621,7 +1628,7 @@ def inhabited (t : Ty) : Bool := cata_ty inhabitedAlg t
   `Row ServiceKey`. Context satisfaction is simple subset inclusion (`r.Subset ctx.keysRow`), avoiding comonadic
   adjunctions or complex semirings.
 - **Closed Root Rows (Row 117)**: Top-level program execution requires closed requirement rows (`rootTy.requires = empty`).
-  Frames carrying `missingService` across boundaries are excluded at load time (`E4-TYPED-CE-008`).
+  No theorem excludes `die missingService` from a typed exit, at any requirement row (`E4-TYPED-CE-008`).
 - **Closed Layer Bodies (Rows 104, 105)**: Layer bodies are built at closed lexical points (`Point.layerBuild`),
   and layer values must fit declared service types (`E4-PROV-CE-005`, `-006`).
 
@@ -1998,11 +2005,33 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   It establishes nothing of the machine, and no progress.
 - **Reference machine simulation (`run-eq-ref`)**: Frame machine replay matches term reference replay at empty row table
   (`run_eq_ref` (`src/Effect4/Laws/Program/RuntimeR.lean`)).
-- **Equivalent programs finish alike (`call-chain-equivalence`)**: Assume two programs are equivalent at a row table (`EffEquiv`), at every environment.
+- **Equivalent programs finish alike (`call-chain-equivalence`)**: Assume two programs of the row fragment with loops are equivalent at a row table (`EffEquiv`), at every environment.
   Then under every row host, one finishes with an exit, stores and host state exactly when the other does.
   Each side finishes at some budget of its own.
   `EffEquiv.hostRunB_iff` states it in `src/Effect4/Laws/Program/CallChain.lean` (R6); its role is compatibility.
+  The fragment is a part of the relation. The call trees answer one exit for a scope, a mask, a fork and each other construct that they do not read.
+  Without the fragment, the relation held between `scoped (succeed 1)` and `scoped (succeed 2)` (`E4-DEN-CE-006`).
   It establishes nothing of equal budgets, of waits or of the machine.
+- **The control tree at one fiber (`control-tree-blocks`)**: The control tree (`treeOf`) is one fold over all 29 constructors of `Eff`.
+  A control node holds the meanings of its own bodies. A definition block holds the trees of its definitions.
+  On `BlockRows`, the reading of a block's tree at one fiber is its block meaning, at every budget, context and environment.
+  `Control.flatProgram_treeOf` states it in `src/Effect4/Laws/Program/ControlTree/Blocks.lean` (R6); its role is simulation.
+  `Control.flat_treeOf` states it for each part of a block, on `BodyRows`.
+  A scope, a mask, a layer, a generator and a second fiber read as a cut there. No theorem connects their trees to a run yet.
+  `Control.SameTree.effEquiv` gives `EffEquiv` from equal control trees, on the row fragment with loops.
+- **Equal trees, equal completed runs (`control-tree-runs`)**: The claim is about two definition blocks of `BlockRows` with one control tree, and a completed run of each.
+  One host alone drove both runs and answered them from one state. Then the exits, the final stores and the final host states are equal.
+  The budgets, the host-driven tapes and the step counts of the two runs are free.
+  A run with a clock step or an interruption is outside (`E4-DEN-CE-008`).
+  `Control.SameTree.completed_blocks` states it in `src/Effect4/Laws/Api/ControlTreeRuns.lean` (R10); its role is simulation.
+  It does not say that a run completes.
+- **The tools' call tree is the meaning (`run-tree-meaning`)**: On `LoopedRows`, the call tree `ofProgram` is `denoteRowsB`'s, node for node.
+  The tools run it, and the native kit runs its OCaml form. The theorem says nothing of that form.
+  `Run.Tree.ofProgram_eq_denoteRowsB` states it in `src/Effect4/Laws/Run/Tree.lean` (R6); its role is simulation.
+  A generator, a definition block, a call, a service and a context region are outside.
+- **A larger budget extends the call tree (`run-tree-extends`)**: For every program, a larger budget grows cuts into more tree and changes nothing else.
+  `Run.Tree.ofProgram_approx` states it in the same file (R12); its role is preservation.
+  So `settle` answers a run that no larger budget changes. It says of no budget that it suffices.
 - **Straight composition agrees (`straight-composition-agreement`)**: Programs related by
   `StraightEq` run to equal exits and stores at their own sufficient budgets.
   (`StraightEq.run_agrees` (`src/Effect4/Laws/Program/MeaningEq.lean`)).

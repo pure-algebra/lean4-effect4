@@ -1,0 +1,74 @@
+import Effect4.Laws.Program.ControlTree.Equal
+import Effect4.Api
+open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Control
+abbrev E := NativeEff
+def nat (n : Nat) : Term := .lit (.nat n)
+def terms : List Term → Terms | [] => .nil | t :: ts => .cons t (terms ts)
+def app (a : String) (ts : List Term) : Term := .app a (terms ts)
+def effs : List E → Effs NativeOp | [] => .nil | t :: ts => .cons t (effs ts)
+def showV : Val → String
+  | .nat n => s!"nat {n}" | .bool b => s!"bool {b}" | .unit => "unit"
+  | v => match exitOfVal v with
+    | some (.success (.nat n)) => s!"exitOk nat {n}" | some (.success (.bool n)) => s!"exitOk bool {n}"
+    | some (.success _) => "exitOk ?"
+    | some (.failure c) => s!"exitErr[{c.reasons.map fun | .fail _ _ => "fail" | .die _ _ => "die" | .interrupt _ _ => "interrupt"}]"
+    | none => "other"
+def showE : Option ExitV → String
+  | none => "none" | some (.success v) => s!"ok {showV v}"
+  | some (.failure c) => s!"err {c.reasons.map fun | .fail _ _ => "fail" | .die _ _ => "die" | .interrupt _ _ => "interrupt"}"
+/-! ## A. SameTree relates the right-unit pair behind a length test (ill-typed: `var 0` is unbound) -/
+def Q' (body : E) : E :=
+  .bind (.perform .refMake (nat 0)) (.bind (.perform .refMake (.lit .unit))
+    (.onExit body (.perform .refSet (app "pair" [.var 2, .var 3]))))   -- env [c, counter, cell]
+def onlyClosed (e : E) : E := .matchCause (.succeed (.var 0)) (.succeed (nat 0)) e
+def X : E := .perform (.refUpdateAndGetWith (app "succ" [.var 3])) (.var 1)
+def W1 : E := onlyClosed (Q' X)
+def W2 : E := onlyClosed (Q' (.bind X (.succeed (.var 3))))
+theorem bindDone : ∀ t : ControlTree [], t.bind .done = t
+  | .done _ => rfl
+  | .call op next => congrArg (ControlTree.call op) (funext fun a => bindDone (next a))
+  | .ctl op body next => congrArg (ControlTree.ctl op body) (funext fun a => bindDone (next a))
+theorem unitAt (a b c : Val) : treeOf [] (.bind X (.succeed (.var 3))) [a, b, c] = treeOf [] X [a, b, c] := by
+  show ControlTree.bind (treeOf [] X [a, b, c]) (onSuccess fun v => treeOf [] (.succeed (.var 3)) ([a, b, c] ++ [v])) = _
+  have h : (onSuccess fun v => treeOf [] (.succeed (.var 3)) ([a, b, c] ++ [v])) = (.done : ExitV → ControlTree []) := by
+    funext ex; cases ex <;> rfl
+  rw [h]
+  exact bindDone _
+theorem closedPart (c : Val) : treeOf [] (Q' (.bind X (.succeed (.var 3)))) [c] = treeOf [] (Q' X) [c] := by
+  refine congrArg (ControlTree.call (.inl (SyncOp.refMake (Val.nat 0)))) (funext fun a => ?_)
+  refine congrArg (ControlTree.call (.inl (SyncOp.refMake Val.unit))) (funext fun b => ?_)
+  refine congrArg (node .ensuring) (funext fun o => ?_)
+  cases o with
+  | none => exact unitAt c a b
+  | some _ => rfl
+theorem W_same : SameTree [] W2 W1 := by
+  funext env
+  cases env with
+  | nil => exact closedPart _
+  | cons x xs => rfl
+#print axioms W_same
+#eval (Api.typeOf W1).isSome
+/-! ## B. root block -/
+def decl : DefDecl := { name := "f", request := .nat, answer := .nat }
+def block : E := .defs [decl] (.cons (.succeed (.var 0)) .nil) (.perform (.call 0) (nat 5)) .nil
+#eval (showE (Api.run block 900).exit, showE (Api.run (.suspend block) 900).exit, (Api.typeOf block).isSome, (Api.typeOf (.suspend block)).isSome)
+example : SameTree [] (.suspend block) block := SameTree.suspend_remove block
+/-! ## C. loop header env separates environments too -/
+def lp : E := .iterate none (nat 0) (.lit (.bool false)) (.lit .unit) (nat 1) (.succeed (nat 2))
+example : treeOf [] lp [] ≠ treeOf [] lp [.unit] := by
+  intro h; injection h with op; injection op with hd _; injection hd with e; cases e
+/-! ## D. the two related programs under an interruption at an automatic yield -/
+def ctxN (n : Nat) : Ctx := Ctx.withServices (Env.Context.empty.addV Env.maxOpsKey (Val.nat n))
+def loadN (e : E) (n : Nat) : Api.Machine :=
+  { (RunMachine.empty Stores.empty : Api.Machine) with
+    fibers := [RunFiber.make Api.root (Api.compile e 4000) true (stores.budgetOf (ctxN n)) (ctxN n)], nextId := 1 }
+def runN (e : E) (n : Nat) : List (Option ExitV) × RefHeap :=
+  letI := evaluatorFor e []
+  let r := replayEval (interpOf e []) 4000 [Api.evaluate, .interruptFrom none ReasonAnnotations.empty Api.root, Api.flush, Api.flush] (loadN e n)
+  let m := match r with | .finished m | .frontier _ m | .stuck _ m => m
+  (m.fibers.map (·.exit), m.state.refs)
+def reach (e : E) (k : Nat) := ((List.range k).map fun n => runN e (n + 1)).eraseDups
+def out (r : List (Option ExitV) × RefHeap) : String := s!"{r.1.map showE} cells {r.2.map showV}"
+#eval (reach W1 60).map out
+#eval (reach W2 60).map out
+#eval ((reach W2 60).filter fun x => !(reach W1 60).contains x).map out

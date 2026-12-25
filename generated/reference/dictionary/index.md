@@ -3,7 +3,7 @@ inputs: docs/core/controlled-english.md, the files its anchors name
 -->
 # dictionary
 
-entries: 362 · anchors: 507 · declaration: 481 · word: 8 · file: 18 · missing: 0 · no file: 0
+entries: 363 · anchors: 511 · declaration: 483 · word: 9 · file: 19 · missing: 0 · no file: 0
 
 ## 3.1 Compilers and intermediate representations
 
@@ -177,6 +177,10 @@ entries: 362 · anchors: 507 · declaration: 481 · word: 8 · file: 18 · missi
 |  | `effChain` | `src/Effect4/Laws/Program/CallChain.lean` | declaration |
 |  | `Chain.Equiv` | `src/Effect4/Laws/Program/CallChain.lean` | declaration |
 |  | `EffEquiv` | `src/Effect4/Laws/Program/CallChain.lean` | declaration |
+| `control tree` | `ControlTree` | `src/Effect4/Laws/Program/ControlTree.lean` | declaration |
+|  | `treeOf` | `src/Effect4/Laws/Program/ControlTree.lean` | declaration |
+|  | `SameTree` | `src/Effect4/Laws/Program/ControlTree.lean` | word |
+|  | — | `src/Effect4/Laws/Program/ControlTree/Equal.lean` | file |
 | `protocol typing` | `TypedProg` | `src/Effect4/Laws/Program/Typed/Residual.lean` | declaration |
 |  | `typedProg_mono` | `src/Effect4/Laws/Program/Typed/Residual.lean` | declaration |
 |  | `Typed` | `src/Effect4/Laws/Effects/Protocol.lean` | declaration |

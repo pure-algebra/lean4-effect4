@@ -103,6 +103,7 @@ import Effect4.Laws.Library.Ref.Cache
 import Effect4.Laws.Library.Stream.Array
 import Effect4.Laws.Machine.IntegerProfile
 import Effect4.Laws.Machine.Refinement
+import Effect4.Laws.Api.ControlTreeRuns
 import Effect4.Laws.Program.DenoteCtl
 import Effect4.Laws.Program.DenoteRowsAppend
 import Effect4.Laws.Program.IterLimit

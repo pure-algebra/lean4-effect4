@@ -1,9 +1,10 @@
 # The Rocq workspace
 
-This directory holds the Rocq proofs that a declared fact of the Lean tree cites
-(`declared … from`, `tools/ProofGraph/Declared.lean`). The owner ruled on 2026-10-16 that hard
-proofs live in Rocq and Lean declares them. A proof here is about Lean's own code. Its
-definitions are printed from Lean's compiler IR, never copied by hand.
+This directory holds Rocq proofs about Lean's own code. Their definitions are printed from Lean's
+compiler IR, never copied by hand. The owner ruled on 2026-10-16 that hard proofs live in Rocq and
+that Lean declares them (`declared … from`, `tools/ProofGraph/Declared.lean`). No declared fact cites
+this directory now: Lean proves `Tree.ofProgram_approx` itself since 2026-12-25. Whether the
+skeleton and its proof stay is the owner's decision.
 
 Two rules hold the workspace:
 
@@ -37,7 +38,7 @@ flowchart LR
   O["ocaml/eff/eff_types.ml"] -- "split_types, rocq-of-ocaml" --> E["Eff_types.v"]
   E --> S
   S --> A["SkeletonApprox.v"]
-  A -- "declared … from" --> L["src/Effect4/Laws/Run/Tree.lean<br/>Tree.ofProgram_approx"]
+  T -- "proved in Lean" --> L["src/Effect4/Laws/Run/Tree.lean<br/>Tree.ofProgram_approx"]
   W["src/Effect4/Store/**"] -- "base-phase LCNF<br/>OCaml5.Lcnf.Gallina" --> C["StoreCode.v"]
   E --> C
   C --> SL["StoreLaws.v"]
