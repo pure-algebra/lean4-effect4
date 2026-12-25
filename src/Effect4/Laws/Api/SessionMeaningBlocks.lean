@@ -6,7 +6,8 @@ import Effect4.Laws.Auto.Semantics
 # Completed recorded runs and block meaning
 
 Concept: translation-simulation. Claim: rows-block-host, R6, serving R10.
-Consumers: validated block claims. Reach: reached, funded, settled and completed BlockRows runs.
+Consumers: validated block claims. Reach: reached, funded, settled and completed runs of
+`BlockRows`: a definition block at the root, or a plain program.
 The host answers match the recorded tape. This statement establishes no progress or target claim.
 -/
 
@@ -15,7 +16,7 @@ namespace Effect4.Run
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote Effect4.Program.Agreement
 
 /-- The completed-session observation for `rows-block-host`.
-Reach: reached, funded, settled, host-driven block runs and matching host answers.
+Reach: reached, funded, settled, host-driven `BlockRows` runs and matching host answers.
 The run starts with no service, empty stores and no mask (`Ambient.root`). No termination or
 progress follows. -/
 def H9Blocks : Prop :=
@@ -30,7 +31,7 @@ def H9Blocks : Prop :=
             some (some ex, (s.machine.state, st'))
 
 /-- Simulation claim `rows-block-host`, R6, serving R10.
-Consumers: `conforms_sat_blocks` and `agrees_hostRun_blocks`.
+Consumers: `conforms_sat_blocks`, `agrees_hostRun_blocks` and `denoteRowsB_eq_session_host`.
 Reach: exactly `H9Blocks`. It proves no runtime-target agreement, progress, or funding. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem h9_blocks : H9Blocks := by

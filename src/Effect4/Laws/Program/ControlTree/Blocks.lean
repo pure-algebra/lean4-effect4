@@ -3,13 +3,14 @@ import Effect4.Laws.Program.BlockMeaning
 import Effect4.Laws.Program.CallChain
 
 /-!
-# The block meaning is a reading of the block's own tree
+# The block meaning is a reading of the program's own tree
 
 `denoteBlockB` takes the definitions of a block as programs. `flatProgram` reads them off the
-control tree of the block. The two agree on the block fragment (`flatProgram_treeOf`), so blocks
-with one control tree have one block meaning (`SameTree.wholeBlock`), and `Run.h9_blocks` connects
-the block meaning to a completed run. On the row fragment with loops, programs with one control
-tree are equivalent under every host (`SameTree.effEquiv`).
+control tree of the program. The two agree on `BlockRows` (`flatProgram_treeOf`): a definition block
+at the root, or a plain program. So programs with one control tree have one block meaning
+(`SameTree.wholeBlock`), and `Run.h9_blocks` connects the block meaning to a completed run.
+On the row fragment with loops, programs with one control tree are equivalent under every host
+(`SameTree.effEquiv`).
 
 Placement (`AGENTS.md`, five points), shared by the theorems below:
 
@@ -32,9 +33,105 @@ open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote Effect4.Prog
 
 variable {table : RowTable}
 
-/-- **The control tree of a definition block, read at one fiber, is its block meaning**, at every
-budget, context, mask flag and environment. `Run.h9_blocks` connects that meaning to a completed
-run. -/
+/-! ## A plain program has no definition at its head -/
+
+/-- The tree gives no definition: no block stands at its head. -/
+def Blockless (tree : ControlTree table) : Prop :=
+  headDefinitions tree = fun _ _ => .done badShapeExit
+
+theorem Blockless.bind {t : ControlTree table} (h : Blockless t) {f : ExitV → ControlTree table}
+    (hf : ∀ ex, Blockless (f ex)) : Blockless (t.bind f) := by
+  cases t with
+  | done ex => exact hf ex
+  | call o g => rfl
+  | ctl c b g => cases c with
+    | block _ _ _ => exact h
+    | _ => rfl
+
+theorem Blockless.guarded (kind : GuardKind) (t : ControlTree table)
+    {f : ExitV → ControlTree table} (hf : ∀ ex, Blockless (f ex)) :
+    Blockless (guarded kind t f) := by
+  cases t with
+  | done ex => exact hf ex
+  | _ => rfl
+
+theorem Blockless.withValue (o : Option Val) {f : Val → ControlTree table}
+    (hf : ∀ v, Blockless (f v)) : Blockless (withValue o f) := by
+  cases o with
+  | none => rfl
+  | some v => exact hf v
+
+/-- A body of the block fragment holds no definition block. Consumer: `flatProgram_treeOf`. -/
+theorem blockless_treeOf : ∀ e : NativeEff, BodyRows table e = true → ∀ env,
+    Blockless (treeOf table e env)
+  | .succeed _, _, _ | .fail _, _, _ => .withValue _ fun _ => rfl
+  | .failCause _, _, _ | .sync _, _, _ | .onExit _ _, _, _ | .uninterruptible _, _, _
+  | .interruptible _, _, _ | .service _, _, _ => rfl
+  | .suspend b, h, env => blockless_treeOf b h env
+  | .perform op r, _, env => by
+    unfold treeOf
+    simp only [cata_eff, treeAlg, withValue]
+    repeat' split
+    all_goals rfl
+  | .bind a b, h, env =>
+    have h' := Bool.and_eq_true_iff.mp h
+    (blockless_treeOf a h'.1 env).bind fun
+      | .success _ => blockless_treeOf b h'.2 _
+      | .failure _ => rfl
+  | .catchCause _ b, h, _ => .guarded _ _ fun
+      | .success _ => rfl
+      | .failure _ => blockless_treeOf b (Bool.and_eq_true_iff.mp h).2 _
+  | .matchCause a b c, h, _ => .guarded _ _ fun
+      | .success _ =>
+        blockless_treeOf b (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).1).2 _
+      | .failure _ => blockless_treeOf c (Bool.and_eq_true_iff.mp h).2 _
+  | .exit _, _, _ => .guarded _ _ fun _ => rfl
+  | .catchIf t _ b, h, env => .guarded _ _ fun
+      | .success _ => rfl
+      | .failure c => by
+        change Blockless (match caughtErrorValue? env t c with
+          | some v => treeOf table b (env ++ [v]) | none => .done (.failure c))
+        cases caughtErrorValue? env t c with
+        | none => rfl
+        | some v => exact blockless_treeOf b (Bool.and_eq_true_iff.mp h).2 _
+  | .select t d a b, h, env => by
+    have h' := Bool.and_eq_true_iff.mp h
+    change Blockless (match (evalTerm env t).bind d.decide with
+      | some (true, bound) => treeOf table a (env ++ bound.toList)
+      | some (false, bound) => treeOf table b (env ++ bound.toList)
+      | none => .done badShapeExit)
+    rcases (evalTerm env t).bind d.decide with _ | ⟨_ | _, _⟩
+    · rfl
+    · exact blockless_treeOf b h'.2 _
+    · exact blockless_treeOf a h'.1 _
+  | .restore t b, h, env => by
+    change Blockless (match (evalTerm env t).bind Val.savedMask? with
+      | some true => node (.mask true) fun _ => treeOf table b env
+      | some false => treeOf table b env
+      | none => .done badShapeExit)
+    rcases (evalTerm env t).bind Val.savedMask? with _ | _ | _
+    · rfl
+    · exact blockless_treeOf b h env
+    · rfl
+  | .withFiber a, h, _ => by
+    cases a with
+    | context _ => rfl
+    | getInterruptible => rfl
+    | _ => cases h
+  | .provideService _ _ _, _, _ | .iterate _ _ _ _ _ _, _, _ | .invoke _ _ _, _, _ =>
+    .withValue _ fun _ => rfl
+  | .provideContext t b, _, env => by
+    change Blockless (match (evalTerm env t).bind Val.context? with
+      | some c => node (.provide (.provide c.services)) fun _ => treeOf table b env
+      | none => .done badShapeExit)
+    cases (evalTerm env t).bind Val.context? <;> rfl
+  | .gen _, h, _ | .yieldNow _, h, _ | .awaitFiber _ _, h, _ | .scoped _, h, _
+  | .acquireRelease _ _, h, _ | .provideLayer _ _ _, h, _ | .defs _ _ _ _, h, _ =>
+    absurd h Bool.false_ne_true
+
+/-- **The control tree of a program of `BlockRows`, read at one fiber, is its block meaning**, at
+every budget, context, mask flag and environment. `Run.h9_blocks` connects that meaning to a
+completed run. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem flatProgram_treeOf {e : NativeEff} (h : BlockRows table e = true) (k : Nat) (here : Ambient)
     (env : List Val) :
@@ -46,10 +143,10 @@ theorem flatProgram_treeOf {e : NativeEff} (h : BlockRows table e = true) (k : N
     change nthTree (treesOf table bodies) i [v] = _
     rw [treesOf_eq_map]
     rfl
-  | _ => exact absurd h Bool.false_ne_true
+  | _ => exact congrArg (fun defined => flatBlock defined k [] _ here) (blockless_treeOf _ h env)
 
-/-- Two definition blocks with one control tree have one block meaning, at every budget, context,
-mask flag and environment. Consumer: `SameTree.completed_blocks`. -/
+/-- Two programs of `BlockRows` with one control tree have one block meaning, at every budget,
+context, mask flag and environment. Consumer: `SameTree.completed_blocks`. -/
 theorem SameTree.wholeBlock {a b : NativeEff} (h : SameTree table a b)
     (ha : BlockRows table a = true) (hb : BlockRows table b = true) (k : Nat) (here : Ambient)
     (env : List Val) :

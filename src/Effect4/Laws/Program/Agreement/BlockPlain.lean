@@ -2,7 +2,7 @@ import Effect4.Laws.Program.Agreement.Machine
 import Effect4.Laws.Program.FragmentBlock
 
 /-!
-# Plain hooks for a block root
+# Plain hooks for a root of the block fragment
 
 Concept: translation-simulation. Claim: rows-block-host, a simulation serving R6.
 These goals supply `session_settled` with plain hooks on `BlockRows`.
@@ -281,16 +281,16 @@ private theorem block_plain_compile {table : RowTable} {e : NativeEff}
     PlainCode (compileEff e p) = true := by
   rcases h with h | h
   · exact plainCode_compileEff_bodyRows e p h
-  · cases e <;> simp only [BlockRows, Bool.false_eq_true] at h
-    rename_i decls bodies main layers
-    cases layers <;> simp only [Bool.false_eq_true] at h
-    have hs : cata_effs (bodyRowsAlg table) bodies = true ∧ BodyRows table main = true := by
-      simpa only [Bool.and_eq_true] using h
-    have hm := hs.2
-    rcases hf : p.fuel with _ | k
-    · rw [compileEff_at_zero _ hf]; rfl
-    · rw [compileEff_defs decls bodies main .nil hf]
-      exact plainCode_compileEff_bodyRows main (p.child 1) hm
+  · cases e with
+    | defs decls bodies main layers =>
+      cases layers with
+      | cons _ _ => cases h
+      | nil =>
+        rcases hf : p.fuel with _ | k
+        · rw [compileEff_at_zero _ hf]; rfl
+        · rw [compileEff_defs decls bodies main .nil hf]
+          exact plainCode_compileEff_bodyRows main (p.child 1) (Bool.and_eq_true_iff.mp h).2
+    | _ => exact plainCode_compileEff_bodyRows _ p h
 
 /-- Step of rows-block-host (R6), consumed by `PlainHooks.of_blockRows`.
 The resolver compiles only admitted root or body nodes. -/

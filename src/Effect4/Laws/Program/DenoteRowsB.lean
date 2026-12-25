@@ -292,19 +292,6 @@ theorem meaningUnderB_eq_hostRunB {σ : Type} {table : RowTable}
       (hostRunB host k e env s st).map fun r => ((r.1, r.2.1), r.2.2) :=
   interpret_rowsHandler host.handler (denoteRowsB table k e env) s st
 
-/-- **A finished approximant stays finished at every larger budget** (Q2): the same exit, stores
-and host state. A step of the loop closing step (`meaning_settledB`,
-`Agreement/HostedLoop.lean`), which turns one finishing budget into H8's eventual bound. It says
-nothing of an unfinished approximant. The route: the tree at `k` approximates the tree at
-`k'` (`Effects.Program.Approx`), and an approximant that finishes against a host finishes the same
-way as what it approximates (`Effects.Comodel.run_approx`). -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem hostRunB_stable {σ : Type} {table : RowTable} (host : Effects.Comodel (RowSig table) σ)
-    {k k' : Nat} (hk : k ≤ k') (e : NativeEff) (env : List Val) (s : Stores) (st : σ)
-    {ex : ExitV} {r : Stores × σ} (h : hostRunB host k e env s st = some (some ex, r)) :
-    hostRunB host k' e env s st = some (some ex, r) :=
-  Effects.Comodel.run_approx (rowsHost host) (denoteRowsB_approx table hk e env) h
-
 /-- **The coarse observation of H8 on loops**: a finished program's exit, stores and unread
 reply tape, and `none` for every unfinished one, budget cut or wait alike. -/
 def coarseRowsB (table : RowTable) (k : Nat) (e : NativeEff) (env : List Val) (s : Stores)

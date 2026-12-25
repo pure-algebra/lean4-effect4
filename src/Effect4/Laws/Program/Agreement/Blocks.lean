@@ -635,7 +635,7 @@ an address of the root, runs with calls where its budgeted meaning goes at any b
 outer stack, or diverges at the compile's frontier; at a budget cut the run is still going after
 the budget's count of steps. The detailed agreement's projection (`RunsToDO.project`).
 `localRunC_compile` is its straight instance, `localRun_compileB` its host-free one. A step of
-`h8_loopedRows`, `denoteRowsB_eq_session_host` and `localRunC_compile`. -/
+`hostRunB_waits` and `localRunC_compile`. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem localRunC_compileB {σ : Type} (host : Effects.Comodel (RowSig table) σ)
     (root : NativeEff) (k : Nat) (e : NativeEff) (p : Point) (K : List NCode) (i : Bool)
@@ -956,7 +956,7 @@ theorem compilesBlk {σ : Type} (host : Effects.Comodel (RowSig table) σ)
       (fun index request args => compilesBlk_invoke host root index request args (k + 1) bodies)
 
 /-- Step of `rows-block-host`, R6. Consumer: `localRunC_to_blockB`.
-Reach: a block root at the empty parameter stack, including exhausted compile fuel.
+Reach: a root of `BlockRows` at the empty parameter stack, including exhausted compile fuel.
 This forward relation establishes no progress. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem compilesBlk_root {σ : Type} (host : Effects.Comodel (RowSig table) σ)
@@ -965,19 +965,20 @@ theorem compilesBlk_root {σ : Type} (host : Effects.Comodel (RowSig table) σ)
     (hp : p.path = []) (hpar : p.params = []) :
     RunsToDO (ctx := ctx) (postCtx := ctx) host root K i k (fiberOf (compileEff root p) K i) s r
       (runRowsO host (denoteBlockB table (bodiesOf root) k [] root ⟨ctx, i⟩ p.env) s r) := by
-  cases root <;> simp only [BlockRows, Bool.false_eq_true] at hroot
-  rename_i declarations bodies main layers
-  cases layers <;> simp only [Bool.false_eq_true] at hroot
-  have hmain : BodyRows table main = true := (Bool.and_eq_true_iff.mp hroot).2
-  cases hf : p.fuel with
-  | zero => exact RunsToDO.of_zero hf
-  | succ fuel =>
-    rw [compileEff_defs declarations bodies main .nil hf, denoteBlockB_defs]
-    refine compilesBlk host (.defs declarations bodies main .nil) hroot k main hmain (p.child 1)
-      ⟨⟨ctx, i⟩, K⟩ [] ?_ ?_ s r
-    · simp only [Point.child, hp, List.nil_append, Node.at_, Node.child, Option.bind_some]
-    · change ParamsAgree host _ k [] p.params
-      rw [hpar]
-      rfl
+  have none : ∀ root', ParamsAgree host root' k ([] : List (ParamTreeB table)) p.params :=
+    fun _ => hpar ▸ rfl
+  cases root with
+  | defs declarations bodies main layers =>
+    cases layers with
+    | cons _ _ => cases hroot
+    | nil =>
+      cases hf : p.fuel with
+      | zero => exact RunsToDO.of_zero hf
+      | succ fuel =>
+        rw [compileEff_defs declarations bodies main .nil hf, denoteBlockB_defs]
+        refine compilesBlk host _ hroot k main (Bool.and_eq_true_iff.mp hroot).2 (p.child 1)
+          ⟨⟨ctx, i⟩, K⟩ [] ?_ (none _) s r
+        simp only [Point.child, hp, List.nil_append, Node.at_, Node.child, Option.bind_some]
+  | _ => exact compilesBlk host _ hroot k _ hroot p ⟨⟨ctx, i⟩, K⟩ [] (hp ▸ rfl) (none _) s r
 
 end Effect4.Program.Agreement

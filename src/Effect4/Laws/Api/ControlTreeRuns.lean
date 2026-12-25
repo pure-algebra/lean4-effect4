@@ -4,12 +4,12 @@ import Effect4.Laws.Program.ControlTree.Blocks
 /-!
 # Programs with one control tree run alike, on the block fragment
 
-`SameTree` compares meanings. This module goes to the machine: take two definition blocks with one
-control tree, and a completed run of each. If one host answered both runs from one state, and only a
-host drove them, the runs have one exit, one final store and one final host state. The budgets of the
-two runs, their host-driven tapes and the counts of their steps are free, so a suspension more or less
-does not matter here. A clock step or an interruption is no host-driven decision, and with one the two
-runs can differ (`one_tree_two_clocks`, `Test/Program/ControlTreeContract.lean`).
+`SameTree` compares meanings. This module goes to the machine: take two programs of `BlockRows` with
+one control tree, and a completed run of each. If one host answered both runs from one state, and
+only a host drove them, the runs have one exit, one final store and one final host state. The two
+budgets, the host-driven tapes and the step counts are free, so a suspension more or less does not
+matter here. A clock step or an interruption is no host-driven decision, and with one the two runs
+can differ (`one_tree_two_clocks`, `Test/Program/ControlTreeContract.lean`).
 
 Placement (`AGENTS.md`, five points):
 
@@ -46,7 +46,7 @@ structure Completed {table : RowTable} {σ : Type} (host : Effects.Comodel (RowS
     (Api.load program run.budget.compileFuel) start finish
   exitOf : run.exit = some exit
 
-/-- A completed run of a definition block is its block meaning at every large budget. Consumer:
+/-- A completed run of a `BlockRows` program is its block meaning at every large budget. Consumer:
 `SameTree.completed_blocks`. -/
 theorem Completed.meaning {table : RowTable} {σ : Type} {host : Effects.Comodel (RowSig table) σ}
     {program : NativeEff} {start finish : σ} {run : Run} {exit : ExitV}
@@ -57,9 +57,9 @@ theorem Completed.meaning {table : RowTable} {σ : Type} {host : Effects.Comodel
   obtain ⟨rfl, rfl, reached, funded, atRest, driven, answered, exitOf⟩ := h
   exact h9_blocks run reached funded atRest driven block host start finish answered exit exitOf
 
-/-- **Two definition blocks with one block meaning have equal completed runs**, when one host alone
-drives and answers both from one state: the exit, the final stores and the final host state are
-equal. Consumers: `SameTree.completed_blocks`, and the readers of a mask. -/
+/-- **Two programs with one block meaning have equal completed runs**, on `BlockRows`, when one host
+alone drives and answers both from one state: the exit, the final stores and the final host state
+are equal. Consumers: `SameTree.completed_blocks`, and the readers of a mask. -/
 @[semantics "translation-simulation" (requirement := R10)]
 theorem Completed.agree {table : RowTable} {a b : NativeEff} {σ : Type}
     {host : Effects.Comodel (RowSig table) σ} {start : σ} {s t : Run} {exitA exitB : ExitV}
@@ -85,8 +85,9 @@ namespace Effect4.Program.Control.SameTree
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote Effect4.Program.Agreement
 open Effect4.Run
 
-/-- **Two definition blocks with one control tree have equal completed runs**, when one host alone
-drives and answers both from one state: the exit, the final stores and the final host state are equal. -/
+/-- **Two programs with one control tree have equal completed runs**, on `BlockRows`, when one host
+alone drives and answers both from one state: the exit, the final stores and the final host state
+are equal. -/
 @[semantics "translation-simulation" (requirement := R10)]
 theorem completed_blocks {table : RowTable} {a b : NativeEff} (same : SameTree table a b)
     (ha : BlockRows table a = true) (hb : BlockRows table b = true) {σ : Type}

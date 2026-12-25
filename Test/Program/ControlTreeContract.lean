@@ -210,6 +210,20 @@ theorem masked_main_runs_alike {decls : List DefDecl} {bodies : Effs NativeOp} {
     rw [denoteBlockB_defs, denoteBlockB_defs]
     exact denoteBlockB_mask defined flagless k .root
 
+/-- The same reader at a plain program: a mask around the whole program changes no completed run. -/
+theorem masked_program_runs_alike {program : NativeEff} {table : RowTable}
+    (rows : BodyRows table program = true) (flagless : Flagless (treeOf table program []))
+    {σ : Type} {host : Effects.Comodel (RowSig table) σ} {start : σ} {s t : Run}
+    {exitA exitB : ExitV} {finishA finishB : σ}
+    (runA : Run.Completed host (.uninterruptible program) start s exitA finishA)
+    (runB : Run.Completed host program start t exitB finishB) :
+    exitA = exitB ∧ s.machine.state = t.machine.state ∧ finishA = finishB :=
+  runA.agree runB (blockRows_of_bodyRows (e := .uninterruptible program) rows)
+    (blockRows_of_bodyRows rows) fun k => by
+      rw [show bodiesOf program = [] by
+        cases program with | defs _ _ _ _ => cases rows | _ => rfl]
+      exact denoteBlockB_mask (bodies := []) (fun _ _ => trivial) flagless k .root
+
 /-- `calling (value 7)`, with a mask around the call of the definition. -/
 private def maskedCall : NativeEff :=
   .defs [unitDef] (.cons (value 7) .nil) (.uninterruptible (.perform (.call 0) (.lit .unit))) .nil
@@ -259,6 +273,10 @@ theorem masked_run_completes : Run.Completed (table := maskedBuilt.table)
 #guard (Api.typeOf (calling (saving 1 (value 7)))).isSome
 #guard completes (calling (.uninterruptible (.interruptible (value 7)))) 7
 #guard completes (calling (saving 1 (value 7))) 7
+
+-- A plain masked program is in the fragment, and its run is a completed run.
+#guard BlockRows [] (saving 0 celled) && BlockRows [] (.withFiber .getInterruptible)
+#guard completes (saving 0 (value 7)) 7
 
 /-- `E4-DEN-CE-010`, the control for `denoteBlockB_mask`: the read of the flag sees the mask, in the
 meaning and in the machine. -/

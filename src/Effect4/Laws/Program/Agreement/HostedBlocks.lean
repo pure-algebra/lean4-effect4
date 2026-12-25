@@ -6,7 +6,8 @@ import Effect4.Laws.Auto.Semantics
 # Completed local runs and block meaning
 
 Concept: translation-simulation. Claim: rows-block-host, R6; stability also serves R10.
-Consumers: h9_blocks and validated block claims. Reach: completed BlockRows runs at empty context.
+Consumers: h9_blocks, hostRunB_exits and validated block claims. Reach: completed BlockRows runs at
+empty context.
 The proofs retain their finished-run premises and establish no progress.
 -/
 

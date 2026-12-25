@@ -25,8 +25,8 @@ Placement (`AGENTS.md`, five points), shared by the declarations below:
 2. Question: the claims `control-tree-congruence` (R10), `control-tree-blocks` (R6) and
    `control-tree-runs` (R10).
 3. Reach: every row table, program and environment, for the definition.
-4. Does not establish: anything of a machine. Completed runs of a definition block agree with the
-   tree on the block fragment (`flatProgram_treeOf`, `SameTree.completed_blocks`), masks included.
+4. Does not establish: anything of a machine. Completed runs of a program agree with the tree on
+   the block fragment (`flatProgram_treeOf`, `SameTree.completed_blocks`), masks included.
    For a scope, a race, a fork, an await or a layer, no theorem connects the tree to a run yet, and
    none does for a run with an interruption. Two sorts
    have no meaning of their own here and are held as data: the layers, and the statements of `gen`.
