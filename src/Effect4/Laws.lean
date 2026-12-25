@@ -6,7 +6,6 @@ import Effect4.Laws.Machine.AnswerFlowActions
 import Effect4.Laws.Machine.AnswerFlowCausePop
 import Effect4.Laws.Machine.ContextValue
 import Effect4.Laws.Machine.StoresValue
-import Effect4.Laws.Program.AtomRules
 import Effect4.Laws.Program.Handles
 import Effect4.Laws.Program.PlaceFunding.Flow
 import Effect4.Laws.Program.TyDeclsInhabited

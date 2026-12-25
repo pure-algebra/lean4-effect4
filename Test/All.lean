@@ -285,7 +285,6 @@ import Test.Api.FormatContract
 import Test.Program.ScopedTypingContract
 import Test.Program.NativeAtomContract
 import Test.Program.AtomTable
-import Test.Program.AtomRulesRed
 import Test.Program.CheckerRulesRed
 import Test.Program.TypedStateRulesRed
 import Test.Program.ErrorQueriesContract

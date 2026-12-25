@@ -14,6 +14,8 @@ A bank is asked for by name: `aesop (rule_sets := [Effect4.Checker])`. Reserved 
 `default`, `builtin`, `local`. A bank with no rule is deleted (decisions row 65, 2026-10-04:
 `Inversion`, `Reader`, `Rows` and `TyOrder`, found by `make bank-census`; 2026-12-25: `StepInv`,
 whose one family reads `Laws/Machine/Writes.lean`); it returns with the lemma that needs it.
+`Effect4.Atoms` went on 2026-12-25 too. It had rules, but no proof asked for it except its own
+control, and `NativeAtom.answers` (`Laws/Program/MemberAtoms.lean`) proves every atom without it.
 
 The declaration expands to a binder-free `initialize` (a plain `def`), which the trust gate
 admits; if the gate reports `Classical.choice` through the simp attribute this registers, this
@@ -21,7 +23,7 @@ module joins `auditImplementationModules` — only then, since a listed module t
 it fails the gate's staleness check.
 -/
 
-declare_aesop_rule_sets [Effect4.TypedState, Effect4.Atoms, Effect4.Checker, Effect4.Stores,
+declare_aesop_rule_sets [Effect4.TypedState, Effect4.Checker, Effect4.Stores,
   Effect4.StoreKernel, Effect4.Fibers, Effect4.Coind, Effect4.CodeClosure]
 
 /-! `Effect4.Stores` carries the store equations and laws only; `Effect4.StoreKernel` carries the

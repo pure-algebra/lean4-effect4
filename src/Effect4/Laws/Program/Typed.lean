@@ -90,13 +90,6 @@ theorem Val.hasTy_nat_inv {v : Val} (h : Val.hasTy v .nat = true) : ∃ n, v = V
   · next n => exact ⟨n, rfl⟩
   · exact nomatch h
 
-/-- A `.bool` is a `Val.bool`. -/
-theorem Val.hasTy_bool_inv {v : Val} (h : Val.hasTy v .bool = true) : ∃ b, v = Val.bool b := by
-  simp only [Val.hasTy] at h
-  split at h
-  · next b => exact ⟨b, rfl⟩
-  · exact nomatch h
-
 /-- A `.string` is a `Val.str` (DB-15). -/
 theorem Val.hasTy_string_inv {v : Val} (h : Val.hasTy v .string = true) : ∃ s, v = Val.str s := by
   simp only [Val.hasTy] at h
@@ -212,13 +205,6 @@ theorem Val.hasTy_list_inv_at {v : Val} {t : Ty} {allocated : List String}
     intro x hx
     exact List.all_eq_true.mp h x hx
   · exact nomatch h
-
-/-- A `.list ty` value produces an element list under `Val.asList?`, all of whose elements
-satisfy `ty`. -/
-theorem Val.hasTy_list_inv {v : Val} {t : Ty}
-    (h : Val.hasTy v (.list t) = true) :
-    ∃ vs, Val.asList? v = some vs ∧ ∀ x ∈ vs, Val.hasTy x t = true :=
-  Val.hasTy_list_inv_at h
 
 /-! ## Allocation
 
@@ -424,23 +410,6 @@ theorem nativeAtom_typed (atom : String) (tys : List Ty) (ty : Ty) (vs : List Va
 
 /-! ## Terms -/
 
-/-- `termTy` on an application is the atom's type at the arguments' types, typed under the
-atom's const-generic flag (`Typing/Rules.lean`, `argTy`), as an `Option.bind`. `argsTy_cons`
-is the cons equation, with `argTy` for the head. -/
-theorem termTy_app (tys : TyEnv) (atom : String) (args : Terms) :
-    termTy nativeSignature tys (.app atom args) =
-      (argsTy nativeSignature tys (nativeConstAtom atom) args).bind (nativeAtomTy atom) := rfl
-
-/-- `evalTerm` on an application is the atom at the arguments' values (`Native.lean:91-93`). -/
-theorem evalTerm_app (env : List Val) (atom : String) (args : Terms) :
-    evalTerm env (.app atom args) = (evalTerms env args).bind (nativeAtom atom) := rfl
-
-/-- `evalTerms` on a cons (`Native.lean:96-99`). -/
-theorem evalTerms_cons (env : List Val) (head : Term) (tail : Terms) :
-    evalTerms env (.cons head tail) =
-      (evalTerm env head).bind fun v =>
-        (evalTerms env tail).bind fun rest => some (v :: rest) := rfl
-
 /-- Record typing supplies checked argument types after the formation guard, by the record check
 under the signature's declaration table (the fold of a written field, `Record.checkIn`). -/
 theorem termTy_record_invIn {Op : Type} {sig : Signature Op} {env : TyEnv}
@@ -453,22 +422,11 @@ theorem termTy_record_invIn {Op : Type} {sig : Signature Op} {env : TyEnv}
   · cases h
   · exact Option.bind_eq_some_iff.mp h
 
-/-- Record typing supplies checked argument types after the formation guard, at a signature that
-declares no type: the record check itself. A concrete signature discharges the premise by `rfl`. -/
-theorem termTy_record_inv {Op : Type} {sig : Signature Op} {env : TyEnv}
-    {fields : List (String × Bool × Ty)} {names : List String} {values : Terms} {ty : Ty}
-    (h : termTy sig env (.record fields names values) = some ty)
-    (htypes : sig.types = [] := by rfl) :
-    ∃ types, argsTy sig env true values = some types ∧ Record.check fields names types = some ty := by
-  obtain ⟨types, ht, hc⟩ := termTy_record_invIn h
-  rw [htypes] at hc
-  exact ⟨types, ht, hc⟩
-
 /-- Fold typing supplies its parts (decisions row 228): the list's type has the list head; the
 fold's type is the stated accumulator type, or the initial value's where none is stated; the
 initial value's type and the body's are below it in the checker's order; and the body is typed
 under the accumulator at the fold's level and the element one above it. Step of
-`fold-typed-atomic-update` (R4); its consumers are the fold cases of both value judgments. -/
+`fold-typed-atomic-update` (R4); its consumer is the fold case of `evalTerm_answers`. -/
 theorem termTy_fold_invIn {Op : Type} {sig : Signature Op} {env : TyEnv} {accTy : Option Ty}
     {list init body : Term} {ty : Ty}
     (h : termTy sig env (.fold accTy list init body) = some ty) :
@@ -494,24 +452,6 @@ theorem termTy_fold_invIn {Op : Type} {sig : Signature Op} {env : TyEnv} {accTy 
       exact ⟨listType, item, initType, bodyType, hlist, hitem, hinit, rfl, hsubInit, hbody, hsubBody⟩
     · exact nomatch h4
   · exact nomatch h3
-
-/-- Fold typing supplies its parts, at a signature that declares no type: the list rule itself.
-A concrete signature discharges the premise by `rfl`. -/
-theorem termTy_fold_inv {Op : Type} {sig : Signature Op} {env : TyEnv} {accTy : Option Ty}
-    {list init body : Term} {ty : Ty}
-    (h : termTy sig env (.fold accTy list init body) = some ty)
-    (htypes : sig.types = [] := by rfl) :
-    ∃ listType item initType bodyType,
-      termTy sig env list = some listType ∧
-      Checker.listOf? listType = some item ∧
-      termTy sig env init = some initType ∧
-      ty = accTy.getD initType ∧
-      Ty.subN initType ty = true ∧
-      termTy sig (env ++ [ty, item]) body = some bodyType ∧
-      Ty.subN bodyType ty = true := by
-  obtain ⟨listType, item, initType, bodyType, hlist, hitem, rest⟩ := termTy_fold_invIn h
-  rw [htypes] at hitem
-  exact ⟨listType, item, initType, bodyType, hlist, hitem, rest⟩
 
 /-- **The list fold's semantic rule** (decisions row 228): the list evaluates to a member of
 `list A`, the initial value to a member of `B`, and the body maps a member of `B` and one of `A`

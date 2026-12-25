@@ -286,48 +286,8 @@ theorem firstOf_filter_other {α : Type} (removed name : String) (hne : removed 
       rw [ite_eq_right hp]
       simp only [Field.firstOf, heq, ite_eq_right hne, ih]
 
-/-- The named read: the proposition implies the check. -/
-theorem namedFit_hasTy :
-    ∀ (ps : List (String × Bool × (Val → Prop))) (cs : List (String × Bool × (Val → Bool)))
-      (ns xs : List Val),
-      ps.map (fun p => (p.1, p.2.1)) = cs.map (fun p => (p.1, p.2.1)) →
-      (∀ pc ∈ ps.zip cs, ∀ x, pc.1.2.2 x → pc.2.2.2 x = true) →
-      NamedFit ps ns xs → namedHasTy cs ns xs = true
-  | [], [], [], [], _, _, _ => rfl
-  | [], [], [], _ :: _, _, _, h => h.elim
-  | [], [], _ :: _, _, _, _, h => h.elim
-  | [], _ :: _, _, _, hh, _, _ => nomatch hh
-  | _ :: _, [], _, _, hh, _, _ => nomatch hh
-  | (n, o, P) :: ps, (m, p, c) :: cs, ns, xs, hh, hpt, h => by
-    simp only [List.map_cons, List.cons.injEq, Prod.mk.injEq] at hh
-    obtain ⟨⟨rfl, rfl⟩, hrest⟩ := hh
-    have hc : ∀ x, P x → c x = true := hpt ((n, o, P), (n, o, c)) List.mem_cons_self
-    have hpt' : ∀ q ∈ ps.zip cs, ∀ x, q.1.2.2 x → q.2.2.2 x = true :=
-      fun q hq => hpt q (List.mem_cons_of_mem _ hq)
-    match ns, xs, h with
-    | [], [], h =>
-      simp only [NamedFit] at h
-      simp only [namedHasTy, Bool.and_eq_true]
-      exact ⟨h.1, namedFit_hasTy ps cs [] [] hrest hpt' h.2⟩
-    | [], _ :: _, h => exact h.elim
-    | v0 :: _, [], h => cases v0 <;> exact h.elim
-    | v0 :: ns, x :: xs, h =>
-      cases v0 with
-      | str k =>
-        simp only [NamedFit] at h
-        simp only [namedHasTy]
-        by_cases hk : k = n
-        · rw [ite_eq_left hk] at h
-          rw [ite_eq_left hk, Bool.and_eq_true]
-          exact ⟨hc x h.1, namedFit_hasTy ps cs ns xs hrest hpt' h.2⟩
-        · rw [ite_eq_right hk] at h
-          rw [ite_eq_right hk, Bool.and_eq_true]
-          exact ⟨h.1, namedFit_hasTy ps cs (.str k :: ns) (x :: xs) hrest hpt' h.2⟩
-      | _ => exact h.elim
-
-
 /-- The named read from the check: where each field's check implies its predicate, the Boolean
-read implies the proposition (`namedFit_hasTy`'s converse). -/
+read implies the proposition. -/
 theorem namedFit_of_namedHasTy {β : Type} (P : β → Val → Prop) (c : β → Val → Bool) :
     ∀ (l : List (String × Bool × β)) (ns xs : List Val),
       (∀ q ∈ l, ∀ x, c q.2.2 x = true → P q.2.2 x) →

@@ -286,7 +286,6 @@ theorem fits_capability {w : World} {v : Val} {t : Ty} (ht : t.capabilityLeaf = 
 theorem fits_unit (w : World) : Fits w .unit .unit := (member_leaf rfl).mpr rfl
 theorem fits_nat (w : World) (n : Nat) : Fits w (.nat n) .nat := (member_leaf rfl).mpr rfl
 theorem fits_bool (w : World) (b : Bool) : Fits w (.bool b) .bool := (member_leaf rfl).mpr rfl
-theorem fits_string (w : World) (s : String) : Fits w (.str s) .string := (member_leaf rfl).mpr rfl
 
 /-- A handle is a member exactly when it is declared at the type. -/
 theorem fits_fiber {w : World} {id : FiberId} {a e : Ty} :
@@ -1226,9 +1225,6 @@ theorem fits_nat_inv {w : World} {v : Val} (h : Fits w v .nat) : ∃ n, v = Val.
 
 theorem fits_bool_inv {w : World} {v : Val} (h : Fits w v .bool) : ∃ b, v = Val.bool b :=
     member_bool.mp h
-
-theorem fits_string_inv {w : World} {v : Val} (h : Fits w v .string) : ∃ s, v = Val.str s :=
-    member_string.mp h
 
 theorem fits_option_inv {w : World} {v : Val} {a : Ty} (h : Fits w v (.option a)) :
     v = Store.Val.none ∨ ∃ x, v = Store.Val.some x ∧ Fits w x a := member_option.mp h

@@ -18,9 +18,8 @@ and the handle invariant (`src/Effect4/Laws/Machine/Handles.lean`) are its corol
 Moved unchanged, names kept, by seat T2: the raw block, the record frames and the static projection
 from `src/Effect4/Laws/Program/Handles/Term.lean`, and the two record-frame lemmas
 `Typed.zipNames_columns` and `Typed.recordParts?_eq_some` from
-`src/Effect4/Laws/Program/Typed/RecordValues.lean`. Both modules import this one. The two `rfl`
-equations the proofs read (`evalTerm_app`, `evalTerms_cons`, `src/Effect4/Laws/Program/Typed.lean`)
-are their unfoldings here.
+`src/Effect4/Laws/Program/Typed/RecordValues.lean`. Both modules import this one. The proofs
+unfold `evalTerm` and `evalTerms` at each node.
 -/
 
 set_option autoImplicit false
