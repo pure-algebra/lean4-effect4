@@ -63,9 +63,10 @@ theorem Edge.refPeek_other {before after : RefHeap} {label : Annotation}
     exact syncOpStep_refPeek_other actual cell outside
 
 /-- The annotation strengthens the existing labelled word without changing its frame relation. -/
-def Certified (m : NativeMachine) (f : NFrame) (n : NativeMachine) (g : NFrame) : Prop :=
+def Certified (id : FiberId) (m : NativeMachine) (f : NFrame) (n : NativeMachine) (g : NFrame) :
+    Prop :=
   ∃ labels : List Annotation,
-    LabelledMoves (labels.map Prod.fst) f g ∧
+    LabelledMoves id (labels.map Prod.fst) f g ∧
     Contracts.Path Edge m.state.refs n.state.refs labels ∧
     n.trace = m.trace ++ events (labels.map Prod.fst)
 
@@ -75,9 +76,9 @@ theorem quiet_path {labels : List MoveLabel} (heap : RefHeap) :
   | nil => exact .nil heap
   | cons label labels ih => exact .cons (.quiet label heap) ih
 
-theorem Certified.of_refs {m n : NativeMachine} {f g : NFrame}
-    (shape : TracedMoves m f n g) (refs : n.state.refs = m.state.refs) :
-    Certified m f n g := by
+theorem Certified.of_refs {id : FiberId} {m n : NativeMachine} {f g : NFrame}
+    (shape : TracedMoves id m f n g) (refs : n.state.refs = m.state.refs) :
+    Certified id m f n g := by
   obtain ⟨labels, moves, trace⟩ := shape
   refine ⟨labels.map (fun label => (label, none)), ?_, ?_, ?_⟩
   · simpa only [List.map_map, Function.comp_def, List.map_id'] using moves
@@ -85,8 +86,8 @@ theorem Certified.of_refs {m n : NativeMachine} {f g : NFrame}
     exact quiet_path _
   · simpa only [List.map_map, Function.comp_def, List.map_id'] using trace
 
-theorem Certified.trans {m n o : NativeMachine} {f g h : NFrame}
-    (first : Certified m f n g) (second : Certified n g o h) : Certified m f o h := by
+theorem Certified.trans {id : FiberId} {m n o : NativeMachine} {f g h : NFrame}
+    (first : Certified id m f n g) (second : Certified id n g o h) : Certified id m f o h := by
   obtain ⟨left, leftMoves, leftPath, leftTrace⟩ := first
   obtain ⟨right, rightMoves, rightPath, rightTrace⟩ := second
   refine ⟨left ++ right, ?_, leftPath.append rightPath, ?_⟩
@@ -94,11 +95,11 @@ theorem Certified.trans {m n o : NativeMachine} {f g h : NFrame}
   · rw [List.map_append, events_append, rightTrace, leftTrace, List.append_assoc]
 
 /-- A represented synchronous operation supplies its exact answer label and store edge. -/
-theorem Certified.sync (m : NativeMachine) (frame : NFrame) (op : SyncOp)
+theorem Certified.sync (id : FiberId) (m : NativeMachine) (frame : NFrame) (op : SyncOp)
     (answer : Val) (after : Stores)
     (source : frame.current = .sync (.op op) ∨ frame.current = .sync (.store (.op op)))
     (actual : syncOpStep op m.state = some (after, answer)) :
-    Certified m frame {m with state := after} {frame with current := .success answer} := by
+    Certified id m frame {m with state := after} {frame with current := .success answer} := by
   let label : MoveLabel := ⟨.answer frame.current (.success answer), []⟩
   refine ⟨[(label, some (op, answer))], .single (.answer frame (.success answer) [] rfl), ?_, ?_⟩
   · apply Contracts.Path.cons (Edge.sync label op answer m.state after ?_ actual) (.nil after.refs)

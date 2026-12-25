@@ -2,7 +2,7 @@ import Effect4.Laws.Machine.Lift
 
 /-!
 Concept: scope-lifetime-finalization, R11.
-Consumer: source-opportunity decision accounting for the original Workers and Atomic claims.
+Consumers: the claim `answer-flow-history` and `PlaceFunding.LocalOn.guarded_decision_lift`.
 The existing decision invariant supplies worlds, command ownership, and drained-task ownership.
 A machine fact supplies its own actual command, edit, and prepared-reply obligations.
 This construction adds no admission, progress, or host agreement premise or conclusion.
@@ -23,7 +23,7 @@ variable {A : W → RunMachine ν σ β ε δ ι α χ St κ φ η → RunDecisi
 
 omit [FiberEvaluator ν σ β ε δ ι α χ St κ φ η] in
 /-- The interrupt decision is one word of the existing edits, at the actual lookup states.
-Consumers: the saved-stack equality and shared place balance outside the command loop. -/
+Consumer: the place balance of an interrupt (`PlaceFunding/History.lean`). -/
 theorem interruptEdit_path
     {Edge : RunMachine ν σ β ε δ ι α χ St κ φ η → RunMachine ν σ β ε δ ι α χ St κ φ η →
       Edit ν σ β ε δ ι α χ St κ φ η → Prop}
@@ -48,7 +48,8 @@ theorem interruptEdit_path
       (.cons (updated (m.emit [.interruptRecorded who target]) target fiber found who extra) (.nil _))⟩
 
 /-- Attach a machine fact while retaining the actual decision invariant's world and queues.
-Consumer: source-budget histories; the reply premise reads the actual prepared first resume. -/
+Consumers: `AnswerFlow.Local.decision_lift` and `PlaceFunding.LocalOn.guarded_decision_lift`.
+The reply premise reads the actual prepared first resume. -/
 theorem DecisionLift.withMachineFact (base : DecisionLift o interp J I O A)
     (P : RunMachine ν σ β ε δ ι α χ St κ φ η → Prop)
     (step : ∀ ts w m c rest, m.stuck = none → Guarded J I O ts w m (c :: rest) →

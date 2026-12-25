@@ -437,6 +437,7 @@ Each entry is one row of six columns:
 | **fork ledger** | The append-only history of forks, written by `spawn` only. | `ForkRecord` (`src/Effect4/Machine/Fibers.lean`) | history variable (Abadi and Lamport 1991), by name | — | — |
 | **scope** (Effect scope) | A resource container with a finalizer table. It closes once, runs its finalizers in reverse order, and sets its closed bit before cleanup. A ledger scope and a lexical scope are different things. | `Scope`, `closeOrder_eq` (`src/Effect4/Machine/Scope.lean`) | regions (ATTAPL ch. 3, audit §1a), by analogy | — | — |
 | **finalizer** | A cleanup registered in a scope. | `closeOrder_eq` (`src/Effect4/Machine/Scope.lean`) | — | — | — |
+| **registration** (of a finalizer) | The identity that a count of starts uses. For an `onExit` frame it is the fiber and the place of the push in the trace. For a scope's finalizer it is the scope and the key. | `Registration.RegisteredAt` (`src/Effect4/Laws/Program/Registration/Book.lean`); `ScopeKeys.Holds` (`src/Effect4/Laws/Program/ScopeKeys.lean`) | — | — | — |
 | **cause** | The ordered list of reasons a run failed: typed failures, defects and interrupts. | `Cause` (`src/Effect4/Machine/Cause.lean`) | — | — | — |
 | **exit** | How a fiber ended: success with a value, or failure with a cause. | `Exit` (`src/Effect4/Machine/Exit.lean`) | — | — | — |
 | **typed failure** (typed error) | A failure that carries a value of the program's error type. | `Err` (`src/Effect4/Machine/Alphabets.lean`) | — | — | — |

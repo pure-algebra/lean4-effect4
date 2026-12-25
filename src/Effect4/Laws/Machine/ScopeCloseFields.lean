@@ -3,7 +3,7 @@ import Effect4.Laws.Machine.ScopeFields
 /-!
 Concept: store-typing R4 and scope-lifetime-finalization R11.
 Question: actual close results retain the supplied program assertion.
-Consumers: lexical source ownership and FinalizerRun.once_placed_outside_census.
+Consumer: lexical source ownership (`SourceScope`).
 The three program constructors share the existing captured finalizer invariant.
 These local facts establish no execution count, history bound or progress.
 -/

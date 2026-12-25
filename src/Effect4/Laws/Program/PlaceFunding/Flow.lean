@@ -1,5 +1,8 @@
 import Effect4.Laws.Machine.AnswerFlowRun
-import Effect4.Laws.Program.PlaceFunding.Run
+import Effect4.Laws.Program.PlaceFunding.History
+import Effect4.Laws.Program.NativeReplies
+import Effect4.Laws.Program.NativeHistory
+import Effect4.Laws.Run.Frame
 
 /-!
 # The flow through admitted histories, and place funding over it
@@ -7,9 +10,8 @@ import Effect4.Laws.Program.PlaceFunding.Run
 Concepts: store-typing R4 and scope-lifetime-finalization R11, with reactive-scheduling.
 Question: the native instance of the producer (`AnswerFlow.Local.decision_lift`), the claim
 `answer-flow-history`, and the place ledgers' history step over a carried invariant (seat GOALS-2's
-receipt, §4.3, item 3). Consumers: the crews' writer ledgers of `Workers.Assertions.logs_step` and
-`QueueWorkers.Assertions.logs_history`, whose evaluator debits read the acquired value and the
-released cell from the flow.
+receipt, §4.3, item 3). No module uses either: the scenario claims that did are retired (decisions
+rows 410 and 446).
 Reach: a program of the direct lexical fragment, every row table, compile budget and
 session-admitted history. Source ownership gives each command's code (`SourceReady`).
 Limit: the commands' and the store's local facts stay premises (`NativeFlow`); the laws establish
@@ -72,7 +74,7 @@ theorem NativeFlow.decision_lift {World : Type w} {root : NativeEff} {table : Ro
   exact facts.local_facts.decision_lift (reply_decision_lift root fragment table)
 
 /-- The existing answer-flow producer retains the driver's actual queue and snapshot premises.
-Consumer: the four application flow instances named in the module placement.
+Consumer: `NativeFlow.history`.
 Reach: every native admitted history and supplied decision invariant; no source-only guard is substituted. -/
 theorem NativeFlow.history_of_lift {W : Type w} {World : Type v}
     (b : Api.Built) (order : Effect4.Laws.Effects.WorldOrder W)
@@ -103,9 +105,8 @@ theorem NativeFlow.history_of_lift {W : Type w} {World : Type v}
   exact ⟨next, moved⟩
 
 /-- **The flow holds along every admitted history** of a direct-fragment program, from a load that
-holds it. Placement: the claim `answer-flow-history`, role preservation; a step of the crews'
-writer ledgers (`LocalOn.history_funded`). It establishes no progress, release order or host
-observation. -/
+holds it. Placement: the claim `answer-flow-history`, role preservation. It has no other
+consumer now. It establishes no progress, release order or host observation. -/
 theorem NativeFlow.history {World : Type w} (b : Api.Built)
     {G : World → FiberId → FrameFiber EffName EffThunk Val Err Defect FiberId Ann → Prop}
     {worldOf : Stores → FiberId → World} (facts : NativeFlow b.program b.table G worldOf)
@@ -123,9 +124,10 @@ theorem NativeFlow.history {World : Type w} (b : Api.Built)
 
 /-! ## Place funding over a carried invariant -/
 
-/-- **The local facts of a place ledger over a carried invariant `Q`**: `Local`'s facts, with the
-evaluator debit and the imported-code permission read under source ownership and `Q`. A writer
-ledger whose debit reads an environment value carries the flow as `Q`. -/
+/-- **The local facts of a place ledger over a carried invariant `Q`.** They are the facts of its
+row edits, its events, the store hooks, the administrative codes, the clock and a reply's
+preparation. The evaluator debit and the imported-code permission read source ownership and `Q`.
+A ledger whose debit reads an environment value carries the flow as `Q`. -/
 structure LocalOn (L : Ledger) (Free : NCode → Prop) (root : NativeEff) (table : RowTable)
     (Q : NativeMachine → Prop) : Prop where
   control : Control L Free
@@ -144,17 +146,6 @@ structure LocalOn (L : Ledger) (Free : NCode → Prop) (root : NativeEff) (table
   carry : ∀ (m : NativeMachine) id token answer, Q m →
     Q {m with state := (prepareAsyncAnswer (interpOf root table) m id token answer).1}
 
-/-- Local facts read under a stronger invariant: the evaluator debit asks for less. -/
-theorem Local.on {L : Ledger} {Free : NCode → Prop} {root : NativeEff} {table : RowTable}
-    (facts : Local L Free root table) (Q : NativeMachine → Prop)
-    (carry : ∀ (m : NativeMachine) id token answer, Q m →
-      Q {m with state := (prepareAsyncAnswer (interpOf root table) m id token answer).1}) :
-    LocalOn L Free root table Q :=
-  ⟨facts.control, facts.quiet, facts.events, facts.stores, facts.admin,
-    ⟨fun m fiber y ok held found => facts.evaluation.native m fiber y ok held.1 found,
-      fun m fiber y ok held found => facts.evaluation.iteration m fiber y ok held.1 found⟩,
-    fun m command owned _ head => facts.inputs m command owned head, facts.clock, facts.prepare, carry⟩
-
 /-- One source-owned command keeps the ledger funded at its cap, under the carried invariant. -/
 theorem LocalOn.command {L : Ledger} {Free : NCode → Prop} {root : NativeEff} {table : RowTable}
     {Q : NativeMachine → Prop} (facts : LocalOn L Free root table Q) (cap : Nat) (m : NativeMachine)
@@ -170,7 +161,7 @@ theorem LocalOn.command {L : Ledger} {Free : NCode → Prop} {root : NativeEff} 
   exact after
 
 /-- The writer ledger uses the carried driver's queue, including its overwrite demands.
-Consumer: the two crews' release-log funding proofs.
+Consumer: `LocalOn.decision_lift`.
 Reach: native commands and accepted decisions under the supplied invariant; no application instance is assumed proved. -/
 theorem LocalOn.guarded_decision_lift {W : Type w}
     {L : Ledger} {Free : NCode → Prop} {root : NativeEff} {table : RowTable}
@@ -227,9 +218,8 @@ theorem LocalOn.decision_lift {L : Ledger} {Free : NCode → Prop} {root : Nativ
   exact facts.guarded_decision_lift cap Lift.unitOrder _ _ _ (fun _ _ _ queued => queued) carried
 
 /-- **A place ledger over a carried invariant is funded along every admitted history** of a program
-of the direct lexical fragment, from a funded load where the invariant holds. It is
-`Local.history_funded` with the evaluator debit read under the invariant. Placement: concept
-`scope-lifetime-finalization`, R11; the history step of the crews' writer ledgers. It establishes no
+of the direct lexical fragment, from a funded load where the invariant holds. The evaluator debit is
+read under the invariant. Placement: concept `scope-lifetime-finalization`, R11. It establishes no
 progress, release order or host observation. -/
 @[semantics "scope-lifetime-finalization" (requirement := R11)]
 theorem LocalOn.history_funded {L : Ledger} {Free : NCode → Prop} {Q : NativeMachine → Prop}

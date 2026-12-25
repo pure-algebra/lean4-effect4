@@ -2,8 +2,8 @@ import Effect4.Laws.Machine.FiberSumMessages
 
 /-!
 Concept: scope-lifetime-finalization, R11, and reactive-scheduling.
-Question: shared place accounting serves the original release and log debit claims.
-Consumers: release custody, source opportunities, saved-stack credits, and Atomic writer credits.
+Question: one account of weights serves release custody and the claim `ledger-run`.
+Consumers: `PlaceLedgerConnect.custody`, `PlaceLedgerConnect.stack` and `PlaceFunding.LocalOn`.
 Reach: weights on existing fibers, races, state, pending commands, detached tasks, and trace events.
 Balance composes accounting inequalities. Each instance still proves its actual source and transfer premises.
 The laws establish no progress, allocation identity, ordered cleanup, or host agreement.
@@ -82,7 +82,7 @@ def IterDebit (m : RunMachine ν σ β ε δ ι α χ St)
     L.spent m + L.outside fiber.id m [] + L.fiber fiber + L.issued it.machine
 
 /-- Actual owner installation lifts a local debit while retaining queued and detached work.
-Consumers: the original release installation and Atomic settlement bounds. -/
+Consumers: `PlaceFunding.NoPending.install_debit` and the iteration debit of release custody. -/
 theorem install_balanced (m : RunMachine ν σ β ε δ ι α χ St)
     (fiber : RunFiber ν σ β ε δ ι α χ) (it : Iter ν σ β ε δ ι α χ St)
     (rest : List (Cmd ν σ β ε δ ι α)) (snapshot : List (Task ν σ β ε δ ι α))

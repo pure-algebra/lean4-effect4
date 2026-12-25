@@ -17,7 +17,7 @@ abbrev SourceDispatcher := Dispatcher EffName EffThunk Val Err Defect FiberId An
 abbrev SourceBucket := Bucket EffName EffThunk Val Err Defect FiberId Ann
 
 /-- Actual native resume producers return exits, represented reference reads or race cleanup.
-Consumer: resume source ownership and source-use command accounting. -/
+Consumers: `Configuration.TaskAt` and the resume clauses of release custody. -/
 inductive TerminalReply : NCode → Prop
   | success (value : Val) : TerminalReply (.success value)
   | failure (cause : CauseV) : TerminalReply (.failure cause)
@@ -35,7 +35,7 @@ theorem completion_reply (answer : Completion Val Err Defect FiberId Ann) :
   | ofRefGet cell => exact .refGet cell
 
 /-- Actual immediate asynchronous replies use the same native terminal payloads.
-Consumer: source-opportunity and Atomic writer primitive debit under R11. -/
+It has no consumer now. -/
 theorem register_reply (root : NativeEff) (view : List (FiberId × ExitV)) (table : RowTable)
     (callback : EffName) (owner : FiberId) (token : Nat) (state : Stores) (code : NCode)
     (produced : ((interpAt root view table).registerAsync callback owner token state).2 = some code) :

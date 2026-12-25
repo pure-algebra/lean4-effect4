@@ -1,5 +1,6 @@
 import Effect4.Laws.Program.ReleaseCustody.AdministrativeQueue
-import Effect4.Laws.Program.ReleaseCustody.ScopeRows
+import Effect4.Laws.Program.ReleaseCustody.Lift
+import Effect4.Laws.Program.ScopeKeys
 import Effect4.Laws.Program.NativeCommands
 import Effect4.Laws.Program.Guard.Driver
 import Effect4.Laws.Program.Guard.ForkLedger
@@ -123,7 +124,7 @@ theorem joined (q : List Nat) (root : NativeEff) (table : RowTable) (m : NativeM
   have guard := driveStep_invariants root table m head rest held.2.2.2 queued.1 queued.2.1
   have ready : Execution.Ready q (driveStep (interpOf root table) m head rest).1 :=
     ⟨ForkLedger.Invariant.Native.driveStep_ok root table m head rest held.1.fibers,
-      ScopeRows.command root table m head rest held.1.scopes,
+      ScopeKeys.rows_law.command root table m head rest held.1.scopes,
       pending root _ source.1, dispatcher q root _ source.1, funded_nil q _ _ custody.1⟩
   exact ⟨⟨ready, custody.2.1, source.1, guard.1⟩,
     guard.2.1, guard.2.2, custody.2.2, source.2, custody.1⟩

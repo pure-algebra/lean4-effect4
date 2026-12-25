@@ -17,12 +17,9 @@ separation logic read on a sum. This module states that split once, for every fi
 * `update_bound` and `update_debit`: a keyed replacement spends the old row and holds the new one;
 * the edits that keep the table: `emit`, `state`, and a pointwise edit that keeps the weight.
 
-The goals lane proves this split three times, once per weight: `ReleaseCustody/Outside`
-(`outside_split`, `outside_update`, `outside_update_le`, `outside_install`),
-`SourceOpportunityMachine` (`fibers`, `outside`, `outside_split`, `outside_update`, `update_debit`),
-and `WriterWeights` (`fibers`, `outside`). Each becomes an instance: its `fibers` is `total`, and its
-`outside` is `outside` (the machine-models note, `CODEX-PROMPT.md`, item 3). `StackLedger.total` and
-`atFiber` are `total` and `atFiber` at its `held`.
+`ReleaseCustody/Outside` reads it at the release weight (`outside_split`, `outside_update`,
+`outside_update_le`, `outside_install`). `StackLedger.total` and `atFiber` are `total` and `atFiber`
+at its `held`.
 
 Placement (AGENTS.md, Trust): concept `reactive-scheduling` (invariants over execution traces); a
 helper of claim `ledger-run`, consumed by every ledger's settlement. Reach: every
@@ -101,7 +98,7 @@ theorem update_bound (m : RunMachine ν σ β ε δ ι α χ St) (next : RunFibe
     exact Nat.le_of_eq changed
 
 /-- Installing an owner counts its returned row at most once, even when its stored row is absent.
-Consumers: source-opportunity installation and writer settlement retain their distinct-id premise. -/
+Consumer: `PlaceFunding.NoPending.install_debit`, which keeps the distinct-id premise. -/
 theorem install_le (m : RunMachine ν σ β ε δ ι α χ St) (owner : FiberId)
     (next : RunFiber ν σ β ε δ ι α χ) (key : next.id = owner)
     (unique : (m.fibers.map RunFiber.id).Nodup) :

@@ -3,9 +3,8 @@ import Effect4.Laws.Machine.LiftMachineFact
 
 /-!
 Concept: scope-lifetime-finalization and reactive-scheduling, R11.
-Question: finalizer custody and source-use claims require funding through actual histories.
-Consumers: StackLedger.edits and PlaceFunding.Local.decision_lift.
-The Atomic writer ledger consumes the same outer edits after its evaluator debit lands.
+Question: the claim `ledger-run` requires funding through actual histories.
+Consumers: `StackLedger.edits` and `PlaceFunding.LocalOn.guarded_decision_lift`.
 Reach: native edits, distinct fiber ids, and zero race, command, and detached-task weights.
 Clock updates and prepared replies retain explicit state-weight obligations.
 These laws establish no source permission, progress, or host observation.

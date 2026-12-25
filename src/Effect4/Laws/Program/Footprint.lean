@@ -67,7 +67,7 @@ theorem Footprint.trans {f g h : NFiber} (a : Footprint f g) (b : Footprint g h)
 
 /-- The footprint with one exact event-labelled word. -/
 structure TracedFootprint (m : NativeMachine) (f : NFiber) (n : NativeMachine) (g : NFiber) : Prop where
-  frame : TracedMoves m f.frame n g.frame
+  frame : TracedMoves f.id m f.frame n g.frame
   id : g.id = f.id
   exit : g.exit = f.exit
   running : g.running = f.running
@@ -84,7 +84,7 @@ theorem TracedFootprint.shape {m n : NativeMachine} {f g : NFiber}
 /-- Exact footprints compose in trace order. -/
 theorem TracedFootprint.trans {m n o : NativeMachine} {f g h : NFiber}
     (a : TracedFootprint m f n g) (b : TracedFootprint n g o h) : TracedFootprint m f o h :=
-  ⟨a.frame.trans b.frame, b.id.trans a.id, b.exit.trans a.exit, b.running.trans a.running,
+  ⟨a.frame.trans (a.id ▸ b.frame), b.id.trans a.id, b.exit.trans a.exit, b.running.trans a.running,
     b.finalizing.trans a.finalizing, b.observers.trans a.observers, b.children.trans a.children⟩
 
 /-- Evaluation retains the operation counter alongside its existing exact footprint.
@@ -108,9 +108,11 @@ theorem stepFrame_evaluationFootprint (interp : NInterp) (m : NativeMachine) (f 
   | mk step emitted =>
     cases step with
     | running next =>
-      exact ⟨⟨.single (.step f.id _ _ _ _ hs) (RunMachine.emit_trace _ _), rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+      exact ⟨⟨.single (.step _ _ _ _ hs) (RunMachine.emit_trace _ _),
+             rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     | finished exit =>
-      exact ⟨⟨.single (.finish f.id _ _ _ _ hs) (RunMachine.emit_trace _ _), rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+      exact ⟨⟨.single (.finish _ _ _ _ hs) (RunMachine.emit_trace _ _),
+             rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
 
 /-- A native finalizer's pop and start are one accounting operation. -/
 theorem finalizerOr_evaluationFootprint (interp : NInterp) (m : NativeMachine) (f : NFiber)
@@ -124,12 +126,12 @@ theorem finalizerOr_evaluationFootprint (interp : NInterp) (m : NativeMachine) (
     · rename_i body fin flag answered
       split
       · rename_i program _
-        have move := LabelledMove.popAnswer f.id f.frame originalExit
+        have move := LabelledMove.popAnswer (id := f.id) f.frame originalExit
           (finalizerCode interp ((popExit f.frame originalExit).deliveredExit originalExit) program)
           (some fin) (by
             intro name same
             cases same
-            exact ⟨body, flag, answered⟩)
+            exact ⟨body, flag, answered⟩) (fun none_ => nomatch none_)
         exact ⟨⟨.single move (RunMachine.emit_trace _ _), rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       · exact stepFrame_evaluationFootprint _ _ _ _
     · exact stepFrame_evaluationFootprint _ _ _ _
@@ -142,8 +144,8 @@ theorem countdownParkEdits_evaluationFootprint (interp : NInterp) (m : NativeMac
   unfold countdownParkEdits
   dsimp only
   split
-  · exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-  · refine ⟨⟨AdministrativeTrace.push ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+  · exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+  · refine ⟨⟨AdministrativeTrace.push f.id ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     refine ⟨[.parkedOn f.id m.nextToken], rfl, ?_⟩
     simp only [RunMachine.emit_trace]
     rfl
@@ -153,12 +155,13 @@ theorem spawn_evaluationFootprint (interp : NInterp) (m : NativeMachine) (f : NF
     (code : NCode) (options : Supervision.ForkOptions) (site : List Nat) :
     EvaluationFootprint m f (spawn interp m f code options site).1
       (spawn interp m f code options site).2.1 :=
-  ⟨⟨(spawn_administrative interp m f code options site).idle _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+  ⟨⟨(spawn_administrative interp m f code options site).idle _ _,
+   rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
 
 /-- Starting changes the dispatcher's scheduling state, with an administrative trace. -/
 theorem start_evaluationFootprint (m : NativeMachine) (f : NFiber) (child : FiberId) (now : Bool) :
     EvaluationFootprint m f (start m f child now).1 (start m f child now).2.1 := by
-  cases now <;> exact ⟨⟨(start_administrative _ _ _ _).idle _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+  cases now <;> exact ⟨⟨(start_administrative _ _ _ _).idle _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
 
 /-- Each fiber action records its exact frame and administrative events. -/
 theorem withFiber_evaluationFootprint (interp : NInterp) (m : NativeMachine) (f : NFiber) (yielding : Bool)
@@ -168,51 +171,55 @@ theorem withFiber_evaluationFootprint (interp : NInterp) (m : NativeMachine) (f 
   cases action with
   | fork program options site =>
     have beforeSpawn : EvaluationFootprint m f (if options.daemon then m else {m with middlewareInstalled := true}) f := by
-      split <;> exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+      split <;> exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _ _,
+                       rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     apply beforeSpawn.trans
     apply (spawn_evaluationFootprint interp _ f program options site).trans
     apply (start_evaluationFootprint _ _ _ options.startImmediately).trans
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | forkIn program options scope site =>
     apply (spawn_evaluationFootprint interp m f program {options with daemon := true} site).trans
     apply (start_evaluationFootprint _ _ _ options.startImmediately).trans
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | forkScoped program options site =>
     simp only [evaluatePrim.withFiber]
     split
     · apply (spawn_evaluationFootprint interp m f program {options with daemon := true} site).trans
       apply (start_evaluationFootprint _ _ _ options.startImmediately).trans
-      exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+      exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | ambientScope =>
     simp only [evaluatePrim.withFiber]
-    split <;> exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    split <;> exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _,
+                     rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | runIn target scope =>
-    exact ⟨⟨(linkScopeEdits_administrative interp m _ scope target _ _).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(linkScopeEdits_administrative interp m _ scope target _ _).answer _ _ _,
+           rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | interrupt target =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | interruptAs target who =>
     simp only [evaluatePrim.withFiber, evaluatePrim.interruptAs]
     split
-    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-    · refine ⟨⟨AdministrativeTrace.idle ?_ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · refine ⟨⟨AdministrativeTrace.idle f.id ?_ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       refine ⟨[.interruptRecorded (some who) target], rfl, ?_⟩
       simp only [RunMachine.emit_trace]
   | interruptScoped target =>
     simp only [evaluatePrim.withFiber]
-    split <;> exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    split <;> exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _,
+                     rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | interruptAll targets interruptor =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | awaitAll targets => exact countdownParkEdits_evaluationFootprint _ _ _ _ _ _
   | awaitAllFailFast targets => exact countdownParkEdits_evaluationFootprint _ _ _ _ _ _
   | snapshotChildren =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | awaitNewChildren snapshot => exact countdownParkEdits_evaluationFootprint _ _ _ _ _ _
   | raceAll entrants site =>
-    refine ⟨⟨AdministrativeTrace.answer ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    refine ⟨⟨AdministrativeTrace.answer f.id ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     exact ⟨[.raceStarted m.nextRace f.id entrants.length], rfl, RunMachine.emit_trace _ _⟩
   | raceAllFirst entrants site =>
-    refine ⟨⟨AdministrativeTrace.answer ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    refine ⟨⟨AdministrativeTrace.answer f.id ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     exact ⟨[.raceStarted m.nextRace f.id entrants.length], rfl, RunMachine.emit_trace _ _⟩
   | setInterruptible body flag =>
     cases flag
@@ -221,30 +228,31 @@ theorem withFiber_evaluationFootprint (interp : NInterp) (m : NativeMachine) (f 
     · exact ⟨⟨⟨_, .two (.unmask _) (.answer _ _ [] rfl), (List.append_nil _).symm⟩,
         rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | setContext context =>
-    refine ⟨⟨AdministrativeTrace.answer ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    refine ⟨⟨AdministrativeTrace.answer f.id ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     exact ⟨[.contextSet f.id context], rfl, RunMachine.emit_trace _ _⟩
   | getContext =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | getId =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | closeScope scope exit =>
     simp only [evaluatePrim.withFiber]
     split
-    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     · exact ⟨⟨⟨_, .two (.mask _) (.answer _ _ [] rfl), (List.append_nil _).symm⟩,
         rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | closePar finalizers =>
-    exact ⟨⟨(forkFinalizers_administrative interp m f finalizers).idle _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(forkFinalizers_administrative interp m f finalizers).idle _ _,
+           rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | refuse cause =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | dropObservers token =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | cancelRace race =>
     simp only [evaluatePrim.withFiber]
     split
-    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | getInterruptible =>
     exact ⟨⟨⟨_, .two (.mask _) (.answer _ _ [] rfl), (List.append_nil _).symm⟩,
       rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
@@ -259,37 +267,37 @@ theorem PrimitiveProducer.evaluationFootprint {interp : NInterp} {m : NativeMach
   | finalizer exit current => exact finalizerOr_evaluationFootprint _ _ _ _ _
   | action thunk action current unparked found => exact withFiber_evaluationFootprint _ _ _ _ _
   | sync thunk state value current unparked found =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | fallback thunk current unparked missing =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | yieldNow priority current =>
-    refine ⟨⟨AdministrativeTrace.answer ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    refine ⟨⟨AdministrativeTrace.answer f.id ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     refine ⟨[.parkedOn f.id m.nextToken], rfl, ?_⟩
     simp only [RunMachine.emit_trace, RunMachine.arm_trace]
   | asyncImmediate register signal cancel state code current registered =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | asyncParked register signal cancel state current registered =>
     dsimp only
     split
-    · refine ⟨⟨AdministrativeTrace.push ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · refine ⟨⟨AdministrativeTrace.push f.id ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       exact ⟨[.parkedOn f.id m.nextToken], rfl, RunMachine.emit_trace _ _⟩
-    · refine ⟨⟨AdministrativeTrace.idle ?_ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · refine ⟨⟨AdministrativeTrace.idle f.id ?_ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       exact ⟨[.parkedOn f.id m.nextToken], rfl, RunMachine.emit_trace _ _⟩
   | rejectedPark cause park =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | racePark race park =>
     unfold registerRace
-    split <;> exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    split <;> exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | countdownPark targets next returned parked edits park counted =>
     have retained := countdownParkEdits_evaluationFootprint interp m f targets .exitsValue false
     rw [counted] at retained
     exact retained
   | joinMissing target mode park missing =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).idle _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | joinExited target mode other exit park found exited =>
-    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   | joinWaiting target mode other park found live =>
-    refine ⟨⟨AdministrativeTrace.push ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    refine ⟨⟨AdministrativeTrace.push f.id ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     refine ⟨[.parkedOn f.id m.nextToken], rfl, ?_⟩
     simp only [RunMachine.emit_trace]
 
@@ -299,7 +307,7 @@ theorem evaluatePrim_evaluationFootprint (interp : NInterp) (m : NativeMachine) 
     (yielding : Bool) :
     EvaluationFootprint m f (evaluatePrim interp m f yielding).machine
       (evaluatePrim interp m f yielding).fiber :=
-  (evaluatePrim_producer interp m f yielding).evaluationFootprint
+  PrimitiveProducer.evaluationFootprint (evaluatePrim_producer interp m f yielding)
 
 /-- A scoped exit retains the pop events and the optional finalizer start. -/
 theorem exitScoped_evaluationFootprint (root : NativeEff) (m : NativeMachine) (f : NFiber)
@@ -312,29 +320,31 @@ theorem exitScoped_evaluationFootprint (root : NativeEff) (m : NativeMachine) (f
     split
     · rename_i body previous scope flag answered
       split
-      · have move := LabelledMove.popAnswer f.id f.frame originalExit
+      · have move := LabelledMove.popAnswer (id := f.id) f.frame originalExit
           (Prim.ofExit ((popExit f.frame originalExit).deliveredExit originalExit)) none
           (by intro name impossible; cases impossible)
+          (fun _ _ _ _ found => by cases answered.symm.trans found; exact ⟨_, _, rfl⟩)
         refine ⟨⟨.single move ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
         simp only [RunMachine.emit_trace, exitEvents, List.append_nil]
         rfl
       · rename_i state program _
         cases program with
         | none =>
-          have move := LabelledMove.popAnswer f.id f.frame originalExit
+          have move := LabelledMove.popAnswer (id := f.id) f.frame originalExit
             (Prim.ofExit ((popExit f.frame originalExit).deliveredExit originalExit)) none
             (by intro name impossible; cases impossible)
+            (fun _ _ _ _ found => by cases answered.symm.trans found; exact ⟨_, _, rfl⟩)
           refine ⟨⟨.single move ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
           simp only [RunMachine.emit_trace, exitEvents, List.append_nil]
           rfl
         | some code =>
-          have move := LabelledMove.popAnswer f.id f.frame originalExit
+          have move := LabelledMove.popAnswer (id := f.id) f.frame originalExit
             (finalizerCode (interpAt root m.completedExits)
               ((popExit f.frame originalExit).deliveredExit originalExit) (embed code))
             (some (.scopedExit previous scope)) (by
               intro name same
               cases same
-              exact ⟨body, flag, answered⟩)
+              exact ⟨body, flag, answered⟩) (fun none_ => nomatch none_)
           refine ⟨⟨.single move ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
           simp only [RunMachine.emit_trace, exitEvents, List.append_assoc]
           rfl
@@ -349,7 +359,7 @@ theorem evaluateNative_evaluationFootprint (root : NativeEff) (table : RowTable)
   unfold evaluateNative
   split
   · split
-    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · exact ⟨⟨(AdministrativeTrace.of_eq rfl).answer _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     · exact evaluatePrim_evaluationFootprint _ _ _ _
   · exact exitScoped_evaluationFootprint _ _ _ _ _
   · exact exitScoped_evaluationFootprint _ _ _ _ _
@@ -395,7 +405,7 @@ theorem iteration_tracedFootprint (root : NativeEff) (table : RowTable) (interp 
     unfold countOp runloopTop
     split
     · exact ⟨.single (.pendingFailure _) (List.append_nil _).symm, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨.refl _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨.refl _ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩
   unfold iteration
   dsimp only
   split
@@ -405,7 +415,7 @@ theorem iteration_tracedFootprint (root : NativeEff) (table : RowTable) (interp 
       split at found
       · cases found
         apply top.trans
-        refine ⟨AdministrativeTrace.answer ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        refine ⟨AdministrativeTrace.answer _ ?_ _ _, rfl, rfl, rfl, rfl, rfl, rfl⟩
         exact ⟨[.yieldInjected _ _], rfl, RunMachine.emit_trace _ _⟩
       · cases found
     exact injected.trans (evaluateNative_tracedFootprint _ _ _ _ _)
