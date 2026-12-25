@@ -113,6 +113,23 @@ later, and the next table gives its checks.
 | The truth corpus (`make gen-truth-corpus`) at `2af83ca` | pass, no difference from the commit |
 | The language and reference checks of the documents touched | no new finding against the base |
 
+The delayed-read refusal, at `c9df840` with the OCaml that `62dc2ac` commits:
+
+| Check | Result |
+| --- | --- |
+| `lake build Effect4 Effect4Laws` | pass, 2569 jobs |
+| `#axiom_audit` over the changed core modules | 7470 declarations within `[propext, Quot.sound]`, no planned goal |
+| `#axiom_audit` over the changed law modules | 4379 declarations within `[propext, Quot.sound]`, none modulo a planned goal; one planned goal, `rows_divergence_adequate` |
+| The batteries (`lake build Test`), the whole-tree axiom gate included | pass, 4300 jobs |
+| `make check-ts`, `make check-ocaml`, `make check-gen` | pass |
+
+At `c9df840` the committed OCaml still admitted a delayed read; `62dc2ac` repairs that. The commit
+after it changes comments, claim titles, documents, two batteries and one OCaml test. The kit still
+reports a refused delayed read as `Waiting`, and `ocaml/engine/kit/kit.mli` says so.
+
+`ExternalOnly.empty_heap` (`src/Effect4/Laws/Program/HostSource.lean`) has no consumer now, and the
+modules under it serve that law alone. The proof cleanup takes them.
+
 Not run: `make check-gen-full`, `make check-kernel`, the ratchets and the nightly censuses.
 
 The two gates need tools that this container did not have. `check-ts` accepts bun 1.4.2 and node 22.23.2 alone (`ts/eff/ingest/pins.ts`). `check-ocaml` needs ocamlformat 0.29.0 and a yojson below 3. The CI workflow installs bun 1.3.14, and neither OCaml package. So its two gate jobs cannot pass as written. In the three runs read, the build job failed first and both were skipped.
