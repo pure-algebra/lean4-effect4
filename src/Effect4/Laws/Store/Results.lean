@@ -6,8 +6,9 @@ import Effect4.Laws.Auto.Semantics
 
 Placement: `exact-codecs`, stored carriers, R13.
 
-- **Question** (`cas-result-once`, preservation): a reached store holds at most one result node for
-  each designated query. The pointer is `Cas.result_once`.
+- **Question** (`cas-store-sound`, preservation): a reached store is sound (`Store.Sound`). The
+  pointer is `Cas.sound`. `cas-result-once` reads off one rule: a reached store holds at most one
+  result node for each designated query. Its pointer is `Cas.result_once`.
 - **Reach.** Every store the canonical event interpreter reaches from empty: accepted commits,
   interrupted prefixes and checked restoration. Each passes every node through `Store.putNode`,
   whose result rule (`resultFault`) scans every binding. Word replay and verification apply the
@@ -163,7 +164,12 @@ theorem replayEventsFrom_sound {store next : Store} {events : List Event} (sound
     · exact nomatch accepted
     · next step stepped => exact ih (eventStep_sound sound stepped) accepted
 
-/-- Helper of `cas-result-once`: every reached store is sound. -/
+/-- **Every reached store is sound** (claim `cas-store-sound`, preservation; R13). A store that
+accepted commits, interrupted commits and checked restores built from the empty one keeps the rules
+of `Store.Sound`: each node lies at the hash of its bytes, each checked reference resolves at its
+kind, no node holds a handle, and one query has one result. It says nothing of a host's disk, of the
+truth of a result, or of hash injectivity. Consumer: `Cas.result_once`. -/
+@[semantics "exact-codecs" (requirement := R13)]
 theorem Cas.sound (cas : Cas) : cas.store.Sound := by
   obtain ⟨events, reached⟩ := cas.reached
   exact replayEventsFrom_sound empty_sound reached

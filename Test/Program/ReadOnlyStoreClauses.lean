@@ -63,7 +63,7 @@ theorem bad_post_refused :
   intro ⟨ty, declared, fit⟩
   have same : Ty.nat = ty := Option.some.inj declared
   cases same
-  exact fit
+  exact nomatch (member_leaf rfl).mp fit
 
 /-- Matching the declared type admits both the request and the actual result. -/
 theorem good_pre (root : ProgramSource) :
@@ -73,7 +73,7 @@ theorem good_read : syncOpStep (.refGet key) goodWorld.state =
     some (goodWorld.state, Val.nat 7) := rfl
 
 theorem good_post : storePost goodWorld (.refGet key) PUnit.unit (Val.nat 7) :=
-  ⟨Ty.nat, rfl, True.intro⟩
+  ⟨Ty.nat, rfl, .leaf rfl rfl⟩
 
 /-- Physical allocation does not supply the ghost declaration demanded by the contract. -/
 theorem undeclared_read : syncOpStep (.refGet key) undeclaredWorld.state =

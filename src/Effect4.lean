@@ -291,6 +291,7 @@ import Effect4.Run.Preview
 import Effect4.Program.Typing.Suggest
 import Effect4.Program.Check
 import Effect4.Program.Typing.FillSet
+import Effect4.Format
 
 /-!
 # Effect4

@@ -1,3 +1,4 @@
+import Effect4.Laws.Api.Frontier
 import Effect4.Laws.Program.Handles.Hooks
 
 /-!
@@ -283,8 +284,8 @@ theorem evaluatorFor_minted (root : NativeEff) (table : RowTable := []) :
 
 /-! ## The public statement -/
 
-/-- Every collected handle names something minted: a fiber of the machine, or a cell,
-Deferred or scope of its stores. Decidable. -/
+/-- Every collected handle names something that exists: a fiber of the machine, or a cell, a
+Deferred, a scope, a memo map or an allocated host resource of its stores. Decidable. -/
 def Minted (m : Api.Machine) : Prop := MintedAt EffName.keys EffThunk.keys m
 
 instance (m : Api.Machine) : Decidable (Minted m) :=
@@ -293,23 +294,15 @@ instance (m : Api.Machine) : Decidable (Minted m) :=
 /-- The valid-input premise (ruling on `E4-HANDLE-CE-001`): along the replay of `tape` from the
 loaded program, every `answerAsync` names handles that exist in the machine it answers.
 Decidable; replay admission is unchanged. -/
-def AnswersValid (program : Api.Program) (fuel : Nat) (tape : List Api.Decision) :
-    Prop :=
-  letI := evaluatorFor program
-  AnswersValidAt (interpOf program) fuel tape (Api.load program fuel)
+def AnswersValid (program : Api.Program) (fuel : Nat) (tape : List Api.Decision)
+    (table : RowTable := []) (compileFuel : Nat := fuel) : Prop :=
+  letI := evaluatorFor program table
+  AnswersValidAt (interpOf program table) fuel tape (Api.load program compileFuel)
 
-instance (program : Api.Program) (fuel : Nat) (tape : List Api.Decision) :
-    Decidable (AnswersValid program fuel tape) := by
+instance (program : Api.Program) (fuel : Nat) (tape : List Api.Decision) (table : RowTable)
+    (compileFuel : Nat) : Decidable (AnswersValid program fuel tape table compileFuel) := by
   unfold AnswersValid
   infer_instance
-
-theorem Api.replay_machine (program : Api.Program) (fuel : Nat) (tape : List Api.Decision) :
-    letI := evaluatorFor program
-    (Api.replay program fuel tape).machine =
-      (replayEval (interpOf program) fuel tape (Api.load program fuel)).machine := by
-  letI := evaluatorFor program
-  unfold Api.replay
-  cases replayEval (interpOf program) fuel tape (Api.load program fuel) <;> rfl
 
 /-- A loaded program holds no handle: a literal is a unit, a number or a boolean, and the root
 point has nothing in scope. -/
@@ -329,14 +322,16 @@ theorem load_minted (program : Api.Program) (fuel : Nat) :
   exact hfiber
 
 /-- The handle invariant (C13, `handles_minted`): a minted machine replayed on a tape whose
-external answers are valid stays minted. -/
+external answers are valid stays minted, at every row table and every pair of budgets. The premise
+on the loaded machine always holds (`load_minted`). -/
 theorem handles_minted (program : Api.Program) (fuel : Nat) (tape : List Api.Decision)
-    (h : Minted (Api.load program fuel) ∧ AnswersValid program fuel tape) :
-    Minted (Api.replay program fuel tape).machine := by
-  letI := evaluatorFor program
+    {table : RowTable} {compileFuel : Nat}
+    (h : Minted (Api.load program compileFuel) ∧ AnswersValid program fuel tape table compileFuel) :
+    Minted (Api.replay program fuel tape table compileFuel).machine := by
+  letI := evaluatorFor program table
   rw [Api.replay_machine]
-  exact (replayEval_minted_of_evaluator EffName.keys EffThunk.keys (interpOf_keyBounded program)
-    (evaluatorFor_minted program) fuel tape _ h.2 h.1).2
+  exact (replayEval_minted_of_evaluator EffName.keys EffThunk.keys
+    (interpOf_keyBounded program table) (evaluatorFor_minted program table) fuel tape _ h.2 h.1).2
 
 /-- A run returned by checked replay has only live collected handles, for the supplied
 table. -/

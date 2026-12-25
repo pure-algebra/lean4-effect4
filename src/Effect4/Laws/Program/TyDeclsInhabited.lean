@@ -134,7 +134,7 @@ theorem inhabited_of_memberIn {decls : TyDecls} {allocated : List String} {v : V
       rw [hb, Option.isSome_some, ite_eq_left rfl]
       exact hname
     all_goals cases href
-  | step hu hps _ ih => exact TyDecls.inhabitedWith_of_step hu hps ih
+  | step hu hps _ _ ih => exact TyDecls.inhabitedWith_of_step hu hps ih
 
 /-- **A round's algebra is complete when its known names are witnessed**: a type that the round
 calls inhabited has a member at an extension of any allocation table. Placement: concept
@@ -187,14 +187,14 @@ theorem exists_memberIn_fresh {decls : TyDecls} {known : List String}
     show (services.getV key).isSome = true
     rw [hg]
     rfl
-  | option _ _ => exact ⟨.none, allocated, fun _ _ h => h, .step rfl rfl fun _ hp => nomatch hp⟩
-  | list _ _ => exact ⟨.list [], allocated, fun _ _ h => h, .step rfl rfl fun _ hp => nomatch hp⟩
+  | option _ _ => exact ⟨.none, allocated, fun _ _ h => h, MemberIn.step rfl rfl fun _ hp => nomatch hp⟩
+  | list _ _ => exact ⟨.list [], allocated, fun _ _ h => h, MemberIn.step rfl rfl fun _ hp => nomatch hp⟩
   | map _ _ _ _ =>
-    exact ⟨.list [], allocated, fun _ _ h => h, .step rfl rfl fun _ hp => nomatch hp⟩
+    exact ⟨.list [], allocated, fun _ _ h => h, MemberIn.step rfl rfl fun _ hp => nomatch hp⟩
   | exitOf _ _ _ _ =>
-    exact ⟨Val.exitErr ⟨[]⟩, allocated, fun _ _ h => h, .step rfl rfl fun _ hp => nomatch hp⟩
+    exact ⟨Val.exitErr ⟨[]⟩, allocated, fun _ _ h => h, MemberIn.step rfl rfl fun _ hp => nomatch hp⟩
   | causeOf _ _ =>
-    exact ⟨Val.exitErr ⟨[]⟩, allocated, fun _ _ h => h, .step rfl rfl fun _ hp => nomatch hp⟩
+    exact ⟨Val.exitErr ⟨[]⟩, allocated, fun _ _ h => h, MemberIn.step rfl rfl fun _ hp => nomatch hp⟩
   | handle target =>
     obtain ⟨v, al', e, hv⟩ := exists_hasTy_handle_fresh (Typed.not_retired_of_inhabited h) allocated
     exact ⟨v, al', e, memberIn_of_hasTy rfl rfl hv⟩
@@ -225,7 +225,7 @@ theorem exists_memberIn_fresh {decls : TyDecls} {known : List String}
     obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h'
     obtain ⟨va, al1, e1, ma⟩ := iha ha allocated
     obtain ⟨vb, al2, e2, mb⟩ := ihb hb al1
-    refine ⟨.list [va, vb], al2, fun i s hi => e2 i s (e1 i s hi), .step rfl rfl ?_⟩
+    refine ⟨.list [va, vb], al2, fun i s hi => e2 i s (e1 i s hi), MemberIn.step rfl rfl ?_⟩
     intro p hp
     rcases List.mem_cons.mp hp with rfl | hp
     · exact memberIn_mono e2 ma
@@ -236,12 +236,12 @@ theorem exists_memberIn_fresh {decls : TyDecls} {known : List String}
       true := h
     rcases Bool.or_eq_true_iff.mp h' with he | ha
     · obtain ⟨v, al', ext, hv⟩ := ihe he allocated
-      refine ⟨.ctor 0 [v], al', ext, .step rfl rfl ?_⟩
+      refine ⟨.ctor 0 [v], al', ext, MemberIn.step rfl rfl ?_⟩
       intro p hp
       rcases List.mem_singleton.mp hp with rfl
       exact hv
     · obtain ⟨v, al', ext, hv⟩ := iha ha allocated
-      refine ⟨.ctor 1 [v], al', ext, .step rfl rfl ?_⟩
+      refine ⟨.ctor 1 [v], al', ext, MemberIn.step rfl rfl ?_⟩
       intro p hp
       rcases List.mem_singleton.mp hp with rfl
       exact hv
@@ -259,7 +259,7 @@ theorem exists_memberIn_fresh {decls : TyDecls} {known : List String}
     rw [List.all_map, List.all_eq_true] at h'
     obtain ⟨xs, ps, al', ext, hps, hall⟩ :=
       itemPairs_fresh ts (fun u hu al => ih u hu (h' u hu) al) allocated
-    exact ⟨.list xs, al', ext, .step rfl hps hall⟩
+    exact ⟨.list xs, al', ext, MemberIn.step rfl hps hall⟩
   | record fs ih =>
     rw [TyDecls.inhabitedWith_record, List.all_eq_true] at h
     obtain ⟨ns, xs, ps, al', ext, _, hps, hall⟩ :=
@@ -270,7 +270,7 @@ theorem exists_memberIn_fresh {decls : TyDecls} {known : List String}
             rw [hreq, Bool.false_or] at hq'
             exact hq') al)
         allocated
-    exact ⟨.ctor 0 [.list ns, .list xs], al', ext, .step rfl hps hall⟩
+    exact ⟨.ctor 0 [.list ns, .list xs], al', ext, MemberIn.step rfl hps hall⟩
 
 /-- **The iteration keeps its invariant**: every name it adds has a witnessed declaration. -/
 theorem witnessed_inhabitedNames (decls : TyDecls) : decls.Witnessed decls.inhabitedNames := by

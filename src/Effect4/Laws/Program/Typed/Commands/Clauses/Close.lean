@@ -74,7 +74,8 @@ theorem ambient_exitR {w : World} {row : Env.Requirement} {body : RProgram}
   ambient_guardBind root h
     (fun later _ ex _ hex => by
       rw [ambientInput_const]
-      exact .pure (ambientExit_const (strongExit_success later _ _ hex.1.1))
+      exact .pure (ambientExit_const (strongExit_success later _ _
+        ((fitsExit_iff later ⟨.unknown, .never, Env.Requirement.empty⟩ ex).mp hex.1.1)))
         ⟨Row.subset_refl _, Row.subset_refl _⟩)
     (fun _ _ ex _ hmiss => absurd (show GuardKind.all.hasExitArm ex = true by cases ex <;> rfl)
       (by rw [hmiss]; exact Bool.false_ne_true))
@@ -150,7 +151,7 @@ theorem closeSeqTyped_closed :
     ∀ s, CloseSeqTyped root s → AmbientIteratorStep root (CloseSeqTyped root) s := by
   rintro ⟨w, success, failure, tin, tout, name⟩ ⟨rfl, rfl, rfl, remaining, ex, captured, rfl, fins,
     hex, hcap⟩
-  refine ⟨rfl, fun _ => rfl, fun w' o C _ v hv => ?_⟩
+  refine ⟨rfl, fun w' o C _ v hv => ?_⟩
   have hcap' : ExitOk w' (EffTy.pure .unit) (.failure ⟨captured ++ reasonsOfVal v⟩) :=
     exitOk_failure_append (strongExit_mono w w' _ _ o hcap) (exitOk_reasons_of_fits hv)
   have hstep : ((interpRAt root.program C).iterNext (.store (.closeSeq remaining ex captured)) v).2 =
@@ -160,7 +161,7 @@ theorem closeSeqTyped_closed :
   | nil =>
     rw [show closeSeqStepR [] ex captured v = closeDone (captured ++ reasonsOfVal v) from rfl]
     cases hc : captured ++ reasonsOfVal v with
-    | nil => exact ⟨trivial, trivial⟩
+    | nil => exact ⟨(.leaf rfl rfl), trivial⟩
     | cons r rs =>
       rw [hc] at hcap'
       exact hcap'
@@ -222,7 +223,8 @@ theorem clause_closeIter_sequential (root : ProgramSource) (rootTy : EffTy) (ord
     have same : ty' = ty := Option.some.inj (declared'.symm.trans declared)
     subst same
     exact ⟨row, (((EffTy.pure .unit, row, row) : AmbientPosition), f.frame.interruptible), flag,
-      covered, rfl, .pure (ambientExit_const ⟨trivial, trivial⟩) ⟨Row.subset_refl _, Row.subset_refl _⟩,
+      covered, rfl, .pure (ambientExit_const ⟨(.leaf rfl rfl), trivial⟩)
+          ⟨Row.subset_refl _, Row.subset_refl _⟩,
       .cons (.inl answer) stack, ⟨prov.recorded, prov.deferred⟩⟩
   | cons fin rest' =>
     rw [show closeSeqStepR (fin :: rest') ex [] Val.unit = IterStep.resume (exitR (denoteFin fin ex))
@@ -264,9 +266,7 @@ theorem exitOk_reasons_of_list {w : World} {v : Val} {a : Ty}
       (match r with
         | .fail err _ => ∃ u, valOfErr err = some u ∧ Fits w u .never
         | .die _ _ | .interrupt _ _ => True) ∧
-      (match r with
-        | .die defect _ => defect ≠ .badName ∧ defect ≠ .notImplemented
-        | _ => True) := by
+      machineDie r = false := by
     rcases Val.asList?_exact hxs with rfl | ⟨ids, rfl, -⟩
     · exact reasonsOfList_fit xs hall
     · intro r hr
@@ -293,13 +293,13 @@ def CloseParTyped : AmbientIterState → Prop
 captured failure; it never resumes. -/
 theorem closeParTyped_closed : ∀ s, CloseParTyped s → AmbientIteratorStep root CloseParTyped s := by
   rintro ⟨w, success, failure, tin, tout, name⟩ ⟨rfl, rfl, rfl, rfl⟩
-  refine ⟨rfl, fun _ => rfl, fun w' _ C _ v hv => ?_⟩
+  refine ⟨rfl, fun w' _ C _ v hv => ?_⟩
   have hstep : ((interpRAt root.program C).iterNext (.store .closeParDone) v).2 =
       closeDone (reasonsOfVal v) := rfl
   rw [hstep]
   have hcap := exitOk_reasons_of_list hv
   cases hc : reasonsOfVal v with
-  | nil => exact ⟨trivial, trivial⟩
+  | nil => exact ⟨(.leaf rfl rfl), trivial⟩
   | cons r rs =>
     rw [hc] at hcap
     exact hcap

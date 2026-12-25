@@ -3,6 +3,8 @@ import Effect4.Laws.Auto.SubsetTac
 import Effect4.Laws.Machine.Clauses
 import Effect4.Laws.Machine.StoresLaws
 import Effect4.Laws.Machine.Approximation
+import Effect4.Laws.Machine.Lift
+import Effect4.Laws.Machine.Writes
 
 /-!
 # Collected handles name allocated objects
@@ -29,11 +31,11 @@ in the machine at evaluation. The stores' interpreter is proved `KeyBounded` her
 compile's `interpOf root` is proved in `Effect4.Program.Handles`, where `Minted` on
 `Api.Machine` and the top theorem `handles_minted` live.
 
-What is proved: the frame machine's `step` and every helper `drive` reaches (`spawn`,
-`start`, `injectYield`, `evaluatePrim` and its `withFiber` arms, `exitFiber`,
-`fireObserver`, `launchEntrant`, `linkScope`, `interruptRecord`, `interruptEach`,
-`countdownPark`, `settle`, `driveStep`), then `driveState`, `fire`, `flushAll`, `flushRoot`,
-`stepDecision` and `replayEval` keep the invariant, under the tape premise `AnswersValidAt`:
+What is proved: the frame machine's `step`, `spawn`, `start`, `injectYield`, `evaluatePrim` and its
+`withFiber` arms, `interruptRecord` and `countdownPark` keep the invariant. A command keeps it by one
+case for each write (`Write.held`) and each opening (`Opens.held`) of `Laws/Machine/Writes.lean`. The
+driver and `replayEval` keep it by the shared lift (`minted_lift`), under the tape premise
+`AnswersValidAt`:
 every `answerAsync` on the tape names handles that exist in the machine it is answered
 against (the C15 `TapeAddressed` reading, the ruling of 2026-09-06 on `E4-HANDLE-CE-001`).
 Replay admission is not changed.
@@ -1994,116 +1996,6 @@ theorem interruptRecord_keys_subset (interp : RunInterp ν σ Val Err Defect Fib
     (interruptRecord interp interruptor extra f).1.keys nk sk ⊆ f.keys nk sk :=
   interruptWithCause_keys_subset nk sk (interruptCause interp interruptor extra f.id) f
 
-/-- Message interpretation uses the current record and cannot mint a handle.
-The canonical producer and settlement proofs consume this key projection. -/
-theorem fiberEdit_keys_subset (edit : FiberEdit Err Defect FiberId Ann)
-    (m : NM ν σ) :
-    (applyFiberEdit edit m).1.keys nk sk ++ cmdsKeys nk sk (applyFiberEdit edit m).2 ⊆
-      m.keys nk sk ++ edit.keys := by
-  cases edit with
-  | observe target observer =>
-    simp only [applyFiberEdit, FiberEdit.keys, cmdsKeys, List.flatMap_nil, List.append_nil]
-    exact keys_modify_subset nk sk target _ observer.keys (fun f => by sub_tac)
-  | dropToken token =>
-    simp only [applyFiberEdit, FiberEdit.keys, cmdsKeys, List.flatMap_nil, List.append_nil]
-    simp only [RunMachine.keys]
-    sub_tac using (keys_map_observers_subset nk sk (m := m) _)
-  | interrupt target cause =>
-    simp only [applyFiberEdit, FiberEdit.keys, List.append_nil]
-    split
-    · simp only [cmdsKeys, List.flatMap_nil, List.append_nil]; exact List.Subset.refl _
-    · next old found =>
-      refine List.append_subset.mpr ⟨?_, ?_⟩
-      · refine List.Subset.trans (keys_update_subset nk sk _) ?_
-        refine List.append_subset.mpr ⟨List.Subset.refl _, ?_⟩
-        exact (interruptWithCause_keys_subset nk sk cause old).trans (fiber?_keys_subset nk sk found)
-      · split <;> simp only [cmdsKeys, List.flatMap_cons, List.flatMap_nil, Cmd.keys] <;> sub_tac
-
-/-- The edit interpreter leaves the handle world unchanged. -/
-theorem fiberEdit_world (edit : FiberEdit Err Defect FiberId Ann) (m : NM ν σ) :
-    (applyFiberEdit edit m).1.world = m.world := by
-  cases edit with
-  | observe target observer => exact world_modify target _
-  | dropToken token => exact world_map_observers _
-  | interrupt target cause =>
-    simp only [applyFiberEdit]
-    split
-    · rfl
-    · exact world_update _
-
-/-- The existing message fold transports minted keys and an arbitrary retained key bag. -/
-theorem fiberEdits_minted (word : List (FiberEdit Err Defect FiberId Ann)) :
-    ∀ (acc : NM ν σ × List (Cmd ν σ Val Err Defect FiberId Ann)) (extra : List Handle),
-      MintedIn acc.1 (acc.1.keys nk sk ++ cmdsKeys nk sk acc.2 ++ word.flatMap FiberEdit.keys ++ extra) →
-      let result := word.foldl (fun held edit =>
-        let next := applyFiberEdit edit held.1
-        (next.1, held.2 ++ next.2)) acc
-      result.1.world = acc.1.world ∧
-        MintedIn result.1 (result.1.keys nk sk ++ cmdsKeys nk sk result.2 ++ extra) := by
-  induction word with
-  | nil =>
-    intro acc extra held
-    exact ⟨rfl, by simpa only [List.foldl_nil, List.flatMap_nil, List.append_nil, List.nil_append] using held⟩
-  | cons edit rest ih =>
-    intro acc extra held
-    have keys := fiberEdit_keys_subset nk sk edit acc.1
-    have world := fiberEdit_world edit acc.1
-    have next : MintedIn (applyFiberEdit edit acc.1).1
-        ((applyFiberEdit edit acc.1).1.keys nk sk ++
-          cmdsKeys nk sk (acc.2 ++ (applyFiberEdit edit acc.1).2) ++
-          rest.flatMap FiberEdit.keys ++ extra) := by
-      unfold MintedIn
-      rw [world]
-      refine Ok_of_subset ?_ held
-      simp only [cmdsKeys, List.flatMap_append] at keys ⊢
-      sub_tac using keys
-    have tail := ih ((applyFiberEdit edit acc.1).1, acc.2 ++ (applyFiberEdit edit acc.1).2) extra next
-    exact ⟨tail.1.trans world, tail.2⟩
-
-theorem interruptEach_minted (interp : RunInterp ν σ Val Err Defect FiberId Ann Ctx Stores)
-    (who : FiberId) (extra : ReasonAnnotations Ann) (targets : List FiberId) :
-    ∀ acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann),
-      MintedIn acc.1 (acc.1.keys nk sk ++ cmdsKeys nk sk acc.2) →
-      acc.1.world.le (interruptEach interp who extra targets acc).1.world ∧
-        MintedIn (interruptEach interp who extra targets acc).1
-          ((interruptEach interp who extra targets acc).1.keys nk sk ++
-            cmdsKeys nk sk (interruptEach interp who extra targets acc).2) := by
-  induction targets with
-  | nil => intro acc hm; exact ⟨World.le_refl _, hm⟩
-  | cons t ts ih =>
-    intro acc hm
-    rw [interruptEach_cons]
-    split
-    · exact ih acc hm
-    · next g hg =>
-      try dsimp only
-      have hstep : MintedIn ((acc.1.update (interruptRecord interp (some who) extra g).1).emit
-            [RunEvent.interruptRecorded (some who) t])
-          (((acc.1.update (interruptRecord interp (some who) extra g).1).emit
-            [RunEvent.interruptRecorded (some who) t]).keys nk sk ++
-            cmdsKeys nk sk (acc.2 ++ if (interruptRecord interp (some who) extra g).2 then
-              [Cmd.evaluate t] else [])) := by
-        simp only [MintedIn]
-        rw [world_emit, world_update]
-        refine Ok_of_subset ?_ hm
-        rw [keys_emit]
-        refine List.append_subset.mpr ⟨?_, ?_⟩
-        · refine List.Subset.trans (keys_update_subset nk sk _) ?_
-          refine List.append_subset.mpr ⟨?_, ?_⟩
-          · sub_tac
-          · refine List.Subset.trans (interruptRecord_keys_subset nk sk interp _ _ g) ?_
-            refine List.Subset.trans (fiber?_keys_subset nk sk hg) ?_
-            sub_tac
-        · simp only [cmdsKeys, List.flatMap_append]
-          refine List.append_subset.mpr ⟨?_, ?_⟩
-          · sub_tac
-          · split <;> simp only [List.flatMap_cons, List.flatMap_nil, Cmd.keys] <;> sub_tac
-      obtain ⟨hle, hok⟩ := ih ((acc.1.update (interruptRecord interp (some who) extra g).1).emit
-        [RunEvent.interruptRecorded (some who) t],
-        acc.2 ++ if (interruptRecord interp (some who) extra g).2 then [Cmd.evaluate t] else []) hstep
-      rw [world_emit, world_update] at hle
-      exact ⟨hle, hok⟩
-
 theorem countdownWalk_keys (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) :
     ∀ (targets : List FiberId) (exits : List ExitV),
       (countdownWalk m targets exits).1.flatMap exitKeys ⊆ exits.flatMap exitKeys ++ m.keys nk sk ∧
@@ -2214,20 +2106,6 @@ theorem countdownParkEdits_minted (hb : KeyBounded nk sk interp ambient)
       List.flatMap_cons, List.flatMap_nil, Observer.keys]
     sub_tac
 
-@[aesop safe -100 apply (rule_sets := [Effect4.Fibers])]
-theorem launchEntrant_minted (interp : RunInterp ν σ Val Err Defect FiberId Ann Ctx Stores) (raceId : Nat)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores)
-    (host : RunFiber ν σ Val Err Defect FiberId Ann Ctx) (program : Prim ν σ Val Err Defect FiberId Ann)
-    (hm : MintedIn m (Handle.fiber host.id :: m.keys nk sk ++ host.keys nk sk ++ primKeys nk sk program)) (site : List Nat := []) :
-    m.world.le (launchEntrant interp raceId m host program site).1.world ∧
-      MintedIn (launchEntrant interp raceId m host program site).1
-        (Handle.fiber (launchEntrant interp raceId m host program site).2 ::
-          (launchEntrant interp raceId m host program site).1.keys nk sk) := by
-  unfold launchEntrant
-  obtain ⟨hle, hsp⟩ := spawn_minted nk sk interp m host program
-    ⟨true, true, Supervision.MaskMode.interruptible⟩ hm site
-  exact ⟨hle, Ok_of_subset (by sub_tac) hsp⟩
-
 theorem linkScopeEdits_minted (hb : KeyBounded nk sk interp ambient)
     (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (mode : Supervision.ScopeMode)
     (scope : Nat) (target : FiberId) (interruptor : Option FiberId) (extra : ReasonAnnotations Ann)
@@ -2287,26 +2165,6 @@ theorem linkScopeEdits_minted (hb : KeyBounded nk sk interp ambient)
           rw [keys_emit]
           simp only [RunMachine.keys, FiberEdit.keys, List.flatMap_cons, List.flatMap_nil, Observer.keys]
           sub_tac
-
-theorem linkScope_minted (hb : KeyBounded nk sk interp ambient)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (mode : Supervision.ScopeMode)
-    (scope : Nat) (target : FiberId) (interruptor : Option FiberId) (extra : ReasonAnnotations Ann)
-    (hm : MintedIn m (m.keys nk sk)) :
-    m.world.le (linkScope interp m mode scope target interruptor extra).1.world ∧
-      MintedIn (linkScope interp m mode scope target interruptor extra).1
-        ((linkScope interp m mode scope target interruptor extra).1.keys nk sk ++
-          cmdsKeys nk sk (linkScope interp m mode scope target interruptor extra).2) := by
-  have canonical := linkScopeEdits_minted nk sk hb m mode scope target interruptor extra hm
-  let next := linkScopeEdits interp m mode scope target interruptor extra
-  have held : MintedIn next.1 (next.1.keys nk sk ++ cmdsKeys nk sk [] ++
-      next.2.flatMap FiberEdit.keys ++ []) := Ok_of_subset (by sub_tac) canonical.2
-  have edits := fiberEdits_minted nk sk next.2 (next.1, []) [] held
-  refine ⟨?_, ?_⟩
-  · change m.world.le (applyFiberEdits next.2 next.1).1.world
-    have world : (applyFiberEdits _ next.1).1.world = next.1.world := edits.1
-    rw [world]
-    exact canonical.1
-  · exact Ok_of_subset (by sub_tac) edits.2
 
 /-! ### The exit path -/
 
@@ -2395,396 +2253,6 @@ theorem pending_mem_keys_subset {ps : List (Pending ν Val Err Defect FiberId An
     p.keys nk ⊆ ps.flatMap (Pending.keys nk) :=
   fun _ hx => List.mem_flatMap.mpr ⟨p, h, hx⟩
 
-/-- The receipt of firing one observer: the world grew, and the machine's handles and the
-commands' handles exist afterwards. One lemma per observer shape, then the dispatch. -/
-def FiredMinted (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (r : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann)) : Prop :=
-  acc.1.world.le r.1.world ∧ MintedIn r.1 (r.1.keys nk sk ++ cmdsKeys nk sk r.2)
-
-theorem fireObserver_resumeAwait_minted (hb : KeyBounded nk sk interp ambient) (id : FiberId) (exit : ExitV)
-    (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (waiter : FiberId) (token : Nat) (mode : Supervision.ObserverMode)
-    (hm : MintedIn acc.1 (acc.1.keys nk sk ++ cmdsKeys nk sk acc.2 ++ exitKeys exit ++
-      (Observer.resumeAwait waiter token mode).keys)) :
-    FiredMinted nk sk acc (fireObserver interp id exit acc (Observer.resumeAwait waiter token mode)) := by
-    unfold FiredMinted
-    simp only [fireObserver]
-    refine ⟨by rw [world_emit]; exact World.le_refl _, ?_⟩
-    simp only [MintedIn]
-    rw [world_emit]
-    have hev : Ok acc.1.world (primKeys nk sk (interp.exitValue exit mode)) :=
-      Ok_of_subset (hb.exitValue exit mode) (Ok_of_subset (by sub_tac) hm)
-    refine Ok_of_subset ?_ (Ok_append.mpr ⟨hm, hev⟩)
-    rw [keys_emit]
-    sub_tac
-theorem fireObserver_untrackChild_minted (id : FiberId) (exit : ExitV)
-    (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (parent : FiberId)
-    (hm : MintedIn acc.1 (acc.1.keys nk sk ++ cmdsKeys nk sk acc.2 ++ exitKeys exit ++
-      (Observer.untrackChild parent).keys)) :
-    FiredMinted nk sk acc (fireObserver interp id exit acc (Observer.untrackChild parent)) := by
-    unfold FiredMinted
-    simp only [fireObserver]
-    refine ⟨by rw [world_modify, world_emit]; exact World.le_refl _, ?_⟩
-    simp only [MintedIn]
-    rw [world_modify, world_emit]
-    refine Ok_of_subset ?_ hm
-    refine List.append_subset.mpr ⟨?_, ?_⟩
-    · refine List.Subset.trans (keys_modify_subset nk sk parent _ [] fun g => ?_) ?_
-      · sub_tac using (map_filter_subset Handle.fiber _ g.children)
-      · rw [keys_emit]; sub_tac
-    · sub_tac
-theorem fireObserver_dropScopeFinalizer_minted (hb : KeyBounded nk sk interp ambient) (id : FiberId) (exit : ExitV)
-    (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (scope key : Nat)
-    (hm : MintedIn acc.1 (acc.1.keys nk sk ++ cmdsKeys nk sk acc.2 ++ exitKeys exit ++
-      (Observer.dropScopeFinalizer scope key).keys)) :
-    FiredMinted nk sk acc (fireObserver interp id exit acc (Observer.dropScopeFinalizer scope key)) := by
-    unfold FiredMinted
-    simp only [fireObserver]
-    split
-    · refine ⟨by rw [world_halt, world_emit]; exact World.le_refl _, ?_⟩
-      simp only [MintedIn]
-      rw [world_halt, world_emit]
-      refine Ok_of_subset ?_ hm
-      rw [keys_halt, keys_emit]
-      sub_tac
-    · next state hstate =>
-      have hsk : Ok ⟨acc.1.fibers.map RunFiber.id, acc.1.state⟩ acc.1.state.keys :=
-        Ok_of_subset (by sub_tac) hm
-      obtain ⟨hsle, hsok⟩ := hb.dropFinalizer scope key acc.1.state state _ hstate hsk
-      have hle : acc.1.world.le ({ acc.1.emit [RunEvent.observerFired id (Observer.dropScopeFinalizer scope key)]
-          with state := state } : NM ν σ).world := ⟨fun _ h => h, hsle⟩
-      refine ⟨hle, ?_⟩
-      simp only [MintedIn]
-      refine Ok_of_subset ?_ (Ok_append.mpr ⟨Ok_mono hle hm, hsok⟩)
-      simp only [RunMachine.keys, RunMachine.emit]
-      sub_tac
-/-- The countdown's last observer fired: the walk found no live target, the waiter's park is
-closed and its resume is owed. `R` is the machine and commands after the optional fail-fast
-interruption; `hbase` is everything known to exist in that world. -/
-theorem countdown_done_minted (hb : KeyBounded nk sk interp ambient)
-    (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (waiter : FiberId) (token : Nat) (exit : ExitV) (w : RunFiber ν σ Val Err Defect FiberId Ann Ctx)
-    (p : Pending ν Val Err Defect FiberId Ann)
-    (R : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (exits : List ExitV) (hle : acc.1.world.le R.1.world)
-    (hbase : Ok R.1.world (R.1.keys nk sk ++ cmdsKeys nk sk R.2 ++ acc.1.keys nk sk ++
-      cmdsKeys nk sk acc.2 ++ exitKeys exit ++ [Handle.fiber waiter] ++ p.keys nk ++ w.keys nk sk))
-    (hex1 : exits.flatMap exitKeys ⊆ (p.collected ++ [exit]).flatMap exitKeys ++ R.1.keys nk sk) :
-    FiredMinted nk sk acc
-      (R.1.update { w with pending := w.pending.map fun q =>
-          if q.token = token then { q with waitingOn := none, remaining := [], collected := exits } else q },
-        acc.2 ++ R.2 ++ [Cmd.resume waiter token
-          (countdownPark.resumePrim (core := frameCore) interp p.resumeWith exits)]) := by
-  unfold FiredMinted
-  have hcol : (p.collected ++ [exit]).flatMap exitKeys ⊆ p.keys nk ++ exitKeys exit := by
-    simp only [Pending.keys, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-    sub_tac
-  have hex : exits.flatMap exitKeys ⊆ p.keys nk ++ exitKeys exit ++ R.1.keys nk sk := by
-    refine List.Subset.trans hex1 ?_
-    refine List.append_subset.mpr ⟨?_, ?_⟩
-    · refine List.Subset.trans hcol ?_; sub_tac
-    · sub_tac
-  have hexits : Ok R.1.world (exits.flatMap exitKeys) :=
-    Ok_of_subset hex (Ok_of_subset (by sub_tac) hbase)
-  have hres : Ok R.1.world
-      (primKeys nk sk (countdownPark.resumePrim (core := frameCore) interp p.resumeWith exits)) :=
-    Ok_of_subset (resumePrim_keys nk sk hb p.resumeWith exits)
-      (Ok_append.mpr ⟨Ok_of_subset (by sub_tac) hbase, hexits⟩)
-  have hall := Ok_append.mpr ⟨Ok_append.mpr ⟨hbase, hexits⟩, hres⟩
-  have hpm := pending_map_keys_subset nk w.pending token
-    (fun q => { q with waitingOn := none, remaining := [], collected := exits })
-    (exits.flatMap exitKeys) (fun q => by sub_tac)
-  refine ⟨by rw [world_update]; exact hle, ?_⟩
-  simp only [MintedIn]
-  rw [world_update]
-  refine Ok_of_subset ?_ hall
-  refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _)
-    (List.append_subset.mpr ⟨by sub_tac, ?_⟩), by sub_tac⟩
-  sub_tac using hpm
-
-/-- The countdown moves to its next live target: that target gets the observer and the
-waiter's park records where the walk stands. -/
-theorem countdown_next_minted
-    (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (waiter : FiberId) (token : Nat) (exit : ExitV) (w : RunFiber ν σ Val Err Defect FiberId Ann Ctx)
-    (p : Pending ν Val Err Defect FiberId Ann)
-    (R : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (exits : List ExitV) (next : FiberId) (rest : List FiberId) (hle : acc.1.world.le R.1.world)
-    (hbase : Ok R.1.world (R.1.keys nk sk ++ cmdsKeys nk sk R.2 ++ acc.1.keys nk sk ++
-      cmdsKeys nk sk acc.2 ++ exitKeys exit ++ [Handle.fiber waiter] ++ p.keys nk ++ w.keys nk sk))
-    (hex1 : exits.flatMap exitKeys ⊆ (p.collected ++ [exit]).flatMap exitKeys ++ R.1.keys nk sk)
-    (hnext : next ∈ p.remaining) (hrest : rest ⊆ p.remaining) :
-    FiredMinted nk sk acc
-      ((R.1.update { w with pending := w.pending.map fun q =>
-          if q.token = token then { q with waitingOn := some next, remaining := rest, collected := exits } else q }).modify
-          next fun g => {g with observers := g.observers ++ [Observer.countdown waiter token]},
-        acc.2 ++ R.2) := by
-  unfold FiredMinted
-  have hcol : (p.collected ++ [exit]).flatMap exitKeys ⊆ p.keys nk ++ exitKeys exit := by
-    simp only [Pending.keys, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-    sub_tac
-  have hex : exits.flatMap exitKeys ⊆ p.keys nk ++ exitKeys exit ++ R.1.keys nk sk := by
-    refine List.Subset.trans hex1 ?_
-    refine List.append_subset.mpr ⟨?_, ?_⟩
-    · refine List.Subset.trans hcol ?_; sub_tac
-    · sub_tac
-  have hexits : Ok R.1.world (exits.flatMap exitKeys) :=
-    Ok_of_subset hex (Ok_of_subset (by sub_tac) hbase)
-  have hrem : Ok R.1.world (p.remaining.map Handle.fiber) := Ok_of_subset (by sub_tac) hbase
-  have hnextk : Ok R.1.world [Handle.fiber next] :=
-    Ok_of_subset (List.cons_subset.mpr ⟨List.mem_map.mpr ⟨next, hnext, rfl⟩, List.nil_subset _⟩) hrem
-  have hrestk : Ok R.1.world (rest.map Handle.fiber) :=
-    Ok_of_subset (List.map_subset Handle.fiber hrest) hrem
-  have hall := Ok_append.mpr ⟨Ok_append.mpr ⟨Ok_append.mpr ⟨hbase, hexits⟩, hnextk⟩, hrestk⟩
-  have hpm := pending_map_keys_subset nk w.pending token
-    (fun q => { q with waitingOn := some next, remaining := rest, collected := exits })
-    (Handle.fiber next :: rest.map Handle.fiber ++ exits.flatMap exitKeys) (fun q => by sub_tac)
-  refine ⟨by rw [world_modify, world_update]; exact hle, ?_⟩
-  simp only [MintedIn]
-  rw [world_modify, world_update]
-  refine Ok_of_subset ?_ hall
-  refine List.append_subset.mpr ⟨?_, by sub_tac⟩
-  refine List.Subset.trans (keys_modify_subset nk sk next _ [Handle.fiber waiter]
-    (fun g => by sub_tac)) ?_
-  refine List.append_subset.mpr ⟨?_, by sub_tac⟩
-  refine List.Subset.trans (keys_update_subset nk sk _) ?_
-  sub_tac using hpm
-
-theorem fireObserver_countdown_minted (hb : KeyBounded nk sk interp ambient) (id : FiberId) (exit : ExitV)
-    (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (waiter : FiberId) (token : Nat)
-    (hm : MintedIn acc.1 (acc.1.keys nk sk ++ cmdsKeys nk sk acc.2 ++ exitKeys exit ++
-      (Observer.countdown waiter token).keys)) :
-    FiredMinted nk sk acc (fireObserver interp id exit acc (Observer.countdown waiter token)) := by
-    unfold FiredMinted
-    simp only [fireObserver]
-    split
-    · refine ⟨by rw [world_emit]; exact World.le_refl _, ?_⟩
-      simp only [MintedIn]
-      rw [world_emit]
-      refine Ok_of_subset ?_ hm
-      rw [keys_emit]
-      sub_tac
-    · next w hw =>
-      split
-      · refine ⟨by rw [world_emit]; exact World.le_refl _, ?_⟩
-        simp only [MintedIn]
-        rw [world_emit]
-        refine Ok_of_subset ?_ hm
-        rw [keys_emit]
-        sub_tac
-      · next p hp =>
-        -- the guard: a firing whose record waits on another fiber only emits its event
-        by_cases hg : p.waitingOn = some id
-        case neg =>
-          rw [ite_eq_right hg]
-          refine ⟨by rw [world_emit]; exact World.le_refl _, ?_⟩
-          simp only [MintedIn]
-          rw [world_emit]
-          refine Ok_of_subset ?_ hm
-          rw [keys_emit]
-          sub_tac
-        rw [ite_eq_left hg]
-        have hpw : p ∈ w.pending := List.mem_of_find?_eq_some hp
-        have hpk : p.keys nk ⊆ acc.1.keys nk sk := by
-          refine List.Subset.trans (pending_mem_keys_subset nk hpw) ?_
-          refine List.Subset.trans ?_ (fiber?_keys_subset nk sk hw)
-          simp only [RunFiber.keys]
-          sub_tac
-        have hwid : (Handle.fiber waiter).existsIn acc.1.world = true := fiber?_id_exists hw
-        -- the machine and commands after the optional fail-fast interruption
-        have hR : ∀ R : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann),
-            (R = interruptEach interp waiter (interp.stackAnnotations waiter) p.remaining
-              (acc.1.emit [RunEvent.observerFired id (Observer.countdown waiter token)], []) ∨
-             R = (acc.1.emit [RunEvent.observerFired id (Observer.countdown waiter token)], [])) →
-            acc.1.world.le R.1.world ∧ MintedIn R.1 (R.1.keys nk sk ++ cmdsKeys nk sk R.2) := by
-          intro R hR
-          rcases hR with rfl | rfl
-          · have := interruptEach_minted nk sk interp waiter (interp.stackAnnotations waiter) p.remaining
-              (acc.1.emit [RunEvent.observerFired id (Observer.countdown waiter token)], [])
-              (by simp only [MintedIn]; rw [world_emit]; refine Ok_of_subset ?_ hm; rw [keys_emit]; sub_tac)
-            rw [world_emit] at this
-            exact this
-          · refine ⟨by rw [world_emit]; exact World.le_refl _, ?_⟩
-            simp only [MintedIn]
-            rw [world_emit]
-            refine Ok_of_subset ?_ hm
-            rw [keys_emit]
-            sub_tac
-        generalize hRdef : (if p.failFast && !exit.isSuccess && p.collected.all Exit.isSuccess then
-            interruptEach interp waiter (interp.stackAnnotations waiter) p.remaining
-              (acc.1.emit [RunEvent.observerFired id (Observer.countdown waiter token)], [])
-          else (acc.1.emit [RunEvent.observerFired id (Observer.countdown waiter token)], [])) = R
-        have hRok : acc.1.world.le R.1.world ∧ MintedIn R.1 (R.1.keys nk sk ++ cmdsKeys nk sk R.2) := by
-          refine hR R ?_
-          rw [← hRdef]
-          split
-          · exact Or.inl rfl
-          · exact Or.inr rfl
-        obtain ⟨hle, hRm⟩ := hRok
-        have hwalk := countdownWalk_keys nk sk R.1 p.remaining (p.collected ++ [exit])
-        have hwk : w.keys nk sk ⊆ acc.1.keys nk sk := fiber?_keys_subset nk sk hw
-        -- everything known to exist in the world after the interruption, as one bag
-        have hbase : Ok R.1.world (R.1.keys nk sk ++ cmdsKeys nk sk R.2 ++ acc.1.keys nk sk ++
-            cmdsKeys nk sk acc.2 ++ exitKeys exit ++ [Handle.fiber waiter] ++ p.keys nk ++ w.keys nk sk) :=
-          Ok_append.mpr ⟨Ok_append.mpr ⟨Ok_append.mpr ⟨Ok_append.mpr ⟨Ok_append.mpr ⟨Ok_append.mpr
-            ⟨hRm, Ok_mono hle (Ok_of_subset (by sub_tac) hm)⟩,
-            Ok_mono hle (Ok_of_subset (by sub_tac) hm)⟩,
-            Ok_mono hle (Ok_of_subset (by sub_tac) hm)⟩,
-            Ok_mono hle (Ok_cons.mpr ⟨hwid, Ok_nil _⟩)⟩,
-            Ok_mono hle (Ok_of_subset hpk (Ok_of_subset (by sub_tac) hm))⟩,
-            Ok_mono hle (Ok_of_subset hwk (Ok_of_subset (by sub_tac) hm))⟩
-        split
-        · refine ⟨hle, ?_⟩
-          refine Ok_of_subset ?_ hbase
-          sub_tac
-        · next current foundCurrent =>
-          have currentKeys : Ok R.1.world (current.keys nk sk) :=
-            Ok_of_subset (fiber?_keys_subset nk sk foundCurrent) (Ok_of_subset (by sub_tac) hbase)
-          have currentBase : Ok R.1.world (R.1.keys nk sk ++ cmdsKeys nk sk R.2 ++ acc.1.keys nk sk ++
-              cmdsKeys nk sk acc.2 ++ exitKeys exit ++ [Handle.fiber waiter] ++ p.keys nk ++ current.keys nk sk) :=
-            Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨hbase, currentKeys⟩)
-          split
-          · refine ⟨hle, ?_⟩
-            refine Ok_of_subset ?_ hbase
-            sub_tac
-          · split
-            · next exits walk =>
-              rw [walk] at hwalk
-              exact countdown_done_minted nk sk hb acc waiter token exit current p R exits hle currentBase hwalk.1
-            · next exits nextTarget remaining walk =>
-              rw [walk] at hwalk
-              obtain ⟨hnext, hrest⟩ := hwalk.2 nextTarget remaining rfl
-              simpa only [FiredMinted, applyFiberEdit, RunMachine.observe, List.append_nil] using
-                countdown_next_minted nk sk acc waiter token exit current p R exits nextTarget remaining
-                  hle currentBase hwalk.1 hnext hrest
-
-theorem fireObserver_raceCallback_minted (hb : KeyBounded nk sk interp ambient) (id : FiberId) (exit : ExitV)
-    (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (raceId : Nat)
-    (hm : MintedIn acc.1 (acc.1.keys nk sk ++ cmdsKeys nk sk acc.2 ++ exitKeys exit ++
-      (Observer.raceCallback raceId).keys)) :
-    FiredMinted nk sk acc (fireObserver interp id exit acc (Observer.raceCallback raceId)) := by
-    unfold FiredMinted
-    simp only [fireObserver]
-    split
-    · refine ⟨by rw [world_emit]; exact World.le_refl _, ?_⟩
-      simp only [MintedIn]
-      rw [world_emit]
-      refine Ok_of_subset ?_ hm
-      rw [keys_emit]
-      sub_tac
-    · next race hrace =>
-      have hrk : race.keys nk sk ⊆ acc.1.keys nk sk := race?_keys_subset nk sk hrace
-      have hrk' : ({ race with state := Supervision.raceCompleteWith race.mode race.state id exit, selected :=
-        (match race.mode, race.state.accepted, (Supervision.raceCompleteWith race.mode race.state id exit).accepted with
-        | .firstExit, none, some _ => some id | _, _, _ => race.selected) } :
-          Race ν σ Val Err Defect FiberId Ann).keys nk sk ⊆ race.keys nk sk ++ exitKeys exit :=
-        race_state_keys_subset nk sk race _ race.settled (exitKeys exit) (raceCompleteWith_live_subset _ _ _ _)
-          (raceCompleteWith_accepted_keys _ _ _ _)
-      have hrk'' : ({ race with state := Supervision.raceCompleteWith race.mode race.state id exit, settled := true, selected :=
-        (match race.mode, race.state.accepted, (Supervision.raceCompleteWith race.mode race.state id exit).accepted with
-        | .firstExit, none, some _ => some id | _, _, _ => race.selected) } :
-          Race ν σ Val Err Defect FiberId Ann).keys nk sk ⊆ race.keys nk sk ++ exitKeys exit :=
-        race_state_keys_subset nk sk race _ true (exitKeys exit) (raceCompleteWith_live_subset _ _ _ _)
-          (raceCompleteWith_accepted_keys _ _ _ _)
-      split
-      · next accepted hacc hsettled =>
-        refine ⟨by rw [world_emit, world_updateRace, world_updateRace, world_emit]; exact World.le_refl _, ?_⟩
-        simp only [MintedIn]
-        rw [world_emit, world_updateRace, world_updateRace, world_emit]
-        have hsettle : primKeys nk sk (interp.raceSettle raceId
-            (Supervision.raceCompleteWith race.mode race.state id exit).cleanupNeeded accepted) ⊆
-            race.keys nk sk ++ exitKeys exit := by
-          refine List.Subset.trans (hb.raceSettle _ _ _) ?_
-          have := raceCompleteWith_accepted_keys race.mode race.state id exit
-          rw [hacc] at this
-          simp only [optExitKeys] at this
-          refine List.Subset.trans this ?_
-          simp only [Race.keys]; sub_tac
-        have hall : Ok acc.1.world (acc.1.keys nk sk ++ cmdsKeys nk sk acc.2 ++ exitKeys exit ++ race.keys nk sk) :=
-          Ok_append.mpr ⟨Ok_of_subset (by sub_tac) hm, Ok_of_subset hrk (Ok_of_subset (by sub_tac) hm)⟩
-        refine Ok_of_subset ?_ hall
-        rw [keys_emit]
-        refine List.append_subset.mpr ⟨?_, ?_⟩
-        · refine List.Subset.trans (keys_updateRace_subset nk sk _) ?_
-          refine List.append_subset.mpr ⟨?_, ?_⟩
-          · refine List.Subset.trans (keys_updateRace_subset nk sk _) ?_
-            rw [keys_emit]
-            refine List.append_subset.mpr ⟨?_, ?_⟩
-            · sub_tac
-            · refine List.Subset.trans hrk' ?_; sub_tac
-          · refine List.Subset.trans hrk'' ?_; sub_tac
-        · by_cases hreg : race.registering = true
-          · rw [ite_eq_left hreg]
-            simp only [cmdsKeys, List.append_nil]
-            sub_tac
-          · rw [ite_eq_right hreg]
-            simp only [cmdsKeys, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, Cmd.keys,
-              List.append_nil]
-            refine List.append_subset.mpr ⟨?_, ?_⟩
-            · sub_tac
-            · refine List.Subset.trans hsettle ?_; sub_tac
-      · refine ⟨by rw [world_updateRace, world_emit]; exact World.le_refl _, ?_⟩
-        simp only [MintedIn]
-        rw [world_updateRace, world_emit]
-        have hall : Ok acc.1.world (acc.1.keys nk sk ++ cmdsKeys nk sk acc.2 ++ exitKeys exit ++ race.keys nk sk) :=
-          Ok_append.mpr ⟨Ok_of_subset (by sub_tac) hm, Ok_of_subset hrk (Ok_of_subset (by sub_tac) hm)⟩
-        refine Ok_of_subset ?_ hall
-        refine List.append_subset.mpr ⟨?_, ?_⟩
-        · refine List.Subset.trans (keys_updateRace_subset nk sk _) ?_
-          rw [keys_emit]
-          refine List.append_subset.mpr ⟨?_, ?_⟩
-          · sub_tac
-          · refine List.Subset.trans hrk' ?_; sub_tac
-        · sub_tac
-theorem fireObserver_callback_minted (id : FiberId) (exit : ExitV)
-    (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (key : Nat)
-    (hm : MintedIn acc.1 (acc.1.keys nk sk ++ cmdsKeys nk sk acc.2 ++ exitKeys exit ++
-      (Observer.callback key).keys)) :
-    FiredMinted nk sk acc (fireObserver interp id exit acc (Observer.callback key)) := by
-  unfold FiredMinted
-  simp only [fireObserver]
-  refine ⟨by rw [world_emit, world_emit]; exact World.le_refl _, ?_⟩
-  simp only [MintedIn]
-  rw [world_emit, world_emit]
-  refine Ok_of_subset ?_ hm
-  rw [keys_emit, keys_emit]
-  sub_tac
-
-theorem fireObserver_minted (hb : KeyBounded nk sk interp ambient) (id : FiberId) (exit : ExitV)
-    (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann))
-    (observer : Observer)
-    (hm : MintedIn acc.1 (acc.1.keys nk sk ++ cmdsKeys nk sk acc.2 ++ exitKeys exit ++ observer.keys)) :
-    acc.1.world.le (fireObserver interp id exit acc observer).1.world ∧
-      MintedIn (fireObserver interp id exit acc observer).1
-        ((fireObserver interp id exit acc observer).1.keys nk sk ++
-          cmdsKeys nk sk (fireObserver interp id exit acc observer).2) := by
-  cases observer with
-  | resumeAwait waiter token mode =>
-    exact fireObserver_resumeAwait_minted nk sk hb id exit acc waiter token mode hm
-  | untrackChild parent => exact fireObserver_untrackChild_minted nk sk id exit acc parent hm
-  | dropScopeFinalizer scope key =>
-    exact fireObserver_dropScopeFinalizer_minted nk sk hb id exit acc scope key hm
-  | countdown waiter token => exact fireObserver_countdown_minted nk sk hb id exit acc waiter token hm
-  | raceCallback raceId => exact fireObserver_raceCallback_minted nk sk hb id exit acc raceId hm
-  | callback key => exact fireObserver_callback_minted nk sk id exit acc key hm
-
-/-- The keys of the observer commands the exit path issues (D6b). -/
-theorem cmdsKeys_observe_map (id : FiberId) (exit : ExitV) :
-    ∀ os : List Observer,
-      cmdsKeys nk sk (os.map (Cmd.observe id exit)) ⊆
-        Handle.fiber id :: exitKeys exit ++ os.flatMap Observer.keys
-  | [] => by simp only [List.map_nil, cmdsKeys, List.flatMap_nil]; exact List.nil_subset _
-  | o :: os => by
-    have ih := cmdsKeys_observe_map id exit os
-    simp only [cmdsKeys] at ih ⊢
-    simp only [List.map_cons, List.flatMap_cons, Cmd.keys]
-    sub_tac using ih
-
 /-- The keys of an interrupt-all's target commands are the targets (D6b). -/
 theorem cmdsKeys_interruptTargets (who : Option FiberId) (extra : ReasonAnnotations Ann) :
     ∀ targets : List FiberId,
@@ -2794,101 +2262,6 @@ theorem cmdsKeys_interruptTargets (who : Option FiberId) (extra : ReasonAnnotati
     have ih := cmdsKeys_interruptTargets who extra ts
     simp only [cmdsKeys] at ih ⊢
     simp only [List.map_cons, List.flatMap_cons, Cmd.keys, ih, List.singleton_append]
-
-theorem exitInterruptChildren_minted (hb : KeyBounded nk sk interp ambient)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores)
-    (f : RunFiber ν σ Val Err Defect FiberId Ann Ctx) (exit : ExitV)
-    (hm : MintedIn m (Handle.fiber f.id :: m.keys nk sk ++ f.keys nk sk ++ exitKeys exit)) :
-    m.world.le (exitFiber.exitInterruptChildren interp m f exit).1.world ∧
-      MintedIn (exitFiber.exitInterruptChildren interp m f exit).1
-        ((exitFiber.exitInterruptChildren interp m f exit).1.keys nk sk ++
-          cmdsKeys nk sk (exitFiber.exitInterruptChildren interp m f exit).2) := by
-  rw [exitInterruptChildren_eq]
-  -- the middleware's program names the children and the exit (D6b)
-  have hcode : primKeys nk sk
-      (Prim.onSuccess (interp.interruptAllCode f.children) (interp.restoreName exit)) ⊆
-        f.children.map Handle.fiber ++ exitKeys exit := by
-    simp only [primKeys]
-    exact List.append_subset.mpr
-      ⟨List.Subset.trans (hb.interruptAllCode _) (List.subset_append_left _ _),
-        List.Subset.trans (hb.restoreName _) (List.subset_append_right _ _)⟩
-  have hc : Ok m.world (primKeys nk sk
-      (Prim.onSuccess (interp.interruptAllCode f.children) (interp.restoreName exit))) :=
-    Ok_of_subset hcode (Ok_of_subset (by sub_tac) hm)
-  refine ⟨by rw [world_emit, world_update]; exact World.le_refl _, ?_⟩
-  simp only [MintedIn]
-  rw [world_emit, world_update]
-  refine Ok_of_subset ?_ (Ok_append.mpr ⟨hm, hc⟩)
-  rw [keys_emit]
-  refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) ?_, ?_⟩
-  · simp only [RunFiber.keys, frameKeys, optExitKeys]
-    sub_tac
-  · simp only [cmdsKeys, List.flatMap_cons, List.flatMap_nil, Cmd.keys, List.append_nil]
-    exact List.nil_subset _
-
-theorem exitStore_minted (hb : KeyBounded nk sk interp ambient)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores)
-    (f : RunFiber ν σ Val Err Defect FiberId Ann Ctx) (exit : ExitV)
-    (hm : MintedIn m (Handle.fiber f.id :: m.keys nk sk ++ f.keys nk sk ++ exitKeys exit)) :
-    m.world.le (exitFiber.exitStore interp m f exit).1.world ∧
-      MintedIn (exitFiber.exitStore interp m f exit).1
-        ((exitFiber.exitStore interp m f exit).1.keys nk sk ++
-          cmdsKeys nk sk (exitFiber.exitStore interp m f exit).2) := by
-  have hpub : (f.publish exit).keys nk sk ⊆ f.keys nk sk ++ exitKeys exit := by
-    simp only [RunFiber.publish, RunFiber.keys, frameKeys, optExitKeys, FiberCore.setDeferred,
-      List.flatMap_nil, List.append_nil]
-    sub_tac
-  have hclr : ((f.publish exit).cleared interp).keys nk sk ⊆ f.keys nk sk ++ exitKeys exit := by
-    simp only [RunFiber.cleared, RunFiber.publish, RunFiber.keys, frameKeys, optExitKeys,
-      FiberCore.setDeferred, FiberCore.clearStack, hb.emptyContext, List.flatMap_nil, List.map_nil,
-      List.append_nil]
-    sub_tac
-  have hobsk : f.observers.flatMap Observer.keys ⊆ f.keys nk sk := by
-    simp only [RunFiber.keys]; sub_tac
-  have hP : Ok m.world ((f.publish exit).keys nk sk) :=
-    Ok_of_subset hpub (Ok_of_subset (by sub_tac) hm)
-  rcases hobs : f.observers with _ | ⟨o, os⟩
-  · rw [exitStore_no_observers interp m f exit hobs]
-    refine ⟨by rw [world_update, world_emit, world_update]; exact World.le_refl _, ?_⟩
-    simp only [MintedIn]
-    rw [world_update, world_emit, world_update]
-    have hC : Ok m.world (((f.publish exit).cleared interp).keys nk sk) :=
-      Ok_of_subset hclr (Ok_of_subset (by sub_tac) hm)
-    refine Ok_of_subset ?_ (Ok_append.mpr ⟨hm, Ok_append.mpr ⟨hP, hC⟩⟩)
-    refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) ?_, ?_⟩
-    · rw [keys_emit]
-      refine List.append_subset.mpr
-        ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), by sub_tac⟩
-    · simp only [cmdsKeys, List.flatMap_cons, List.flatMap_nil, Cmd.keys, List.append_nil]
-      exact List.nil_subset _
-  · rw [exitStore_observers interp m f exit o os hobs]
-    refine ⟨by rw [world_emit, world_update]; exact World.le_refl _, ?_⟩
-    simp only [MintedIn]
-    rw [world_emit, world_update]
-    have hoc := cmdsKeys_observe_map nk sk f.id exit (o :: os)
-    have hobs' : (o :: os).flatMap Observer.keys ⊆ f.keys nk sk := by
-      rw [← hobs]; exact hobsk
-    refine Ok_of_subset ?_ (Ok_append.mpr ⟨hm, hP⟩)
-    rw [keys_emit]
-    refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), ?_⟩
-    simp only [cmdsKeys, List.flatMap_append] at hoc ⊢
-    refine List.append_subset.mpr ⟨List.Subset.trans hoc ?_, ?_⟩
-    · exact List.cons_subset.mpr ⟨by simp, List.append_subset.mpr
-        ⟨by sub_tac, List.Subset.trans hobs' (by sub_tac)⟩⟩
-    · simp only [List.flatMap_cons, List.flatMap_nil, Cmd.keys, List.append_nil]
-      sub_tac
-
-theorem exitFiber_minted (hb : KeyBounded nk sk interp ambient)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores)
-    (f : RunFiber ν σ Val Err Defect FiberId Ann Ctx) (exit : ExitV)
-    (hm : MintedIn m (Handle.fiber f.id :: m.keys nk sk ++ f.keys nk sk ++ exitKeys exit)) :
-    m.world.le (exitFiber interp m f exit).1.world ∧
-      MintedIn (exitFiber interp m f exit).1
-        ((exitFiber interp m f exit).1.keys nk sk ++ cmdsKeys nk sk (exitFiber interp m f exit).2) := by
-  rw [exitFiber_eq]
-  split
-  · exact exitInterruptChildren_minted nk sk hb m f exit hm
-  · exact exitStore_minted nk sk hb m f exit hm
 
 /-! ### `evaluatePrim` and its arms -/
 
@@ -3899,521 +3272,6 @@ theorem iteration_minted_of_evaluator (hEval : EvaluatorMinted nk sk interp)
   · exact hEval m _ yielding hm'
 
 omit evaluator in
-theorem settleOutcome_minted (id : FiberId) (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (it : Iter ν σ Val Err Defect FiberId Ann Ctx Stores)
-    (hm : MintedIn it.machine (iterKeys nk sk it ++ cmdsKeys nk sk rest)) :
-    it.machine.world.le (settleOutcome id rest it).1.world ∧
-      MintedIn (settleOutcome id rest it).1 ((settleOutcome id rest it).1.keys nk sk ++ cmdsKeys nk sk (settleOutcome id rest it).2) := by
-  unfold settleOutcome
-  split
-  · refine ⟨by rw [world_update]; exact World.le_refl _, ?_⟩
-    simp only [MintedIn]
-    rw [world_update]
-    refine Ok_of_subset ?_ hm
-    refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), by sub_tac⟩
-  · refine ⟨by rw [world_update]; exact World.le_refl _, ?_⟩
-    simp only [MintedIn]
-    rw [world_update]
-    refine Ok_of_subset ?_ hm
-    refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), by sub_tac⟩
-  · -- parked: with a deferred interrupt the park is cleared and the entry continues (D6a)
-    split
-    · refine ⟨by rw [world_update]; exact World.le_refl _, ?_⟩
-      simp only [MintedIn]
-      rw [world_update]
-      refine Ok_of_subset ?_ hm
-      refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), by sub_tac⟩
-    · refine ⟨by rw [world_update]; exact World.le_refl _, ?_⟩
-      simp only [MintedIn]
-      rw [world_update]
-      refine Ok_of_subset ?_ hm
-      refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), by sub_tac⟩
-  · -- commands: the nested work decides the continuation (D6a)
-    refine ⟨by rw [world_update]; exact World.le_refl _, ?_⟩
-    simp only [MintedIn]
-    rw [world_update]
-    refine Ok_of_subset ?_ hm
-    refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), by sub_tac⟩
-  · next exit heq =>
-    refine ⟨by rw [world_update]; exact World.le_refl _, ?_⟩
-    simp only [MintedIn]
-    rw [world_update]
-    simp only [iterKeys, heq, Outcome.keys] at hm
-    refine Ok_of_subset ?_ hm
-    refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), by sub_tac⟩
-  · refine ⟨by rw [world_halt, world_update]; exact World.le_refl _, ?_⟩
-    simp only [MintedIn]
-    rw [world_halt, world_update]
-    refine Ok_of_subset ?_ hm
-    rw [keys_halt]
-    refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), by sub_tac⟩
-
-omit evaluator in
-theorem settle_minted (id : FiberId) (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (it : Iter ν σ Val Err Defect FiberId Ann Ctx Stores)
-    (hm : MintedIn it.machine (iterKeys nk sk it ++ cmdsKeys nk sk rest)) :
-    it.machine.world.le (settle id rest it).1.world ∧
-      MintedIn (settle id rest it).1 ((settle id rest it).1.keys nk sk ++ cmdsKeys nk sk (settle id rest it).2) := by
-  unfold settle
-  split
-  · exact settleOutcome_minted nk sk id rest it hm
-  · let installed := it.machine.update it.fiber
-    have input : MintedIn installed (installed.keys nk sk ++ cmdsKeys nk sk [] ++
-        it.edits.flatMap FiberEdit.keys ++
-        (cmdsKeys nk sk it.nested ++ it.outcome.keys ++ cmdsKeys nk sk rest)) := by
-      unfold MintedIn
-      rw [world_update]
-      refine Ok_of_subset ?_ hm
-      sub_tac using (keys_update_subset nk sk (m := it.machine) it.fiber)
-    have edits := fiberEdits_minted nk sk it.edits (installed, [])
-      (cmdsKeys nk sk it.nested ++ it.outcome.keys ++ cmdsKeys nk sk rest) input
-    have world : (applyFiberEdits it.edits installed).1.world = it.machine.world :=
-      edits.1.trans (world_update it.fiber)
-    dsimp only
-    split
-    · refine ⟨?_, ?_⟩
-      · rw [world_halt, world]; exact World.le_refl _
-      · unfold MintedIn
-        rw [world_halt]
-        refine Ok_of_subset ?_ edits.2
-        rw [keys_halt]
-        sub_tac
-    · next owner found =>
-      have owned : owner.keys nk sk ⊆ (applyFiberEdits it.edits installed).1.keys nk sk :=
-        fiber?_keys_subset nk sk found
-      have ready : MintedIn (applyFiberEdits it.edits installed).1
-          (iterKeys nk sk { it with
-              machine := (applyFiberEdits it.edits installed).1
-              fiber := owner
-              nested := (applyFiberEdits it.edits installed).2 ++ it.nested
-              edits := [] } ++ cmdsKeys nk sk rest) := by
-        refine Ok_of_subset ?_ edits.2
-        sub_tac using owned
-      have outcome := settleOutcome_minted nk sk id rest _ ready
-      refine ⟨?_, outcome.2⟩
-      rw [world] at outcome
-      exact outcome.1
-
-omit evaluator in
-/-- Posting a task (the scheduler surface): the world is unchanged and the machine's keys grow
-by the task's, all minted — the owner's fiber among them, since the post found it. -/
-theorem postTask_minted (m : NM ν σ) (owner : FiberId) (priority : Nat)
-    (task : Task ν σ Val Err Defect FiberId Ann) (extra : List Handle)
-    (hm : MintedIn m (m.keys nk sk ++ (Handle.fiber owner :: task.keys nk sk) ++ extra)) :
-    (m.postTask owner priority task).world = m.world ∧
-      MintedIn (m.postTask owner priority task)
-        ((m.postTask owner priority task).keys nk sk ++ extra) := by
-  unfold RunMachine.postTask
-  split
-  · refine ⟨world_halt _, ?_⟩
-    simp only [MintedIn]
-    rw [world_halt, keys_halt]
-    exact Ok_of_subset (by sub_tac) hm
-  · next o ho =>
-    refine ⟨by rw [world_emit, world_arm, world_update], ?_⟩
-    simp only [MintedIn]
-    rw [world_emit, world_arm, world_update, keys_emit]
-    have hok : Ok m.world (o.keys nk sk) :=
-      Ok_of_subset (fiber?_keys_subset nk sk ho) (Ok_of_subset (by sub_tac) hm)
-    have htask : Ok m.world (task.keys nk sk) := Ok_of_subset (by sub_tac) hm
-    have henq : Ok m.world ((o.dispatcher.enqueue priority task).keys nk sk) :=
-      Ok_of_subset (Dispatcher.keys_enqueue_subset nk sk _ _ _)
-        (Ok_of_subset (by sub_tac norm [RunFiber.keys]) (Ok_append.mpr ⟨hok, htask⟩))
-    have hupd : Ok m.world
-        (({ o with dispatcher := o.dispatcher.enqueue priority task } :
-          RunFiber ν σ Val Err Defect FiberId Ann Ctx).keys nk sk) := by
-      refine Ok_of_subset ?_ (Ok_append.mpr ⟨hok, henq⟩)
-      simp only [RunFiber.keys]
-      sub_tac
-    refine Ok_of_subset ?_ (Ok_append.mpr ⟨hm, hupd⟩)
-    refine List.append_subset.mpr ⟨List.Subset.trans (keys_arm_subset nk sk _) ?_, by sub_tac⟩
-    refine List.cons_subset.mpr ⟨by simp, ?_⟩
-    refine List.Subset.trans (keys_update_subset nk sk _) ?_
-    sub_tac
-
-omit evaluator in
-/-- The drain of owed resumes: every `now` entry becomes a `resume` command with its code's
-keys, every `scheduled` one a post; the world grows by nothing but the posts (which keep it),
-and every key the result holds was minted. -/
-theorem drainOwed_minted (m : NM ν σ) (extra : List Handle) :
-    ∀ (due : List (Owed (Prim ν σ Val Err Defect FiberId Ann))),
-      MintedIn m (m.keys nk sk ++ due.flatMap (Owed.keys (primKeys nk sk)) ++ extra) →
-      (drainOwed m due).1.world = m.world ∧
-        MintedIn (drainOwed m due).1
-          ((drainOwed m due).1.keys nk sk ++ cmdsKeys nk sk (drainOwed m due).2 ++ extra)
-  | [], hm => ⟨rfl, by
-      simp only [drainOwed, cmdsKeys, List.flatMap_nil, List.append_nil]
-      exact Ok_of_subset (by sub_tac) hm⟩
-  | d :: rest, hm => by
-    unfold drainOwed
-    split
-    · next hmode =>
-      have hrest := drainOwed_minted m extra rest
-        (Ok_of_subset (by simp only [List.flatMap_cons]; sub_tac) hm)
-      refine ⟨hrest.1, ?_⟩
-      simp only [MintedIn, cmdsKeys, List.flatMap_cons, Cmd.keys] at hrest ⊢
-      have hcode : Ok (drainOwed m rest).1.world (primKeys nk sk d.code) := by
-        rw [hrest.1]
-        exact Ok_of_subset (by simp only [List.flatMap_cons, Owed.keys]; sub_tac) hm
-      refine Ok_of_subset ?_ (Ok_append.mpr ⟨hrest.2, hcode⟩)
-      sub_tac
-    · next owner priority hmode =>
-      have hpost := postTask_minted nk sk m owner priority (Task.resume d.waiter d.token d.code)
-        (rest.flatMap (Owed.keys (primKeys nk sk)) ++ extra)
-        (Ok_of_subset (by simp only [List.flatMap_cons, Owed.keys, hmode, Task.keys]; sub_tac) hm)
-      have hrest := drainOwed_minted _ extra rest
-        (by simpa only [MintedIn, List.append_assoc] using hpost.2)
-      exact ⟨by rw [hrest.1, hpost.1], hrest.2⟩
-
-/-- The receipt of one command: the world grew and the loop's handles (the machine's and the
-remaining commands') exist afterwards. One lemma per command, then the dispatch. -/
-def StepMinted (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores)
-    (r : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × List (Cmd ν σ Val Err Defect FiberId Ann)) : Prop :=
-  m.world.le r.1.world ∧ MintedIn r.1 (r.1.keys nk sk ++ cmdsKeys nk sk r.2)
-
-theorem driveStep_evaluate_minted (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (id : FiberId)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.evaluate id :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.evaluate id) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next f hf =>
-    split
-    · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-    · refine ⟨by rw [world_emit, world_update]; exact World.le_refl _, ?_⟩
-      simp only [MintedIn]
-      rw [world_emit, world_update]
-      have hfk : Ok m.world (f.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk hf) (Ok_of_subset (by sub_tac) hm)
-      refine Ok_of_subset ?_ (Ok_append.mpr ⟨hm, hfk⟩)
-      rw [keys_emit]
-      refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), by sub_tac⟩
-
-theorem driveStep_loop_minted_of_evaluator (hEval : EvaluatorMinted nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (id : FiberId) (yielding : Bool)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.loop id yielding :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.loop id yielding) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next f hf =>
-    have hfk : Ok m.world (f.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk hf) (Ok_of_subset (by sub_tac) hm)
-    have hfid : (Handle.fiber f.id).existsIn m.world = true := fiber?_exists hf
-    obtain ⟨hle, hit⟩ := iteration_minted_of_evaluator nk sk hEval m f yielding
-      (Ok_cons.mpr ⟨hfid, Ok_append.mpr ⟨Ok_of_subset (by sub_tac) hm, hfk⟩⟩)
-    obtain ⟨hle', hok⟩ := settle_minted nk sk id rest (iteration interp m f yielding)
-      (Ok_append.mpr ⟨hit, Ok_mono hle (Ok_of_subset (by sub_tac) hm)⟩)
-    exact ⟨World.le_trans hle hle', hok⟩
-
-theorem driveStep_deliver_minted_of_evaluator (hEval : EvaluatorMinted nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (id : FiberId) (yielding : Bool)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.deliver id yielding :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.deliver id yielding) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next f hf =>
-    have hfk : Ok m.world (f.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk hf) (Ok_of_subset (by sub_tac) hm)
-    have hfid : (Handle.fiber f.id).existsIn m.world = true := fiber?_exists hf
-    obtain ⟨hle, hit⟩ := hEval m f yielding
-      (Ok_cons.mpr ⟨hfid, Ok_append.mpr ⟨Ok_of_subset (by sub_tac) hm, hfk⟩⟩)
-    obtain ⟨hle', hok⟩ := settle_minted nk sk id rest (evaluator.evaluate interp m f yielding)
-      (Ok_append.mpr ⟨hit, Ok_mono hle (Ok_of_subset (by sub_tac) hm)⟩)
-    exact ⟨World.le_trans hle hle', hok⟩
-
-theorem driveStep_resume_minted (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (id : FiberId)
-    (token : Nat) (answer : Prim ν σ Val Err Defect FiberId Ann) (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.resume id token answer :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.resume id token answer) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next t ht =>
-    split
-    · split
-      · refine ⟨by rw [world_emit, world_update]; exact World.le_refl _, ?_⟩
-        simp only [MintedIn]
-        rw [world_emit, world_update]
-        have htk : Ok m.world (t.keys nk sk) :=
-          Ok_of_subset (fiber?_keys_subset nk sk ht) (Ok_of_subset (by sub_tac) hm)
-        refine Ok_of_subset ?_ (Ok_append.mpr ⟨hm, htk⟩)
-        rw [keys_emit]
-        refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) ?_, by sub_tac⟩
-        simp only [RunFiber.keys, frameKeys]
-        sub_tac using (flatMap_filter_subset (Pending.keys nk) _ t.pending)
-      · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-    · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-
-theorem driveStep_launch_minted (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (raceId : Nat)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.launch raceId :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.launch raceId) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next race hrace =>
-    split
-    · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-    · next program more hprog =>
-      split
-      · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-      · split
-        · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-        · next host hhost =>
-          have hrk : Ok m.world (race.keys nk sk) :=
-            Ok_of_subset (race?_keys_subset nk sk hrace) (Ok_of_subset (by sub_tac) hm)
-          have hprogk : Ok m.world (primKeys nk sk program ++ more.flatMap (primKeys nk sk)) := by
-            refine Ok_of_subset ?_ hrk
-            simp only [Race.keys, hprog, List.flatMap_cons]
-            sub_tac
-          have hhk : Ok m.world (host.keys nk sk) :=
-            Ok_of_subset (fiber?_keys_subset nk sk hhost) (Ok_of_subset (by sub_tac) hm)
-          have hhid : (Handle.fiber host.id).existsIn m.world = true := fiber?_exists hhost
-          have hmk : Ok m.world (m.keys nk sk) := Ok_of_subset (by sub_tac) hm
-          have hpk : Ok m.world (primKeys nk sk program) := Ok_of_subset (by sub_tac) hprogk
-          obtain ⟨hle, hL⟩ := launchEntrant_minted (site := race.nextSite.getD []) nk sk interp raceId m host program
-            (Ok_cons.mpr ⟨hhid, Ok_append.mpr ⟨Ok_append.mpr ⟨hmk, hhk⟩, hpk⟩⟩)
-          generalize hLdef : launchEntrant interp raceId m host program (race.nextSite.getD []) = L at hle hL ⊢
-          refine ⟨by rw [world_emit, world_updateRace]; exact hle, ?_⟩
-          simp only [MintedIn]
-          rw [world_emit, world_updateRace]
-          have hall : Ok L.1.world (Handle.fiber L.2 :: L.1.keys nk sk ++ race.keys nk sk ++
-              (m.keys nk sk ++ cmdsKeys nk sk (Cmd.launch raceId :: rest)) ++
-              (primKeys nk sk program ++ more.flatMap (primKeys nk sk))) :=
-            Ok_append.mpr ⟨Ok_append.mpr ⟨Ok_append.mpr ⟨hL, Ok_mono hle hrk⟩, Ok_mono hle hm⟩,
-              Ok_mono hle hprogk⟩
-          refine Ok_of_subset ?_ hall
-          rw [keys_emit]
-          refine List.append_subset.mpr ⟨List.Subset.trans (keys_updateRace_subset nk sk _) ?_, by sub_tac⟩
-          sub_tac
-
-/-- An entrant's enrollment (D6a): the race gains the child in its live set, and the race
-callback is attached to a live child or fired at once on an exited one. -/
-theorem driveStep_enrollRace_minted (hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (raceId : Nat) (child : FiberId)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.enrollRace raceId child :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.enrollRace raceId child) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · next race c hrace hc =>
-    have hmk : Ok m.world (m.keys nk sk) := Ok_of_subset (by sub_tac) hm
-    have hrest : Ok m.world (cmdsKeys nk sk rest) := by
-      refine Ok_of_subset ?_ hm
-      simp only [cmdsKeys, List.flatMap_cons, Cmd.keys, List.nil_append]
-      exact List.subset_append_right _ _
-    have hrk : Ok m.world (race.keys nk sk) := Ok_of_subset (race?_keys_subset nk sk hrace) hmk
-    have hcid : (Handle.fiber child).existsIn m.world = true := by
-      have := fiber?_exists hc
-      rwa [RunMachine.id_of_fiber? hc] at this
-    have hck : Ok m.world (c.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk hc) hmk
-    have hM : Ok m.world ((m.updateRace { race with state :=
-        { race.state with live := race.state.live ++ [child] } }).keys nk sk) := by
-      refine Ok_of_subset (keys_updateRace_subset nk sk _) (Ok_append.mpr ⟨hmk, ?_⟩)
-      refine Ok_of_subset ?_ (Ok_cons.mpr ⟨hcid, hrk⟩)
-      simp only [Race.keys, List.map_append, List.map_cons, List.map_nil]
-      sub_tac
-    split
-    · next exit hexit =>
-      have hex : Ok m.world (exitKeys exit) := by
-        have : optExitKeys c.exit = exitKeys exit := by rw [hexit]; rfl
-        rw [← this]
-        exact Ok_of_subset (by sub_tac) hck
-      obtain ⟨hle, hF⟩ := fireObserver_raceCallback_minted nk sk hb child exit
-        (m.updateRace { race with state := { race.state with live := race.state.live ++ [child] } }, [])
-        raceId (by
-          simp only [MintedIn]
-          rw [world_updateRace]
-          refine Ok_of_subset ?_ (Ok_append.mpr ⟨hM, hex⟩)
-          simp only [cmdsKeys, List.flatMap_nil, List.append_nil, Observer.keys]
-          exact List.Subset.refl _)
-      rw [world_updateRace] at hle
-      generalize fireObserver interp child exit
-        (m.updateRace { race with state := { race.state with live := race.state.live ++ [child] } }, [])
-        (Observer.raceCallback raceId) = R at hle hF ⊢
-      obtain ⟨R1, R2⟩ := R
-      dsimp only
-      refine ⟨hle, ?_⟩
-      simp only [MintedIn] at hF ⊢
-      refine Ok_of_subset ?_ (Ok_append.mpr ⟨hF, Ok_mono hle hrest⟩)
-      simp only [cmdsKeys, List.flatMap_append]
-      sub_tac
-    · refine ⟨by rw [world_modify, world_updateRace]; exact World.le_refl _, ?_⟩
-      simp only [MintedIn]
-      rw [world_modify, world_updateRace]
-      refine Ok_of_subset ?_ (Ok_append.mpr ⟨hM, hrest⟩)
-      refine List.append_subset.mpr ⟨?_, List.subset_append_right _ _⟩
-      refine List.Subset.trans (keys_modify_subset nk sk _ _ [] fun g => ?_) ?_
-      · simp only [RunFiber.keys, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, Observer.keys,
-          List.append_nil]
-        sub_tac
-      · sub_tac
-  all_goals exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-
-/-- The registration's return (D6a): a buffered answer installs the settle program, whose
-handles are the accepted exit's; no answer pushes the race's cancel name and parks. Both
-continue through `settle`. -/
-theorem driveStep_registrationDone_minted (hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (raceId : Nat) (yielding : Bool)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.registrationDone raceId yielding :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.registrationDone raceId yielding) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next race hrace =>
-    have hmk : Ok m.world (m.keys nk sk) := Ok_of_subset (by sub_tac) hm
-    have hrest : Ok m.world (cmdsKeys nk sk rest) := by
-      refine Ok_of_subset ?_ hm
-      simp only [cmdsKeys, List.flatMap_cons, Cmd.keys, List.nil_append]
-      exact List.subset_append_right _ _
-    have hrk : Ok m.world (race.keys nk sk) := Ok_of_subset (race?_keys_subset nk sk hrace) hmk
-    have hM : Ok m.world ((m.updateRace { race with registering := false }).keys nk sk) := by
-      refine Ok_of_subset (keys_updateRace_subset nk sk _) (Ok_append.mpr ⟨hmk, ?_⟩)
-      refine Ok_of_subset ?_ hrk
-      simp only [Race.keys]
-      exact List.Subset.refl _
-    split
-    · refine ⟨by rw [world_updateRace]; exact World.le_refl _, ?_⟩
-      simp only [MintedIn]
-      rw [world_updateRace]
-      exact Ok_append.mpr ⟨hM, hrest⟩
-    · next f hf =>
-      have hfk : Ok m.world (f.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk hf) hM
-      have hfid : (Handle.fiber f.id).existsIn m.world = true := by
-        have := fiber?_exists hf
-        rwa [world_updateRace] at this
-      split
-      · next exit hexit =>
-        have hex : Ok m.world (exitKeys exit) := by
-          have : optExitKeys race.state.accepted = exitKeys exit := by rw [hexit]; rfl
-          rw [← this]
-          refine Ok_of_subset ?_ hrk
-          simp only [Race.keys]
-          sub_tac
-        have hcode : Ok m.world (primKeys nk sk (interp.raceSettle raceId race.state.cleanupNeeded exit)) :=
-          Ok_of_subset (hb.raceSettle _ _ _) hex
-        obtain ⟨hle, hS⟩ := settle_minted nk sk f.id rest
-          ⟨m.updateRace { race with registering := false },
-            { f with frame := { f.frame with
-                current := interp.raceSettle raceId race.state.cleanupNeeded exit } },
-            yielding, Outcome.continue_, [], []⟩ (by
-          simp only [MintedIn, iterKeys, cmdsKeys, List.flatMap_nil, List.append_nil, Outcome.keys]
-          rw [world_updateRace]
-          refine Ok_of_subset ?_ (Ok_append.mpr ⟨Ok_append.mpr ⟨hM, hfk⟩, Ok_append.mpr ⟨hcode, hrest⟩⟩)
-          simp only [RunFiber.keys, frameKeys]
-          sub_tac)
-        rw [world_updateRace] at hle
-        exact ⟨hle, hS⟩
-      · have hname : nk (interp.cancelName (interp.raceCancelName raceId) f.id race.token) ⊆
-            [Handle.fiber f.id] := by
-          refine List.Subset.trans (hb.cancelName _ _ _) ?_
-          rw [hb.raceCancelName]
-          exact List.Subset.refl _
-        have hn : Ok m.world (nk (interp.cancelName (interp.raceCancelName raceId) f.id race.token)) :=
-          Ok_of_subset hname (Ok_cons.mpr ⟨hfid, Ok_nil _⟩)
-        obtain ⟨hle, hS⟩ := settle_minted nk sk f.id rest
-          ⟨(m.updateRace { race with registering := false }).emit [RunEvent.parkedOn f.id race.token],
-            ({ f with frame := { f.frame with
-                stack := Prim.asyncFinalizer (interp.cancelName (interp.raceCancelName raceId) f.id race.token) :: f.frame.stack } }).park
-              ⟨race.token, none, [], [], Resume.void, false⟩,
-            yielding, Outcome.parked, [], []⟩ (by
-          simp only [MintedIn, iterKeys, cmdsKeys, List.flatMap_nil, List.append_nil, Outcome.keys]
-          rw [world_emit, world_updateRace]
-          refine Ok_of_subset ?_ (Ok_append.mpr ⟨Ok_append.mpr ⟨hM, hfk⟩, Ok_append.mpr ⟨hn, hrest⟩⟩)
-          rw [keys_emit]
-          simp only [RunFiber.keys, RunFiber.park, frameKeys, List.flatMap_append, List.flatMap_cons,
-            List.flatMap_nil, primKeys, Pending.keys, Resume.keys]
-          sub_tac)
-        rw [world_emit, world_updateRace] at hle
-        exact ⟨hle, hS⟩
-
-theorem driveStep_link_minted (hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (mode : Supervision.ScopeMode) (scope : Nat)
-    (target : FiberId) (interruptor : Option FiberId) (extra : ReasonAnnotations Ann)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.link mode scope target interruptor extra :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.link mode scope target interruptor extra) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  obtain ⟨hle, hok⟩ := linkScope_minted nk sk hb m mode scope target interruptor extra
-    (Ok_of_subset (by sub_tac) hm)
-  generalize hLdef : linkScope interp m mode scope target interruptor extra = L at hle hok ⊢
-  refine ⟨hle, ?_⟩
-  have hall : Ok L.1.world (L.1.keys nk sk ++ cmdsKeys nk sk L.2 ++
-      (m.keys nk sk ++ cmdsKeys nk sk (Cmd.link mode scope target interruptor extra :: rest))) :=
-    Ok_append.mpr ⟨hok, Ok_mono hle hm⟩
-  refine Ok_of_subset ?_ hall
-  sub_tac
-
-theorem driveStep_finish_minted (hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (id : FiberId) (exit : ExitV)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.finish id exit :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.finish id exit) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next f hf =>
-    have hfk : Ok m.world (f.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk hf) (Ok_of_subset (by sub_tac) hm)
-    have hfk' : Ok m.world (({ f with running := false } : RunFiber ν σ Val Err Defect FiberId Ann Ctx).keys nk sk) :=
-      Ok_of_subset (by sub_tac) hfk
-    have hfid : (Handle.fiber f.id).existsIn m.world = true := fiber?_exists hf
-    have hex : Ok m.world (exitKeys exit) := Ok_of_subset (by sub_tac) hm
-    have hmk : Ok m.world (m.keys nk sk) := Ok_of_subset (by sub_tac) hm
-    obtain ⟨hle, hE⟩ := exitFiber_minted nk sk hb m { f with running := false } exit
-      (Ok_cons.mpr ⟨hfid, Ok_append.mpr ⟨Ok_append.mpr ⟨hmk, hfk'⟩, hex⟩⟩)
-    generalize hEdef : exitFiber interp m { f with running := false } exit = E at hle hE ⊢
-    obtain ⟨E1, E2⟩ := E
-    dsimp only
-    refine ⟨hle, ?_⟩
-    simp only [MintedIn] at hE ⊢
-    refine Ok_of_subset ?_ (Ok_append.mpr ⟨hE, Ok_mono hle hm⟩)
-    simp only [cmdsKeys, List.flatMap_append]
-    sub_tac
-
-/-- One `interruptUnsafe` as a command (D6b): the target is re-read and recorded; the
-evaluation it may owe carries no handle. -/
-theorem driveStep_interruptTarget_minted (_hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (target : FiberId) (who : Option FiberId)
-    (extra : ReasonAnnotations Ann) (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.interruptTarget target who extra :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.interruptTarget target who extra) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next g hg =>
-    have hmk : Ok m.world (m.keys nk sk) := Ok_of_subset (by sub_tac) hm
-    have hrest : Ok m.world (cmdsKeys nk sk rest) := by
-      refine Ok_of_subset ?_ hm
-      simp only [cmdsKeys, List.flatMap_cons, Cmd.keys]
-      sub_tac
-    have hX : Ok m.world ((interruptRecord interp who extra g).1.keys nk sk) :=
-      Ok_of_subset (List.Subset.trans (interruptRecord_keys_subset nk sk interp who extra g)
-        (fiber?_keys_subset nk sk hg)) hmk
-    refine ⟨by rw [world_emit, world_update]; exact World.le_refl _, ?_⟩
-    simp only [MintedIn]
-    rw [world_emit, world_update]
-    refine Ok_of_subset ?_ (Ok_append.mpr ⟨Ok_append.mpr ⟨hmk, hX⟩, hrest⟩)
-    rw [keys_emit]
-    refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), ?_⟩
-    split <;>
-      simp only [cmdsKeys, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, Cmd.keys,
-        List.nil_append, List.append_nil] <;>
-      sub_tac
-
-omit evaluator in
 /-- `asVoid` adds only the void exit's (empty) keys (D6b). -/
 theorem asVoidCode_keys_subset (hb : KeyBounded nk sk interp ambient)
     (code : Prim ν σ Val Err Defect FiberId Ann) :
@@ -4455,277 +3313,6 @@ theorem awaitCode_keys_subset (hb : KeyBounded nk sk interp ambient)
   | race raceId => exact List.Subset.trans (hb.parkCode _) (List.subset_append_left _ _)
   | awaitAll targets => exact List.Subset.trans (hb.parkCode _) (List.subset_append_left _ _)
 
-/-- The return of an interrupt (D6b): the host is re-read and continues with `asVoid` of the
-await code, which names the park's targets or an exit the machine holds. -/
-theorem driveStep_afterInterrupt_minted (hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (host : FiberId) (yielding : Bool)
-    (kind : ParkKind) (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.afterInterrupt host yielding kind :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.afterInterrupt host yielding kind) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next f hf =>
-    have hmk : Ok m.world (m.keys nk sk) := Ok_of_subset (by sub_tac) hm
-    have hrest : Ok m.world (cmdsKeys nk sk rest) := by
-      refine Ok_of_subset ?_ hm
-      simp only [cmdsKeys, List.flatMap_cons, Cmd.keys]
-      sub_tac
-    have hkind : Ok m.world kind.keys := by
-      refine Ok_of_subset ?_ hm
-      simp only [cmdsKeys, List.flatMap_cons, Cmd.keys]
-      sub_tac
-    have hfk : Ok m.world (f.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk hf) hmk
-    have hcode : Ok m.world (primKeys nk sk (asVoidCode interp (awaitCode interp m kind))) :=
-      Ok_of_subset (asVoidCode_keys_subset nk sk hb _)
-        (Ok_of_subset (awaitCode_keys_subset nk sk hb m kind) (Ok_append.mpr ⟨hkind, hmk⟩))
-    obtain ⟨hle, hS⟩ := settle_minted nk sk f.id rest
-      ⟨m, { f with frame := { f.frame with current := asVoidCode interp (awaitCode interp m kind) } },
-        yielding, Outcome.continue_, [], []⟩ (by
-      simp only [MintedIn, iterKeys, cmdsKeys, List.flatMap_nil, List.append_nil, Outcome.keys]
-      refine Ok_of_subset ?_ (Ok_append.mpr ⟨Ok_append.mpr ⟨hmk, hfk⟩, Ok_append.mpr ⟨hcode, hrest⟩⟩)
-      simp only [RunFiber.keys, frameKeys]
-      sub_tac)
-    exact ⟨hle, hS⟩
-
-/-- The parallel close's await (§20): the closer's frame gains the closed generator name over
-the void cursor and the await park over minted fibers. -/
-theorem driveStep_closeParAwait_minted (hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (host : FiberId) (yielding : Bool)
-    (fibers : List FiberId) (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.closeParAwait host yielding fibers :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.closeParAwait host yielding fibers) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next f hf =>
-    have hmk : Ok m.world (m.keys nk sk) := Ok_of_subset (by sub_tac) hm
-    have hrest : Ok m.world (cmdsKeys nk sk rest) := by
-      refine Ok_of_subset ?_ hm
-      simp only [cmdsKeys, List.flatMap_cons, Cmd.keys]
-      sub_tac
-    have hfibers : Ok m.world (fibers.map Handle.fiber) := by
-      refine Ok_of_subset ?_ hm
-      simp only [cmdsKeys, List.flatMap_cons, Cmd.keys]
-      sub_tac
-    have hfk : Ok m.world (f.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk hf) hmk
-    have hcode : Ok m.world (primKeys nk sk (interp.parkCode (ParkKind.awaitAll fibers))) :=
-      Ok_of_subset (hb.parkCode _) (by simpa only [ParkKind.keys] using hfibers)
-    obtain ⟨hle, hS⟩ := settle_minted nk sk f.id rest
-      ⟨m, { f with frame := { f.frame with
-          current := interp.parkCode (ParkKind.awaitAll fibers)
-          stack := Prim.iterator interp.closeDoneName interp.voidValue :: f.frame.stack } },
-        yielding, Outcome.continue_, [], []⟩ (by
-      simp only [MintedIn, iterKeys, cmdsKeys, List.flatMap_nil, List.append_nil, Outcome.keys]
-      refine Ok_of_subset ?_ (Ok_append.mpr ⟨Ok_append.mpr ⟨hmk, hfk⟩, Ok_append.mpr ⟨hcode, hrest⟩⟩)
-      simp only [RunFiber.keys, frameKeys, List.flatMap_cons, primKeys, hb.closeDoneName, hb.voidValue,
-        List.nil_append]
-      sub_tac)
-    exact ⟨hle, hS⟩
-
-/-- The race cleanup's Set walk (D6b) changes no machine; every command it issues names the
-host and members of the walk. -/
-theorem driveStep_raceCancel_minted (_hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (raceId : Nat) (host : FiberId)
-    (yielding : Bool) (remaining visited : List FiberId) (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++
-      cmdsKeys nk sk (Cmd.raceCancel raceId host yielding remaining visited :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.raceCancel raceId host yielding remaining visited) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  (repeat' split) <;> refine ⟨World.le_refl _, ?_⟩ <;> refine Ok_of_subset ?_ hm <;>
-    simp only [cmdsKeys, List.flatMap_cons, Cmd.keys, ParkKind.keys, List.map_append, List.map_cons,
-      List.map_nil] <;>
-    sub_tac
-
-/-- Tracking a child (D6b): the parent gains the child, the child the untrack observer. -/
-theorem driveStep_trackChild_minted (_hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (parent child : FiberId)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.trackChild parent child :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.trackChild parent child) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next c hc =>
-    split
-    · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-    · have hmk : Ok m.world (m.keys nk sk) := Ok_of_subset (by sub_tac) hm
-      have hrest : Ok m.world (cmdsKeys nk sk rest) := by
-        refine Ok_of_subset ?_ hm
-        simp only [cmdsKeys, List.flatMap_cons, Cmd.keys]
-        sub_tac
-      have hpc : Ok m.world [Handle.fiber parent, Handle.fiber child] := by
-        refine Ok_of_subset ?_ hm
-        simp only [cmdsKeys, List.flatMap_cons, Cmd.keys]
-        sub_tac
-      refine ⟨by rw [world_modify, world_modify]; exact World.le_refl _, ?_⟩
-      simp only [MintedIn]
-      rw [world_modify, world_modify]
-      refine Ok_of_subset ?_ (Ok_append.mpr ⟨Ok_append.mpr ⟨hmk, hpc⟩, hrest⟩)
-      refine List.append_subset.mpr ⟨?_, by sub_tac⟩
-      -- the child's new observer names the parent; the parent's new child names the child
-      have hinner : ((m.modify parent fun p => { p with children := p.children ++ [child] }).keys nk sk) ⊆
-          m.keys nk sk ++ [Handle.fiber child] := by
-        refine keys_modify_subset nk sk _ _ [Handle.fiber child] fun p => ?_
-        simp only [RunFiber.keys, List.map_append, List.map_cons, List.map_nil]
-        sub_tac
-      refine List.Subset.trans (keys_modify_subset nk sk _ _ [Handle.fiber parent] fun g => ?_) ?_
-      · simp only [RunFiber.keys, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, Observer.keys,
-          List.append_nil]
-        sub_tac
-      · refine List.append_subset.mpr ⟨List.Subset.trans hinner ?_, ?_⟩ <;> sub_tac
-
-/-- One exit observer as a command (D6b): `fireObserver` on the current machine. -/
-theorem driveStep_observe_minted (hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (id : FiberId) (exit : ExitV)
-    (observer : Observer) (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.observe id exit observer :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.observe id exit observer) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  have hrest : Ok m.world (cmdsKeys nk sk rest) := by
-    refine Ok_of_subset ?_ hm
-    simp only [cmdsKeys, List.flatMap_cons, Cmd.keys]
-    sub_tac
-  obtain ⟨hle, hF⟩ := fireObserver_minted nk sk hb id exit (m, []) observer (by
-    simp only [MintedIn, cmdsKeys, List.flatMap_nil, List.append_nil]
-    refine Ok_of_subset ?_ hm
-    simp only [cmdsKeys, List.flatMap_cons, Cmd.keys]
-    sub_tac)
-  generalize fireObserver interp id exit (m, []) observer = R at hle hF ⊢
-  obtain ⟨R1, R2⟩ := R
-  dsimp only
-  refine ⟨hle, ?_⟩
-  simp only [MintedIn] at hF ⊢
-  refine Ok_of_subset ?_ (Ok_append.mpr ⟨hF, Ok_mono hle hrest⟩)
-  simp only [cmdsKeys, List.flatMap_append]
-  sub_tac
-
-/-- The end of the exit path (D6b): the fiber is cleared. -/
-theorem driveStep_exitDone_minted (hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (id : FiberId)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.exitDone id :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.exitDone id) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  split
-  · exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-  · next f hf =>
-    have hmk : Ok m.world (m.keys nk sk) := Ok_of_subset (by sub_tac) hm
-    have hfk : Ok m.world (f.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk hf) hmk
-    have hclr : (f.cleared interp).keys nk sk ⊆ f.keys nk sk := by
-      simp only [RunFiber.cleared, RunFiber.keys, frameKeys, FiberCore.clearStack, hb.emptyContext,
-        List.flatMap_nil, List.map_nil, List.append_nil]
-      sub_tac
-    refine ⟨by rw [world_update]; exact World.le_refl _, ?_⟩
-    simp only [MintedIn]
-    rw [world_update]
-    refine Ok_of_subset ?_ (Ok_append.mpr ⟨hm, Ok_of_subset hclr hfk⟩)
-    refine List.append_subset.mpr ⟨List.Subset.trans (keys_update_subset nk sk _) (by sub_tac), ?_⟩
-    simp only [cmdsKeys, List.flatMap_cons, Cmd.keys]
-    sub_tac
-
-theorem driveStep_drainDue_minted (hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.drainDue :: rest))) :
-    StepMinted nk sk m (driveStep interp m Cmd.drainDue rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  have hsk : Ok ⟨m.fibers.map RunFiber.id, m.state⟩ m.state.keys := Ok_of_subset (by sub_tac) hm
-  obtain ⟨hsle, hsok⟩ := hb.dueResumes m.state _ hsk
-  have hle : m.world.le ({ m with state := (interp.dueResumes m.state).2 } : NM ν σ).world :=
-    ⟨fun _ h => h, hsle⟩
-  have hall : MintedIn ({ m with state := (interp.dueResumes m.state).2 } : NM ν σ)
-      (({ m with state := (interp.dueResumes m.state).2 } : NM ν σ).keys nk sk ++
-        (interp.dueResumes m.state).1.flatMap (Owed.keys (primKeys nk sk)) ++
-        cmdsKeys nk sk rest) := by
-    simp only [MintedIn]
-    refine Ok_of_subset ?_ (Ok_append.mpr ⟨Ok_mono hle hm, hsok⟩)
-    simp only [RunMachine.keys, cmdsKeys, List.flatMap_cons, Cmd.keys, List.nil_append]
-    sub_tac
-  obtain ⟨hw, hmint⟩ := drainOwed_minted nk sk _ (cmdsKeys nk sk rest) _ hall
-  refine ⟨by rw [hw]; exact hle, ?_⟩
-  simp only [MintedIn, cmdsKeys, List.flatMap_append] at hmint ⊢
-  exact Ok_of_subset (by sub_tac) hmint
-
-theorem driveStep_wake_minted (hb : KeyBounded nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (key : WakeKey) (phase : WakePhase)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (Cmd.wake key phase :: rest))) :
-    StepMinted nk sk m (driveStep interp m (Cmd.wake key phase) rest) := by
-  unfold StepMinted
-  simp only [driveStep]
-  have hsk : Ok ⟨m.fibers.map RunFiber.id, m.state⟩ m.state.keys := Ok_of_subset (by sub_tac) hm
-  obtain ⟨hsle, hsok⟩ := hb.wakeList key phase m.state _ hsk
-  have hle : m.world.le ({ m with state := interp.wakeList key phase m.state } : NM ν σ).world :=
-    ⟨fun _ h => h, hsle⟩
-  refine ⟨hle, ?_⟩
-  simp only [MintedIn]
-  refine Ok_of_subset ?_ (Ok_append.mpr ⟨Ok_mono hle hm, hsok⟩)
-  simp only [RunMachine.keys, cmdsKeys, List.flatMap_cons, Cmd.keys]
-  sub_tac
-
-theorem driveStep_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (cmd : Cmd ν σ Val Err Defect FiberId Ann)
-    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
-    (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (cmd :: rest))) :
-    m.world.le (driveStep interp m cmd rest).1.world ∧
-      MintedIn (driveStep interp m cmd rest).1
-        ((driveStep interp m cmd rest).1.keys nk sk ++ cmdsKeys nk sk (driveStep interp m cmd rest).2) := by
-  cases cmd with
-  | evaluate id => exact driveStep_evaluate_minted nk sk m id rest hm
-  | loop id yielding => exact driveStep_loop_minted_of_evaluator nk sk hEval m id yielding rest hm
-  | deliver id yielding => exact driveStep_deliver_minted_of_evaluator nk sk hEval m id yielding rest hm
-  | resume id token answer => exact driveStep_resume_minted nk sk m id token answer rest hm
-  | launch raceId => exact driveStep_launch_minted nk sk m raceId rest hm
-  | enrollRace raceId child => exact driveStep_enrollRace_minted nk sk hb m raceId child rest hm
-  | registrationDone raceId yielding =>
-    exact driveStep_registrationDone_minted nk sk hb m raceId yielding rest hm
-  | interruptTarget target who extra =>
-    exact driveStep_interruptTarget_minted nk sk hb m target who extra rest hm
-  | afterInterrupt host yielding kind =>
-    exact driveStep_afterInterrupt_minted nk sk hb m host yielding kind rest hm
-  | raceCancel raceId host yielding remaining visited =>
-    exact driveStep_raceCancel_minted nk sk hb m raceId host yielding remaining visited rest hm
-  | trackChild parent child => exact driveStep_trackChild_minted nk sk hb m parent child rest hm
-  | observe id exit observer => exact driveStep_observe_minted nk sk hb m id exit observer rest hm
-  | exitDone id => exact driveStep_exitDone_minted nk sk hb m id rest hm
-  | closeParAwait host yielding fibers =>
-    exact driveStep_closeParAwait_minted nk sk hb m host yielding fibers rest hm
-  | link mode scope target interruptor extra =>
-    exact driveStep_link_minted nk sk hb m mode scope target interruptor extra rest hm
-  | finish id exit => exact driveStep_finish_minted nk sk hb m id exit rest hm
-  | drainDue => exact driveStep_drainDue_minted nk sk hb m rest hm
-  | wake key phase => exact driveStep_wake_minted nk sk hb m key phase rest hm
-
-/-- The command loop keeps every handle it holds and every handle its commands carry. -/
-theorem driveState_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) :
-    ∀ (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (cmds : List (Cmd ν σ Val Err Defect FiberId Ann)),
-      MintedIn m (m.keys nk sk ++ cmdsKeys nk sk cmds) →
-      m.world.le (driveState interp fuel m cmds).1.world ∧
-        MintedIn (driveState interp fuel m cmds).1
-          ((driveState interp fuel m cmds).1.keys nk sk ++ cmdsKeys nk sk (driveState interp fuel m cmds).2) := by
-  induction fuel with
-  | zero => intro m cmds hm; exact ⟨World.le_refl _, hm⟩
-  | succ fuel ih =>
-    intro m cmds hm
-    cases cmds with
-    | nil => rw [driveState_nil]; exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-    | cons cmd rest =>
-      rw [driveState_succ_cons]
-      split
-      · exact ⟨World.le_refl _, hm⟩
-      · obtain ⟨hle, hstep⟩ := driveStep_minted_of_evaluator nk sk hb hEval m cmd rest hm
-        obtain ⟨hle', hok⟩ := ih _ _ hstep
-        exact ⟨World.le_trans hle hle', hok⟩
-
 /-! ## The decisions
 
 A dispatcher task carries its handles into the loop; a decision answers with a completion
@@ -4755,231 +3342,6 @@ theorem flatten_tasks_keys :
   | b :: bs => by
     simp only [List.map_cons, List.flatten_cons, List.flatMap_append, List.flatMap_cons]
     rw [flatten_tasks_keys bs]
-
-theorem fireStep_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) (owner : FiberId)
-    (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × Bool) (task : Task ν σ Val Err Defect FiberId Ann)
-    (hm : MintedIn acc.1 (acc.1.keys nk sk ++ task.keys nk sk)) :
-    acc.1.world.le (fireStep interp fuel owner acc task).1.world ∧
-      MintedAt nk sk (fireStep interp fuel owner acc task).1 := by
-  unfold fireStep
-  split
-  · try dsimp only
-    obtain ⟨hle, hok⟩ := driveState_minted_of_evaluator nk sk hb hEval fuel (acc.1.emit [RunEvent.ranTask owner task]) (taskCmds task)
-      (by
-        simp only [MintedIn]
-        rw [world_emit]
-        refine Ok_of_subset ?_ hm
-        sub_tac using (cmdsKeys_taskCmds nk sk task))
-    rw [world_emit] at hle
-    exact ⟨hle, Ok_of_subset (List.subset_append_left _ _) hok⟩
-  · exact ⟨World.le_refl _, Ok_of_subset (List.subset_append_left _ _) hm⟩
-
-theorem fireTasks_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) (owner : FiberId) :
-    ∀ (tasks : List (Task ν σ Val Err Defect FiberId Ann))
-      (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × Bool),
-      MintedIn acc.1 (acc.1.keys nk sk ++ tasks.flatMap (Task.keys nk sk)) →
-      acc.1.world.le (tasks.foldl (fireStep interp fuel owner) acc).1.world ∧
-        MintedAt nk sk (tasks.foldl (fireStep interp fuel owner) acc).1
-  | [], acc, hm => ⟨World.le_refl _, Ok_of_subset (List.subset_append_left _ _) hm⟩
-  | task :: tasks, acc, hm => by
-    rw [List.foldl_cons]
-    obtain ⟨hle, hok⟩ := fireStep_minted_of_evaluator nk sk hb hEval fuel owner acc task (Ok_of_subset (by sub_tac) hm)
-    obtain ⟨hle', hok'⟩ := fireTasks_minted_of_evaluator hb hEval fuel owner tasks (fireStep interp fuel owner acc task)
-      (Ok_append.mpr ⟨hok, Ok_mono hle (Ok_of_subset (by sub_tac) hm)⟩)
-    exact ⟨World.le_trans hle hle', hok'⟩
-
-theorem fireState_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (owner : FiberId) (hm : MintedAt nk sk m) :
-    m.world.le (fireState interp fuel m owner).1.world ∧ MintedAt nk sk (fireState interp fuel m owner).1 := by
-  unfold fireState
-  split
-  · exact ⟨World.le_refl _, hm⟩
-  · next o ho =>
-    have hok : Ok m.world (o.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk ho) hm
-    have hin : MintedIn ((m.update { o with dispatcher := o.dispatcher.drain.2 }).disarm owner)
-        (((m.update { o with dispatcher := o.dispatcher.drain.2 }).disarm owner).keys nk sk ++
-          o.dispatcher.drain.1.flatMap (Task.keys nk sk)) := by
-      simp only [MintedIn]
-      rw [world_disarm, world_update]
-      refine Ok_of_subset ?_ (Ok_append.mpr ⟨hm, hok⟩)
-      refine List.append_subset.mpr ⟨?_, ?_⟩
-      · refine List.Subset.trans (keys_disarm_subset nk sk _) ?_
-        refine List.Subset.trans (keys_update_subset nk sk _) ?_
-        simp only [Dispatcher.drain]
-        sub_tac
-      · simp only [Dispatcher.drain, flatten_tasks_keys]
-        simp only [RunFiber.keys, Dispatcher.keys]
-        sub_tac
-    obtain ⟨hle, hok'⟩ := fireTasks_minted_of_evaluator nk sk hb hEval fuel owner o.dispatcher.drain.1
-      ((m.update { o with dispatcher := o.dispatcher.drain.2 }).disarm owner, true) hin
-    rw [world_disarm, world_update] at hle
-    exact ⟨hle, hok'⟩
-
-theorem flushAllState_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) :
-    ∀ (rounds : Nat) (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores), MintedAt nk sk m →
-      m.world.le (flushAllState interp fuel rounds m).1.world ∧ MintedAt nk sk (flushAllState interp fuel rounds m).1
-  | 0, m, hm => ⟨World.le_refl _, hm⟩
-  | rounds + 1, m, hm => by
-    unfold flushAllState
-    split
-    · exact ⟨World.le_refl _, hm⟩
-    · split
-      · exact ⟨World.le_refl _, hm⟩
-      · next owner _ _ _ =>
-        try dsimp only
-        obtain ⟨hle, hok⟩ := fireState_minted_of_evaluator nk sk hb hEval fuel m owner hm
-        split
-        · obtain ⟨hle', hok'⟩ := flushAllState_minted_of_evaluator hb hEval fuel rounds _ hok
-          exact ⟨World.le_trans hle hle', hok'⟩
-        · exact ⟨hle, hok⟩
-
-@[aesop safe -100 apply (rule_sets := [Effect4.Fibers])]
-theorem advanceState_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) (millis : ClockMillis) :
-    ∀ (rounds : Nat) (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores), MintedAt nk sk m →
-      m.world.le (advanceState interp fuel millis rounds m).1.world ∧
-        MintedAt nk sk (advanceState interp fuel millis rounds m).1
-  | 0, m, hm => ⟨World.le_refl _, hm⟩
-  | rounds + 1, m, hm => by
-    unfold advanceState
-    split
-    · exact ⟨World.le_refl _, hm⟩
-    · have hsk : Ok ⟨m.fibers.map RunFiber.id, m.state⟩ m.state.keys := Ok_of_subset (by sub_tac) hm
-      obtain ⟨hsle, hsok⟩ := hb.clockStep millis m.state _ hsk
-      rcases hc : interp.clockStep millis m.state with ⟨o, st⟩
-      rw [hc] at hsle hsok
-      have hle : m.world.le ({ m with state := st } : NM ν σ).world := ⟨fun _ h => h, hsle⟩
-      have hm' : MintedIn ({ m with state := st } : NM ν σ)
-          (({ m with state := st } : NM ν σ).keys nk sk ++
-            (o.map (Owed.keys (primKeys nk sk))).getD []) := by
-        simp only [MintedIn]
-        refine Ok_of_subset ?_ (Ok_append.mpr ⟨Ok_mono hle hm, hsok⟩)
-        simp only [RunMachine.keys]
-        sub_tac
-      cases o with
-      | none =>
-        exact ⟨hle, Ok_of_subset (by simp only [Option.map_none, Option.getD_none, List.append_nil]; exact fun _ h => h) hm'⟩
-      | some owed =>
-        dsimp only
-        obtain ⟨hw, hm2⟩ := drainOwed_minted nk sk { m with state := st } [] [owed]
-          (Ok_of_subset (by simp only [Option.map_some, Option.getD_some, List.flatMap_cons,
-            List.flatMap_nil, List.append_nil]; exact fun _ h => h) hm')
-        obtain ⟨hle2, hok2⟩ := driveState_minted_of_evaluator nk sk hb hEval fuel
-          (drainOwed { m with state := st } [owed]).1
-          ((drainOwed { m with state := st } [owed]).2 ++ [Cmd.drainDue])
-          (Ok_of_subset (by
-            simp only [cmdsKeys, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, Cmd.keys,
-              List.append_nil]
-            exact fun _ h => h) hm2)
-        rw [hw] at hle2
-        have hok2' : MintedAt nk sk (driveState interp fuel (drainOwed { m with state := st } [owed]).1
-            ((drainOwed { m with state := st } [owed]).2 ++ [Cmd.drainDue])).1 :=
-          Ok_of_subset (List.subset_append_left _ _) hok2
-        split
-        · obtain ⟨hle3, hok3⟩ := flushAllState_minted_of_evaluator nk sk hb hEval fuel fuel _ hok2'
-          split
-          · obtain ⟨hle4, hok4⟩ := advanceState_minted_of_evaluator hb hEval fuel millis rounds _ hok3
-            exact ⟨World.le_trans hle (World.le_trans hle2 (World.le_trans hle3 hle4)), hok4⟩
-          · exact ⟨World.le_trans hle (World.le_trans hle2 hle3), hok3⟩
-        · exact ⟨World.le_trans hle hle2, hok2'⟩
-
-/-- One decision keeps every handle, provided an external answer names handles that exist. -/
-theorem stepDecisionState_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (decision : RunDecision ν σ Val Err Defect FiberId Ann)
-    (hanswer : ∀ id token answer, decision = RunDecision.answerAsync id token answer →
-      MintedIn m answer.keys)
-    (hm : MintedAt nk sk m) :
-    m.world.le (stepDecisionState interp fuel m decision).1.world ∧
-      MintedAt nk sk (stepDecisionState interp fuel m decision).1 := by
-  cases decision with
-  | fire owner => exact fireState_minted_of_evaluator nk sk hb hEval fuel m owner hm
-  | flush => exact flushAllState_minted_of_evaluator nk sk hb hEval fuel fuel m hm
-  | evaluate id =>
-    simp only [stepDecisionState, stepDecisionState.loop]
-    obtain ⟨hle, hok⟩ := driveState_minted_of_evaluator nk sk hb hEval fuel m [Cmd.evaluate id, Cmd.drainDue]
-      (Ok_of_subset (by sub_tac) hm)
-    exact ⟨hle, Ok_of_subset (List.subset_append_left _ _) hok⟩
-  | yieldVerdict id verdict =>
-    simp only [stepDecisionState]
-    refine ⟨by rw [world_modify]; exact World.le_refl _, ?_⟩
-    simp only [MintedAt, MintedIn]
-    rw [world_modify]
-    refine Ok_of_subset (keys_modify_subset nk sk id _ [] fun g => by sub_tac) ?_
-    exact Ok_of_subset (by sub_tac) hm
-  | answerAsync id token answer =>
-    cases fuel with
-    | zero => exact ⟨World.le_refl _, hm⟩
-    | succ fuel =>
-      simp only [stepDecisionState, stepDecisionState.loop]
-      have ha : MintedIn m answer.keys := hanswer id token answer rfl
-      have hp : m.state.le (prepareAsyncAnswer interp m id token answer).1 ∧
-          Ok ⟨m.fibers.map RunFiber.id, (prepareAsyncAnswer interp m id token answer).1⟩
-            ((prepareAsyncAnswer interp m id token answer).1.keys ++
-              primKeys nk sk (prepareAsyncAnswer interp m id token answer).2) := by
-        unfold prepareAsyncAnswer
-        split
-        · exact ⟨Stores.le_refl _, Ok_append.mpr
-            ⟨Ok_of_subset (by sub_tac) hm, Ok_of_subset (hb.answerCode answer) ha⟩⟩
-        · apply hb.prepareAnswer
-          exact Ok_append.mpr ⟨ha, Ok_of_subset (by sub_tac) hm⟩
-      let next := prepareAsyncAnswer interp m id token answer
-      have hle : m.world.le ({ m with state := next.1 } : NM ν σ).world :=
-        ⟨fun _ h => h, hp.1⟩
-      have hm' : MintedIn ({ m with state := next.1 } : NM ν σ)
-          (({ m with state := next.1 } : NM ν σ).keys nk sk ++
-            cmdsKeys nk sk [Cmd.resume id token next.2, Cmd.drainDue]) := by
-        exact Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨Ok_mono hle hm, hp.2⟩)
-      obtain ⟨hle', hok⟩ := driveState_minted_of_evaluator nk sk hb hEval (fuel + 1)
-        { m with state := next.1 } [Cmd.resume id token next.2, Cmd.drainDue] hm'
-      exact ⟨World.le_trans hle hle', Ok_of_subset (List.subset_append_left _ _) hok⟩
-  | interruptFrom interruptor annotations target =>
-    simp only [stepDecisionState, stepDecisionState.loop]
-    split
-    · exact ⟨World.le_refl _, hm⟩
-    · next t ht =>
-      try dsimp only
-      have htk : Ok m.world (t.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk ht) hm
-      have hir := interruptRecord_keys_subset nk sk interp interruptor annotations t
-      -- the machine with the record written back, under either trace
-      have hM : ∀ M : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores,
-          (M = (m.emit [RunEvent.interruptRecorded interruptor target]).emit [RunEvent.interruptDeferred target] ∨
-            M = m.emit [RunEvent.interruptRecorded interruptor target]) →
-          MintedAt nk sk (M.update (interruptRecord interp interruptor annotations t).1) ∧
-            m.world.le (M.update (interruptRecord interp interruptor annotations t).1).world := by
-        intro M hMdef
-        have hMw : M.world = m.world := by rcases hMdef with rfl | rfl <;> rfl
-        have hMk : M.keys nk sk = m.keys nk sk := by rcases hMdef with rfl | rfl <;> rfl
-        refine ⟨?_, by rw [world_update, hMw]; exact World.le_refl _⟩
-        simp only [MintedAt, MintedIn]
-        rw [world_update, hMw]
-        refine Ok_of_subset (keys_update_subset nk sk _) ?_
-        rw [hMk]
-        exact Ok_append.mpr ⟨hm, Ok_of_subset hir htk⟩
-      generalize hMdef : (if (interruptRecord interp interruptor annotations t).1.frame.deferredInterrupt
-          && (interruptRecord interp interruptor annotations t).1.running then
-            (m.emit [RunEvent.interruptRecorded interruptor target]).emit [RunEvent.interruptDeferred target]
-          else m.emit [RunEvent.interruptRecorded interruptor target]) = M
-      have hMcases : M = (m.emit [RunEvent.interruptRecorded interruptor target]).emit
-            [RunEvent.interruptDeferred target] ∨ M = m.emit [RunEvent.interruptRecorded interruptor target] := by
-        rw [← hMdef]
-        split
-        · exact Or.inl rfl
-        · exact Or.inr rfl
-      obtain ⟨hMok, hMle⟩ := hM M hMcases
-      split
-      · obtain ⟨hle, hok⟩ := driveState_minted_of_evaluator nk sk hb hEval fuel _ [Cmd.evaluate target, Cmd.drainDue]
-          (Ok_of_subset (by sub_tac) hMok)
-        exact ⟨World.le_trans hMle hle, Ok_of_subset (List.subset_append_left _ _) hok⟩
-      · exact ⟨hMle, hMok⟩
-  | installMiddleware =>
-    simp only [stepDecisionState]
-    exact ⟨⟨fun _ h => h, Stores.le_refl _⟩, hm⟩
-  | advance millis => exact advanceState_minted_of_evaluator nk sk hb hEval fuel millis fuel m hm
 
 /-! ## The tape premise and replay -/
 
@@ -5011,41 +3373,491 @@ instance (interp : RunInterp ν σ Val Err Defect FiberId Ann Ctx Stores) (fuel 
     (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) : Decidable (AnswersValidAt interp fuel tape m) :=
   inferInstanceAs (Decidable (answersValid interp fuel tape m = true))
 
+end EvaluatorTransport
+
+
+/-! ## One command: the handles at each write -/
+section
+
+abbrev HWork (ν σ : Type) :=
+    StepWork ν σ Val Err Defect FiberId Ann (Prim ν σ Val Err Defect FiberId Ann)
+
+/-- The handles that the work in hand carries. -/
+def workKeys : HWork ν σ → List Handle
+  | .cmd c => c.keys nk sk
+  | .owed d => d.keys (primKeys nk sk)
+  | .edit e => e.keys
+
+theorem workKeys_cmds {nk : ν → List Handle} {sk : σ → List Handle}
+    (cmds : List (Cmd ν σ Val Err Defect FiberId Ann)) :
+    (cmds.map .cmd).flatMap (workKeys nk sk) = cmdsKeys nk sk cmds := List.flatMap_map ..
+
+/-- The world only grew from `base`, and the machine and its work name what exists. -/
+def Held (base : World) (x : NM ν σ × List (HWork ν σ)) : Prop :=
+  base.le x.1.world ∧ MintedAt nk sk x.1 ∧ MintedIn x.1 (x.2.flatMap (workKeys nk sk))
+
+variable {nk sk} {base : World} {m n : NM ν σ} {q r : List (HWork ν σ)}
+
+theorem Held.fiber (h : Held nk sk base (m, q)) {id : FiberId}
+    {f : RunFiber ν σ Val Err Defect FiberId Ann Ctx}
+    (found : m.fiber? id = some f) :
+        Ok m.world (Handle.fiber f.id :: Handle.fiber id :: f.keys nk sk) :=
+  Ok_cons.mpr ⟨fiber?_exists found,
+      Ok_cons.mpr ⟨fiber?_id_exists found, Ok_of_subset (fiber?_keys_subset nk sk found) h.2.1⟩⟩
+
+theorem Held.work (h : Held nk sk base (m, q)) {w : HWork ν σ} (member : w ∈ q) :
+    Ok m.world (workKeys nk sk w) :=
+  Ok_of_subset (fun _ mem => List.mem_flatMap.mpr ⟨w, member, mem⟩) h.2.2
+
+/-- A write that keeps the world: its machine's keys and its work's keys exist already. -/
+theorem Held.stay (h : Held nk sk base (m, q)) (world : n.world = m.world)
+    (keys : Ok m.world (n.keys nk sk))
+    (work : Ok m.world (r.flatMap (workKeys nk sk))) : Held nk sk base (n, r) := by
+  unfold Held MintedAt MintedIn at h ⊢
+  rw [world]
+  exact ⟨h.1, keys, work⟩
+
+theorem Held.row (h : Held nk sk base (m, q)) (g : RunFiber ν σ Val Err Defect FiberId Ann Ctx)
+    (keys : Ok m.world (g.keys nk sk))
+    (work : Ok m.world (r.flatMap (workKeys nk sk))) : Held nk sk base (m.update g, r) :=
+  h.stay (world_update g) (Ok_of_subset (keys_update_subset nk sk g) (Ok_append.mpr ⟨h.2.1, keys⟩))
+      work
+
+/-- A write of the store: the world grows, and the work may gain what the store owes. -/
+theorem Held.store (h : Held nk sk base (m, q)) {s : Stores} {extra : List Handle}
+    (stepped : m.state.le s ∧ Ok ⟨m.fibers.map RunFiber.id, s⟩ (s.keys ++ extra))
+    (work : r.flatMap (workKeys nk sk) ⊆ q.flatMap (workKeys nk sk) ++ extra) :
+        Held nk sk base ({m with state := s}, r) := by
+  have le : m.world.le ({m with state := s} : NM ν σ).world := ⟨fun _ h => h, stepped.1⟩
+  exact ⟨World.le_trans h.1 le, Ok_of_subset (by sub_tac)
+      (Ok_append.mpr ⟨Ok_mono le h.2.1, stepped.2⟩),
+    Ok_of_subset work
+        (Ok_append.mpr ⟨Ok_mono le h.2.2, Ok_of_subset (List.subset_append_right _ _) stepped.2⟩)⟩
+
+theorem Known.keys (h : Held nk sk base (m, q)) {exit : ExitV} (known : Known m q exit) :
+    Ok m.world (exitKeys exit) := by
+  rcases known with ⟨f, member, stored⟩ | ⟨id, o, member⟩
+  · refine Ok_of_subset (fun x mem => ?_) h.2.1
+    have : x ∈ f.keys nk sk := by
+      have there : x ∈ optExitKeys f.exit := stored ▸ mem
+      mem_tac using there
+    have there : x ∈ m.fibers.flatMap (RunFiber.keys nk sk) :=
+        List.mem_flatMap.mpr ⟨f, member, this⟩
+    mem_tac using there
+  · exact Ok_of_subset (by sub_tac norm [workKeys]) (h.work member)
+
+theorem Attaches.keys (h : Held nk sk base (m, q)) {o : Observer} (known : Attaches m q o) :
+    Ok m.world o.keys := by
+  cases known with
+  | race => exact Ok_nil _
+  | child asked => exact Ok_of_subset (by sub_tac norm [workKeys]) (h.work asked)
+  | next found => exact Ok_of_subset (by sub_tac) (h.fiber found)
+  | message asked => exact h.work asked
+
+theorem RowWrite.keys (h : Held nk sk base (m, q))
+    {f g : RunFiber ν σ Val Err Defect FiberId Ann Ctx} (found : m.fiber? f.id = some f)
+    (write : RowWrite m q f g) : Ok m.world (g.keys nk sk) := by
+  have row := h.fiber found
+  cases write with
+  | keep | start | stop | unpark => exact Ok_of_subset (by sub_tac) row
+  | adopt held => exact Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨row, h.fiber held⟩)
+  | release child =>
+    exact Ok_of_subset
+      (by sub_tac using (map_filter_subset Handle.fiber (fun c => c ≠ child) f.children)) row
+  | attach known => exact Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨row, Attaches.keys h known⟩)
+  | @advance p held next left fewer exits known =>
+    have park := pending_mem_keys_subset nk held
+    have read : Ok m.world (exits.flatMap exitKeys) := fun x mem => by
+      obtain ⟨e, member, mem⟩ := List.mem_flatMap.mp mem
+      rcases known e member with old | known
+      · have there : x ∈ p.collected.flatMap exitKeys := List.mem_flatMap.mpr ⟨e, old, mem⟩
+        exact row x (by mem_tac using there, park)
+      · exact Known.keys h known x mem
+    have named : Ok m.world (left.map Handle.fiber) :=
+        Ok_of_subset (by sub_tac using park, (List.map_subset Handle.fiber fewer)) row
+    refine Ok_of_subset ?_ (Ok_append.mpr ⟨row, Ok_append.mpr ⟨read, named⟩⟩)
+    have parks :=
+        pending_map_keys_subset nk f.pending p.token
+          (fun r => {r with waitingOn := next, remaining := left, collected := exits})
+      (exits.flatMap exitKeys ++ left.map Handle.fiber) (fun r => by sub_tac)
+    sub_tac using parks
+
+theorem RaceWrite.keys (h : Held nk sk base (m, q)) {r s : Race ν σ Val Err Defect FiberId Ann}
+    (found : m.race? r.id = some r)
+    (write : RaceWrite m q r s) : Ok m.world (s.keys nk sk) := by
+  have row : Ok m.world (r.keys nk sk) := Ok_of_subset (race?_keys_subset nk sk found) h.2.1
+  cases write with
+  | join held => exact Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨row, h.fiber held⟩)
+  | registered | settled => exact row
+  | complete child known =>
+    exact Ok_of_subset
+        (race_state_keys_subset nk sk r _ r.settled _ (raceCompleteWith_live_subset _ _ _ _)
+          (raceCompleteWith_accepted_keys _ _ _ _))
+      (Ok_append.mpr ⟨row, Known.keys h known⟩)
+
+theorem Puts.keys (hb : KeyBounded nk sk interp) (h : Held nk sk base (m, q))
+    {c : Cmd ν σ Val Err Defect FiberId Ann}
+    (known : Puts interp m q c) : Ok m.world (c.keys nk sk) := by
+  cases known with
+  | evaluate | loop | launch | enroll | drain => exact Ok_nil _
+  | exitDone found => exact Ok_of_subset (by sub_tac) (h.fiber found)
+  | @observe f found exit stored o from_ =>
+    have row := h.fiber found
+    have kept : Ok m.world o.keys := by
+      rcases from_ with member | ⟨race, rfl⟩
+      · have there : o.keys ⊆ f.observers.flatMap Observer.keys :=
+          fun x mem => List.mem_flatMap.mpr ⟨o, member, mem⟩
+        exact Ok_of_subset (by sub_tac using there) row
+      · exact Ok_nil _
+    exact Ok_of_subset (by sub_tac)
+        (Ok_append.mpr
+          ⟨row, Ok_append.mpr
+            ⟨Known.keys h (.inl ⟨f, RunMachine.mem_of_fiber? found, stored⟩), kept⟩⟩)
+  | await _ _ known mode => exact Ok_of_subset (hb.exitValue _ mode) (Known.keys h known)
+  | @settle r found exit accepted cleanup =>
+    refine Ok_of_subset (List.Subset.trans (hb.raceSettle _ _ _) ?_)
+        (Ok_of_subset (race?_keys_subset nk sk found) h.2.1)
+    have there : exitKeys exit = optExitKeys r.state.accepted := by rw [accepted]; rfl
+    rw [there]; sub_tac
+  | counted found held =>
+    exact Ok_of_subset
+        (List.Subset.trans (resumePrim_keys nk sk hb _ _)
+          (by sub_tac using (pending_mem_keys_subset nk held))) (h.fiber found)
+  | visit asked member =>
+    exact Ok_of_subset
+        (by sub_tac using (List.map_subset Handle.fiber (List.cons_subset.mpr ⟨member, List.nil_subset _⟩)) norm [workKeys]) (h.work asked)
+  | walk asked fewer =>
+    exact Ok_of_subset (by sub_tac using (List.map_subset Handle.fiber fewer) norm [workKeys])
+        (h.work asked)
+  | walked asked => exact Ok_of_subset (by sub_tac norm [workKeys, ParkKind.keys]) (h.work asked)
+
+/-- One evaluation, written back with its messages, its commands and its exit. -/
+theorem Held.turn (h : Held nk sk base (m, q)) {f : RunFiber ν σ Val Err Defect FiberId Ann Ctx}
+    {it : Iter ν σ Val Err Defect FiberId Ann Ctx Stores}
+    (minted : IterMinted nk sk m it) :
+    Held nk sk base
+        (it.machine.update it.fiber, it.edits.map .edit ++ it.nested.map .cmd ++ it.outcome.work
+          f.id it.yielding) := by
+  have start : Held nk sk base (it.machine, []) :=
+      ⟨World.le_trans h.1 minted.1, Ok_of_subset (by sub_tac) minted.2, Ok_nil _⟩
+  refine start.row it.fiber (Ok_of_subset (by sub_tac) minted.2) (Ok_of_subset ?_ minted.2)
+  have out : (it.outcome.work f.id it.yielding).flatMap (workKeys nk sk) ⊆ it.outcome.keys := by
+    cases it.outcome <;> sub_tac norm [Outcome.work, workKeys]
+  rw [List.flatMap_append, List.flatMap_append, List.flatMap_map, List.flatMap_map]
+  show it.edits.flatMap FiberEdit.keys ++ cmdsKeys nk sk it.nested ++ _ ⊆ _
+  simp only [iterKeys]
+  sub_tac using out
+
+/-- **Every write keeps the handles.** -/
+theorem Write.held (hb : KeyBounded nk sk interp) {x y : NM ν σ × List (HWork ν σ)}
+    (write : Write interp x y) (h : Held nk sk base x) : Held nk sk base y := by
+  cases write with
+  | emit | halt => exact h
+  | arm found =>
+    exact h.stay rfl
+      (Ok_of_subset (keys_arm_subset nk sk _) (Ok_cons.mpr ⟨fiber?_exists found, h.2.1⟩)) h.2.2
+  | row found write => exact h.row _ (RowWrite.keys h found write) h.2.2
+  | interrupt found cause =>
+    exact h.row _
+      (Ok_of_subset (List.Subset.trans (interruptWithCause_keys_subset nk sk cause _) (by sub_tac))
+        (h.fiber found)) h.2.2
+  | @dropToken m q token =>
+    refine h.stay (world_map_observers _) (Ok_of_subset ?_ h.2.1) h.2.2
+    simp only [RunMachine.dropToken, RunMachine.keys]
+    sub_tac using (keys_map_observers_subset nk sk (m := m) _)
+  | race found write =>
+    exact h.stay rfl
+      (Ok_of_subset (keys_updateRace_subset nk sk _)
+        (Ok_append.mpr ⟨h.2.1, RaceWrite.keys h found write⟩)) h.2.2
+  | dropFinalizer stepped =>
+    exact h.store (extra := [])
+        (by simpa only [List.append_nil] using hb.dropFinalizer _ _ _ _ _ stepped (Ok_of_subset (by sub_tac) h.2.1)) (List.subset_append_left _ _)
+  | wake list phase =>
+    exact h.store (extra := [])
+        (by simpa only [List.append_nil] using hb.wakeList list phase _ _ (Ok_of_subset (by sub_tac) h.2.1)) (List.subset_append_left _ _)
+  | @link m q mode scope key target f s open_ found stepped =>
+    have moved :=
+        hb.scopeLinkFiber _ _ _ _ _ _ _ stepped
+          (Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨h.fiber found, h.2.1⟩))
+    have named : (Handle.scope scope).existsIn ⟨m.fibers.map RunFiber.id, s⟩ = true :=
+      moved.1.2.2.1 scope (hb.scopeStatus scope _ (open_ ▸ rfl))
+    exact h.store (extra := [.scope scope])
+        ⟨moved.1, Ok_append.mpr ⟨moved.2, Ok_cons.mpr ⟨named, Ok_nil _⟩⟩⟩
+          (by sub_tac norm [workKeys])
+  | due =>
+    refine h.store (hb.dueResumes _ _ (Ok_of_subset (by sub_tac) h.2.1)) ?_
+    simp only [List.flatMap_append, List.flatMap_map]
+    sub_tac norm [workKeys]
+  | now mode => exact h.stay rfl h.2.1 (Ok_of_subset (by sub_tac norm [workKeys, Owed.keys]) h.2.2)
+  | @post m a b d f priority mode found =>
+    have code : Ok m.world
+        ((Task.resume d.waiter d.token d.code : Task ν σ Val Err Defect FiberId Ann).keys nk sk) :=
+      Ok_of_subset (by simp only [workKeys, Owed.keys, mode]; sub_tac)
+          (h.work (w := .owed d) (by simp only [List.mem_append, List.mem_cons, true_or, or_true]))
+    exact h.row _
+        (Ok_of_subset
+          (by sub_tac using (Dispatcher.keys_enqueue_subset nk sk f.dispatcher priority (.resume d.waiter d.token d.code)))
+      (Ok_append.mpr ⟨h.fiber found, code⟩)) (Ok_of_subset (by sub_tac) h.2.2)
+  | clear found =>
+    exact h.row _
+      (Ok_of_subset (by sub_tac norm [RunFiber.cleared, hb.emptyContext]) (h.fiber found)) h.2.2
+  | put known =>
+    exact h.stay rfl h.2.1
+      (Ok_of_subset (by sub_tac norm [workKeys]) (Ok_append.mpr ⟨h.2.2, Puts.keys hb h known⟩))
+  | done => exact h.stay rfl h.2.1 (Ok_of_subset (by sub_tac) h.2.2)
+
+/-- The handles after a run of writes. -/
+theorem Writes.held (hb : KeyBounded nk sk interp) {x y : NM ν σ × List (HWork ν σ)}
+    (run : Writes interp x y) (h : Held nk sk base x) : Held nk sk base y := by
+  induction run with
+  | refl => exact h
+  | tail _ write ih => exact Write.held hb write ih
+
+variable [evaluator : FiberEvaluator ν σ Val Err Defect FiberId Ann Ctx Stores
+  (Prim ν σ Val Err Defect FiberId Ann) (FrameFiber ν σ Val Err Defect FiberId Ann)
+  (FrameEvent ν σ Val Err Defect FiberId Ann)]
+
+/-- **Every opening keeps the handles.** -/
+theorem Opens.held (hb : KeyBounded nk sk interp) (hEval : EvaluatorMinted nk sk interp)
+    {c : Cmd ν σ Val Err Defect FiberId Ann}
+    {x : NM ν σ × List (HWork ν σ)} (first : Opens interp m c x)
+        (h : Held nk sk base (m, [.cmd c])) : Held nk sk base x := by
+  cases first with
+  | command => exact h
+  | @resume f token answer found parked =>
+    exact h.row _
+        (Ok_of_subset
+          (by sub_tac using (flatMap_filter_subset (Pending.keys nk) (fun p => p.token ≠ token) f.pending) norm [workKeys])
+      (Ok_append.mpr ⟨h.fiber found, h.2.2⟩)) (Ok_nil _)
+  | @launch r code more host found programs hosted record named =>
+    let child : RunFiber ν σ Val Err Defect FiberId Ann Ctx :=
+        .make ⟨m.nextId⟩ code true (interp.budgetOf host.context) host.context
+    let grown : NM ν σ :=
+        {m with fibers := m.fibers ++ [child], nextId := m.nextId + 1, forks := m.forks ++ [record]}
+    have world : grown.world = ⟨m.fibers.map RunFiber.id ++ [⟨m.nextId⟩], m.state⟩ :=
+        world_fibers_append child (m.nextId + 1) [] _
+    have le : m.world.le grown.world :=
+        world ▸ ⟨fun _ h => List.mem_append_left _ h, Stores.le_refl _⟩
+    have race : Ok m.world (r.keys nk sk) := Ok_of_subset (race?_keys_subset nk sk found) h.2.1
+    have added : grown.keys nk sk = _ := keys_fibers_append nk sk child (m.nextId + 1) [] _
+    have spawned :=
+        make_keys_subset nk sk ⟨m.nextId⟩ code true (interp.budgetOf host.context) host.context
+    refine ⟨World.le_trans h.1 le,
+        Ok_of_subset ?_ (Ok_mono le (Ok_append.mpr ⟨Ok_append.mpr ⟨h.2.1, race⟩, h.fiber hosted⟩)),
+          Ok_nil _⟩
+    refine List.Subset.trans (keys_updateRace_subset nk sk _) ?_
+    rw [added]
+    sub_tac using spawned norm [Race.keys, programs, List.flatMap_cons]
+  | @settleRace r f y found hosted exit accepted =>
+    have idle : Held nk sk base (m.updateRace {r with registering := false}, []) :=
+      Writes.held hb ((Writes.refl.tail (.race found .registered)).done (a := [])) h
+    refine idle.row _
+        (Ok_of_subset ?_
+          (Ok_append.mpr ⟨h.fiber hosted, Ok_of_subset (race?_keys_subset nk sk found) h.2.1⟩))
+            (Ok_nil _)
+    have there : exitKeys exit = optExitKeys r.state.accepted := by rw [accepted]; rfl
+    sub_tac using (there ▸ hb.raceSettle r.id r.state.cleanupNeeded exit)
+  | @parkRace r f y found hosted =>
+    have idle : Held nk sk base (m.updateRace {r with registering := false}, []) :=
+      Writes.held hb ((Writes.refl.tail (.race found .registered)).done (a := [])) h
+    refine idle.row _ (Ok_of_subset ?_ (h.fiber hosted)) (Ok_nil _)
+    sub_tac using (hb.cancelName (interp.raceCancelName r.id) f.id r.token) norm [hb.raceCancelName]
+  | @await f y kind found =>
+    refine h.row _ (Ok_of_subset ?_ (Ok_append.mpr ⟨h.fiber found, Ok_append.mpr ⟨h.2.1, h.2.2⟩⟩))
+        (Ok_nil _)
+    sub_tac using (List.Subset.trans (asVoidCode_keys_subset nk sk hb _)
+        (awaitCode_keys_subset nk sk hb m kind)) norm [workKeys]
+  | @closePar f y targets found =>
+    refine h.row _ (Ok_of_subset ?_ (Ok_append.mpr ⟨h.fiber found, h.2.2⟩)) (Ok_nil _)
+    sub_tac using (hb.parkCode (.awaitAll targets))
+        norm [workKeys, hb.closeDoneName, hb.voidValue, ParkKind.keys]
+  | @finalize f exit found =>
+    refine h.row _ (Ok_of_subset ?_ (Ok_append.mpr ⟨h.fiber found, h.2.2⟩)) (Ok_nil _)
+    sub_tac using (hb.interruptAllCode f.children), (hb.restoreName exit) norm [workKeys]
+  | @publish f exit found =>
+    exact h.row _
+        (Ok_of_subset (by sub_tac norm [workKeys, RunFiber.publish])
+          (Ok_append.mpr ⟨h.fiber found, h.2.2⟩)) (Ok_nil _)
+  | exitDone found =>
+    exact h.row _
+      (Ok_of_subset (by sub_tac norm [RunFiber.cleared, hb.emptyContext]) (h.fiber found))
+        (Ok_nil _)
+  | loop found ran =>
+    subst ran
+    exact h.turn (iteration_minted_of_evaluator nk sk hEval _ _ _
+        (Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨h.fiber found, h.2.1⟩)))
+  | deliver found ran =>
+    subst ran
+    exact h.turn (hEval _ _ _ (Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨h.fiber found, h.2.1⟩)))
+
+variable (nk sk) in
+/-- **One command keeps the handles**: they exist after it, and the world only grew. -/
+theorem driveStep_minted_of_evaluator (hb : KeyBounded nk sk interp)
+    (hEval : EvaluatorMinted nk sk interp)
+    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (cmd : Cmd ν σ Val Err Defect FiberId Ann)
+    (rest : List (Cmd ν σ Val Err Defect FiberId Ann))
+        (hm : MintedIn m (m.keys nk sk ++ cmdsKeys nk sk (cmd :: rest))) :
+    m.world.le (driveStep interp m cmd rest).1.world ∧
+      MintedIn (driveStep interp m cmd rest).1
+          ((driveStep interp m cmd rest).1.keys nk sk ++ cmdsKeys nk sk
+            (driveStep interp m cmd rest).2) := by
+  obtain ⟨x, q, left, first, run⟩ := driveStep_writes interp m cmd rest
+  have after :=
+      Writes.held hb run
+        (Opens.held (base := m.world) hb hEval first
+          ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm, Ok_of_subset (by sub_tac norm [workKeys])
+            hm⟩)
+  refine ⟨after.1, Ok_append.mpr ⟨after.2.1, ?_⟩⟩
+  rcases left with left | ⟨_, left⟩
+  · rw [left]
+    exact Ok_of_subset (by sub_tac)
+        (Ok_append.mpr
+          ⟨workKeys_cmds q ▸ after.2.2,
+            Ok_mono after.1 (Ok_of_subset (List.subset_append_right _ _) hm)⟩)
+  · rw [left]; exact Ok_nil _
+variable (nk sk)
+
+/-- The world only grew from `base`, and every handle the machine holds exists. -/
+def Grown (base : World) (m : NM ν σ) : Prop := base.le m.world ∧ MintedAt nk sk m
+
+omit evaluator in
+/-- An edit that keeps the world and adds no handle keeps the fact. -/
+theorem Grown.edit {base : World} {m n : NM ν σ} (h : Grown nk sk base m)
+    (world : n.world = m.world)
+    (keys : n.keys nk sk ⊆ m.keys nk sk) : Grown nk sk base n := by
+  unfold Grown MintedAt MintedIn at h ⊢
+  rw [world]
+  exact ⟨h.1, Ok_of_subset keys h.2⟩
+
+/-- **The handles' decision lift.** The command proof supplies the loop; the rest is one line for
+each edit that a decision makes outside the loop. -/
+theorem minted_lift (hb : KeyBounded nk sk interp) (hEval : EvaluatorMinted nk sk interp)
+    (base : World) :
+    Lift.DecisionLift Lift.unitOrder interp (fun _ m => Grown nk sk base m)
+      (fun _ m cmds => MintedIn m (cmdsKeys nk sk cmds))
+      (fun _ m ts => MintedIn m (ts.flatMap (Task.keys nk sk)))
+      (fun _ m d => ∀ id token answer, d = .answerAsync id token answer → MintedIn m answer.keys) :=
+          by
+  have step (m : NM ν σ) c rest (h : Grown nk sk base m)
+      (queued : MintedIn m (cmdsKeys nk sk (c :: rest))) :
+      Grown nk sk base (driveStep interp m c rest).1 ∧
+        MintedIn (driveStep interp m c rest).1 (cmdsKeys nk sk (driveStep interp m c rest).2) ∧
+        m.world.le (driveStep interp m c rest).1.world := by
+    obtain ⟨grown, ok⟩ :=
+        driveStep_minted_of_evaluator nk sk hb hEval m c rest (Ok_append.mpr ⟨h.2, queued⟩)
+    exact ⟨⟨World.le_trans h.1 grown, (Ok_append.mp ok).1⟩, (Ok_append.mp ok).2, grown⟩
+  have clock (m : NM ν σ) millis (h : Grown nk sk base m) :=
+      hb.clockStep millis m.state (m.fibers.map RunFiber.id)
+    (Ok_of_subset (by sub_tac) h.2)
+  exact {
+    step := fun ts _ m c rest live h => by
+      obtain ⟨kept, queue, grown⟩ := step m c rest h.1 (h.2 live).1
+      exact ⟨(), trivial, kept, fun _ => ⟨queue, Ok_mono grown (h.2 live).2⟩⟩
+    nil := fun _ _ => Ok_nil _
+    evaluate := fun _ _ _ _ _ => Ok_nil _
+    drain := fun _ m owner f h found => by
+      have world : ((m.update {f with dispatcher := f.dispatcher.drain.2}).disarm owner).world
+          = m.world := by
+        rw [world_disarm, world_update]
+      have row := fiber?_keys_subset nk sk found
+      refine ⟨h.edit nk sk world ?_, ?_⟩
+      · refine List.Subset.trans (keys_disarm_subset nk sk _)
+          (List.Subset.trans (keys_update_subset nk sk _) ?_)
+        simp only [Dispatcher.drain]
+        sub_tac using row norm [Dispatcher.keys]
+      · unfold MintedIn
+        rw [world]
+        refine Ok_of_subset (List.Subset.trans ?_ row) h.2
+        simp only [Dispatcher.drain, flatten_tasks_keys]
+        sub_tac norm [Dispatcher.keys]
+    ran := fun _ m owner t h => h.edit nk sk (world_emit _) (List.Subset.refl _)
+    task := fun _ m owner t ts _ _ h =>
+      ⟨Ok_of_subset (List.Subset.trans (cmdsKeys_taskCmds nk sk t) (List.subset_append_left _ _)) h,
+        Ok_of_subset (List.subset_append_right _ _) h⟩
+    skip := fun _ m t ts h => Ok_of_subset (List.subset_append_right _ _) h
+    yield := fun _ m id v h => h.edit nk sk (world_modify id _)
+      (List.Subset.trans (keys_modify_subset nk sk id _ [] fun g => by sub_tac) (by sub_tac))
+    interrupt := fun _ m who extra target t h found => by
+      have record := interruptRecord_keys_subset nk sk interp who extra t
+      have row := fiber?_keys_subset nk sk found
+      have world : (Lift.interruptEdit interp m who extra target t).world = m.world := by
+        unfold Lift.interruptEdit
+        dsimp only
+        split <;> exact world_update _
+      refine h.edit nk sk world ?_
+      unfold Lift.interruptEdit
+      dsimp only
+      split <;> exact List.Subset.trans (keys_update_subset nk sk _)
+        (List.append_subset.mpr ⟨List.Subset.refl _, List.Subset.trans record row⟩)
+    middleware := fun _ m h => h
+    clockNone := fun _ m millis st h _ hc => by
+      have moved := clock m millis h
+      rw [hc] at moved
+      have grown : m.world.le ({m with state := st} : NM ν σ).world := ⟨fun _ h => h, moved.1⟩
+      exact ⟨(), trivial, World.le_trans h.1 grown,
+        Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨Ok_mono grown h.2, moved.2⟩)⟩
+    clockSome := fun _ m millis owed st h _ hc => by
+      have moved := clock m millis h
+      rw [hc] at moved
+      have grown : m.world.le ({m with state := st} : NM ν σ).world := ⟨fun _ h => h, moved.1⟩
+      have after := Writes.held (nk := nk) (sk := sk) hb (Writes.drain (a := []) [owed] .refl)
+          ⟨World.le_trans h.1 grown,
+        Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨Ok_mono grown h.2, moved.2⟩),
+            Ok_of_subset (by sub_tac norm [workKeys]) moved.2⟩
+      have queued := after.2.2
+      rw [List.nil_append, workKeys_cmds] at queued
+      exact ⟨(), trivial, ⟨after.1, after.2.1⟩, fun _ => Ok_of_subset (by sub_tac) queued⟩
+    answer := fun _ m id token answer h _ valid => by
+      have named := valid id token answer rfl
+      have moved : m.state.le (prepareAsyncAnswer interp m id token answer).1 ∧
+          Ok ⟨m.fibers.map RunFiber.id, (prepareAsyncAnswer interp m id token answer).1⟩
+            ((prepareAsyncAnswer interp m id token answer).1.keys ++
+              primKeys nk sk (prepareAsyncAnswer interp m id token answer).2) := by
+        unfold prepareAsyncAnswer
+        split
+        · exact ⟨Stores.le_refl _, Ok_append.mpr
+            ⟨Ok_of_subset (by sub_tac) h.2, Ok_of_subset (hb.answerCode answer) named⟩⟩
+        · exact hb.prepareAnswer _ _ _ _ (Ok_append.mpr ⟨named, Ok_of_subset (by sub_tac) h.2⟩)
+      have grown : m.world.le
+          ({m with state := (prepareAsyncAnswer interp m id token answer).1} : NM ν σ).world :=
+        ⟨fun _ h => h, moved.1⟩
+      have ready := Ok_append.mpr ⟨Ok_mono grown h.2, moved.2⟩
+      obtain ⟨kept, queue, _⟩ :=
+          step _ (.resume id token (prepareAsyncAnswer interp m id token answer).2) [.drainDue]
+        ⟨World.le_trans h.1 grown, Ok_of_subset (by sub_tac) ready⟩
+            (Ok_of_subset (by sub_tac) ready)
+      exact ⟨(), trivial, kept, fun _ => ⟨queue, Ok_nil _⟩⟩ }
+
+/-- The checked tape admits each decision that replay applies. -/
+theorem admitted_of_valid (fuel : Nat) (J : Unit → NM ν σ → Prop) :
+    ∀ (tape : List (RunDecision ν σ Val Err Defect FiberId Ann)) (m : NM ν σ),
+        AnswersValidAt interp fuel tape m →
+      Lift.AdmittedReplay J
+          (fun _ m d => ∀ id token answer, d = .answerAsync id token answer →
+            MintedIn m answer.keys)
+        interp fuel m tape
+  | [], _, _ => trivial
+  | d :: tape, m, valid => fun live => by
+    unfold AnswersValidAt answersValid at valid
+    simp only [live, Bool.and_eq_true] at valid
+    refine ⟨fun _ _ id token answer same => ?_, fun done => ?_⟩
+    · subst same
+      exact of_decide_eq_true valid.1
+    · exact admitted_of_valid fuel J tape _ ((ite_eq_left done).symm.trans valid.2)
+
 /-- Replay keeps every handle, over any tape whose external answers are valid. -/
 theorem replayEval_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) :
-    ∀ (tape : List (RunDecision ν σ Val Err Defect FiberId Ann))
-      (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores),
-      AnswersValidAt interp fuel tape m → MintedAt nk sk m →
-      m.world.le (replayEval interp fuel tape m).machine.world ∧
-        MintedAt nk sk (replayEval interp fuel tape m).machine
-  | [], m, _, hm => by
-    unfold replayEval
-    (repeat' split) <;> exact ⟨World.le_refl _, hm⟩
-  | decision :: tape, m, hv, hm => by
-    unfold replayEval
-    split
-    · exact ⟨World.le_refl _, hm⟩
-    · next hstuck =>
-      try dsimp only
-      unfold AnswersValidAt answersValid at hv
-      rw [hstuck] at hv
-      simp only [Bool.and_eq_true] at hv
-      obtain ⟨hcheck, hrest⟩ := hv
-      have hanswer : ∀ id token answer, decision = RunDecision.answerAsync id token answer →
-          MintedIn m answer.keys := by
-        intro id token answer hdec
-        subst hdec
-        simpa using hcheck
-      obtain ⟨hle, hok⟩ := stepDecisionState_minted_of_evaluator nk sk hb hEval fuel m decision hanswer hm
-      split
-      · next hr =>
-        rw [ite_eq_left hr] at hrest
-        obtain ⟨hle', hok'⟩ := replayEval_minted_of_evaluator hb hEval fuel tape _ hrest hok
-        exact ⟨World.le_trans hle hle', hok'⟩
-      · exact ⟨hle, hok⟩
-
-end EvaluatorTransport
+    (hEval : EvaluatorMinted nk sk interp)
+    (fuel : Nat) (tape : List (RunDecision ν σ Val Err Defect FiberId Ann)) (m : NM ν σ)
+    (valid : AnswersValidAt interp fuel tape m) (minted : MintedAt nk sk m) :
+    m.world.le (replayEval interp fuel tape m).machine.world ∧
+      MintedAt nk sk (replayEval interp fuel tape m).machine := by
+  obtain ⟨_, _, h⟩ := Lift.replayEval_lift Lift.unitOrder _ _ interp fuel
+    (fun w m d _ held admitted => Lift.stepDecisionState_lift (minted_lift nk sk hb hEval _) fuel w
+        m d held admitted)
+    tape () m ⟨World.le_refl _, minted⟩ (admitted_of_valid fuel _ tape m valid)
+  exact h
+end
 
 /-- The static frame evaluator is the empty-ambient instance of the evaluator premise. -/
 theorem frameEvaluator_minted (hb : KeyBounded nk sk interp) :

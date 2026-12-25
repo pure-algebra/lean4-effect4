@@ -10,7 +10,8 @@ decisions rows 121, 309 and 319). `toInt?` and `ofInt` are an exact embedding of
 as normaliser. Each row has one statement against the model (`intAdd_spec`, `intSub_spec`,
 `intLt_spec`, `intEq_spec`), each row is closed on `int` and answers no handle, and the
 widening is conservative on two naturals (`intLt_nat`, `intEq_nat`, `intAdd_nat`,
-`intSub_nat_of_le`). The soundness arms of `NativeAtom.sound` read them.
+`intSub_nat_of_le`). The integer cases of `NativeAtom.owes`
+(`src/Effect4/Laws/Program/MemberAtoms.lean`) read them.
 -/
 
 set_option autoImplicit false
@@ -200,8 +201,8 @@ theorem intEq_spec {x y : Val} {a b : Int} (hx : toInt? x = some a) (hy : toInt?
 
 theorem ofInt_intImage (i : Int) : intImage (ofInt i) = true := by cases i <;> rfl
 
-/-- A member of `int` is one of the two frames. The soundness arms of the integer rows read it
-(`NativeAtom.sound`, `src/Effect4/Laws/Program/Typed.lean`). -/
+/-- A member of `int` is one of the two frames. The integer cases of `NativeAtom.owes`
+(`src/Effect4/Laws/Program/MemberAtoms.lean`) read it. -/
 theorem intImage_inv {v : Val} (h : intImage v = true) :
     (∃ n, v = Val.nat n) ∨ (∃ n, v = Store.Val.negInt n) := by
   cases v with

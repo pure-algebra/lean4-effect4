@@ -30,6 +30,27 @@ theorem bindWith_scoped {Op : Type} [ScopedOp Op] {first : Src Op} {rest : TermS
     (bindWith first rest).Scoped :=
   minting_scoped _ fun x => bind_scoped x h0 (h1 _ (minted_scoped x))
 
+/-- A block's variable is scoped: `mintedAs` changes a refusal and no tree. A step of `bindAs_scoped`. -/
+theorem mintedAs_scoped (hint name : String) : (mintedAs hint name).Scoped := by
+  refine ⟨fun env p t read => ?_⟩
+  unfold mintedAs at read
+  cases plain : minted name env p with
+  | error _ => rw [plain] at read; exact nomatch read
+  | ok found =>
+    rw [plain] at read
+    cases read
+    exact (minted_scoped name).holds env p _ plain
+
+/-- An `eff` block's `let` keeps the scope judgment. `authoring_scoped` finds it by its name, for each
+program that is written as a block. Concept `initial-algebras-folds`, requirement R4: a step of the
+claim `operation-data-scoped`. It does not say that the binder captures nothing: that is
+`mint_inj`. -/
+theorem bindAs_scoped {Op : Type} [ScopedOp Op]
+    (hint : String) {first : Src Op} {rest : TermSrc → Src Op}
+    (h0 : first.Scoped) (h1 : ∀ r : TermSrc, r.Scoped → (rest r).Scoped) :
+    (bindAs hint first rest).Scoped :=
+  minting_scoped _ fun x => bind_scoped x h0 (h1 _ (mintedAs_scoped hint x))
+
 theorem bindName_scoped {Op : Type} [ScopedOp Op]
     (name : String) {first : Src Op} {rest : TermSrc → Src Op}
     (h0 : first.Scoped) (h1 : ∀ r : TermSrc, r.Scoped → (rest r).Scoped) :

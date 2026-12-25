@@ -6,7 +6,6 @@ import Effect4.Laws.Machine.AnswerFlowActions
 import Effect4.Laws.Machine.AnswerFlowCausePop
 import Effect4.Laws.Machine.ContextValue
 import Effect4.Laws.Machine.StoresValue
-import Effect4.Laws.Program.AtomRules
 import Effect4.Laws.Program.Handles
 import Effect4.Laws.Program.PlaceFunding.Flow
 import Effect4.Laws.Program.TyDeclsInhabited
@@ -23,7 +22,8 @@ import Effect4.Laws.Program.Typing.Check
 -- 3. `scope-lifetime-finalization`: Scope Lifetime & Finalization
 import Effect4.Laws.Api.MaskRuns
 import Effect4.Laws.Machine.ScopeRestoration
-import Effect4.Laws.Program.FinalizerSourceHistory
+import Effect4.Laws.Program.FinalizerRun
+import Effect4.Laws.Program.LedgerRun
 import Effect4.Laws.Program.ReleaseCustody.Execution
 import Effect4.Laws.Program.StackRegionRun
 
@@ -53,7 +53,6 @@ import Effect4.Laws.Program.Typing.Closed
 import Effect4.Laws.Slice.Lattice
 
 -- 7. `initial-algebras-folds`: Initial Algebras & Folds
-import Effect4.Laws.Data.ListRelConnectors
 import Effect4.Laws.Effects.Sum
 import Effect4.Laws.Machine.Folds.Stores
 import Effect4.Laws.Machine.Folds.Val
@@ -103,15 +102,15 @@ import Effect4.Laws.Library.Ref.Cache
 import Effect4.Laws.Library.Stream.Array
 import Effect4.Laws.Machine.IntegerProfile
 import Effect4.Laws.Machine.Refinement
-import Effect4.Laws.Program.DenoteCtl
+import Effect4.Laws.Api.ControlTreeRuns
 import Effect4.Laws.Program.DenoteRowsAppend
+import Effect4.Laws.Program.Folds.Denote
 import Effect4.Laws.Program.IterLimit
 import Effect4.Laws.Program.ProfileSupport
 import Effect4.Laws.Program.ScopeMarkers
 import Effect4.Laws.Program.StoreComodel
 import Effect4.Laws.Program.Typed.Results
 import Effect4.Laws.Program.TypedRun
-import Effect4.Laws.Program.ValidatedBlocks
 import Effect4.Laws.Run.CallTree
 import Effect4.Laws.Store.Recovery
 
@@ -124,7 +123,7 @@ import Effect4.Laws.Auto.Exhaustive
 import Effect4.Laws.Auto.KernelRfl
 import Effect4.Laws.Machine.Clock
 import Effect4.Laws.Library.Stream.Model
-import Effect4.Laws.Program.FinalizerRun
+import Effect4.Laws.Api.Fairness
 
 /-!
 # Effect4 proof graph

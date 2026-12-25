@@ -1,9 +1,11 @@
-import Effect4.Laws.Program.CodeClosure.Predicate
+import Effect4.Program.Compile
+import Effect4.Machine.Fold
+import Effect4.Laws.Auto.RuleSets
 
 /-!
 Concept: scope-lifetime-finalization R11.
-Question: actual registration bodies serve `once_placed_outside_census`.
-Consumer: full-source registration sequencing and release custody.
+Question: which code can add a finalizer to a scope and read its answer.
+Consumer: the registration sequencing of `ReleaseCustody.Execution.history`.
 The generated fold retains each existing child beside its local predicate.
 It adds no program representation, execution relation or progress claim.
 -/

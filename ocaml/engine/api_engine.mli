@@ -483,7 +483,7 @@ module Make :
         | Refusal_errorType of fiber_id * Z.t * Eff_types.Ty.t
         | Refusal_deadHandle of fiber_id * Z.t
         | Refusal_reservedDefect of fiber_id * Z.t
-        | Refusal_unknownCell of Eff_types.RefKey.t
+        | Refusal_delayedRead of fiber_id * Z.t * Eff_types.RefKey.t
       and exhaustion = Exhaustion_fuel | Exhaustion_tape
       and frontier_reason =
           FrontierReason_commandFuel

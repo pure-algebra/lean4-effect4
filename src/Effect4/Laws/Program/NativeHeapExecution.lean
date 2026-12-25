@@ -70,12 +70,12 @@ theorem primitive_refEffects (root : NativeEff) (completed) (table : RowTable)
     (result : Moves.NIteration)
     (produced : Moves.PrimitiveProducer (interpAt root completed table) m fiber yielding result) :
     RefTransfer (interpAt root completed table) fiber.frame.current m.state result.machine.state ∧
-      Moves.RefWords.Certified m fiber.frame result.machine result.fiber.frame := by
+      Moves.RefWords.Certified fiber.id m fiber.frame result.machine result.fiber.frame := by
   have shape := produced.tracedFootprint.frame
   have quiet : ∀ n : NativeMachine, ∀ f : Moves.NFrame,
-      Moves.TracedMoves m fiber.frame n f → n.state.refs = m.state.refs →
+      Moves.TracedMoves fiber.id m fiber.frame n f → n.state.refs = m.state.refs →
       RefTransfer (interpAt root completed table) fiber.frame.current m.state n.state ∧
-        Moves.RefWords.Certified m fiber.frame n f := by
+        Moves.RefWords.Certified fiber.id m fiber.frame n f := by
     intro n f traced refs
     exact ⟨.same _ refs, .of_refs traced refs⟩
   cases produced with
@@ -94,7 +94,7 @@ theorem primitive_refEffects (root : NativeEff) (completed) (table : RowTable)
   | sync thunk state value current unparked found =>
     refine ⟨.sync thunk state value current unparked found, ?_⟩
     obtain ⟨op, represented, actual⟩ := native_sync_row root completed table thunk _ _ value found
-    apply Moves.RefWords.Certified.sync m fiber.frame op value state _ actual
+    apply Moves.RefWords.Certified.sync fiber.id m fiber.frame op value state _ actual
     rcases represented with direct | stored
     · exact .inl (current.trans (congrArg Prim.sync direct))
     · exact .inr (current.trans (congrArg Prim.sync stored))
@@ -155,7 +155,7 @@ theorem exitScoped_refEffects (root : NativeEff) (m : NativeMachine) (fiber : So
     (yielding : Bool) (exit : ExitV) :
     RefTransfer (interpAt root m.completedExits) fiber.frame.current m.state
       (exitScoped root m fiber yielding exit).machine.state ∧
-    Moves.RefWords.Certified m fiber.frame (exitScoped root m fiber yielding exit).machine
+    Moves.RefWords.Certified fiber.id m fiber.frame (exitScoped root m fiber yielding exit).machine
       (exitScoped root m fiber yielding exit).fiber.frame := by
   have shape := (Moves.exitScoped_tracedFootprint root m fiber yielding exit).frame
   generalize actual : exitScoped root m fiber yielding exit = result at shape ⊢
@@ -177,7 +177,8 @@ theorem native_refEffects (root : NativeEff) (table : RowTable) (m : NativeMachi
     (fiber : SourceFiber) (yielding : Bool) :
     RefTransfer (interpAt root m.completedExits table) fiber.frame.current m.state
       (evaluateNative root m fiber yielding table).machine.state ∧
-    Moves.RefWords.Certified m fiber.frame (evaluateNative root m fiber yielding table).machine
+    Moves.RefWords.Certified fiber.id m fiber.frame
+      (evaluateNative root m fiber yielding table).machine
       (evaluateNative root m fiber yielding table).fiber.frame := by
   have shape := (Moves.evaluateNative_tracedFootprint root table m fiber yielding).frame
   generalize actual : evaluateNative root m fiber yielding table = result at shape ⊢
@@ -224,15 +225,19 @@ theorem iteration_refEffects (root : NativeEff) (table : RowTable) (m : NativeMa
     (fiber : SourceFiber) (yielding : Bool) :
     RefTransfer (interpAt root m.completedExits table) fiber.frame.current m.state
       (iteration (evaluator := evaluatorFor root table) (interpOf root table) m fiber yielding).machine.state ∧
-    Moves.RefWords.Certified m fiber.frame
+    Moves.RefWords.Certified fiber.id m fiber.frame
       (iteration (evaluator := evaluatorFor root table) (interpOf root table) m fiber yielding).machine
       (iteration (evaluator := evaluatorFor root table) (interpOf root table) m fiber yielding).fiber.frame := by
-  have top : Moves.RefWords.Certified m fiber.frame m (countOp (runloopTop fiber)).frame := by
+  have top : Moves.RefWords.Certified fiber.id m fiber.frame m
+      (countOp (runloopTop fiber)).frame := by
     apply Moves.RefWords.Certified.of_refs _ rfl
     unfold countOp runloopTop
     split
     · exact .single (.pendingFailure _) (List.append_nil _).symm
-    · exact .refl _ _
+    · exact .refl _ _ _
+  have key : (countOp (runloopTop fiber)).id = fiber.id := by
+    unfold countOp runloopTop
+    split <;> rfl
   have shape := (Moves.iteration_tracedFootprint root table (interpOf root table) m fiber yielding).frame
   generalize actual : iteration (evaluator := evaluatorFor root table) (interpOf root table) m fiber yielding = result at shape ⊢
   unfold iteration at actual
@@ -252,7 +257,8 @@ theorem iteration_refEffects (root : NativeEff) (table : RowTable) (m : NativeMa
     · cases injected
   · cases actual
     have effects := native_refEffects root table m (countOp (runloopTop fiber)) yielding
-    exact ⟨runloopTop_refTransfer root m.completedExits table fiber effects.1, top.trans effects.2⟩
+    exact ⟨runloopTop_refTransfer root m.completedExits table fiber effects.1,
+      top.trans (key ▸ effects.2)⟩
 
 /-- A charged iteration executes only the original synchronous head or leaves references alone. -/
 theorem iteration_refTransfer (root : NativeEff) (table : RowTable) (m : NativeMachine)

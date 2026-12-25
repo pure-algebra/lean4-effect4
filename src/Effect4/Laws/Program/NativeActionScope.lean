@@ -4,7 +4,6 @@ import Effect4.Laws.Program.NativeInterpScope
 # Source scope of forked and raced native programs
 
 Concept: store-typing R4, serving `HeapSites.heap_sites_keep`.
-The exact child producer also serves Timeout.cleanup_keeps, Timeout.retries_declared and FinalizerRun.once_placed_outside_census.
 It retains constructor roles and captured points; it issues no active generation permission.
 The laws inspect actual native fiber actions and their existing program slots.
 Race entrants retain the source spine's child addresses and lexical lengths.
@@ -307,7 +306,7 @@ structure ActionClosure (root : NativeEff) (R S : Prop) (T : EffThunk → Prop) 
   restore : ∀ body flag, T (.restoreRegion body flag) → P (regionCode root body)
 
 /-- The actual action result has one supplied assertion for every interpreter leaf.
-Consumer: program closure and the parallel-close source debit. -/
+Consumer: program closure (`ActionClosure.results`). -/
 structure ActionResults (root : NativeEff) (T : EffThunk → Prop) (A : NAction → Prop) : Prop where
   source : ∀ point action, T (.act point) → actionAt root point = some action → A action
   scopedFork : ∀ point scope action, T (.forkInAt point scope) → forkScopedAt root point scope = some action → A action

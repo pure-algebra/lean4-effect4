@@ -64,9 +64,10 @@ General client unfolding remains open in `semantics.md`, concept 9.
   - a success value goes through `externalValue` (`src/Effect4/Program/Compile.lean`). At a
     handle-typed row a number requests a fresh external handle.
     Any other value must pass `Val.hasTy` and carry no external handle;
-  - every handle must exist (`mintedIn`, `src/Effect4/Program/Admit.lean`);
+  - every handle must exist (`mintedIn`, `src/Effect4/Program/Admit.lean`), and a frame at an
+    unregistered kind byte is no handle;
   - typed failures must fit the row's error type;
-  - a delayed cell read (`ofRefGet`) is checked by what the cell holds at that moment.
+  - a delayed cell read (`ofRefGet`) is refused (§5).
 - **The check at the call's instance** (decisions row 323). An external registration keeps the
   address of its call. Where the row's own columns refuse a completion, the session checks it
   again at the checker's instance at that address (`acceptAtInstance`,
@@ -114,13 +115,13 @@ Those checks establish no universal host implementation theorem.
 
 ## 3. Known holes, with evidence
 
-The holes found on 2026-09-30 and 2026-10-03, by their state at HEAD. These stand:
+The holes found on 2026-09-30, 2026-10-03 and 2026-12-24, by their state at HEAD. These stand:
 
 | Hole | Evidence | Row |
 | --- | --- | --- |
 | The historical certificate-first `Typed.replay` runs unchecked answers. The current `LiveRecord.restore` checks full admission and replays the journal at each call's instance. | `origin-plan-review/RemediationProbe.lean` | 98 |
 | `replayChecked` uses the execution budget for compilation (`load`, `src/Effect4/Api.lean`); swapping it in changes an unfinished run into a finished one. | `RemediationProbe.lean` | 98 |
-| An allocation reply is tied to the allocation count when it is applied; two replies checked against one snapshot need not both apply. | the contract's `Probe.lean` | 100 |
+| An allocation reply is tied to the allocation count when it is applied; two replies checked against one snapshot need not both apply. The refused one keeps its slot, so no later reply enters at its key. | the contract's `Probe.lean`; `Test/Counterexamples/Machine/Runtime/DriveRefusal.lean` | 100 |
 
 The others are closed:
 
@@ -130,6 +131,8 @@ The others are closed:
 | The proof's value predicate checked nothing inside products, Results or successful exits, and a union could take shape from one branch and handle evidence from another. A closed program with no host stored a fiber handle in a pair, projected it and awaited it; it checked at `nat` and ran to 7. | Row 96 landed on 2026-09-30: the membership judgment `Fits` (`src/Effect4/Laws/Program/Typed/Membership.lean`) has one arm for each `Ty` constructor, and its union arm reads one whole branch. | the contract's `PredicateProbe.lean`; `host-answers-evidence/PathProbes.lean` §D |
 | M6's statement counted every decision tape: a `sleep` answered with `42` finished with `42`. | Row 95 landed on 2026-09-30 (`eca77d6a1`): M6 and M7 count only tapes with no host answer (`NoHostAnswer`, `src/Effect4/Laws/Program/Typed/Assembly.lean`). | `E4-SCHED-CE-015`, REPAIRED for host answers, then RETIRED with its battery (`Test/Counterexamples/Archive/REGISTER.md`) |
 | The runtime check accepted a host failure carrying `badName` or `notImplemented`, the machine's own markers for malformed code, which the typed exit judgment refuses (`NoShapeDefect`, row 152); so `admit = none` did not imply `AnswerOk` on failures. | Row 191, on 2026-10-03: admission refuses them on both paths (`Refusal.reservedDefect`). | `git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-10-03-session-work/t4-audit.lean` (Codex); `Test/Counterexamples/Machine/Runtime/HostReservedDefect.lean` (`E4-HOST-CE-008`) |
+| A row's answer could name a declared type whose body holds a handle of the machine, because the table's scan follows no name. | The declaration's body is scanned (`declChecks`, `src/Effect4/Program/SigApp.lean`), 2026-12-24. | `E4-HOST-CE-015`, REPAIRED (`Test/Counterexamples/Machine/Runtime/HostHandleForgery.lean`) |
+| A delayed cell read was checked by what the cell held, and the fiber read the cell later. A sibling's write in between gave the fiber a value outside the row's answer type. A program checked at `number` finished with a string. | By refusal: the interim rule (§5), ruled by the owner on 2026-12-25. Every answer that a session accepts holds an exit (`SourceScope.accepted_exit`, `src/Effect4/Laws/Program/HostReplyTape.lean`). | `E4-HOST-CE-016`, REPAIRED (`Test/Counterexamples/Machine/Runtime/DelayedRead.lean`) |
 
 ## 4. The contract (proposed; rows 96–100)
 
@@ -220,7 +223,7 @@ For completions:
 - `ofExit (failure c)` is checked against the supported error image, with order and annotations
   kept;
 - `ofRefGet cell` checks the cell's declared type against the answer type and keeps the read
-  delayed.
+  delayed. No cell has a declaration yet, so the interim profile refuses it (§5).
 
 ### 4.5 Theorem shapes
 
@@ -248,7 +251,7 @@ accepted.
 | `Api.replayChecked` | low-level evidence; budgets separated; no claim of host-envelope conformance |
 | raw `Api.replay` | a named test entry; the caller admits decisions (row 373 (8)) |
 | `replayAdmitted` | gone (row 373 (8)) |
-| a list of host answers | deleted from the machine and the run entries (DI-23, DI-58). A host that answers from a list drives the session: `Run.runWith` (`src/Effect4/Run/Basic.lean`) with `Reactor.ofHost` (`src/Effect4/Laws/Api/HostDrive.lean`) over `tapeHost` (`src/Effect4/Laws/Program/HostRuns.lean`) |
+| a list of host answers | deleted from the machine and the run entries (DI-23, DI-58). A host that answers from a list drives the session: `Run.runWith` (`src/Effect4/Run/Basic.lean`) with `Reactor.tape` (`src/Effect4/Run/Runner.lean`). It is the table's reply host, `tapeHost`, by `runWith_tape` (`src/Effect4/Laws/Api/HostDrive.lean`) |
 | timers, yields, deferred deliveries | typed through their own delivery paths, never through external reply admission |
 | the OCaml engine | needs a table-aware keyed entry path of its own: the session note's slice DM7, after the first share (row 373 (2)) |
 
@@ -258,7 +261,7 @@ accepted.
 - scalar and structured answers for every inhabited constructor;
 - fresh, existing, nested and aliased resources;
 - typed failures and mixed causes;
-- delayed cell reads with legal writes in between;
+- delayed cell reads with legal writes in between, once a cell has a declaration (§5);
 - two acquisitions in both receipt and application orders;
 - cancellation before receipt, after receipt and after preparation;
 - zero execution budget with a positive compile budget, and the reverse;
@@ -283,6 +286,9 @@ This applies to answer and error types carrying fibers, cells, deferreds, scopes
 (`PathProbes.lean`, path A). The rule is stricter than row 7's open recommendation, which admits
 handles arriving in-process. It is lifted kind by kind as declarations land.
 
+A named type's body carries no internal kind either, so no column reaches one through a name
+(`declChecks`, `src/Effect4/Program/SigApp.lean`; `E4-HOST-CE-015`).
+
 The reply check enforces the same rule on values: a success value carries no handle except a fresh
 external allocation.
 - **Why it is needed.** Today the check refuses only external handles (`externalValue`,
@@ -292,8 +298,15 @@ external allocation.
   handle-free (`valOfErr_keys`, `causeImage_handleFree`).
 - **Reserved defects are refused (row 191).** A failure whose cause dies with `badName` or
   `notImplemented` is refused before its error column is read (`reservedDie`, `Program/Typed.lean`).
-  Both the decision path and `externalAdmits` apply this rule. Every other defect and interrupt stays admitted as an answer at every error column. An accepted failure therefore satisfies the typed judgment's
-  defect exclusion (`preflight_failure_noShapeDefect`, `Laws/Api/HostSession.lean`).
+  Both the decision path and `externalAdmits` apply this rule. Every other defect and interrupt stays admitted as an answer at every error column. An accepted
+  failure therefore holds neither defect (`preflight_failure_reservedFree`, `Laws/Api/HostSession.lean`).
+  The typed exit judgment refuses one defect more, `missingService` (`machineDie`,
+  `Laws/Program/Admit.lean`). A host's own `Context.getUnsafe` throws it too, so admission takes it.
+- **A delayed cell read is refused** (the owner, 2026-12-25; `E4-HOST-CE-016`). The value that a
+  cell holds at the check is no evidence for the value that the fiber reads later. A host answers
+  with a value instead. `Refusal.delayedRead` (`src/Effect4/Program/Admit.lean`) names the call and
+  the cell, at the row's columns and at the call's instance. The rule is lifted when a cell has a
+  declaration. A completion that a program stores in a deferred is outside the rule.
 - **One test fixture falls under the rule:** the row `"cell"` of `Test/Api/ExternalContract.lean`,
   which answers a cell. Host-returned internal cells wait for the handle declaration registry (row 7).
 

@@ -86,9 +86,9 @@ theorem typedProg_not_table_monotone_of (hold : AsyncRowOnly) :
     have hsub : Ty.sub .string cert.answer = true :=
       ((hold (srcLong (.succeed (.lit .unit))) w0 (.external 0) Val.unit [] cert).mp pre).1
     have hk := next w0 (leHost_refl w0) (.success (Val.str "x"))
-      ⟨fits_sub w0 hsub (Val.str "x") trivial, trivial⟩
+      ⟨fits_sub w0 hsub (Val.str "x") (.leaf rfl rfl), trivial⟩
     have hex := TypedProg.pure_inv hk
-    exact hex.1
+    exact nomatch (member_leaf (t := .nat) rfl).mp hex.1
 
 /-- **The old reading is refuted (proved).** At the empty table host row 0 is outside the domain,
 so the entry refuses it at every certificate, while the old reading admitted it at `nat`. -/

@@ -861,6 +861,7 @@ Appended verbatim by `--append tools/Effect4Gen/guards/layerview.lean` into
    generated fold: a node count written once for every constructor of every family.
 2. Every constructor name of every family has its argument sorts, and no family lists a name twice.
 3. `build` refuses a name that is no constructor, and refuses arguments of the wrong sorts.
+4. The hand table `arms` has one row for each constructor of `Eff`, in declaration order.
 -/
 
 namespace LayerViewAcceptance
@@ -889,6 +890,9 @@ def families : List EffFam := [.eff, .stmt, .stmts, .effs, .action, .layer, .lay
 #guard families.all fun f => (ctorNames f).all fun c => (argSorts f c).isSome
 #guard families.all fun f => (ctorNames f).eraseDups.length == (ctorNames f).length
 #guard (argSorts .eff "whileLoop").isNone
+
+-- the constructor list here is the generated one, so a new constructor with no arm fails
+#guard arms.map Arm.constructor = ctorNames .eff
 
 #guard (build (Op := Nat) .eff "whileLoop" []).isNone
 #guard (build (Op := Nat) .eff "bind" [.term (.var 0)]).isNone

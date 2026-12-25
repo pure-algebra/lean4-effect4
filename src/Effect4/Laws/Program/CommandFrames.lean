@@ -2,6 +2,7 @@ import Effect4.Laws.Program.Interference
 import Effect4.Laws.Program.Footprint
 import Effect4.Laws.Program.StackLocal
 import Effect4.Laws.Program.MovesConnect
+import Effect4.Laws.Machine.Writes
 
 /-!
 # Laws.Program.CommandFrames — what one command can do to every fiber's frame
@@ -17,7 +18,8 @@ command once:
   parallel close's iterator pushed.
 * **The machine's frames follow** (`FramesFollow m m'`): the id counter does not go back, and every
   fiber of `m'` is a fiber of `m` with the same id whose frame moved by a word of edits, or a new one.
-* **The classification** (`driveStep_transports`): one census for raw and guarded commands.
+* **The classification** (`driveStep_transports`): one census for raw and guarded commands. It is one
+  case for each write and each opening of a command (`driveStep_writes`, `Laws/Machine/Writes.lean`).
 * **The live word** (`driveStep_liveTransports`): an exited target is required for `exitDone`.
   A live successor retains a live predecessor and a word without `clearStack`.
 * **The old interface** (`driveStep_framesFollow`): the raw projection of the same census.
@@ -50,6 +52,9 @@ open Effect4 Effect4.Machine Effect4.Program
 
 /-- A command of the native loop. -/
 abbrev NCommand := Cmd EffName EffThunk Val Err Defect FiberId Ann
+
+/-- Work that a native step has in hand. -/
+abbrev NWork := StepWork EffName EffThunk Val Err Defect FiberId Ann NCode
 
 /-- The frame edits one command can make to any fiber. -/
 inductive FrameEdit : NFrame → NFrame → Prop
@@ -472,182 +477,80 @@ theorem InterferesWithLookup.launchEntrant (interp : NInterp) (raceId : Nat) (m 
   (Births.spawn interp m host program
     ⟨true, true, Supervision.MaskMode.interruptible⟩ site).interference
 
-/-- Settle writes the evaluated fiber, retaining its joint frame transport. -/
-theorem settleOutcome_transports {allowClear : Prop} {m : NativeMachine} {f : NFiber}
-    (mem : f ∈ m.fibers) (id : FiberId) (rest : List NCommand) (it : NIter)
-    (machine : Transports allowClear m it.machine) (fiber : Transport allowClear f it.fiber) :
-    Transports allowClear m (settleOutcome id rest it).1 := by
-  have source : ∃ g ∈ m.fibers, Transport allowClear g it.fiber := ⟨f, mem, fiber⟩
-  unfold settleOutcome
-  split
-  · exact machine.thenWrite source
-  · exact machine.thenWrite source
-  · split
-    · exact machine.thenWrite source
-    · exact machine.thenWrite source
-  · exact machine.thenWrite source
-  · exact machine.thenWrite source
-  · apply Transports.thenHalt
-    exact machine.thenWrite source
+/-- **Every write transports the fibers**: only an interrupt and a clearing edit a frame, and a
+clearing's fiber has exited. -/
+theorem Write.transports {allowClear : Prop} {interp : NInterp} {m : NativeMachine}
+    {x y : NativeMachine × List NWork}
+    (write : Machine.Write interp x y) (h : Transports allowClear m x.1) :
+        Transports allowClear m y.1 := by
+  cases write with
+  | now | put | done => exact h
+  | emit | halt | arm | race | dropFinalizer | wake | link | due =>
+    exact h.thenSame rfl (Nat.le_refl _)
+  | row found write =>
+    exact h.thenUpdate (RunMachine.mem_of_fiber? found)
+      (by cases write <;> exact .edit rfl rfl (.refl _))
+  | post _ found => exact h.thenUpdate (RunMachine.mem_of_fiber? found) (.edit rfl rfl (.refl _))
+  | interrupt found cause =>
+    exact h.thenUpdate (RunMachine.mem_of_fiber? found)
+        (.edit (OtherEdit.id (.interruptCause _ cause))
+      (OtherEdit.exit (.interruptCause _ cause)) (.single (.interruptCause _ cause)))
+  | dropToken token =>
+    exact h.trans (.ofInterferes (InterferesWithLookup.fiberEdits [.dropToken token] _))
+  | clear found exited =>
+    exact h.thenUpdate (RunMachine.mem_of_fiber? found)
+      (.exited rfl (.single (.clearStack _)) exited)
 
-/-- Settlement composes local installation, the actual message word, and the selected owner.
-The structural observation needs no cause provenance or selected-owner existence premise. -/
-theorem settle_transports {allowClear : Prop} {m : NativeMachine} {f : NFiber}
-    (mem : f ∈ m.fibers) (id : FiberId) (rest : List NCommand) (it : NIter)
-    (machine : Transports allowClear m it.machine) (fiber : Transport allowClear f it.fiber) :
-    Transports allowClear m (settle id rest it).1 := by
-  unfold settle
-  split
-  · exact settleOutcome_transports mem id rest it machine fiber
-  · have installed := machine.thenWrite ⟨f, mem, fiber⟩
-    have changed := installed.trans
-      (Transports.ofInterferes (InterferesWithLookup.fiberEdits it.edits _))
-    dsimp only
-    split
-    · exact changed.thenHalt _
-    · rename_i owner found
-      exact changed.trans (settleOutcome_transports (List.mem_of_find?_eq_some found)
-        id rest _ (.refl _ _) (.refl _ _))
-
-/-- A native loop iteration supplies both its other-fiber edits and its evaluated-fiber word. -/
-theorem loop_transports {allowClear : Prop} (root : NativeEff) (table : RowTable) (interp : NInterp)
-    {m : NativeMachine} {f : NFiber} (mem : f ∈ m.fibers) (id : FiberId)
-    (yielding : Bool) (rest : List NCommand) :
-    Transports allowClear m
-      (settle id rest (iteration (evaluator := evaluatorFor root table) interp m f yielding)).1 := by
-  have footprint := iteration_footprint root table interp m f yielding
-  exact settle_transports mem id rest _
-    (.ofInterferes (iteration_interference root table interp m f yielding))
-    (.edit footprint.id footprint.exit (.ofMoves footprint.frame))
-
-/-- A native delivery supplies the same joint transport. -/
-theorem deliver_transports {allowClear : Prop} (root : NativeEff) (table : RowTable)
-    {m : NativeMachine} {f : NFiber} (mem : f ∈ m.fibers) (id : FiberId)
-    (yielding : Bool) (rest : List NCommand) :
-    Transports allowClear m (settle id rest (evaluateNative root m f yielding table)).1 := by
-  have footprint := evaluateNative_footprint root table m f yielding
-  exact settle_transports mem id rest _
-    (.ofInterferes (evaluateNative_interference root table m f yielding))
-    (.edit footprint.id footprint.exit (.ofMoves footprint.frame))
-
-/-- Interrupt each target through the same clearing-free record edit. -/
-theorem interruptEach_transports {allowClear : Prop} (interp : NInterp) (who : FiberId)
-    (extra : ReasonAnnotations Ann) :
-    ∀ (targets : List FiberId) {m : NativeMachine} (acc : NativeMachine × List NCommand),
-      Transports allowClear m acc.1 → Transports allowClear m (interruptEach interp who extra targets acc).1
-  | [], _, acc, h => h
-  | t :: rest, m, acc, h => by
-    unfold interruptEach
-    simp only [List.foldl_cons]
-    apply interruptEach_transports interp who extra rest
-    split
-    · exact h
-    · rename_i g found
-      apply Transports.thenEmit
-      exact h.thenUpdate (List.mem_of_find?_eq_some found)
-        (.edit (OtherEdit.id (.interrupted interp g (some who) extra))
-          (OtherEdit.exit (.interrupted interp g (some who) extra))
-          (.single (.interrupted interp g (some who) extra)))
-
-/-- Store wakeups preserve frame transport while posting their commands. -/
-theorem drainOwed_transports {allowClear : Prop} {m : NativeMachine} :
-    ∀ (m' : NativeMachine) (owed : List (Owed NCode)), Transports allowClear m m' →
-      Transports allowClear m (drainOwed m' owed).1
-  | m', [], h => h
-  | m', d :: rest, h => by
-    unfold drainOwed
-    split
-    · exact drainOwed_transports m' rest h
-    · apply drainOwed_transports
-      unfold RunMachine.postTask
-      split
-      · exact h.thenHalt _
-      · rename_i o found
-        apply Transports.thenEmit
-        apply Transports.thenArm
-        exact h.thenUpdate (List.mem_of_find?_eq_some found) (.edit rfl rfl (.refl _))
-
-/-- An observer changes bookkeeping or records an interrupt; it clears no live frame. -/
-theorem fireObserver_transports {allowClear : Prop} (interp : NInterp) {m : NativeMachine}
-    (id : FiberId) (exit : ExitV) (acc : NativeMachine × List NCommand)
-    (h : Transports allowClear m acc.1) (observer : Observer) :
-    Transports allowClear m (fireObserver interp id exit acc observer).1 := by
-  apply h.trans
-  have base : Transports allowClear acc.1 acc.1 := .refl _ _
-  unfold fireObserver
-  dsimp only
-  split
-  · exact base.thenEmit _
-  · exact (base.thenEmit _).thenModify _ _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-  · split
-    · exact (base.thenEmit _).thenHalt _
-    · exact (base.thenEmit _).thenState _
-  · rename_i waiter token
-    split
-    · exact base.thenEmit _
-    · rename_i w found
-      split
-      · exact base.thenEmit _
-      · rename_i p pending
-        -- the guard: a firing whose record waits on another fiber only emits its event
-        by_cases hg : p.waitingOn = some id
-        case neg =>
-          rw [ite_eq_right hg]
-          exact base.thenEmit _
-        rw [ite_eq_left hg]
-        have changed : Transports allowClear acc.1
-            (if p.failFast && !exit.isSuccess && p.collected.all Exit.isSuccess then
-              interruptEach interp waiter (interp.stackAnnotations waiter) p.remaining
-                (acc.1.emit [.observerFired id (.countdown waiter token)], [])
-            else (acc.1.emit [.observerFired id (.countdown waiter token)], [])).1 := by
-          split
-          · exact interruptEach_transports interp _ _ _ _ (base.thenEmit _)
-          · exact base.thenEmit _
-        split
-        · exact changed
-        · rename_i current currentFound
-          split
-          · exact changed
-          · split
-            · exact changed.thenUpdate (List.mem_of_find?_eq_some currentFound) (.edit rfl rfl (.refl _))
-            · rename_i exits nextTarget rest walk
-              let nextCurrent : NFiber := {current with pending := current.pending.map fun q =>
-                if q.token = token then
-                  {q with waitingOn := some nextTarget, remaining := rest, collected := exits}
-                else q}
-              exact (changed.thenUpdate (t' := nextCurrent)
-                (List.mem_of_find?_eq_some currentFound) (.edit rfl rfl (.refl _))).thenModify
-                nextTarget (fun fiber => {fiber with observers := fiber.observers ++ [.countdown waiter token]})
-                (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-  · split
-    · exact base.thenEmit _
-    · split
-      · exact (((base.thenEmit _).thenUpdateRace _).thenUpdateRace _).thenEmit _
-      · exact (base.thenEmit _).thenUpdateRace _
-  · exact (base.thenEmit _).thenEmit _
-
-/-- Publication permits clearing only after the exit is present; the children branch retains a live word. -/
-theorem exitFiber_transports {allowClear : Prop} (interp : NInterp) {m : NativeMachine}
-    {f : NFiber} (mem : f ∈ m.fibers) (exit : ExitV) :
-    Transports allowClear m (exitFiber interp m { f with running := false } exit).1 := by
-  unfold exitFiber
-  split
-  · unfold exitFiber.exitInterruptChildren
-    apply Transports.thenEmit
-    exact (Transports.refl _ m).thenUpdate mem
-      (.edit rfl rfl (.tail (.single (.setDeferred _ false)) (.move (.answer _ _))))
-  · unfold exitFiber.exitStore
-    dsimp only
-    split
-    · refine Transports.thenWrite ?_
-        ⟨f, mem, .exited rfl
-          (.tail (.single (.setDeferred f.frame false)) (.clearStack _)) rfl⟩
-      apply Transports.thenEmit
-      exact (Transports.refl _ m).thenUpdate mem
-        (.exited rfl (.single (.setDeferred _ false)) rfl)
-    · apply Transports.thenEmit
-      exact (Transports.refl _ m).thenUpdate mem
-        (.exited rfl (.single (.setDeferred _ false)) rfl)
+/-- **Every opening transports the fibers.** The evaluator's own edits come from its interference
+and its footprint. -/
+theorem Opens.transports {allowClear : Prop} (root : NativeEff) (table : RowTable)
+    {interp : NInterp} {m : NativeMachine} {c : NCommand}
+    {x : NativeMachine × List NWork}
+        (first : Machine.Opens (evaluator := evaluatorFor root table) interp m c x)
+    (clear : ∀ id, c = .exitDone id → ∀ f, m.fiber? id = some f → f.exit = none → allowClear) :
+        Transports allowClear m x.1 := by
+  have here := Transports.refl allowClear m
+  cases first with
+  | command => exact here
+  | resume found =>
+    exact here.thenUpdate (RunMachine.mem_of_fiber? found)
+      (.edit rfl rfl (.single (.move (.answer _ _))))
+  | @launch r code more host found programs hosted record named =>
+    refine Transports.thenUpdateRace
+        ⟨Nat.le_succ _, fun f mem => ⟨f, List.mem_append_left _ mem, rfl⟩,
+      fun _ => ⟨code, true, interp.budgetOf host.context, host.context⟩, fun g mem => ?_⟩ _
+    rcases List.mem_append.mp mem with old | new
+    · exact .inl ⟨g, old, .refl _ _⟩
+    · cases List.mem_singleton.mp new; exact .inr ⟨Nat.le_refl _, Nat.lt_succ_self _, .refl _ _⟩
+  | settleRace _ hosted =>
+    exact (here.thenUpdateRace _).thenUpdate (RunMachine.mem_of_fiber? hosted)
+      (.edit rfl rfl (.single (.move (.answer _ _))))
+  | parkRace _ hosted =>
+    exact (here.thenUpdateRace _).thenUpdate (RunMachine.mem_of_fiber? hosted)
+      (.edit rfl rfl (.single (.move (.push _ _))))
+  | await found =>
+    exact here.thenUpdate (RunMachine.mem_of_fiber? found)
+      (.edit rfl rfl (.single (.move (.answer _ _))))
+  | closePar found =>
+    exact here.thenUpdate (RunMachine.mem_of_fiber? found)
+        (.edit rfl rfl (.tail (.single (.pushIterator _ _ _)) (.move (.answer _ _))))
+  | finalize found =>
+    exact here.thenUpdate (RunMachine.mem_of_fiber? found)
+        (.edit rfl rfl (.tail (.single (.setDeferred _ false)) (.move (.answer _ _))))
+  | publish found =>
+    exact here.thenUpdate (RunMachine.mem_of_fiber? found)
+      (.exited rfl (.single (.setDeferred _ false)) rfl)
+  | exitDone found =>
+    exact here.thenUpdate (RunMachine.mem_of_fiber? found)
+      (.clear rfl rfl rfl (clear _ rfl _ found))
+  | @loop f y _ found ran =>
+    have print := iteration_footprint root table interp m f y
+    exact ran ▸ (Transports.ofInterferes (iteration_interference root table interp m f y)).thenWrite
+      ⟨f, RunMachine.mem_of_fiber? found, .edit print.id print.exit (.ofMoves print.frame)⟩
+  | @deliver f y _ found ran =>
+    have print := evaluateNative_footprint root table m f y
+    exact ran ▸ (Transports.ofInterferes (evaluateNative_interference root table m f y)).thenWrite
+      ⟨f, RunMachine.mem_of_fiber? found, .edit print.id print.exit (.ofMoves print.frame)⟩
 
 /-- One census serves raw commands and commands whose clear target has exited.
 The guarded instance supplies a live word with no `clearStack` edit.
@@ -657,135 +560,10 @@ theorem driveStep_transports {allowClear : Prop} (root : NativeEff) (table : Row
     (interp : NInterp) (m : NativeMachine) (c : NCommand) (rest : List NCommand)
     (clear : ∀ id, c = .exitDone id → ∀ f, m.fiber? id = some f → f.exit = none → allowClear) :
     Transports allowClear m (driveStep (evaluator := evaluatorFor root table) interp m c rest).1 := by
-  cases c with
-  | evaluate id =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · rename_i f found
-      split
-      · exact .refl _ _
-      · apply Transports.thenEmit
-        exact (Transports.refl _ m).thenUpdate (List.mem_of_find?_eq_some found)
-          (.edit rfl rfl (.refl _))
-  | loop id yielding =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · rename_i f found
-      exact loop_transports root table interp (List.mem_of_find?_eq_some found) id yielding rest
-  | deliver id yielding =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · rename_i f found
-      exact deliver_transports root table (List.mem_of_find?_eq_some found) id yielding rest
-  | finish id exit =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · rename_i f found
-      exact exitFiber_transports interp (List.mem_of_find?_eq_some found) exit
-  | resume id token answer =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · rename_i t found
-      split
-      · split
-        · apply Transports.thenEmit
-          exact (Transports.refl _ m).thenUpdate (List.mem_of_find?_eq_some found)
-            (.edit rfl rfl (.single (.move (.answer _ _))))
-        · exact .refl _ _
-      · exact .refl _ _
-  | launch raceId =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · split
-      · exact .refl _ _
-      · split
-        · exact .refl _ _
-        · split
-          · exact .refl _ _
-          · exact ((Transports.ofInterferes (InterferesWithLookup.launchEntrant _ _ _ _ _ _)).thenUpdateRace _).thenEmit _
-  | enrollRace raceId child =>
-    simp only [driveStep]
-    split
-    · split
-      · exact fireObserver_transports interp _ _ _ ((Transports.refl _ m).thenUpdateRace _) _
-      · exact ((Transports.refl _ m).thenUpdateRace _).thenModify _ _
-          (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-    · exact .refl _ _
-  | registrationDone raceId yielding =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · split
-      · exact (Transports.refl _ m).thenUpdateRace _
-      · rename_i f foundHost
-        split
-        · exact settle_transports (m := m) (List.mem_of_find?_eq_some foundHost) _ rest _
-            ((Transports.refl _ m).thenUpdateRace _) (.edit rfl rfl (.single (.move (.answer _ _))))
-        · exact settle_transports (m := m) (List.mem_of_find?_eq_some foundHost) _ rest _
-            (((Transports.refl _ m).thenUpdateRace _).thenEmit _) (.edit rfl rfl (.single (.move (.push _ _))))
-  | interruptTarget target who extra =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · rename_i g found
-      exact ((Transports.refl _ m).thenUpdate (List.mem_of_find?_eq_some found)
-        (.edit (OtherEdit.id (.interrupted interp g who extra))
-          (OtherEdit.exit (.interrupted interp g who extra))
-          (.single (.interrupted interp g who extra)))).thenEmit _
-  | afterInterrupt host yielding kind =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · rename_i f found
-      exact settle_transports (List.mem_of_find?_eq_some found) _ rest _ (.refl _ m)
-        (.edit rfl rfl (.single (.move (.answer _ _))))
-  | raceCancel raceId host yielding remaining visited =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · split
-      · exact .refl _ _
-      · split <;> exact .refl _ _
-  | trackChild parent child =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · split
-      · exact .refl _ _
-      · refine Transports.thenModify ?_ _ _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-        exact (Transports.refl _ m).thenModify _ _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-  | observe id exit observer =>
-    simp only [driveStep]
-    exact fireObserver_transports interp id exit (m, []) (.refl _ m) observer
-  | exitDone id =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · rename_i f found
-      exact (Transports.refl _ m).thenUpdate (List.mem_of_find?_eq_some found)
-        (.clear rfl rfl rfl (clear id rfl f found))
-  | closeParAwait host yielding fibers =>
-    simp only [driveStep]
-    split
-    · exact .refl _ _
-    · rename_i f found
-      exact settle_transports (List.mem_of_find?_eq_some found) _ rest _ (.refl _ m)
-        (.edit rfl rfl (.tail (.single (.pushIterator _ _ _)) (.move (.answer _ _))))
-  | link mode scope target interruptor extra =>
-    simp only [driveStep]
-    exact .ofInterferes (InterferesWithLookup.linkScope _ _ _ _ _ _ _)
-  | drainDue =>
-    simp only [driveStep]
-    exact drainOwed_transports _ _ ((Transports.refl _ m).thenState _)
-  | wake list phase =>
-    simp only [driveStep]
-    exact (Transports.refl _ m).thenState _
+  letI := evaluatorFor root table
+  obtain ⟨_, _, _, first, run⟩ := driveStep_writes interp m c rest
+  exact run.keeps (I := fun x => Transports allowClear m x.1) (fun _ _ => Write.transports)
+      (Opens.transports root table first clear)
 
 /-- The original raw frame classification is a projection of the joint command census. -/
 @[semantics "reactive-scheduling"]

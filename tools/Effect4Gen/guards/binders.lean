@@ -29,6 +29,10 @@ private def e0 : Eff Unit := .succeed (.lit .unit)
 #guard Node.closedChild (.eff (.bind e0 e0)) 1 = false
 #guard Node.childLevel 3 (.eff (.bind e0 e0)) 1 = 4
 #guard Node.childLevel 3 (.layer (.effectDiscard e0)) 0 = 0
+-- a definition block at any level: its bodies read their request alone, the main program reads the
+-- ambient scope, and its layers are closed
+#guard [0, 3].map (fun n => (List.range 3).map (Node.childLevel n (.eff (.defs [] .nil e0 .nil))))
+  = [[1, 0, 0], [1, 3, 0]]
 #guard Node.childLevel 3 (.eff (.suspend e0)) 0 = 3
 -- `gen` alone since `yieldError` retired into `fail`
 #guard readerOnlyHeads.length = 1

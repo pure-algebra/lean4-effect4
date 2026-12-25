@@ -5,10 +5,10 @@ inputs: the pages below
 
 | page | source | rows |
 | --- | --- | --- |
-| [forms](forms/) | `Effect4.Program.arms`, `LayerTerm`, `Effect4.Codegen.Forms.all` | 55 |
+| [forms](forms/) | `Effect4.Program.arms`, `LayerTerm`, `Effect4.Codegen.Forms.all` | 58 |
 | [native](native/) | `Effect4.Program.NativeOp.spelled`, `nativeSignature` | 23 |
 | [marks](marks/) | `Tools.View.Glyph`, `Tools.Form` | 237 |
 | [refusals](refusals/) | `Effect4.Ingest.Code`, `ReadRefusal`, `PrintRefusal`, `ClassRefusal` | 51 |
-| [dictionary](dictionary/) | `docs/core/controlled-english.md` | 567 |
+| [dictionary](dictionary/) | `docs/core/controlled-english.md` | 595 |
 | [semantics](../semantics.md) | `Tools.SemanticsDocument`, `generated/semantics.md` | — |
 

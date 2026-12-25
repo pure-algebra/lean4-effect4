@@ -176,21 +176,9 @@ theorem launchEntrant_ok (interp : RunInterp ν σ β ε δ ι α χ St κ)
     Ok (launchEntrant interp raceId m host program site).1 :=
   spawn_ok interp h host program ⟨true, true, .interruptible⟩ site
 
-theorem settleOutcome_ok (id : FiberId) (rest : List (Cmd ν σ β ε δ ι α κ))
-    (it : Iter ν σ β ε δ ι α χ St κ φ η) (h : Ok it.machine) :
-    Ok (settleOutcome id rest it).1 := by
-  unfold settleOutcome
-  split
-  · exact update_ok h _
-  · exact update_ok h _
-  · split <;> exact update_ok h _
-  · exact update_ok h _
-  · exact update_ok h _
-  · exact halt_ok (update_ok h _) _
-
 variable [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α]
 
-/-- R2 edit interpretation keeps the allocation view; `settle_ok` consumes this law. -/
+/-- R2 edit interpretation keeps the allocation view; `fiberEdits_ok` consumes this law. -/
 theorem fiberEdit_ok (edit : FiberEdit ε δ ι α)
     {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m) :
     Ok (applyFiberEdit edit m).1 := by
@@ -216,18 +204,6 @@ theorem fiberEdits_ok (word : List (FiberEdit ε δ ι α))
     | nil => intro _ held; exact held
     | cons edit rest ih => intro acc held; exact ih _ (fiberEdit_ok edit held)
   exact kept word (m, []) h
-
-theorem settle_ok (id : FiberId) (rest : List (Cmd ν σ β ε δ ι α κ))
-    (it : Iter ν σ β ε δ ι α χ St κ φ η) (h : Ok it.machine) :
-    Ok (settle id rest it).1 := by
-  unfold settle
-  split
-  · exact settleOutcome_ok id rest it h
-  · have held := fiberEdits_ok it.edits (update_ok h it.fiber)
-    dsimp only
-    split
-    · exact halt_ok held _
-    · exact settleOutcome_ok id rest _ held
 
 theorem interruptEdit_ok (interp : RunInterp ν σ β ε δ ι α χ St κ)
     {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Ok m)
@@ -258,68 +234,4 @@ theorem edits (interp : RunInterp ν σ β ε δ ι α χ St κ) :
 
 end WithCore
 end Generic
-section Normalization
-
-variable {ν σ : Type u} {β : Type v} {ε δ ι α χ : Type u}
-variable {St κ φ η : Type (max u v)}
-
-@[aesop norm simp (rule_sets := [Effect4.StepInv])]
-theorem ok_update_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
-    (f : RunFiber ν σ β ε δ ι α χ κ φ) : Ok (m.update f) ↔ Ok m := by
-  change ViewOk ((m.update f).fibers.map (·.id)) (m.forks.map (·.child)) m.nextId ↔ Ok m
-  have ids : (m.update f).fibers.map (·.id) = m.fibers.map (·.id) :=
-    RunMachine.update_keeps_ids f m
-  rw [ids]
-  rfl
-
-@[aesop norm simp (rule_sets := [Effect4.StepInv])]
-theorem ok_emit_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
-    (events : List (RunEvent ν σ β ε δ ι α χ κ η)) : Ok (m.emit events) ↔ Ok m := Iff.rfl
-
-@[aesop norm simp (rule_sets := [Effect4.StepInv])]
-theorem ok_modify_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (id : FiberId)
-    (edit : RunFiber ν σ β ε δ ι α χ κ φ → RunFiber ν σ β ε δ ι α χ κ φ) :
-    Ok (m.modify id edit) ↔ Ok m := by
-  unfold RunMachine.modify
-  split
-  · rfl
-  · exact ok_update_iff _ _
-
-@[aesop norm simp (rule_sets := [Effect4.StepInv])]
-theorem ok_updateRace_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
-    (race : Race ν σ β ε δ ι α κ) : Ok (m.updateRace race) ↔ Ok m := Iff.rfl
-
-@[aesop norm simp (rule_sets := [Effect4.StepInv])]
-theorem ok_arm_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (id : FiberId) :
-    Ok (m.arm id) ↔ Ok m := Iff.rfl
-
-@[aesop norm simp (rule_sets := [Effect4.StepInv])]
-theorem ok_disarm_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (id : FiberId) :
-    Ok (m.disarm id) ↔ Ok m := Iff.rfl
-
-@[aesop norm simp (rule_sets := [Effect4.StepInv])]
-theorem ok_halt_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (why : Stuck) :
-    Ok (m.halt why) ↔ Ok m := Iff.rfl
-
-@[aesop norm simp (rule_sets := [Effect4.StepInv])]
-theorem ok_state_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (state : St) :
-    Ok { m with state } ↔ Ok m := Iff.rfl
-
-@[aesop norm simp (rule_sets := [Effect4.StepInv])]
-theorem ok_token_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (token : Nat) :
-    Ok { m with nextToken := token } ↔ Ok m := Iff.rfl
-
-@[aesop norm simp (rule_sets := [Effect4.StepInv])]
-theorem ok_state_token_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
-    (state : St) (token : Nat) : Ok { m with state, nextToken := token } ↔ Ok m := Iff.rfl
-
-@[aesop norm simp (rule_sets := [Effect4.StepInv])]
-theorem ok_middleware_iff (m : RunMachine ν σ β ε δ ι α χ St κ φ η) :
-    Ok { m with middlewareInstalled := true } ↔ Ok m := Iff.rfl
-
--- No of_view, generic transitivity, or reverse spawn rule enters this bank.
--- These simp equations have every right-hand variable on the left-hand side.
-
-end Normalization
-
 end Effect4.Machine.ForkLedger.Invariant

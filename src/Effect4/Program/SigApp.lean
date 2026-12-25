@@ -281,6 +281,8 @@ inductive DeclReason
   | handleAtName
   /-- A reference with no argument `app n []` at a name the table does not declare. -/
   | undeclaredName
+  /-- The body mentions an internal handle kind (decisions row 97): a row reaches it by its name. -/
+  | internalHandle
 deriving DecidableEq, Repr
 
 /-- The checks on the names a type or a row spells, against the table (decisions row 406 (1)):
@@ -293,7 +295,8 @@ def nameChecks (decls : TyDecls) (names : List (Bool × String)) : List (Bool ×
 def declChecks (decls : TyDecls) (d : String × Ty) : List (Bool × DeclReason) :=
   [(!internalHandleTargets.contains d.1, .internalSpelling),
    (d.2.varsOf.isEmpty, .typeVariable),
-   ((d.2.appliedNames.filter fun n => (decls.body? n).isSome).isEmpty, .applied)] ++
+   ((d.2.appliedNames.filter fun n => (decls.body? n).isSome).isEmpty, .applied),
+   ((findInternalHandle [] d.2).isNone, .internalHandle)] ++
   nameChecks decls d.2.spelledNames
 
 /-- The first name a table declares with two different bodies (decisions row 402 (5)): a

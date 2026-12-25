@@ -12,8 +12,8 @@ abbrev NativeMachine := RunMachine EffName EffThunk Val Err Defect FiberId Ann C
 abbrev NativeDecision := RunDecision EffName EffThunk Val Err Defect FiberId Ann
 abbrev NativeReplay := ReplayResult EffName EffThunk Val Err Defect FiberId Ann Ctx Stores
 
-/-- The executable counterpart of `Handle.existsIn`. Unknown kind bytes are not
-handles in the machine's `MintedIn` judgment; value typing checks their shape. -/
+/-- The executable counterpart of `Handle.existsIn`, and of `KindLive` at an unregistered kind byte:
+such a frame names no handle of the machine, so it is not live (`E4-TYPED-CE-040`). -/
 def handleLive (m : NativeMachine) (handle : UInt8 × Nat) : Bool :=
   match HandleKind.ofByte? handle.1 with
   | some .fiber => (m.fibers.map RunFiber.id).contains ⟨handle.2⟩
@@ -22,7 +22,7 @@ def handleLive (m : NativeMachine) (handle : UInt8 × Nat) : Bool :=
   | some .scope => (m.state.scopes.entryAt handle.2).isSome
   | some .memoMap => (m.state.memo.mapAt ⟨handle.2⟩).isSome
   | some .external => decide (handle.2 < m.state.externals.allocated.length)
-  | none => true
+  | none => false
 
 def mintedIn (m : NativeMachine) (v : Val) : Bool :=
   (Store.Val.handles v).all (handleLive m)
@@ -64,13 +64,17 @@ inductive Refusal
   /-- A host failure carrying `badName` or `notImplemented`, the machine's own markers for
   malformed code (decisions row 191, `E4-HOST-CE-008`). -/
   | reservedDefect (fiber : FiberId) (token : Nat)
-  | unknownCell (cell : RefKey)
+  /-- A host answer that names a cell and no value, a delayed cell read. The fiber reads the cell
+  after other fibers run, and no declaration gives the cell's type (`E4-HOST-CE-016`). So the host
+  answers with a value. -/
+  | delayedRead (fiber : FiberId) (token : Nat) (cell : RefKey)
 deriving DecidableEq, Repr
 
 /-- Check the answer's type before liveness, so a typed but unallocated handle
 is reported as `deadHandle`. A failure is refused first for a reserved defect, then checked
-reason by reason against the error column. A reference read must satisfy the same answer
-type. Every membership is under the declaration table (`Val.memberIn`). -/
+reason by reason against the error column. A delayed cell read is refused until a cell has a
+declaration, whatever the cell holds now (`docs/core/host-boundary.md` §5). Every membership is
+under the declaration table (`Val.memberIn`). -/
 def admitAnswer (decls : TyDecls) (row : Row) (m : NativeMachine) (fiber : FiberId) (token : Nat) :
     Completion Val Err Defect FiberId Ann → Option Refusal
   | .ofExit (.success v) =>
@@ -82,14 +86,7 @@ def admitAnswer (decls : TyDecls) (row : Row) (m : NativeMachine) (fiber : Fiber
     if cause.reasons.any reservedDie then some (.reservedDefect fiber token)
     else if cause.reasons.all (errAdmits decls row.error) then none
     else some (.errorType fiber token row.error)
-  | .ofRefGet cell =>
-    match m.state.refs[cell.index]? with
-    | none => some (.unknownCell cell)
-    | some v =>
-      if !Val.memberIn decls v row.answer m.state.externals.allocated then
-        some (.answerType fiber token row.answer)
-      else if !mintedIn m v then some (.deadHandle fiber token)
-      else none
+  | .ofRefGet cell => some (.delayedRead fiber token cell)
 
 /-- **The decision check**: an answer is admitted at the parked call's row of the application,
 under its named types. A row table alone is the application that declares nothing else. -/
@@ -216,7 +213,7 @@ structure RecordedReply where
 against *this* table; the machine really holds that parked call, at that token, on that row and
 that evaluated request (`requestOf`); and the answer this runner would be handed is admissible
 (`admit`, whose `Refusal` alphabet covers the answer type, the error type, dead handles and
-unknown cells). -/
+delayed cell reads). -/
 def Envelope (app : SigApp) (m : NativeMachine) (r : RecordedReply) : Prop :=
   r.table = app.rows ∧ requestOf m r.fiber r.token = some (r.op, r.request) ∧
     admit app m (.answerAsync r.fiber r.token r.completion) = none
@@ -290,7 +287,7 @@ again at the call's instance.
 The instance check never allocates. An allocation request, a number at a handle column, stays
 the row's own (`admitAnswer`), because the machine's preparation reads the row's column
 (`prepareExternalAnswer`). So the instance path stands only at a row whose answer column is
-no handle. A delayed cell read stays the row's own too. -/
+no handle. Neither check admits a delayed cell read. -/
 
 /-- The address of the call that a parked external registration came from. -/
 def originOf (m : NativeMachine) (fiber : FiberId) (token : Nat) : Option (List Nat) := do
@@ -318,7 +315,7 @@ def admitInstance (decls : TyDecls) (c : CallInstance NativeOp) (m : NativeMachi
     if cause.reasons.any reservedDie then some (.reservedDefect fiber token)
     else if cause.reasons.all (errAdmits decls c.error) then none
     else some (.errorType fiber token c.error)
-  | .ofRefGet _ => some (.answerType fiber token c.answer)
+  | .ofRefGet cell => some (.delayedRead fiber token cell)
 
 /-- **The envelope of a recorded reply at its call's checked instance.** The reply was recorded
 against this table. The machine holds that parked call, at that token, on that external row,

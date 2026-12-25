@@ -133,7 +133,7 @@ theorem exitOk_combine_interrupts {w : World} {ty : EffTy} {cause interrupted : 
     | die _ _ => trivial
     | interrupt _ _ => trivial
 
-/-- A recorded cause has only interrupt reasons, so it meets part one's exclusion. -/
+/-- A recorded cause has only interrupt reasons, so it holds no defect of the machine. -/
 theorem recorded_noShapeDefect (ty : EffTy) {x : RSaved} (hp : InterruptProvenance x)
     {cause : CauseV} (recorded : x.interruptedCause = some cause) :
     NoShapeDefect ty (.failure cause) :=
@@ -155,15 +155,15 @@ theorem pendingCause_noShapeDefect (ty : EffTy) {x : RSaved} (hp : InterruptProv
     exact noShapeDefect_of_interrupts ty Cause.empty (fun _ member => nomatch member)
 
 /-- Preemption keeps exclusion only when the original cause has it; provenance supplies
-exclusion of the recorded cause. No requirement-row transport is claimed in part one. -/
+exclusion of the recorded cause. -/
 theorem sanitize_noShapeDefect (ty : EffTy) {x : RSaved} (hp : InterruptProvenance x)
     (cause : CauseV) {interrupted : CauseV} (recorded : x.interruptedCause = some interrupted)
     (shape : NoShapeDefect ty (.failure cause)) :
     NoShapeDefect ty (.failure (Cause.sanitize cause interrupted)) :=
   noShapeDefect_sanitize ty cause interrupted shape (recorded_noShapeDefect ty hp recorded)
 
-/-- In part one, failure membership depends on the error column and the exclusion
-is independent of all type columns. -/
+/-- Failure membership depends on the error column alone: the exclusion of the machine's defects
+reads no column of the type, the requirement row included. -/
 theorem strongExit_failure_of_error {w : World} {tin tout : EffTy} {c : CauseV}
     (herr : tin.error = tout.error) (h : ExitOk w tin (.failure c)) : ExitOk w tout (.failure c) := ⟨fitsExit_failure_of_error herr h.1, h.2⟩
 
@@ -390,7 +390,7 @@ theorem hookLawsAt_interpRAt (root : ProgramSource) (w : World) (completed : Lis
     HookLawsAt root (interpRAt root.program completed) (frameProtocols root) w where
   asyncFinalizer _ _ _ h := ⟨h.1, h.2 w (leHost_refl w)⟩
   iterator tin tout name h := by
-    obtain ⟨errors, _, next⟩ := h.unfold
+    obtain ⟨errors, next⟩ := h.unfold
     refine ⟨errors, fun v hv => ?_⟩
     have step := next w (leHost_refl w) completed view v hv
     revert step
@@ -402,7 +402,7 @@ theorem hookLawsAt_interpRAt (root : ProgramSource) (w : World) (completed : Lis
       obtain ⟨tin', typed, tail⟩ := step
       exact ⟨tin', typed, fun _ ord => iteratorProtocol_mono ord tail⟩
   loop tin tout name cursor h := by
-    obtain ⟨errors, _, next⟩ := h.unfold
+    obtain ⟨errors, next⟩ := h.unfold
     refine ⟨errors, fun v hv => ?_⟩
     have step := next w (leHost_refl w) completed view v hv
     revert step

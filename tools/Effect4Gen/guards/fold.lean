@@ -7,7 +7,8 @@ These guards exercise:
 1. `EffMonoAlgebra` and `foldMono` as embedding into the 7-family program IR fold.
 2. Standard structural queries: `operations`, `serviceKeys`, and `subtermCount`.
 3. Execution on sample ASTs.
-4. Definitional equality between `Eff.weaken` and `cata_frontier_eff (weakenAlg ...)`.
+4. Definitional equality between `Eff.weaken` and `cata_frontier_eff (weakenAlg ...)`, and a
+   definition block under it: the bodies and the layers stay, the main program moves.
 5. `foldM_eff` in `StateM Nat`: the node count it accumulates in the state equals
    the `subtermCount` the pure `foldMap_eff` computes.
 6. `foldM_eff` in `Except String`: a slot that refuses one named operation makes the
@@ -72,6 +73,14 @@ def pWeaken : Eff Unit :=
 #guard Eff.weaken 0 pWeaken ==
   (.provideLayer (.effect sampleKey (.succeed (.var 0))) false (.succeed (.var 1)) : Eff Unit)
 #guard (Eff.weaken 0 pWeaken == cata_frontier_eff (weakenAlg 0) pWeaken)
+
+-- a body's `var 0` is its request at every depth of the block, so weakening does not move it
+def pBlock (main : Eff Unit) : Eff Unit :=
+  .defs [] (.cons (.succeed (.var 0)) .nil) main (.cons (.effectDiscard (.succeed (.var 0))) .nil)
+
+#guard Eff.weaken 0 (pBlock (.succeed (.var 0))) == pBlock (.succeed (.var 1))
+#guard (Eff.weaken 0 (pBlock (.succeed (.var 0))) ==
+  cata_frontier_eff (weakenAlg 0) (pBlock (.succeed (.var 0))))
 
 /-! ### The monadic fold
 

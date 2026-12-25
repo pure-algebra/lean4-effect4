@@ -4,8 +4,11 @@ import Effect4.Laws.Program.Folds.DenoteRowsB
 # The block fragment
 
 Concept: translation-simulation. Claim: rows-block-host, a simulation serving R6 and R10.
-The fragment admits one root block and bodies with loops, host rows, calls and program parameters.
-It admits context reads, services and supplied contexts; it excludes nested blocks, layers, scopes, forks and interruption.
+The fragment admits a plain program or one root block, with loops, host rows, calls and program
+parameters.
+It admits context reads, services, supplied contexts, masks and the read of the mask flag. It admits
+each `.sync` operation, so a program can make a scope and read the clock. It excludes nested blocks,
+layers, scoped regions, the actions on a scope, forks and interruption.
 The goals serve `compilesBlk` and `PlainHooks.of_blockRows`; they establish no progress.
 -/
 
@@ -47,8 +50,8 @@ def bodyRowsAlg (table : RowTable) : EffAlgebra NativeOp BodyRowsCarrier where
   eff_matchCause a b c := a && b && c
   eff_onExit a b := a && b
   eff_exit body := body
-  eff_uninterruptible _ := false
-  eff_interruptible _ := false
+  eff_uninterruptible body := body
+  eff_interruptible body := body
   eff_yieldNow _ := false
   eff_awaitFiber _ _ := false
   eff_withFiber action := action
@@ -60,7 +63,7 @@ def bodyRowsAlg (table : RowTable) : EffAlgebra NativeOp BodyRowsCarrier where
   eff_catchIf _ a b := a && b
   eff_select _ _ a b := a && b
   eff_iterate _ _ _ _ _ body := body
-  eff_restore _ _ := false
+  eff_restore _ body := body
   eff_defs _ _ _ _ := false
   eff_invoke _ _ args := args
   eff_provideContext _ body := body
@@ -88,7 +91,7 @@ def bodyRowsAlg (table : RowTable) : EffAlgebra NativeOp BodyRowsCarrier where
   action_raceAll _ := false
   action_getId := false
   action_closeScope _ _ := false
-  action_getInterruptible := false
+  action_getInterruptible := true
   action_raceAllFirst _ := false
   action_context _ := true
   layer_succeed _ _ := ()
@@ -107,10 +110,10 @@ def bodyRowsAlg (table : RowTable) : EffAlgebra NativeOp BodyRowsCarrier where
 /-- A body has loops and block calls, with no nested definition block. -/
 def BodyRows (table : RowTable) (e : NativeEff) : Bool := cata_eff (bodyRowsAlg table) e
 
-/-- A block stands at the root, has no layers, and contains only admitted bodies and main program. -/
+/-- An admitted program, or a block of them at the root with no layers. -/
 def BlockRows (table : RowTable) : NativeEff → Bool
   | .defs _ bodies main .nil => cata_effs (bodyRowsAlg table) bodies && BodyRows table main
-  | _ => false
+  | e => BodyRows table e
 
 /-- Step of rows-block-host (R6), consumed by `bodiesOf_blockRows`.
 The spine fold certifies each definition body; it establishes no execution claim. -/
@@ -134,11 +137,46 @@ Every body of an admitted root block lies in `BodyRows`; no termination follows.
 theorem bodiesOf_blockRows (table : RowTable) (root : NativeEff)
     (hroot : BlockRows table root = true) :
     ∀ body ∈ bodiesOf root, BodyRows table body = true := by
-  cases root <;> simp only [BlockRows, Bool.false_eq_true] at hroot
-  rename_i decls bodies main layers
-  cases layers <;> simp only [Bool.false_eq_true] at hroot
-  have hs : cata_effs (bodyRowsAlg table) bodies = true ∧ BodyRows table main = true := by
-    simpa only [Bool.and_eq_true] using hroot
-  exact bodyRows_effs_mem table bodies hs.1
+  cases root with
+  | defs decls bodies main layers =>
+    cases layers with
+    | nil => exact bodyRows_effs_mem table bodies (Bool.and_eq_true_iff.mp hroot).1
+    | cons _ _ => cases hroot
+  | _ => exact fun _ member => absurd member List.not_mem_nil
+
+/-- An admitted program is admitted at the root. Consumer: `denoteRowsB_eq_session_host`. -/
+theorem blockRows_of_bodyRows {table : RowTable} {e : NativeEff} (h : BodyRows table e = true) :
+    BlockRows table e = true := by
+  cases e with
+  | defs _ _ _ _ => cases h
+  | _ => exact h
+
+/-- The block fragment holds the row fragment with loops. Consumers: `hostRunB_exits` and
+`denoteRowsB_eq_session_host`. -/
+theorem bodyRows_of_loopedDataRows {table : RowTable} :
+    ∀ e : NativeEff, LoopedDataRows table e = true → BodyRows table e = true
+  | .succeed _, _ | .fail _, _ | .failCause _, _ | .sync _, _ => rfl
+  | .suspend b, h | .exit b, h | .iterate _ _ _ _ _ b, h => bodyRows_of_loopedDataRows b h
+  | .perform op _, h => by
+    cases op with
+    | call _ => exact absurd h Bool.false_ne_true
+    | param _ => exact absurd h Bool.false_ne_true
+    | _ => exact h
+  | .bind a b, h | .catchCause a b, h | .onExit a b, h | .catchIf _ a b, h
+  | .select _ _ a b, h => by
+    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h
+    exact Bool.and_eq_true_iff.mpr
+      ⟨bodyRows_of_loopedDataRows a ha, bodyRows_of_loopedDataRows b hb⟩
+  | .matchCause a b c, h => by
+    obtain ⟨hab, hc⟩ := Bool.and_eq_true_iff.mp h
+    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp hab
+    exact Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr
+      ⟨bodyRows_of_loopedDataRows a ha, bodyRows_of_loopedDataRows b hb⟩,
+      bodyRows_of_loopedDataRows c hc⟩
+  | .gen _, h | .uninterruptible _, h | .interruptible _, h | .yieldNow _, h
+  | .awaitFiber _ _, h | .withFiber _, h | .scoped _, h | .acquireRelease _ _, h
+  | .provideLayer _ _ _, h | .service _, h | .provideService _ _ _, h
+  | .restore _ _, h | .defs _ _ _ _, h | .invoke _ _ _, h | .provideContext _ _, h =>
+    absurd h Bool.false_ne_true
 
 end Effect4.Program.Denote

@@ -57,13 +57,14 @@ example : refPeek (evaluatePrim (interpAt program [] []) machine fiber false).ma
     · cases impossible
 
 /-- Event-labelled frame motion alone admits unrelated heaps. -/
-theorem event_labels_ignore_heap (m : NativeMachine) (frame : NFrame) (heap : RefHeap) :
-    TracedMoves m frame {m with state := {m.state with refs := heap}} frame :=
-  (AdministrativeTrace.of_eq rfl).idle frame
+theorem event_labels_ignore_heap (id : FiberId) (m : NativeMachine) (frame : NFrame)
+    (heap : RefHeap) :
+    TracedMoves id m frame {m with state := {m.state with refs := heap}} frame :=
+  (AdministrativeTrace.of_eq rfl).idle id frame
 
 /-- This raw relation control changes the selected reference while retaining the frame word. -/
-example : TracedMoves machine fiber.frame {machine with state := written} fiber.frame :=
-  event_labels_ignore_heap machine fiber.frame written.refs
+example : TracedMoves fiber.id machine fiber.frame {machine with state := written} fiber.frame :=
+  event_labels_ignore_heap fiber.id machine fiber.frame written.refs
 #guard refPeek written.refs ⟨0⟩ ≠ refPeek before.refs ⟨0⟩
 
 end Test.Machine.ReferenceFootprint

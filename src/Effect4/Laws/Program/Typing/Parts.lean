@@ -25,7 +25,7 @@ Concept `host-session-protocol`; property: reply admission at the call's checked
 - Reach: every signature, every program that `Checker.checkModule` admits, every address of a
   call, at the root's empty environment. Rows 323 and 328.
 - It does not establish: that the expansion of layer references keeps a call at its address
-  (`expansion-keeps-call`); handle rows; delayed cell reads (row 100); anything of a run.
+  (`expansion-keeps-call`); handle rows (row 100); anything of a run.
 - Unlocks: R6, typed replies for every program built with installed definitions; R14, the focus
   inside such a program; R10, through a module law read on sessions (seat HOST's P3).
 
@@ -556,6 +556,31 @@ theorem moduleHasTy_replace_programFocusAt {s s' : Signature Op} {p q' : Eff Op}
     cases hpart'
     obtain ⟨p', hrep⟩ := Node.replaceAt_eff q' (focusAt_typed hfp).1
     exact ⟨p', hrep, .plain (hasTy_replace_focusAt h hfp hext hq' hrep)⟩
+
+/-- **Replacement in a typed whole program, definition blocks included**: a program below the root
+of a typed whole program has an environment and a type, at the signature of the part that holds it.
+Every program of that type in that environment can stand in its place, and the whole program keeps
+its type. The new part can be typed under an extension of the signature, such as a table with more
+host operations, and the whole is then typed there. The pointer of the claim `module-replacement`
+(R14), from `moduleHasTy_programFocusAt` and `moduleHasTy_replace_programFocusAt`. The judgment has
+no rule for a layer reference, so the law says nothing of a program with one: a reference can lose
+its target. -/
+@[semantics "initial-algebras-folds" (requirement := R14)]
+theorem moduleHasTy_replace {s : Signature Op} {p q : Eff Op} {T : EffTy} {i : Nat} {r : List Nat}
+    (hp : ModuleHasTy s p T) (hat : (Node.eff p).at_ (i :: r) = some (.eff q)) :
+    ∃ (part : Part Op) (rest : List Nat) (env : TyEnv) (t : EffTy),
+      p.partAt s [] (i :: r) = some (part, rest) ∧ HasTy part.sig env q t ∧
+        ∀ {s' : Signature Op}, SigExtends s s' →
+          ∃ part', p.partAt s' [] (i :: r) = some (part', rest) ∧
+            ∀ q', HasTy part'.sig env q' t →
+              ∃ p', (Node.eff p).replaceAt (i :: r) (.eff q') = some (.eff p') ∧
+                ModuleHasTy s' p' T := by
+  obtain ⟨env, t, focus⟩ := moduleHasTy_programFocusAt hp hat
+  obtain ⟨⟨part, rest⟩, held, inside⟩ := Option.bind_eq_some_iff.mp focus
+  refine ⟨part, rest, env, t, held, (focusAt_typed inside).2, fun {s'} ext => ?_⟩
+  obtain ⟨part', held'⟩ := Eff.partAt_resig (s' := s') held
+  exact ⟨part', held', fun _ typed =>
+    moduleHasTy_replace_programFocusAt hp focus ext held' typed⟩
 
 /-! ### At the module check -/
 

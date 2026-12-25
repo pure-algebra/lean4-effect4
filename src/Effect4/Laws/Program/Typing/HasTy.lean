@@ -487,8 +487,8 @@ environment, which is why this judgment carries no `Γ`. One rule per arm of `la
 (`Typing.lean:290-314`) — except `LayerTerm.ref`, which has none. -/
 inductive LayerHasTy (sig : Signature Op) : LayerTerm Op → LayerTy → Prop
   /-- `Layer.succeed(key, value)` (`Layer.ts:1074`): a service from a value already in hand.
-  The literal is in the machine's value alphabet — a string is not
-  (`PROV-FB-STRING-VALUE`) — and its type is below the key's declared service type. -/
+  The literal has a value in the machine's alphabet, as every literal has (`Lit.toVal_isSome`),
+  and its type is below the key's declared service type. -/
   | succeed {key : ServiceKey} {value : Lit} {v : _root_.Effect4.Machine.Env.Val} {ty : Ty} :
       litVal value = some v →
       sig.serviceTy key = some ty →

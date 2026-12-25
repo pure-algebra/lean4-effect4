@@ -400,8 +400,8 @@ No decisions row rules them (the model probe's D7 is open); where they stand is 
   `Test/Machine/Runtime/TapeAction.lean` and
   `Test/Api/RunnerFinality.lean`.
 - **Refusals.** `E4-SCHED-CE-015` (row 95's repair: the capstone counts only tapes with no host
-  answer), `E4-BEH-CE-001`, `E4-BEH-CE-002`, `E4-LIVE-CE-001`, `E4-LIVE-CE-002`; DI-23, DI-57,
-  DI-58, DI-68. Decisions row 95 (ruled, landed) and row 146 (recorded); status: those rows.
+  answer), `E4-BEH-CE-001`, `E4-BEH-CE-002`, `E4-LIVE-CE-001`, `E4-LIVE-CE-002`,
+  `E4-LIVE-CE-003`; DI-23, DI-57, DI-58, DI-68. Decisions row 95 (ruled, landed) and row 146 (recorded); status: those rows.
 - **Sources.** `git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-09-05-runtime-semantics-core-math.md` §2, §4, §9 (tracked);
   `git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-09-07-lit-papers.md` Q7, Q10, §0, §A (tracked);
   `git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-09-05-effects-papers-review.md` §1.4, §7 (tracked);
@@ -1259,9 +1259,10 @@ A `str` literal is a machine value on the native route: `Lit.toVal (.str s) = so
 frame and `.option t` with its `none` and `some` frames (`Val.hasTy`,
 `src/Effect4/Program/Typed.lean`; both paths corrected 2026-10-01 to where the definitions are at
 `dceae006`, unchanged at `6b3f2c92`). Every literal now evaluates, so `evalTerm_isSome` carries no
-`noStr` premise and the register row `E4-TYPED-CE-001` is retired with its ID kept. The provision
-route's `litVal` (`src/Effect4/Program/Typing.lean`) still refuses a string as a layer value
-(`PROV-FB-STRING-VALUE`); that refusal is its own and is not moved here.
+`noStr` premise and the register row `E4-TYPED-CE-001` is retired with its ID kept. A layer's
+literal has the same reading (2026-12-24): `litVal` (`src/Effect4/Program/Typing/Rules.lean`) is
+`Lit.toVal`, since `Env.Val` is the machine's `Val`. So a string is a layer value, and
+`E4-PROV-CE-004` and `PROV-FB-STRING-VALUE` are retired with their IDs kept.
 
 What crosses a host row, so that a canonical row table can be typed with neither a record
 nor a dynamic type in `Ty` (`src/Effect4/Program/Eff.lean` has neither and gains no `json`
@@ -1471,8 +1472,8 @@ order and join (`fits_normalize`, `fits_subN`, `fits_join_left`, `fits_join_righ
 the checker types evaluates to a member of its type (`evalTerm_fits`, TY-07). No step indexing
 is needed, because worlds hold syntactic types that the handle arms read as declarations, so the
 world is not defined through `Fits`. The exit judgment at every typed position is
-`ExitOk w ty ex := FitsExit w ty ex ∧ NoShapeDefect ty ex` (row 107); part two, the
-`missingService` clause, is row 117's presence (coeffect) contract.
+`ExitOk w ty ex := FitsExit w ty ex ∧ NoShapeDefect ty ex` (row 107). It refuses the machine's
+three defects, `missingService` included, at every requirement row (row 117).
 
 **The typed state, split on `running`** (row 134). The machine-level statements read `J`,
 `MachineTyped`: the generated typed state `TypedState` (world validity, every typed position, the
@@ -1540,7 +1541,7 @@ Each repair changed statements only, no runtime code.
   predicate, `ScopeLive` (the world's store holds the scope's entry), read by name by the scope
   arm of `HandleFits`, the five scope-handle posts, the scope arms of `storePre` and `fiberPre`,
   and `TypedProg`'s `scopeExit` constructor; it persists along the order, and a fiber's ambient
-  scope is live from `J` (`ambientScope_live`). Positive controls: `makeThenClose_typed` and
+  scope is live from `J` (`ambientScope_present`). Positive controls: `makeThenClose_typed` and
   `forkAfterMake_typed` at every world, and `forkAfterMake_denotes` (M5's `DenotesTyped`
   proposition at its point). The machine stores' three spellings of presence are owed one shared
   definition (row 156).
@@ -1604,7 +1605,8 @@ Each repair changed statements only, no runtime code.
   (`src/Effect4/Laws/Program/Typed/Validity.lean`), `leHost_refl`
   (`src/Effect4/Laws/Program/Typed/Validity.lean`), `leHost_trans`
   (`src/Effect4/Laws/Program/Typed/Validity.lean`). Membership: `Val.hasTy`
-  (`src/Effect4/Program/Typed.lean`), `HandleFits`
+  (`src/Effect4/Program/Typed.lean`), `MemberAt`
+  (`src/Effect4/Laws/Program/Member.lean`), `HandleFits`
   (`src/Effect4/Laws/Program/Typed/Membership.lean`), `Fits`
   (`src/Effect4/Laws/Program/Typed/Membership.lean`), `FitsExit`
   (`src/Effect4/Laws/Program/Typed/Membership.lean`), `fits_hasTy`
@@ -1633,7 +1635,7 @@ Each repair changed statements only, no runtime code.
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `MachineTyped`
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `ConfigTyped`
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `machineTyped_of_configTyped`
-  (`src/Effect4/Laws/Program/Typed/Assembly.lean:277`), `ambientScope_live`
+  (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `ambientScope_present`
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `evaluate_entry`
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `StepPreserves`
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `guarded_stepKeeps_of_stepPreserves`
@@ -1780,9 +1782,11 @@ is included in the context's key row (`satisfies_iff_subset_keysRow`): satisfact
 into `keysRow`, a representability fact with one monotone map. The law that makes a grade mean
 something, effect
 soundness (a program at row `r`, run under a context that satisfies `r`, never dies with
-`missingService`), is row 117's: a presence clause per position, a requires-monotone side
-condition on frames that discharge nothing, and the restored context at `scopeExit` and
-`release` (proposed, amended 2026-10-01; `E4-TYPED-CE-008` is its red control).
+`missingService`), is row 117's. Each code position is typed at a row that its fiber's context
+covers (`AmbientProg`), so a scope read or a service read finds its key, and no typed exit carries
+the defect. `m7_no_missingService` (`src/Effect4/Laws/Program/Typed/AdmittedSource.lean`) states it
+for an admitted program with an empty row, on an answer-free tape at the empty row table.
+`E4-TYPED-CE-008` is repaired.
 
 **What was cut, and what is owed.** `build_total` (every well-typed layer builds under every
 context that satisfies its row, for any leaf semantics honest about its own leaves) and
@@ -1834,7 +1838,7 @@ capability question the calculus records and does not decide (`PROV-FB-KEY-FORGE
   `provide_not_assoc` (`Test/Program/ProvideRows.lean`).
 - **Refusals.** In `Test/Counterexamples/REGISTER.md`: `E4-PROV-CE-001`, `E4-PROV-CE-002`,
   `E4-PROV-CE-003`, `E4-PROV-CE-004`, `E4-PROV-CE-005` and `E4-PROV-CE-006` (repaired; the archive's
-  rows with those two ids are other statements), `E4-TYPED-CE-008` (row 117's red control); in
+  rows with those two ids are other statements), `E4-TYPED-CE-008` (row 117's red control, repaired); in
   `Test/Counterexamples/Archive/REGISTER.md`: `E4-PROV-CE-007` (a name table must skip the
   machine's four reserved keys);
   `PROV-FB-KEY-FORGERY`, `PROV-FB-STRING-VALUE` (fallback ids); DI-20, DI-24, DI-28, DI-63.

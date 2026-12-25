@@ -3367,7 +3367,7 @@ structure EffFrontierAlgebra (Op : Type) (R : EffFrontierFam → Type u) where
   eff_select : (Effect4.Program.Term) → (Effect4.Program.Decision) → R .eff → R .eff → R .eff
   eff_iterate : (Option Effect4.Program.Ty) → (Effect4.Program.Term) → (Effect4.Program.Term) → (Effect4.Program.Term) → (Effect4.Program.Term) → R .eff → R .eff
   eff_restore : (Effect4.Program.Term) → R .eff → R .eff
-  eff_defs : (List Effect4.Program.DefDecl) → R .effs → R .eff → (Effect4.Program.LayerTerms Op) → R .eff
+  eff_defs : (List Effect4.Program.DefDecl) → (Effect4.Program.Effs Op) → R .eff → (Effect4.Program.LayerTerms Op) → R .eff
   eff_invoke : (Nat) → (Effect4.Program.Term) → R .effs → R .eff
   eff_provideContext : (Effect4.Program.Term) → R .eff → R .eff
   stmt_bindYield : R .eff → R .stmt
@@ -3428,7 +3428,7 @@ def cata_frontier_eff {Op : Type} {R : EffFrontierFam → Type u} (alg : EffFron
   | .select a0 a1 a2 a3 => alg.eff_select a0 a1 (cata_frontier_eff alg a2) (cata_frontier_eff alg a3)
   | .iterate a0 a1 a2 a3 a4 a5 => alg.eff_iterate a0 a1 a2 a3 a4 (cata_frontier_eff alg a5)
   | .restore a0 a1 => alg.eff_restore a0 (cata_frontier_eff alg a1)
-  | .defs a0 a1 a2 a3 => alg.eff_defs a0 (cata_frontier_effs alg a1) (cata_frontier_eff alg a2) a3
+  | .defs a0 a1 a2 a3 => alg.eff_defs a0 a1 (cata_frontier_eff alg a2) a3
   | .invoke a0 a1 a2 => alg.eff_invoke a0 a1 (cata_frontier_effs alg a2)
   | .provideContext a0 a1 => alg.eff_provideContext a0 (cata_frontier_eff alg a1)
 termination_by structural node
@@ -3485,8 +3485,8 @@ abbrev frontierSelfCarrier (Op : Type) : EffFrontierFam → Type
   | .action => Effect4.Program.ActionTerm Op
 
 /-- The term frontier mapped: `g` on every term slot, `gc` on every cause slot, of the
-open sorts, and `g` on an operation's own term (`ScopedOp.mapTerm`); closed layers are
-constants of this signature and stay as they are. -/
+open sorts, and `g` on an operation's own term (`ScopedOp.mapTerm`). A closed argument, a
+layer or a definition block's bodies, is a constant of this signature and stays as it is. -/
 def frontierMap {Op : Type} [Effect4.Program.ScopedOp Op] (g : Effect4.Program.Term → Effect4.Program.Term)
     (gc : Effect4.Program.CauseTerm → Effect4.Program.CauseTerm) :
     EffFrontierAlgebra Op (frontierSelfCarrier Op) where
@@ -3579,7 +3579,7 @@ def Eff.weaken {Op : Type} [Effect4.Program.ScopedOp Op] (cut : Nat) : Effect4.P
   | .select a0 a1 a2 a3 => .select (Effect4.Program.Term.weaken cut a0) a1 (Eff.weaken cut a2) (Eff.weaken cut a3)
   | .iterate a0 a1 a2 a3 a4 a5 => .iterate a0 (Effect4.Program.Term.weaken cut a1) (Effect4.Program.Term.weaken cut a2) (Effect4.Program.Term.weaken cut a3) (Effect4.Program.Term.weaken cut a4) (Eff.weaken cut a5)
   | .restore a0 a1 => .restore (Effect4.Program.Term.weaken cut a0) (Eff.weaken cut a1)
-  | .defs a0 a1 a2 a3 => .defs a0 (Effs.weaken cut a1) (Eff.weaken cut a2) a3
+  | .defs a0 a1 a2 a3 => .defs a0 a1 (Eff.weaken cut a2) a3
   | .invoke a0 a1 a2 => .invoke a0 (Effect4.Program.Term.weaken cut a1) (Effs.weaken cut a2)
   | .provideContext a0 a1 => .provideContext (Effect4.Program.Term.weaken cut a0) (Eff.weaken cut a1)
 def Stmt.weaken {Op : Type} [Effect4.Program.ScopedOp Op] (cut : Nat) : Effect4.Program.Stmt Op → Effect4.Program.Stmt Op
@@ -3672,7 +3672,7 @@ theorem weaken_eq_cata_eff {Op : Type} [Effect4.Program.ScopedOp Op] (cut : Nat)
   | .restore a0 a1 =>
     simp only [Effect4.Program.Eff.weaken, cata_frontier_eff, weakenAlg, frontierMap, weaken_eq_cata_eff cut a1]
   | .defs a0 a1 a2 a3 =>
-    simp only [Effect4.Program.Eff.weaken, cata_frontier_eff, weakenAlg, frontierMap, weaken_eq_cata_effs cut a1, weaken_eq_cata_eff cut a2]
+    simp only [Effect4.Program.Eff.weaken, cata_frontier_eff, weakenAlg, frontierMap, weaken_eq_cata_eff cut a2]
   | .invoke a0 a1 a2 =>
     simp only [Effect4.Program.Eff.weaken, cata_frontier_eff, weakenAlg, frontierMap, weaken_eq_cata_effs cut a2]
   | .provideContext a0 a1 =>
@@ -3761,7 +3761,8 @@ These guards exercise:
 1. `EffMonoAlgebra` and `foldMono` as embedding into the 7-family program IR fold.
 2. Standard structural queries: `operations`, `serviceKeys`, and `subtermCount`.
 3. Execution on sample ASTs.
-4. Definitional equality between `Eff.weaken` and `cata_frontier_eff (weakenAlg ...)`.
+4. Definitional equality between `Eff.weaken` and `cata_frontier_eff (weakenAlg ...)`, and a
+   definition block under it: the bodies and the layers stay, the main program moves.
 5. `foldM_eff` in `StateM Nat`: the node count it accumulates in the state equals
    the `subtermCount` the pure `foldMap_eff` computes.
 6. `foldM_eff` in `Except String`: a slot that refuses one named operation makes the
@@ -3826,6 +3827,14 @@ def pWeaken : Eff Unit :=
 #guard Eff.weaken 0 pWeaken ==
   (.provideLayer (.effect sampleKey (.succeed (.var 0))) false (.succeed (.var 1)) : Eff Unit)
 #guard (Eff.weaken 0 pWeaken == cata_frontier_eff (weakenAlg 0) pWeaken)
+
+-- a body's `var 0` is its request at every depth of the block, so weakening does not move it
+def pBlock (main : Eff Unit) : Eff Unit :=
+  .defs [] (.cons (.succeed (.var 0)) .nil) main (.cons (.effectDiscard (.succeed (.var 0))) .nil)
+
+#guard Eff.weaken 0 (pBlock (.succeed (.var 0))) == pBlock (.succeed (.var 1))
+#guard (Eff.weaken 0 (pBlock (.succeed (.var 0))) ==
+  cata_frontier_eff (weakenAlg 0) (pBlock (.succeed (.var 0))))
 
 /-! ### The monadic fold
 

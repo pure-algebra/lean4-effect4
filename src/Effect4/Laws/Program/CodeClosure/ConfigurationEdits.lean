@@ -3,7 +3,7 @@ import Effect4.Laws.Program.Interference
 
 /-!
 Concept: store-typing R4 and scope-lifetime-finalization R11.
-Consumer: both source configuration instances through actual settlement and observer words.
+Consumer: `SourceScope.configurationModel` through actual settlement and observer words.
 The existing structural edit relation transports the supplied code annotation.
 The only new current code is a failure licensed by the supplied predicate.
 -/

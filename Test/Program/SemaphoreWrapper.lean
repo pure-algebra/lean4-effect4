@@ -92,7 +92,7 @@ def treeAt (names : List String) (src : Src NativeOp) : Option (Eff NativeOp) :=
 /-- The callers' scopes: a handle and a message alone, between two names, and beside two names
 under the reserved prefix. -/
 def callers : List (List String) :=
-  [["q", "m"], ["x", "q", "m", "y"], ["q", "_%answer3", "m", "_%current5"]]
+  [["q", "m"], ["x", "q", "m", "y"], ["q", "_%answer%3%0", "m", "_%current%5%0"]]
 
 -- `Queue.take` over the present wrapper and over the earlier text: one tree at each scope, at
 -- two message types.

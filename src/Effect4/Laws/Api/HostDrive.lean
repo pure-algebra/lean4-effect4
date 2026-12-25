@@ -1,6 +1,8 @@
 import Effect4.Laws.Program.RowProtocol
+import Effect4.Laws.Api.SessionMeaningBlocks
 import Effect4.Laws.Run.Frame
 import Effect4.Laws.Program.TyDecls
+import Effect4.Run.Runner
 
 /-!
 # Api.HostDrive — the driver's run is answered by its reactor
@@ -8,8 +10,8 @@ import Effect4.Laws.Program.TyDecls
 `Run.runWith` opens a program, evaluates its root and then drives it with a reactor
 (`Run.driveFrom`, `src/Effect4/Run/Basic.lean`): it answers each fresh call with the reactor's
 completion and flushes between rounds. Read the reactor as a host (`reactorHost`). When the
-reactor stays inside the envelope (`Reactor.Envelops`) and answers with exits only, every answer
-the drive plays is one the host gives, at the machine's own request. So a funded run of the
+reactor stays inside the envelope (`Reactor.Envelops`), every answer the drive plays holds an exit
+(`admitted_exit`), and it is one the host gives, at the machine's own request. So a funded run of the
 driver meets H9's premises (`runWith_hostAnswered`), and H9 gives its meaning
 (`runWith_denotes`): the reactor's run of the program's call tree is the root's exit with the
 stores, and the reactor ends where the drive left it.
@@ -22,12 +24,13 @@ admit at every machine. So H9 holds at the driver for any reactor so guarded
 Any host of the row signature drives a run too. A reactor finds its row by key and asks the host
 at that row's position (`Reactor.ofHost`), since a table's keys are distinct. Read back behind
 the rows' types, it is the host behind them (`reactorHost_ofHost`). So every construction of
-`Effects.Comodel` drives a run under H9 (`runWith_host_denotes`).
+`Effects.Comodel` drives a run under H9 (`runWith_host_denotes`). The host that answers from a
+list is one of them, and the core has it with no comodel (`runWith_tape`).
 
 Placement: concept `translation-simulation`, role simulation; claim `rows-denotation-driver`;
 requirement R6, the part "the host as a relation between the machine's calls and its answers".
-Reach: H9's reach (`StraightRows`, one fiber, finished runs), a reactor inside the envelope that
-answers with exits, and a funded run at rest. It does not establish that a drive finishes or
+Reach: H9's reach (`StraightRows`, one fiber, finished runs), a reactor inside the envelope, and a
+funded run at rest. It does not establish that a drive finishes or
 that its rounds suffice (progress), that a run is funded (the open part
 `embedded-budget-sufficient` of R12), or anything of a reactor outside the envelope, whose refused
 answers move its state with no decision on the tape. Consumer: the run interface's hosts
@@ -41,11 +44,6 @@ namespace Effect4.Run
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote Effect4.Program.Agreement
 open Effect4.Api.HostSession (Key Call Reply Answer Phase BoundCall Session ReplySlot)
 open Effect4.Api.Runner (Command)
-
-/-- A reactor that answers each call with an exit, never with a read of a cell. -/
-def Reactor.ExitsOnly {σ : Type} (r : Reactor σ) : Prop :=
-  ∀ (row : Program.Row) (request : Val) (st : σ) (c : Answer) (next : σ),
-    r row request st = some (c, next) → ∃ ex, c = .ofExit ex
 
 /-- The machine that the raw stepper leaves on a tape of decisions. -/
 def stepsBy (program : Api.Program) (fuel : Nat) (table : RowTable) (m : Api.Machine)
@@ -248,13 +246,13 @@ theorem reactorHost_answer (table : RowTable) {σ : Type} (r : Reactor σ) {i : 
   dsimp only
   rw [h]
 
-/-- **The drive's answers are its reactor's.** From any run, a reactor inside the envelope that
-answers with exits drives rows whose tape, when it reads every row, the reactor read as a host
+/-- **The drive's answers are its reactor's.** From any run, a reactor inside the envelope
+drives rows whose tape, when it reads every row, the reactor read as a host
 answered: at each answer, the host gives the machine's request the answer's exit, and its state
 moves as the reactor's did. Every decision of the tape is a host's (`hostDecision`). Reach: any
 run of the table, any rounds. Not established: that the drive finishes or reads every row. -/
 theorem drive_hostAnswered {σ : Type} (app : SigApp) (r : Reactor σ)
-    (henv : r.Envelops app) (hexits : r.ExitsOnly) :
+    (henv : r.Envelops app) :
     ∀ (rounds : Nat) (s : Run) (st : σ), s.built.app = app →
       (tapeFrom s (driveFrom r rounds s st).2.1).2 = [] →
       HostAnswered app.rows (reactorHost app.rows r) s.built.program s.budget.fuel
@@ -278,17 +276,18 @@ theorem drive_hostAnswered {σ : Type} (app : SigApp) (r : Reactor σ)
           obtain ⟨hmem, hactive, hpending⟩ := freshCall_facts s await hfreshCall
           obtain ⟨i, hop, hext⟩ := rowOf_external s await.op row hrow
           replace hext : externalRow app.rows i = some row := by rw [← htable]; exact hext
-          obtain ⟨ex, rfl⟩ := hexits row await.request st c next hreact
           have hreq : requestOf s.machine await.fiber await.token =
               some (.external i, await.request) := by
             rw [← hop]
             exact requestOf_of_mem_awaits s.machine await hmem
+          have hadmit := henv s.machine await.fiber await.token i row await.request st c next
+            hreq hext hreact
+          obtain ⟨ex, rfl⟩ := admitted_exit hadmit
           have hfits : admit s.built.app s.machine
               (.answerAsync (⟨await.fiber, await.token⟩ : Key).fiber
                 (⟨await.fiber, await.token⟩ : Key).token (.ofExit ex)) = none := by
             rw [htable]
-            exact henv s.machine await.fiber await.token i row await.request st (.ofExit ex) next
-              hreq hext hreact
+            exact hadmit
           obtain ⟨hA, hB, htape⟩ := tapeFrom_append_read s _ _ hread
           have hans := answer_tape s ⟨await.fiber, await.token⟩ (.ofExit ex)
             (Api.HostSession.Call.claim s ⟨await.fiber, await.token⟩ (.external i) await.request)
@@ -296,7 +295,7 @@ theorem drive_hostAnswered {σ : Type} (app : SigApp) (r : Reactor σ)
             hactive hpending hfits hA
           have hmach := play_machine_stepsBy s _ hA
           rw [hans] at hmach
-          obtain ⟨hrest, hall⟩ := drive_hostAnswered app r henv hexits rounds
+          obtain ⟨hrest, hall⟩ := drive_hostAnswered app r henv rounds
             (s.play (Rows.answer s ⟨await.fiber, await.token⟩ (.ofExit ex))) next
             (by rw [play_built]; exact htable) hB
           rw [hmach, play_built, play_budget] at hrest
@@ -330,7 +329,7 @@ theorem drive_hostAnswered {σ : Type} (app : SigApp) (r : Reactor σ)
           dsimp only at hread ⊢
           obtain ⟨hA, hB, htape⟩ := tapeFrom_append_read s _ _ hread
           have hmach := play_machine_stepsBy s _ hA
-          obtain ⟨hrest, hall⟩ := drive_hostAnswered app r henv hexits rounds
+          obtain ⟨hrest, hall⟩ := drive_hostAnswered app r henv rounds
             (s.play Rows.flush) st (by rw [play_built]; exact htable) hB
           rw [hmach, play_built, play_budget] at hrest
           simp only [Api.Built.table, htable] at hrest
@@ -350,12 +349,12 @@ theorem openedOf_play_open (b : Api.Built) (id : String) (budget : Api.Budget)
   rw [openedOf, play_built, play_id, play_budget, play_profile]
   rfl
 
-/-- **The driver's run is answered by its reactor.** Open a program, evaluate its root, and
-drive it with a reactor inside the envelope that answers with exits. When the run is funded, the
-reactor read as a host answered the run's tape from the program's load, its state going from the
-start to the drive's end, and every decision of the tape is a host's. -/
+/-- **The driver's run is answered by its reactor.** Open a program, evaluate its root, and drive it
+with a reactor inside the envelope. When the run is funded, the reactor read as a host answered the
+run's tape from the program's load, its state going from the start to the drive's end, and every
+decision of the tape is a host's. -/
 theorem runWith_hostAnswered {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (id : String)
-    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app) (hexits : r.ExitsOnly)
+    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true) :
     HostAnswered b.table (reactorHost b.table r) b.program budget.fuel
         (tapeOf (Run.runWith b r st id budget rounds).1)
@@ -383,7 +382,7 @@ theorem runWith_hostAnswered {σ : Type} (b : Api.Built) (r : Reactor σ) (st : 
   obtain ⟨hA, hB, htape⟩ := tapeFrom_append_read _ _ _ hread
   have hstart : ∀ x ∈ (tapeFrom (Run.open b id budget) Rows.start).1.map (·.decision),
       x = Api.evaluate := tapeFrom_control _ Api.evaluate
-  obtain ⟨hdrive, hall⟩ := drive_hostAnswered b.app r henv hexits rounds
+  obtain ⟨hdrive, hall⟩ := drive_hostAnswered b.app r henv rounds
     ((Run.open b id budget).play Rows.start) st (by rw [play_built]; rfl) hB
   rw [play_built, play_budget, play_machine_stepsBy _ _ hA] at hdrive
   refine ⟨?_, ?_⟩
@@ -400,7 +399,7 @@ theorem runWith_hostAnswered {σ : Type} (b : Api.Built) (r : Reactor σ) (st : 
 on loops): it is reached, at its program and budget, answered by its reactor read as a host and
 driven by it. -/
 theorem runWith_session {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (id : String)
-    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app) (hexits : r.ExitsOnly)
+    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true) :
     Run.Reached (Run.runWith b r st id budget rounds).1 ∧
       (Run.runWith b r st id budget rounds).1.built = b ∧
@@ -409,7 +408,7 @@ theorem runWith_session {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (
         (tapeOf (Run.runWith b r st id budget rounds).1)
         (Api.load b.program budget.compileFuel) st (Run.runWith b r st id budget rounds).2 ∧
       hostDriven (Run.runWith b r st id budget rounds).1 = true := by
-  obtain ⟨hA, hhost⟩ := runWith_hostAnswered b r st id budget rounds henv hexits hfund
+  obtain ⟨hA, hhost⟩ := runWith_hostAnswered b r st id budget rounds henv hfund
   refine ⟨?_, ?_, ?_, hA, hhost⟩
   · show Run.Reached (driveFrom r rounds ((Run.open b id budget).play Rows.start) st).1
     rw [drive_eq_play]
@@ -421,17 +420,16 @@ theorem runWith_session {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (
     rw [drive_eq_play, play_budget, play_budget]
     rfl
 
-/-- **H9 at the driver**: the reactor's run of the call tree is the driver's. Open a program of
-the fragment, evaluate its root and drive it with a reactor inside the envelope that answers
-with exits. When the run is funded, at rest and its root exited, the reactor read as a host runs
-the program's call tree to the root's exit with the run's stores, and ends at the drive's state.
-Reach: `StraightRows`, one fiber, a reactor inside the envelope that answers with exits. It does
-not establish that the drive finishes, that its rounds suffice, or that the run is funded.
-Concept `translation-simulation`, role simulation; requirement R6. Consumer: the run
-interface's hosts, composed by `Effects.Comodel` (slice CO-6). -/
+/-- **H9 at the driver**: the reactor's run of the call tree is the driver's. Open a program of the
+fragment, evaluate its root and drive it with a reactor inside the envelope. When the run is funded,
+at rest and its root exited, the reactor read as a host runs the program's call tree to the root's
+exit with the run's stores, and ends at the drive's state. Reach: `StraightRows`, one fiber, a
+reactor inside the envelope. It does not establish that the drive finishes, that its rounds suffice,
+or that the run is funded. Concept `translation-simulation`, role simulation; requirement R6.
+Consumer: the run interface's hosts, composed by `Effects.Comodel` (slice CO-6). -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem runWith_denotes {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (id : String)
-    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app) (hexits : r.ExitsOnly)
+    (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
     (hfrag : StraightRows b.table b.program = true)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true)
     (hrest : atRest (Run.runWith b r st id budget rounds).1 = true)
@@ -440,7 +438,7 @@ theorem runWith_denotes {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (
       some (ex, ((Run.runWith b r st id budget rounds).1.machine.state,
         (Run.runWith b r st id budget rounds).2)) := by
   obtain ⟨hreach, hbuilt, hbudget, hA, hhost⟩ :=
-    runWith_session b r st id budget rounds henv hexits hfund
+    runWith_session b r st id budget rounds henv hfund
   have h := denoteRows_eq_session_host (Run.runWith b r st id budget rounds).1 hreach hfund hrest
     hhost
   rw [hbuilt, hbudget] at h
@@ -455,22 +453,6 @@ the error column, under the application's named types. Membership at the empty a
 is membership at every table (`memberIn_mono`), so a reactor that answers only such exits is
 inside the envelope, whatever the machine. `Reactor.guardRows` makes any reactor one: it refuses
 every other answer. -/
-
-/-- Whether a row's columns admit an answer at every machine, under the named types `types`: a
-success that is a member of an answer column that allocates nothing and that holds no handle,
-or a failure with no reserved defect whose reasons fit the error column. A delayed cell read is
-never admitted here. -/
-def answerAdmits (types : TyDecls) (row : Program.Row) : Answer → Bool
-  | .ofExit (.success v) =>
-    !allocates row.answer && Val.memberIn types v row.answer [] && (Store.Val.handles v).isEmpty
-  | .ofExit (.failure cause) =>
-    !cause.reasons.any reservedDie && cause.reasons.all (errAdmits types row.error)
-  | .ofRefGet _ => false
-
-/-- A reactor behind its rows' types: it gives the reactor's answer where the row admits it at
-every machine under the named types `types` (`answerAdmits`), and no answer otherwise. -/
-def Reactor.guardRows {σ : Type} (r : Reactor σ) (types : TyDecls) : Reactor σ :=
-  fun row request st => (r row request st).filter fun result => answerAdmits types row result.1
 
 /-- Step of `guardRows_envelops`: the machine admits an answer at a call it holds, on a row of
 the application, where the row admits it at every machine under the application's types. -/
@@ -525,25 +507,6 @@ theorem guardRows_envelops {σ : Type} (r : Reactor σ) (app : SigApp) :
       · cases hguard
   exact admit_of_answerAdmits app m fiber token i row request c hreq hrow hadmits
 
-/-- A reactor behind its rows' types answers with exits. -/
-theorem guardRows_exitsOnly {σ : Type} (r : Reactor σ) (types : TyDecls) :
-    (r.guardRows types).ExitsOnly := by
-  intro row request st c next hguard
-  unfold Reactor.guardRows at hguard
-  cases hr : r row request st with
-  | none =>
-    rw [hr] at hguard
-    cases hguard
-  | some result =>
-    rw [hr, Option.filter_some] at hguard
-    split at hguard
-    · rename_i hadmits
-      cases hguard
-      cases c with
-      | ofExit ex => exact ⟨ex, rfl⟩
-      | ofRefGet cell => cases hadmits
-    · cases hguard
-
 /-- **H9 at the driver, for any reactor behind its rows' types.** Guard a reactor by its rows'
 columns and drive a `StraightRows` program with it. When the run is funded, at rest and its root
 exited, the guarded reactor, read as a host, runs the program's call tree to the root's exit
@@ -562,7 +525,7 @@ theorem runWith_guarded_denotes {σ : Type} (b : Api.Built) (r : Reactor σ) (st
       some (ex, ((Run.runWith b (r.guardRows b.app.types) st id budget rounds).1.machine.state,
         (Run.runWith b (r.guardRows b.app.types) st id budget rounds).2)) :=
   runWith_denotes b (r.guardRows b.app.types) st id budget rounds (guardRows_envelops r b.app)
-    (guardRows_exitsOnly r b.app.types) hfrag hfund hrest ex hex
+    hfrag hfund hrest ex hex
 
 /-! ## Any host drives the run
 
@@ -609,23 +572,59 @@ theorem hostGuard_of_meets (types : TyDecls) (table : RowTable) {σ : Type}
     hostGuard types table host = host :=
   Effects.Comodel.guard_of_meets h
 
+/-- Step of `rowPosition_external` and of `rowPosition_found`: an external row has the key of the
+table's row at its position. -/
+theorem rowKey_external {table : RowTable} {i : Nat} {row : Program.Row}
+    (hrow : externalRow table i = some row) :
+    rowKey row = rowKey (table[i]'(lt_of_externalRow hrow)) := by
+  have hi := lt_of_externalRow hrow
+  unfold externalRow at hrow
+  obtain ⟨w, hw, hsome⟩ := Option.bind_eq_some_iff.mp hrow
+  obtain ⟨_, -, hsome⟩ := Option.bind_eq_some_iff.mp hsome
+  cases hsome
+  rw [List.getElem?_eq_getElem hi, Option.some.injEq] at hw
+  subst hw
+  rfl
+
 /-- Step of `reactorHost_ofHost`: an external row of a table with distinct keys is found at its
 own position. -/
 theorem rowPosition_external {table : RowTable} (hkeys : (table.map rowKey).Nodup) {i : Nat}
     {row : Program.Row} (hrow : externalRow table i = some row) :
     rowPosition table row = some ⟨i, lt_of_externalRow hrow⟩ := by
   have hi := lt_of_externalRow hrow
-  have hkey : rowKey row = rowKey table[i] := by
-    unfold externalRow at hrow
-    obtain ⟨w, hw, hsome⟩ := Option.bind_eq_some_iff.mp hrow
-    obtain ⟨_, -, hsome⟩ := Option.bind_eq_some_iff.mp hsome
-    cases hsome
-    rw [List.getElem?_eq_getElem hi, Option.some.injEq] at hw
-    subst hw
-    rfl
   unfold rowPosition
-  rw [hkey, rowIndex_roundTrip table hkeys i hi]
+  rw [rowKey_external hrow, rowIndex_roundTrip table hkeys i hi]
   exact dite_eq_left hi
+
+/-- Step of `rowPosition_found`: a found index is in the list. The core lemma
+`List.findIdx?_eq_some_iff_getElem` says it too, and it reaches `Classical.choice`. -/
+theorem findIdx?_lt {α : Type} {p : α → Bool} :
+    ∀ {l : List α} {k : Nat}, l.findIdx? p = some k → k < l.length
+  | [], _, found => by rw [List.findIdx?_nil] at found; cases found
+  | a :: rest, k, found => by
+    rw [List.findIdx?_cons] at found
+    cases here : p a with
+    | true =>
+      rw [ite_eq_left here] at found
+      cases found
+      exact Nat.zero_lt_succ _
+    | false =>
+      rw [ite_eq_right (by rw [here]; exact Bool.false_ne_true)] at found
+      obtain ⟨j, inRest, same⟩ := Option.map_eq_some_iff.mp found
+      exact same ▸ Nat.succ_lt_succ (findIdx?_lt inRest)
+
+/-- Step of `ofHost_tapeHost`: an external row of any table is found, at the first row of its key. -/
+theorem rowPosition_found {table : RowTable} {i : Nat} {row : Program.Row}
+    (hrow : externalRow table i = some row) : ∃ j, rowPosition table row = some j := by
+  have hi := lt_of_externalRow hrow
+  unfold rowPosition
+  cases found : table.findIdx? (fun r => decide (rowKey r = rowKey row)) with
+  | none =>
+    have absent := List.findIdx?_eq_none_iff.mp found table[i] (List.getElem_mem hi)
+    exact absurd (rowKey_external hrow).symm (of_decide_eq_false absent)
+  | some k =>
+    have hk : k < table.length := findIdx?_lt found
+    exact ⟨⟨k, hk⟩, dite_eq_left hk⟩
 
 /-- Two hosts that answer alike are one. -/
 theorem comodel_ext {S : Effects.Signature.{0, 0}} {σ : Type} {a b : Effects.Comodel S σ}
@@ -722,6 +721,84 @@ theorem runWith_host_denotes {σ : Type} (b : Api.Built) (host : Effects.Comodel
   rw [← reactorHost_ofHost b.app.types b.table hkeys host]
   exact runWith_guarded_denotes b (Reactor.ofHost b.table host) st id budget rounds hfrag hfund
     hrest ex hex
+
+/-! ## A host that answers from a list
+
+The table's reply host (`tapeHost`) answers every operation with the list's next exit. Read as a
+reactor, it asks nothing of the row but its position. So the reactor that never looks at the row
+(`Reactor.tape`, `src/Effect4/Run/Runner.lean`) drives any built program as it does. -/
+
+/-- **A drive reads its reactor at the table's rows alone.** Two reactors that agree on each row of
+the run's table drive one run, to one host state. The drive asks at a call that the session waits
+on, and such a call has its row in the table (`rowOf_external`). It establishes no answer and no
+progress. A step of claim `rows-denotation-driver` (concept `translation-simulation`, R6). Its
+consumers are `runWith_tape` and `runWith_tape_guarded`. -/
+theorem driveFrom_congr {σ : Type} (table : RowTable) (r other : Reactor σ)
+    (agree : ∀ i row, externalRow table i = some row → ∀ request st,
+      r row request st = other row request st) :
+    ∀ (rounds : Nat) (s : Run) (st : σ), s.built.table = table →
+      driveFrom r rounds s st = driveFrom other rounds s st
+  | 0, _, _, _ => rfl
+  | rounds + 1, s, st, ht => by
+    have ih := driveFrom_congr table r other agree rounds
+    unfold driveFrom
+    cases freshCall s with
+    | some await =>
+      dsimp only
+      cases hr : s.rowOf await.op with
+      | none => rfl
+      | some row =>
+        dsimp only
+        obtain ⟨i, -, hext⟩ := rowOf_external s await.op row hr
+        rw [ht] at hext
+        rw [agree i row hext]
+        cases other row await.request st with
+        | none => rfl
+        | some result =>
+          dsimp only
+          rw [ih _ _ (by rw [play_built]; exact ht)]
+    | none =>
+      dsimp only
+      rw [ih _ _ (by rw [play_built]; exact ht)]
+
+/-- Step of `runWith_tape`: at an external row of the table, the reply host answers what the list
+does. -/
+theorem ofHost_tapeHost (table : RowTable) {row : Program.Row} {i : Nat}
+    (hrow : externalRow table i = some row) (request : Val) (exits : List ExitV) :
+    Reactor.ofHost table (tapeHost table) row request exits = Reactor.tape row request exits := by
+  obtain ⟨j, hpos⟩ := rowPosition_found hrow
+  unfold Reactor.ofHost
+  rw [hpos]
+  cases exits <;> rfl
+
+/-- **A run under the list host is a run under the table's reply host**: the two leave one run and
+one rest of the list, for every built program, every list, budget and round count. It asks nothing
+of the rows' keys: the reply host answers alike at every position. It establishes no answer and no
+progress. A step of claim `rows-denotation-driver` (concept `translation-simulation`, R6). Its
+reader is `list_run` (`Test/Api/SessionMeaning.lean`). -/
+theorem runWith_tape (b : Api.Built) (exits : List ExitV) (id : String) (budget : Api.Budget)
+    (rounds : Nat) :
+    Run.runWith b (Reactor.ofHost b.table (tapeHost b.table)) exits id budget rounds =
+      Run.runWith b Reactor.tape exits id budget rounds := by
+  unfold Run.runWith Run.drive
+  rw [driveFrom_congr b.table _ Reactor.tape
+    (fun _ _ hrow request st => ofHost_tapeHost b.table hrow request st) rounds _ _
+    (by rw [play_built]; rfl)]
+
+/-- **The same, each host behind its rows' types.** The left side is the drive that H9 states for a
+host of the row signature (`runWith_host_denotes`), so H9 reads runs that the core makes with no law
+module. H9 asks for distinct row keys, and this does not. An exit that the row does not admit still
+leaves its call waiting. A step of claim `rows-denotation-driver` (concept `translation-simulation`,
+R6). Its reader is `todo_runWith_tape` (`Test/Api/SessionMeaning.lean`). -/
+theorem runWith_tape_guarded (b : Api.Built) (types : TyDecls) (exits : List ExitV) (id : String)
+    (budget : Api.Budget) (rounds : Nat) :
+    Run.runWith b ((Reactor.ofHost b.table (tapeHost b.table)).guardRows types) exits id budget
+        rounds =
+      Run.runWith b (Reactor.tape.guardRows types) exits id budget rounds := by
+  unfold Run.runWith Run.drive
+  rw [driveFrom_congr b.table _ (Reactor.tape.guardRows types) (fun _ _ hrow request st => by
+    unfold Reactor.guardRows
+    rw [ofHost_tapeHost b.table hrow]) rounds _ _ (by rw [play_built]; rfl)]
 
 /-! ## Typed layers need no guard
 

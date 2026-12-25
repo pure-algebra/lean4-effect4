@@ -7,10 +7,10 @@ import Effect4.Laws.Program.DenoteRowsB
 `denoteRowsB` (`Laws/Program/DenoteRowsB.lean`, host meaning on loops) as an `EffAlgebra` with
 its connector to the fold (`denoteRowsB.eq_cata`), beside `denoteRows`'s
 (`Laws/Program/Folds/DenoteRows.lean`). Concept `initial-algebras-folds`: every traversal is a fold
-or generated from the signature, and this one was written by hand. Its consumer is the shared
-control algebra of the meanings (cleanup C4). It holds at every table, budget, program and
-environment, as an equation of call trees; it adds no machine, typing or host claim (Codex's review
-of the loop meaning, finding R3).
+or generated from the signature, and this one was written by hand. The traversal census reads the
+connector: a hand traversal with its fold beside it is no exemption
+(`docs/core/traversal-census.md`). It holds at every table, budget, program and environment, as an
+equation of call trees. It adds no machine, typing or host claim.
 -/
 
 namespace Effect4.Program

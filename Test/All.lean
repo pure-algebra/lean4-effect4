@@ -249,6 +249,7 @@ import Test.Program.ScopeMarkers
 import Test.Program.ReleaseCustodyScope
 import Test.Program.CommandStacks
 import Test.Program.CommandDebit
+import Test.Program.RegistrationControls
 import Test.Program.CommandFrames
 import Test.Program.StackRegion
 import Test.Program.RuntimeRContract
@@ -259,6 +260,7 @@ import Test.Program.TableReference
 import Test.Program.ProvisionContract
 import Test.Program.ProvideRows
 import Test.Program.ConfigContract
+import Test.Program.ControlTreeContract
 import Test.Api.ApiContract
 import Test.Api.RecordAuthoring
 import Test.Api.MapAuthoring
@@ -280,10 +282,10 @@ import Test.Program.WireControls
 import Test.Program.ExchangeControls
 import Test.Program.FillSetControls
 import Test.Api.TestClockContract
+import Test.Api.FormatContract
 import Test.Program.ScopedTypingContract
 import Test.Program.NativeAtomContract
 import Test.Program.AtomTable
-import Test.Program.AtomRulesRed
 import Test.Program.CheckerRulesRed
 import Test.Program.TypedStateRulesRed
 import Test.Program.ErrorQueriesContract
@@ -411,6 +413,9 @@ import Test.Schema.DocumentJson
 import Test.Dogfood.Scenario.TapeData
 import Test.Dogfood.Scenario.Todo.Scenario
 import Test.Counterexamples.Machine.Runtime.DriveRounds
+import Test.Counterexamples.Machine.Runtime.DriveRefusal
+import Test.Counterexamples.Machine.Runtime.DelayedRead
+import Test.Api.RunLaws
 
 /-!
 # Effect4 test battery

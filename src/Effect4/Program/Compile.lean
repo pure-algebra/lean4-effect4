@@ -1585,8 +1585,8 @@ def prepareExternalAnswer (table : RowTable) (current : Option NCode)
   | _, _ => fallback
 
 /-- A row's own columns admit a typed, handle-free completion with no reserved defect (decisions
-row 191), at the allocations given. The row protocol and a host's guard read it. A reference read
-is an effect and is admitted only by the decision check, with its heap. -/
+row 191), at the allocations given. The row protocol and a host's guard read it. A delayed cell
+read is refused here, as the decision check refuses it (`Refusal.delayedRead`). -/
 def externalAdmits (app : SigApp) (i : Nat) (answer : Completion Val Err Defect FiberId Ann)
     (allocated : List String := []) : Bool :=
   match externalRow app.rows i, answer with

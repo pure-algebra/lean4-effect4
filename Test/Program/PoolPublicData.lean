@@ -123,16 +123,21 @@ def holding (log : TermSrc) (mark : Nat) (work : Src NativeOp) : TermSrc → Src
 
 /-- A case: a log, a counter of the acquisitions, and a pool of a size in its own scope. `k`
 runs inside the pool's scope, with the pool's handle and the log. The answer is `k`'s answer,
-and the log as it stands after the scope's close. -/
-def withPool (ops : Ops) (size : Nat) (k : TermSrc → TermSrc → Src NativeOp) : Src NativeOp :=
+and the log as it stands after the scope's close. The operations may read the log. -/
+def withPoolAt (opsAt : TermSrc → Ops) (size : Nat) (k : TermSrc → TermSrc → Src NativeOp) :
+    Src NativeOp :=
   eff do
     let log ← Ref.make noRows
     let counter ← Ref.make (nat 0)
     let inside ← scope (eff do
-      let pool ← ops.make .nat size (acquire counter log)
+      let pool ← (opsAt log).make .nat size (acquire counter log)
       k pool log)
     let l ← Ref.get log
     return tuple [inside, l]
+
+/-- A case whose operations read no log. -/
+def withPool (ops : Ops) (size : Nat) (k : TermSrc → TermSrc → Src NativeOp) : Src NativeOp :=
+  withPoolAt (fun _ => ops) size k
 
 /-- The answer and failure types of a built source. -/
 def typesOf (src : Src NativeOp) : Option (Ty × Ty) :=
@@ -152,7 +157,7 @@ def exitAt (fuel : Nat) (src : Src NativeOp) : Option ExitV :=
 /-- PP1. Size 1. A borrows and returns, then B. The pool's scope closes. `opsAt` takes the log,
 for the one red control whose return runs the finalizer. -/
 def pp1With (opsAt : TermSrc → Ops) : Src NativeOp :=
-  withPool (opsAt (var "log")) 1 fun pool log => eff do
+  withPoolAt opsAt 1 fun pool log => eff do
     let _ ← fork ((opsAt log).use .nat pool (holding log 1 (succeed unit)))
     let _ ← fork ((opsAt log).use .nat pool (holding log 2 (succeed unit)))
     snapshot pool

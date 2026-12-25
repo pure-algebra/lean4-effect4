@@ -399,7 +399,7 @@ theorem stepScope_id : stepScope.names.resolve idName = some 1 := by
   refine resolve_unshadowed [poolName] idName [hintName, currentName] fun name member => ?_
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl
-  · exact later_mint_ne_answer (b := 97) (by decide) (by decide) (Or.inl rfl)
+  · exact mint_ne_of_level (by decide) _ _
   · exact mint_current_ne_answer _ _
 
 /-- The hint is the scope's third level. -/

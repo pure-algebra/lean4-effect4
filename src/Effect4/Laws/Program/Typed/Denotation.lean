@@ -237,8 +237,7 @@ theorem fits_tagHit_eq_isTag {w : World} {type : Ty} {v : Val} (tag : String)
   rw [Record.tagHit, fits_tagOf_lookup hactual hv, Record.isTag, hactual]
 
 /-- **The tag dispatch under a table within the world's partitions a member**: the runtime test
-picks the arm a member of the target is a member of. The membership form of
-`Record.tagArmsIn_partition`, with the arm the test chooses (`fits_tagHit_eq_isTag`). -/
+picks the arm a member of the target is a member of (`fits_tagHit_eq_isTag`). -/
 theorem fits_tagArmsIn {w : World} {decls : TyDecls} (hw : decls.Within w.types) {tag : String}
     {t hit miss : Ty} {v : Val} (h : Program.Record.tagArmsIn decls tag t = some (hit, miss))
     (fit : Fits w v t) : Fits w v (if Program.Record.tagHit tag v then hit else miss) := by
@@ -504,11 +503,7 @@ end ScopedArms2
 /-- A caught cause, bound as a value, fits the handler's `Cause<E>` when its failures fit `E`. -/
 theorem fits_exitErr_causeOf {w : World} {e : Ty} {c : CauseV} (h : FitsCause w e c) :
     Fits w (Val.exitErr c) (.causeOf e) := by
-  show (match Val.cause? (Val.exitErr c) with
-    | some c' => CauseFits (fun x => Fits w x e) c'
-    | none => False)
-  rw [Val.cause?_exitErr]
-  exact h
+  exact member_causeOf.mpr ⟨c, Val.cause?_exitErr c, h⟩
 
 /-- The denotation at a node the fiber action table resolves: `denoteAction` at that action. -/
 theorem denoteAction_of (root : NativeEff) (p : Point) {a : NAction}
@@ -642,7 +637,8 @@ theorem onExit_arm {available : Env.Requirement} {b fin : NativeEff} (hfuel : p.
   exact hf after (Tied.mono future htie) ({ p with completed }.childWith 1 (reifyExitVal exit)) tf
     (childWith_fuel_eq (p := { p with completed }) hfuel 1 (reifyExitVal exit)) rfl
     (pointTyped_child (q := { p with completed }.childWith 1 (reifyExitVal exit)) hat rfl rfl hcf
-      (envTyped_append (envTyped_mono future henv) (fitsExit_mono grew payload.1))
+      (envTyped_append (envTyped_mono future henv)
+          (fits_mono grew ((fitsExit_iff ..).mp payload.1)))
       completedTyped (stackTyped_mono future hstack)) available finalizerCovered
     (ambientStackTyped_child hat rfl rfl (ambientStackTyped_mono future savedParams))
 
@@ -883,7 +879,7 @@ theorem catchIf_miss_fits {w : World} {env : List Val} {test : Term} {be he : Ty
         cases hvalue : firstErrorValue? cause with
         | none => exact fitsCause_of_firstErrorValue_none hc hvalue
         | some value =>
-          have hv := fits_firstErrorValue hc hvalue
+          have hv := firstErrorValue_member hc hvalue
           rw [tagTest?_sound test env.length tag htag] at hmiss
           unfold caughtErrorValue? at hmiss
           rw [hvalue] at hmiss
@@ -897,7 +893,7 @@ theorem catchIf_miss_fits {w : World} {env : List Val} {test : Term} {be he : Ty
               exact nomatch hmiss
           have hbad := fits_diffTag ((fits_normalize w be value).mpr hv) hfalse
           rw [hnever] at hbad
-          exact hbad.elim
+          exact absurd hbad member_never
       · exact causeFits_map (fun x hx => fits_join_left w be he x hx) hc
     · exact causeFits_map (fun x hx => fits_join_left w be he x hx) hc
 
@@ -952,7 +948,7 @@ theorem catchIf_arm {available : Env.Requirement} {test : Term} {b h : NativeEff
         | none => .pure (.failure cause))
       cases caught : caughtErrorValue? p.env test cause with
       | some value =>
-        have valueFits := fits_firstErrorValue causeFit (caughtErrorValue?_first caught)
+        have valueFits := firstErrorValue_member causeFit (caughtErrorValue?_first caught)
         refine ambientProg_widen root (before := (th, available, available))
           (Ty.subN_join_right _ _) (subN_catchIfError test env.length tb.error th.error)
           (Row.subset_refl _) (Row.subset_refl _) ?_
@@ -993,7 +989,8 @@ in its order (`unionFold_subN`). -/
 arm of `Fits`). -/
 theorem fiber_of_fits {w : World} {x : Val} {a e : Ty} (h : Fits w x (.fiberOf a e)) :
     ∃ index, x = Value.fiber index ∧ FiberDeclared w ⟨index⟩ a e := by
-  simp only [Fits, FitsAt] at h
+  replace h := (fits_capability rfl).mp h
+  simp only [Capability] at h
   split at h
   · rename_i index
     exact ⟨index, rfl, h⟩
@@ -1108,7 +1105,7 @@ theorem awaitAllCert {w : World} {ids : List FiberId} {a e : Ty}
     ∃ A E, (∀ t ∈ ids, ∃ fty, w.Γ t = some fty ∧ fty.answer.sub A = true ∧
         fty.error.sub E = true) ∧ Ty.subN A a = true ∧ Ty.subN E e = true := by
   have hcol : ∀ t ∈ ids, ∃ fty, w.Γ t = some fty ∧ Ty.subN fty.answer a = true ∧
-      Ty.subN fty.error e = true := fun t ht => hdecl t ht
+      Ty.subN fty.error e = true := fun t ht => fits_fiber.mp (hdecl t ht)
   refine ⟨ids.foldr (fun y acc => Ty.union (((w.Γ y).map EffTy.answer).getD .never) acc) .never,
     ids.foldr (fun y acc => Ty.union (((w.Γ y).map EffTy.error).getD .never) acc) .never,
     fun t ht => ?_, unionFold_subN _ _ ids fun t ht => ?_, unionFold_subN _ _ ids fun t ht => ?_⟩
@@ -1137,7 +1134,7 @@ theorem mapM_fibers {w : World} {a e : Ty} {g : Val → Option FiberId}
     · simp only [List.mapM_cons, hg, hids]
       rfl
     · rcases List.mem_cons.mp hid with rfl | hid
-      · exact hdecl
+      · exact fits_fiber.mpr hdecl
       · exact hfits id hid
 
 /-- **A value at a list of fiber handles** (proved): a list whose elements fit, or a snapshot whose
@@ -1176,30 +1173,16 @@ theorem fiberHandles_of_fits {w : World} {v : Val} {a e : Ty} (h : Fits w v (.li
 theorem unitAnswer_typed (root : ProgramSource) {w : World} {ans : Val} (h : ans = Val.unit) :
     TypedProg root w (EffTy.pure .unit) (.pure (.success ans)) := by
   subst h
-  exact .pure (strongExit_success w _ _ trivial)
-
-/-- The ambient scope's read, typed at the scope type (`fiberPost`'s `ambientScope` arm). -/
-theorem ambientScope_typed (root : ProgramSource) (w : World) :
-    TypedProg root w (EffTy.pure Ty.scope) (fiberValR .ambientScope rfl) :=
-  TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ _ _ h => nomatch h) () trivial
-    (fun w' _ ans post => .pure (strongExit_success w' _ ans post))
+  exact .pure (strongExit_success w _ _ (.leaf rfl rfl))
 
 /-- A value at an exit type decodes as an exit (`exitOfVal`, the exit image read back). -/
 theorem exitOfVal_of_fits {w : World} {v : Val} {a e : Ty} (h : Fits w v (.exitOf a e)) :
     ∃ ex, exitOfVal v = some ex := by
-  simp only [Fits, FitsAt] at h
-  split at h
-  · rename_i x
-    exact ⟨_, exitOfVal_exitOk x⟩
-  · rename_i written
-    split at h
-    · rename_i c hc
-      refine ⟨.failure c, ?_⟩
-      rw [causeImage.ofVal_exact hc]
-      exact exitOfVal_exitErr c
-    · exact h.elim
-  · exact h.elim
+  obtain ⟨⟨x, rfl, _⟩ | ⟨_, c, rfl, hc, _⟩, _⟩ := member_exit.mp h
+  · exact ⟨_, exitOfVal_exitOk x⟩
+  · refine ⟨.failure c, ?_⟩
+    rw [causeImage.ofVal_exact hc]
+    exact exitOfVal_exitErr c
 
 /-- An entrant point sits below the race's list node and keeps its parameters.
 Consumer: the race arms' entrant stack typing, read at the race's own point. -/
@@ -1304,7 +1287,9 @@ theorem awaitFiber_arm {available : Env.Requirement} {t : Term} {mode : Supervis
     cases hawait : p.awaitExit ⟨index⟩ .awaitValue with
     | some exit =>
       obtain ⟨entry, hmem, hid, rfl⟩ := awaitExit_value hawait
-      exact .pure ⟨strongExit_success w _ _ (view_exitOk hview hmem hid hdecl .empty).1, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
+      exact .pure ⟨strongExit_success w _ _
+          ((fitsExit_iff ..).mp (view_exitOk hview hmem hid hdecl .empty).1), Row.subset_refl _⟩
+            ⟨Row.subset_refl _, Row.subset_refl _⟩
     | none =>
       obtain ⟨fty, hΓ, ha, he⟩ := hdecl
       refine ambient_fiber_leaf_of_typed root available _ _ ?_
@@ -1355,7 +1340,7 @@ theorem fork_arm {available : Env.Requirement} {b : NativeEff} {options : Superv
           · cases impossible), fun _ _ _ impossible => by cases impossible⟩⟩⟩
     (fun w' _ ans post => ?_) ⟨Row.subset_refl _, Row.subset_refl _⟩
   obtain ⟨id, rfl, hΓ⟩ := post
-  exact .pure ⟨strongExit_success w' _ _ ⟨q, hΓ, Ty.subN_refl _, Ty.subN_refl _⟩,
+  exact .pure ⟨strongExit_success w' _ _ (fits_fiber.mpr ⟨q, hΓ, Ty.subN_refl _, Ty.subN_refl _⟩),
     Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
 
 /-- **`forkIn`**: as `fork`, the scope term a present scope's handle (`fits_scope_inv`). -/
@@ -1386,7 +1371,7 @@ theorem forkIn_arm {available : Env.Requirement} {b : NativeEff} {options : Supe
   refine ProgramArrow.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) q ⟨⟨hbody, hlive⟩, coverage⟩ (fun w' _ ans post => ?_) ⟨Row.subset_refl _, Row.subset_refl _⟩
   obtain ⟨id, rfl, hΓ⟩ := post
-  exact .pure ⟨strongExit_success w' _ _ ⟨q, hΓ, Ty.subN_refl _, Ty.subN_refl _⟩,
+  exact .pure ⟨strongExit_success w' _ _ (fits_fiber.mpr ⟨q, hΓ, Ty.subN_refl _, Ty.subN_refl _⟩),
     Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
 
 /-- **`forkScoped`**: the ambient scope's read (`seqGuard_typed`), then `forkIn` on the handle it
@@ -1412,9 +1397,8 @@ theorem forkScoped_arm {available : Env.Requirement} {b : NativeEff} {options : 
   simp only [denoteFiberAction]
   rw [hat]
   simp only []
-  have scopeRead : AmbientProg root w available (EffTy.pure Ty.scope, available, available)
-      (fiberValR .ambientScope rfl) :=
-    ambient_fiber_leaf_of_typed root available .ambientScope _ (ambientScope_typed root w)
+  have scopeRead := ambient_readScope_typed root w (available := available) (coverage _
+    ((Row.mem_union _ _ _).mpr (.inr ((Row.mem_singleton _ _).mpr (scopeSig_scopeKey root _).symm))))
   refine ambient_guardBind root scopeRead (fun later ordered exit arm payload => ?_)
     (fun later ordered exit payload absent => ?_) (Row.subset_refl _)
   · cases exit with
@@ -1428,7 +1412,8 @@ theorem forkScoped_arm {available : Env.Requirement} {b : NativeEff} {options : 
           Row.subset_trans (Row.subset_union_left _ _) coverage⟩
         (fun after _ answer post => ?_) ⟨Row.subset_refl _, Row.subset_refl _⟩
       obtain ⟨id, rfl, declared⟩ := post
-      exact .pure ⟨strongExit_success after _ _ ⟨q, declared, Ty.subN_refl _, Ty.subN_refl _⟩,
+      exact .pure ⟨strongExit_success after _ _
+          (fits_fiber.mpr ⟨q, declared, Ty.subN_refl _, Ty.subN_refl _⟩),
         Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
   · cases exit with
     | success value => exact Bool.noConfusion absent
@@ -1518,7 +1503,7 @@ theorem fibersDeclared_of_fits {ids : List FiberId} {a e : Ty}
     ∀ t ∈ ids, (w.Γ t).isSome = true := by
   intro t ht
   obtain ⟨fty, hΓ, -, -⟩ : ∃ fty, w.Γ t = some fty ∧ Ty.subN fty.answer a = true ∧
-      Ty.subN fty.error e = true := hdecl t ht
+      Ty.subN fty.error e = true := fits_fiber.mp (hdecl t ht)
   rw [hΓ]
   rfl
 
@@ -1776,7 +1761,7 @@ theorem getId_arm {available : Env.Requirement}
   refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
     (fun _ _ _ h => nomatch h) () trivial (fun w' _ ans post => ?_)
   obtain ⟨id, rfl⟩ := post
-  exact .pure (strongExit_success w' _ _ trivial)
+  exact .pure (strongExit_success w' _ _ (.leaf rfl rfl))
 
 /-- **`getInterruptible`** (decisions row 245): the mask at a constant body. Its answer is one of
 the two saved images (`fiberPost`'s row), a member of the saved state's type in every world
@@ -1828,7 +1813,7 @@ theorem closeScope_arm {available : Env.Requirement} {scope exit : Term}
     rw [reifyExitVal_eq_exitImage]
     exact exitImage.ofVal_exact hexv
   have hfits : FitsExit w ⟨.unknown, .unknown, Env.Requirement.empty⟩ ex := by
-    show Fits w (reifyExitVal ex) (.exitOf .unknown .unknown)
+    refine (fitsExit_iff ..).mpr ?_
     rw [← himage]
     refine fits_subN w (subN_exitOf ?_ ?_) v hvfit
     · exact Ty.sub_unknown _
@@ -1953,7 +1938,7 @@ theorem bindTerm_termMaps {sig : Signature NativeOp} (hatom : sig.atomOf = nativ
     have hnever : ∀ w' a, ¬ Fits w' a ty := fun w' a ha => by
       have h := fits_subN w' hequiv.1 a ha
       rw [hvar] at h
-      exact h
+      exact member_never h
     exact ⟨fun w' _ a ha => (hnever w' a ha).elim, fun w' a ha => (hnever w' a ha).elim⟩
   | some u =>
     have hσ' : σ'.lookup 0 = some u := bindTerm_keeps hbind 0 u hσ
@@ -1980,8 +1965,8 @@ theorem bindTerm_termMaps {sig : Signature NativeOp} (hatom : sig.atomOf = nativ
       have hx' : Fits w' x (.option (Ty.instantiate σ' (.var 0))) := hinst
       rw [hu'] at hx'
       rcases fits_option_inv hx' with rfl | ⟨y, rfl, hy⟩
-      · exact trivial
-      · exact fits_subN w' hequiv.2 y hy
+      · exact member_option.mpr (.inl rfl)
+      · exact member_option.mpr (.inr ⟨y, rfl, fits_subN w' hequiv.2 y hy⟩)
     | modify =>
       have hn : FnShape.modify.result.normalize = .prod (.var 1) (.var 0) := by decide +kernel
       rw [hn] at hinst
@@ -2000,8 +1985,8 @@ theorem bindTerm_termMaps {sig : Signature NativeOp} (hatom : sig.atomOf = nativ
       obtain ⟨p, q, rfl, hp, hq⟩ := (fits_prod_iff w' x _ _).mp hx'
       refine (fits_prod_iff w' _ _ _).mpr ⟨p, q, rfl, hp, ?_⟩
       rcases fits_option_inv hq with rfl | ⟨y, rfl, hy⟩
-      · exact trivial
-      · exact fits_subN w' hequiv.2 y hy
+      · exact member_option.mpr (.inl rfl)
+      · exact member_option.mpr (.inr ⟨y, rfl, fits_subN w' hequiv.2 y hy⟩)
 
 /-- **A checked row use places the request's values under the instance** (the inversion of the
 row rule, `checkRow`): the request's bindings `σ` put every member of the request's type under
@@ -2111,7 +2096,7 @@ theorem syncRow_typed (root : ProgramSource) {w : World} {req : Env.Requirement}
       refine TypedProg.store (op := SyncOp.refUpdate k f env) (cert := ()) ⟨t', hlookup, hmaps⟩ ?_
       intro w' ord ans post
       subst post
-      exact TypedProg.pure (strongExit_success w' _ Val.unit trivial)
+      exact TypedProg.pure (strongExit_success w' _ Val.unit (.leaf rfl rfl))
     | refGetAndUpdateWith f =>
       obtain ⟨k, t', rfl, hlookup, hequiv⟩ := fits_termRequest_inv hinst
       obtain ⟨hmaps, hcell⟩ :=
@@ -2145,7 +2130,7 @@ theorem syncRow_typed (root : ProgramSource) {w : World} {req : Env.Requirement}
         ⟨t', hlookup, hmaps⟩ ?_
       intro w' ord ans post
       subst post
-      exact TypedProg.pure (strongExit_success w' _ Val.unit trivial)
+      exact TypedProg.pure (strongExit_success w' _ Val.unit (.leaf rfl rfl))
     | refGetAndUpdateSomeWith f =>
       obtain ⟨k, t', rfl, hlookup, hequiv⟩ := fits_termRequest_inv hinst
       obtain ⟨hmaps, hcell⟩ :=
@@ -2211,7 +2196,7 @@ theorem syncRow_typed (root : ProgramSource) {w : World} {req : Env.Requirement}
     obtain ⟨key, rfl, hlookup⟩ := post
     refine TypedProg.pure ?_
     refine strongExit_success w' _ (Val.cell key) ((fits_normalize w' _ _).mpr ?_)
-    exact (⟨_, hlookup, Ty.subN_refl _, Ty.subN_refl _⟩ : RefDeclared w' key _)
+    exact fits_cell.mpr ⟨_, hlookup, Ty.subN_refl _, Ty.subN_refl _⟩
   | refGet =>
     obtain ⟨k, rfl, hdecl⟩ := fits_refOf_inv hinst
     obtain ⟨t', hlookup, hequiv⟩ := hdecl
@@ -2237,7 +2222,7 @@ theorem syncRow_typed (root : ProgramSource) {w : World} {req : Env.Requirement}
     subst post
     refine TypedProg.pure ?_
     refine strongExit_success w' _ (Val.cell k) ((fits_normalize w' _ _).mpr ?_)
-    exact refDeclared_mono ord ⟨t', hlookup, hequiv⟩
+    exact fits_cell.mpr (refDeclared_mono ord ⟨t', hlookup, hequiv⟩)
   | refGetAndSet =>
     have hn : (NativeOp.row .refGetAndSet).request.normalize.normalize =
         .prod (.refOf (.var 0)) (.var 0) := by decide +kernel
@@ -2283,8 +2268,8 @@ theorem syncRow_typed (root : ProgramSource) {w : World} {req : Env.Requirement}
     obtain ⟨key, rfl, hlookup⟩ := post
     refine TypedProg.pure ?_
     refine strongExit_success w' _ (Val.promise key) ((fits_normalize w' _ _).mpr ?_)
-    exact (⟨_, _, hlookup, ⟨Ty.subN_refl _, Ty.subN_refl _⟩, ⟨Ty.subN_refl _, Ty.subN_refl _⟩⟩ :
-      PromiseDeclared w' key _ _)
+    exact fits_promise.mpr
+      ⟨_, _, hlookup, ⟨Ty.subN_refl _, Ty.subN_refl _⟩, ⟨Ty.subN_refl _, Ty.subN_refl _⟩⟩
   | deferredIsDone =>
     obtain ⟨k, rfl, hdecl⟩ := fits_deferredOf_inv hinst
     obtain ⟨a', e', hlookup, _, _⟩ := hdecl
@@ -2294,7 +2279,7 @@ theorem syncRow_typed (root : ProgramSource) {w : World} {req : Env.Requirement}
     intro w' ord ans post
     obtain ⟨b, rfl⟩ := post
     refine TypedProg.pure ?_
-    exact strongExit_success w' _ (Val.bool b) trivial
+    exact strongExit_success w' _ (Val.bool b) (.leaf rfl rfl)
   | deferredPoll =>
     obtain ⟨k, rfl, hdecl⟩ := fits_deferredOf_inv hinst
     obtain ⟨a', e', hlookup, _, _⟩ := hdecl
@@ -2304,7 +2289,7 @@ theorem syncRow_typed (root : ProgramSource) {w : World} {req : Env.Requirement}
     intro w' ord ans post
     obtain ⟨b, rfl⟩ := post
     refine TypedProg.pure ?_
-    exact strongExit_success w' _ (Val.bool b) trivial
+    exact strongExit_success w' _ (Val.bool b) (.leaf rfl rfl)
   | deferredSucceed =>
     have hn : (NativeOp.row .deferredSucceed).request.normalize.normalize =
         .prod (.deferredOf (.var 0) (.var 1)) (.var 0) := by decide +kernel
@@ -2322,7 +2307,7 @@ theorem syncRow_typed (root : ProgramSource) {w : World} {req : Env.Requirement}
     intro w' ord ans post
     obtain ⟨b, rfl⟩ := post
     refine TypedProg.pure ?_
-    exact strongExit_success w' _ (Val.bool b) trivial
+    exact strongExit_success w' _ (Val.bool b) (.leaf rfl rfl)
   | deferredFail =>
     have hreq : (NativeOp.row .deferredFail).request.normalize =
         .prod (.deferredOf (.var 0) (.var 1)) (.var 1) := by decide +kernel
@@ -2366,7 +2351,7 @@ theorem syncRow_typed (root : ProgramSource) {w : World} {req : Env.Requirement}
     intro w' ord ans post
     obtain ⟨b, rfl⟩ := post
     refine TypedProg.pure ?_
-    exact strongExit_success w' _ (Val.bool b) trivial
+    exact strongExit_success w' _ (Val.bool b) (.leaf rfl rfl)
   | scopeMake strategy =>
     cases strategy with
     | sequential =>
@@ -2391,7 +2376,7 @@ theorem syncRow_typed (root : ProgramSource) {w : World} {req : Env.Requirement}
     intro w' ord ans post
     obtain ⟨n, rfl⟩ := post
     refine TypedProg.pure ?_
-    exact strongExit_success w' _ (Val.nat n) trivial
+    exact strongExit_success w' _ (Val.nat n) (.leaf rfl rfl)
   | deferredAwait => cases hk
   | sleep => cases hk
   | external _ => cases hk
@@ -2514,7 +2499,8 @@ theorem sleep_arm {available : Env.Requirement} {r : Term} (hfuel : p.fuel ≠ 0
       (fun _ _ _ h => nomatch h) () trivial (fun w' _ ans post => ?_) ⟨Row.subset_refl _, Row.subset_refl _⟩
     have hans : ans = Val.unit := post
     subst hans
-    exact .pure ⟨strongExit_success w' _ _ trivial, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
+    exact .pure ⟨strongExit_success w' _ _ (.leaf rfl rfl), Row.subset_refl _⟩
+        ⟨Row.subset_refl _, Row.subset_refl _⟩
   | succ n =>
     change AmbientProg root w available _ (.vis (.inr (.async (.store (.registerSleep (ClockMillis.ofNat (n + 1))))
       (Val.nat (n + 1)))) Effects.Program.pure)
@@ -2949,13 +2935,13 @@ section ServiceArms
 
 variable {root : ProgramSource} {w : World} {p : Point} {ty : EffTy} {f : Nat}
 
-/-- **`service`**: the context read, then the binding at the key, which fits the key's carrier
-(`ServicesFit`, the world's table being the source's), or the missing-service defect, which the
-part-one exclusion admits; the defect is not a successful service value. -/
+/-- **`service`**: the context read, then the binding at the key. The arm's row covers the key
+(`coverage`), so the captured context binds it and the missing-service arm is not reached. The
+binding fits the key's carrier (`ServicesFit`, the world's table being the source's). -/
 theorem service_arm {available : Env.Requirement} {key : ServiceKey} (hfuel : p.fuel ≠ 0)
     (htie : Tied root w)
     (hat : Node.at_ (.eff root.program) p.path = some (.eff (.service key)))
-    (hpt : PointTyped root w p ty) :
+    (hpt : PointTyped root w p ty) (coverage : Row.Subset ty.requires available) :
     AmbientProg root w available (ty, available, available)
       (denoteR root.program (.service key) p) := by
   obtain ⟨env, hcheck, -, -, -⟩ := hpt.at_node hat
@@ -2976,31 +2962,18 @@ theorem service_arm {available : Env.Requirement} {key : ServiceKey} (hfuel : p.
       have bound : Row.Subset available ctx.services.keysRow :=
         (Provision.satisfies_iff_subset_keysRow _ available).mp captured.2
       simp only [seqR, ambientInput, Val.context?_context]
+      obtain ⟨val, found⟩ := Option.isSome_iff_exists.mp
+        (captured.2 key (coverage key ((Row.mem_singleton key key).mpr rfl)))
+      change ctx.services.getV key = some val at found
+      have declared : later.serviceTy key = some sty := by
+        rw [(Tied.mono ordered htie).services]
+        exact hsty
       unfold serviceLookupR
       rw [Val.context?_context]
       dsimp only
-      cases found : ctx.services.getV key with
-      | some val =>
-        have declared : later.serviceTy key = some sty := by
-          rw [(Tied.mono ordered htie).services]
-          exact hsty
-        exact .pure ⟨strongExit_success later _ val
-          (flatFits_fits (members.1 key val sty found declared)), bound⟩ ⟨bound, Row.subset_refl _⟩
-      | none =>
-        refine .pure ⟨⟨?_, ?_⟩, bound⟩ ⟨bound, Row.subset_refl _⟩
-        · rw [fitsExit_failure_iff]
-          refine ⟨fun r hr => ?_, ?_⟩
-          · simp only [Cause.die, List.mem_singleton] at hr
-            subst hr
-            trivial
-          · intro r hr
-            simp only [Cause.die, List.mem_singleton] at hr
-            subst hr
-            exact ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
-        · intro r hr
-          simp only [Cause.die, List.mem_singleton] at hr
-          subst hr
-          exact ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+      rw [found]
+      exact .pure ⟨strongExit_success later _ val
+        (flatFits_fits (members.1 key val sty found declared)), bound⟩ ⟨bound, Row.subset_refl _⟩
   · cases exit with
     | success value => exact Bool.noConfusion absent
     | failure cause =>
@@ -3140,7 +3113,8 @@ theorem inlineYield_typed {root : ProgramSource} {w : World} (htie : Tied root w
         obtain ⟨index, rfl, hdecl⟩ := fiber_of_fits hfit
         simp only [hv] at hinline
         obtain ⟨entry, hmem, hid, rfl⟩ := awaitExit_value hinline
-        exact strongExit_success w _ _ (view_exitOk hview hmem hid hdecl .empty).1
+        exact strongExit_success w _ _
+            ((fitsExit_iff ..).mp (view_exitOk hview hmem hid hdecl .empty).1)
     | exit b =>
       obtain ⟨env, hcheck, henv, hview, hstack⟩ := hpt.at_node hat
       rw [Eff.expandIn_exit] at hcheck
@@ -3155,7 +3129,7 @@ theorem inlineYield_typed {root : ProgramSource} {w : World} (htie : Tied root w
         subst hinline
         have hex' := ih (p.child 0) (child_fuel_eq hfuel 0) (Node.at_child hat rfl)
           (pointTyped_child hat rfl rfl hcb henv hview hstack) hsub
-        exact strongExit_success w _ (reifyExitVal ex') hex'.1
+        exact strongExit_success w _ (reifyExitVal ex') ((fitsExit_iff ..).mp hex'.1)
     | provideContext context body =>
       obtain ⟨env, hcheck, henv, hview, hstack⟩ := hpt.at_node hat
       rw [Eff.expandIn_provideContext] at hcheck
@@ -3257,8 +3231,10 @@ theorem exit_arm {available : Env.Requirement} {b : NativeEff} (hfuel : p.fuel =
   rw [denoteR_exit _ _ _ (by rw [hfuel]; exact Nat.succ_ne_zero f)]
   cases hsub : inlineYield b (p.child 0) with
   | some ex' =>
-    exact .pure ⟨strongExit_success w _ _ (inlineYield_typed htie f (p.child 0) (child_fuel_eq hfuel 0)
-      (Node.at_child hat rfl) hchild hsub).1, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
+    exact .pure ⟨strongExit_success w _ _
+        ((fitsExit_iff ..).mp (inlineYield_typed htie f (p.child 0)
+      (child_fuel_eq hfuel 0) (Node.at_child hat rfl) hchild hsub).1), Row.subset_refl _⟩
+          ⟨Row.subset_refl _, Row.subset_refl _⟩
   | none =>
     refine ambient_guardBind root
       (hb w htie (p.child 0) tb (child_fuel_eq hfuel 0) rfl hchild available coverage
@@ -3267,7 +3243,8 @@ theorem exit_arm {available : Env.Requirement} {b : NativeEff} (hfuel : p.fuel =
     · have selected : ambientInput (tb, available, available) exit = available := by
         cases exit <;> rfl
       rw [selected]
-      exact .pure ⟨strongExit_success later _ (reifyExitVal exit) payload.1.1,
+      exact .pure ⟨strongExit_success later _ (reifyExitVal exit)
+          ((fitsExit_iff ..).mp payload.1.1),
         Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
     · cases exit <;> exact Bool.noConfusion impossible
 
@@ -3387,7 +3364,7 @@ theorem childDenotes_upto (root : ProgramSource) (hlayer : ProvideLayerArm root)
       | acquireRelease a r => exact acquireRelease_arm hq hat hqt coverage savedParams
       | provideContext context body => exact provideContext_arm hq hat hqt htie coverage savedParams
       | provideLayer l i b => exact hlayer hwf hmod f ih w htie q ty l i b hq hat hqt available coverage savedParams
-      | service key => exact service_arm hpos htie hat hqt
+      | service key => exact service_arm hpos htie hat hqt coverage
       | provideService key value b => exact provideService_arm hq hat hqt htie coverage savedParams
       | catchIf test b h => exact catchIf_arm hq hat hqt htie (hch b 0 rfl) (hch h 1 rfl) coverage savedParams
       | select s d a0 a1 => exact select_arm hq hat hqt htie (hch a0 0 rfl) (hch a1 1 rfl) coverage savedParams

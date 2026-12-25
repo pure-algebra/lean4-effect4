@@ -266,8 +266,7 @@ theorem detachedInScope_scoped : Src.Scoped detachedInScope := by
 
 #guard elaborateLayer (Layer.value Counter.key (nat 5) : LayerSrc NativeOp)
   = .ok (.effect Counter.key (.succeed (.lit (.nat 5))))
--- what `Layer.succeed` cannot take: a string is outside the value alphabet its literal
--- argument is admitted at, so a string-valued service is the layer whose body answers it.
+-- a string at a service of another type is refused by the service's type
 #guard Program.layerTy (nativeSignature) (.succeed Counter.key (.str "x")) = none
 #guard (Effect4.Api.checkLayer (Layer.value Counter.key (str "x"))).map
     (fun _ => ()) = .error (.typing ⟨[], .valueNotSubtype Counter.key .string .nat⟩)
@@ -295,6 +294,14 @@ def Greeting : ServiceDef := { key := ⟨⟨12⟩, ⟨12⟩⟩, carrier := .stri
 #guard (Effect4.Api.checkLayer (Greeting.constant (str "hello")) []
     (nativeSignatureWith [] [(Greeting.key, Greeting.carrier)])).toOption.map
     (fun l => (l.provides, l.closed)) = some ([Greeting.key], true)
+-- `Layer.succeed` takes the string literal too (`litVal`)
+#guard (Effect4.Api.checkLayer (Authoring.Layer.succeed Greeting.key (.str "hello")) []
+    (nativeSignatureWith [] [(Greeting.key, Greeting.carrier)])).toOption.map
+    (fun l => (l.provides, l.closed)) = some ([Greeting.key], true)
+-- the machine built that layer before the checker admitted it: this run checks no type
+#guard (Effect4.Api.run
+    (.provideLayer (.succeed Greeting.key (.str "hello")) false (.service Greeting.key)) 100).exit =
+  some (.success (.str "hello"))
 
 /-! ## B-9 — a name the surface minted cannot be captured
 
@@ -304,14 +311,14 @@ is scoped, types and runs: the one silently wrong program the named surface was 
 remove was still reachable.
 
 The rule: a minted name begins with `reservedPrefix`, which `var` refuses, so an author
-cannot write one; and it carries the level it is bound at (`Env.mint`), so two mints in one
-scope are two names. `var_push_minted` (`Laws/Program/Author.lean`) is why that is enough. -/
+cannot write one; and it carries the level it is bound at and the closed scopes around it
+(`Env.mint`), so two mints on one path of the tree are two names (`mint_inj`). `var_push_minted` (`Laws/Program/Author.lean`) is why that is enough. -/
 
 #guard reservedPrefix = "_%"
-#guard Name.reserved "_%answer1" = true
+#guard Name.reserved "_%answer%1%0" = true
 #guard Name.reserved "_answer1" = false
 #guard Name.reserved "r" = false
-#guard Env.mint { names := ["a", "b"] } "answer" = "_%answer2"
+#guard Env.mint { names := ["a", "b"] } "answer" = "_%answer%2%0"
 #guard Name.reserved (Env.mint { names := ["a", "b"] } "answer") = true
 
 -- An author who writes a reserved name is refused at the site, with the name.
@@ -319,8 +326,8 @@ scope are two names. `var_push_minted` (`Laws/Program/Author.lean`) is why that 
 #guard elaborate (bind "x" (Ref.make (nat 0)) (Ref.get (var "_%x")) : Src NativeOp)
   = .error ⟨[1], .reservedName "_%x"⟩
 #guard elaborate
-    (Forms.tapContinuation "_%answer1" (succeed (nat 1)) (succeed (nat 2)) : Src NativeOp)
-  = .error ⟨[1, 1], .reservedName "_%answer1"⟩
+    (Forms.tapContinuation "_%answer%1%0" (succeed (nat 1)) (succeed (nat 2)) : Src NativeOp)
+  = .error ⟨[1, 1], .reservedName "_%answer%1%0"⟩
 
 -- B-9 in the generated forms (repaired, decisions row 24): `Forms.tapContinuation` bound its
 -- continuation's answer under the constant `"_answer1"`, so an author who named their own

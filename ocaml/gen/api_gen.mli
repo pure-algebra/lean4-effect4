@@ -45,7 +45,7 @@ and refusal =
   | Refusal_errorType of fiber_id * Z.t * Eff_types.Ty.t
   | Refusal_deadHandle of fiber_id * Z.t
   | Refusal_reservedDefect of fiber_id * Z.t
-  | Refusal_unknownCell of Eff_types.RefKey.t
+  | Refusal_delayedRead of fiber_id * Z.t * Eff_types.RefKey.t
 and ('nu, 's, 'b, 'e, 'd, 'i, 'a, 'ch, 'k, 'f) run_fiber = {
   id : fiber_id;
   frame : 'f;
@@ -164,6 +164,7 @@ and env = {
   rows : (string * Z.t) list;
   defs : (string * Z.t) list;
   program_params : (string * Z.t) list;
+  closures : Z.t;
 }
 and 'op module_ = {
   rows : row_def list;
@@ -1359,6 +1360,7 @@ and decl_reason =
   | DeclReason_applied
   | DeclReason_handleAtName
   | DeclReason_undeclaredName
+  | DeclReason_internalHandle
 and formation_reason =
     FormationReason_repeatedField of string * Eff_types.Ty.t
   | FormationReason_mapKey of Eff_types.Ty.t

@@ -47,34 +47,46 @@ theorem Prepared.step_eq (prepared : Prepared) (fuel : Nat) (machine : NativeMac
   unfold Prepared.step
   rw [prepared.interp_eq, prepared.evaluator_eq]
 
-/-- The executable lookup reads exactly the handle kinds counted by `MintedIn`. -/
+/-- The executable lookup is `Handle.existsIn` at a registered kind, and false at any other byte.
+`MintedIn` counts no such frame, so `mintedIn_iff_MintedIn` has a second part. -/
 theorem handleLive_eq (m : NativeMachine) (code : UInt8 × Nat) :
     handleLive m code =
       match Handle.ofCode code with
       | some h => h.existsIn m.world
-      | none => true := by
+      | none => false := by
   unfold handleLive Handle.ofCode
   cases hk : HandleKind.ofByte? code.1 with
   | none => rfl
   | some kind =>
     cases kind <;> simp [Handle.existsIn, RunMachine.world] <;> rfl
 
-/-- Every recognized handle in the value is live, in the existing judgment. -/
+/-- Every raw handle frame of the value is registered, and every recognized handle is live in the
+existing judgment. -/
 theorem mintedIn_iff_MintedIn (m : NativeMachine) (v : Val) :
-    mintedIn m v = true ↔ MintedIn m v.keys := by
+    mintedIn m v = true ↔
+      MintedIn m v.keys ∧ ∀ code ∈ v.handles, (Handle.ofCode code).isSome = true := by
   constructor
-  · intro hm handle hh
-    rw [Val.keys_eq_handles] at hh
-    obtain ⟨code, hc, hd⟩ := List.mem_filterMap.mp hh
-    have hv := List.all_eq_true.mp hm code hc
-    rw [handleLive_eq, hd] at hv
-    exact hv
   · intro hm
+    refine ⟨fun handle hh => ?_, fun code hc => ?_⟩
+    · rw [Val.keys_eq_handles] at hh
+      obtain ⟨code, hc, hd⟩ := List.mem_filterMap.mp hh
+      have hv := List.all_eq_true.mp hm code hc
+      rw [handleLive_eq, hd] at hv
+      exact hv
+    · have hv := List.all_eq_true.mp hm code hc
+      rw [handleLive_eq] at hv
+      cases hd : Handle.ofCode code with
+      | none => rw [hd] at hv; cases hv
+      | some handle => rfl
+  · rintro ⟨hm, registered⟩
     apply List.all_eq_true.mpr
     intro code hc
     rw [handleLive_eq]
     cases hd : Handle.ofCode code with
-    | none => rfl
+    | none =>
+      have known := registered code hc
+      rw [hd] at known
+      cases known
     | some handle =>
       apply hm handle
       rw [Val.keys_eq_handles]
@@ -93,6 +105,20 @@ theorem admitted_row (app : SigApp) (m : NativeMachine) (fiber : FiberId) (token
   split at h <;> try cases h
   split at h <;> try cases h
   exact ⟨_, _, _, by assumption, by assumption, h⟩
+
+/-- **Every host answer that the decision check admits holds an exit.** A delayed cell read is
+refused: the fiber would read the cell after other fibers run, and a write in between breaks the
+row's type (`E4-HOST-CE-016`). Concept `host-session-protocol`, requirement R6. Reach: every
+application, machine and answer. It says nothing of a completion that a program stores in a
+Deferred. Consumers: `SourceScope.accepted_exit`, and the driver's laws (`drive_hostAnswered`,
+`src/Effect4/Laws/Api/HostDrive.lean`), which ask nothing more of a reactor inside the envelope. -/
+theorem admitted_exit {app : SigApp} {m : NativeMachine} {fiber : FiberId} {token : Nat}
+    {answer : Completion Val Err Defect FiberId Ann}
+    (h : admit app m (.answerAsync fiber token answer) = none) : ∃ exit, answer = .ofExit exit := by
+  obtain ⟨_, _, _, _, _, admitted⟩ := admitted_row app m fiber token answer h
+  cases answer with
+  | ofExit exit => exact ⟨exit, rfl⟩
+  | ofRefGet cell => cases admitted
 
 /-- With no host table, every host answer is refused, whatever the parked machine holds.
 This is the runtime boundary behind M6's no-host-answer scope (row 95, `E4-SCHED-CE-015`). -/
@@ -481,7 +507,7 @@ theorem handles_of_payloadFieldTy :
     exact nomatch hp
 
 /-- **A value of an admitted record error type is a payload** (decisions row 120): a record
-frame (`RecordChecks.entries`) that holds no handle (`handles_of_payloadFieldTy`), at any
+frame (`record_entries_of_fits`) that holds no handle (`handles_of_payloadFieldTy`), at any
 allocation table. Concept `residual-program-typing`, R3; consumer
 `valOfErr_errOf_rawSupported`'s record arm, hence `errOf_ne_boom_of_supported`. -/
 @[semantics "residual-program-typing" (requirement := R3)]
@@ -491,7 +517,7 @@ theorem isPayload_of_hasTy_record {fs : List (String × Bool × Ty)} {v : Val}
   have hv' : Val.hasTy v (.record fs) = true := by
     rw [← hasTy_payloadFieldTy_allocation (.record fs) hfs v allocated]
     exact hv
-  obtain ⟨es, hes, _⟩ := RecordChecks.entries hv'
+  obtain ⟨es, hes, _⟩ := record_entries_of_fits (member_shape.mpr hv')
   have hh := handles_of_payloadFieldTy (.record fs) hfs v hv'
   unfold isPayload
   rw [hes, hh]
@@ -695,15 +721,24 @@ record payloads (decisions row 120), and the historical numeric and raw cases. -
 theorem orDieCause_fail (e : Err) : orDieCause (Cause.fail e) = Cause.die (Defect.ofError e) :=
   rfl
 
-/-- A represented error (one with an image) becomes neither shape defect: `Defect.ofError` sends
-only `boom` to `badName` and no error to `notImplemented`. Read off `valOfErr`, so no case of the
-error alphabet is named. Concept `store-typing` (H2 part one's exclusion, decisions row 107);
+/-- **The defects that the machine makes for a program that goes wrong**: a wrong shape, an
+unimplemented arm, or a service read that the context does not answer. No typed exit carries one
+(`Typed.ShapeFree`). The host's list `reservedDefect` holds the first two only: `missingService` is
+also the plain `Error` that a host's own `Context.getUnsafe` throws, so a reply may carry it
+(decisions row 191). -/
+def machineDie : Reason Err Defect FiberId Ann → Bool
+  | .die (.missingService _) _ => true
+  | reason => reservedDie reason
+
+/-- A represented error (one with an image) becomes no defect of the machine: `Defect.ofError` sends
+only `boom` to `badName`, and no error to `notImplemented` or `missingService`. Read off `valOfErr`,
+so no case of the error alphabet is named. Concept `store-typing` (decisions rows 107 and 117);
 consumers `ofError_errOf_ne_badName`, `shapeFree_die_of_fits` and the layer arm. -/
 theorem Defect.ofError_shapeFree {e : Err} {v : Val} (h : valOfErr e = some v) :
-    Defect.ofError e ≠ .badName ∧ Defect.ofError e ≠ .notImplemented := by
+    machineDie (.die (Defect.ofError e) .empty) = false := by
   cases e with
   | boom => cases h
-  | _ => exact ⟨nofun, nofun⟩
+  | _ => rfl
 
 /-- The production reason predicate is the shared fold at default-allocation membership. -/
 theorem errAdmits_eq_reasonAdmits (ty : Ty) (r : Reason Err Defect FiberId Ann) :
@@ -758,8 +793,9 @@ theorem external_error_typed (table : RowTable) (m : NativeMachine)
 
 /-- **An accepted failing completion carries no reserved defect** (decisions row 191,
 `E4-HOST-CE-008`): the decision check refuses `badName` and `notImplemented` before it reads the
-error column. The failure half of executable admission's agreement with the typed exit judgment
-(`preflight_failure_noShapeDefect`, `Laws/Api/HostSession.lean`); the value half is row 97's. -/
+error column. This is the failure half of executable admission's agreement with the typed exit
+judgment (`preflight_failure_reservedFree`, `Laws/Api/HostSession.lean`), for every defect but a
+missing service (`machineDie`); the value half is row 97's. -/
 theorem admit_failure_reservedFree (app : SigApp) (m : NativeMachine)
     (fiber : FiberId) (token : Nat) (c : CauseV)
     (h : admit app m (.answerAsync fiber token (.ofExit (.failure c))) = none) :
@@ -845,14 +881,9 @@ theorem admitAnswer_minted (decls : TyDecls) (row : Row) (m : NativeMachine) (fi
       | some converted =>
         cases hm : mintedIn m value with
         | false => simp [admitAnswer, ht, hm] at h
-        | true => exact (mintedIn_iff_MintedIn m value).mp hm
+        | true => exact ((mintedIn_iff_MintedIn m value).mp hm).1
     | failure cause => simp [Completion.keys, exitKeys, MintedIn, Ok]
-  | ofRefGet cell =>
-    cases hc : m.state.refs[cell.index]? with
-    | none => simp [admitAnswer, hc] at h
-    | some value =>
-      obtain ⟨hlt, _⟩ := List.getElem?_eq_some_iff.mp hc
-      simp [Completion.keys, MintedIn, Ok, Handle.existsIn, RunMachine.world, hlt]
+  | ofRefGet cell => cases h
 
 /-- Admission strengthens the existing tape premise at each inspected decision. -/
 theorem admitted_decision_minted (app : SigApp) (m : NativeMachine) (d : NativeDecision)
@@ -980,7 +1011,8 @@ theorem causeOf_both (env : List Val) (left right : CauseTerm) :
 inverts (`valOfErr_errOf_supported`), so it is not `boom`. -/
 theorem ofError_errOf_ne_badName (ty : Ty) (v : Val) (hs : supportedErrTy ty = true)
     (hv : Val.hasTy v ty = true) : Defect.ofError (errOf v) ≠ Defect.badName :=
-  (Defect.ofError_shapeFree (valOfErr_errOf_supported ty v [] hs hv)).1
+  fun same => nomatch (Defect.ofError_shapeFree (valOfErr_errOf_supported ty v [] hs hv)).symm.trans
+    (congrArg (fun defect => machineDie (.die defect .empty)) same)
 
 /-- Under `Fits`, a cause term the checker admits evaluates (ENSURES 7 for cause terms). -/
 theorem causeOf_isSome_of_causeTy (tys : TyEnv) (env : List Val) (hfit : Fits env tys)
@@ -1102,7 +1134,7 @@ theorem causeOf_die_typed (tys : TyEnv) (env : List Val) (hfit : Fits env tys)
 
 Concept: host-answer admission (`docs/core/semantics.md`), meeting membership. The question:
 does the session admit a host reply at the type the checker chose at its call? Consumers:
-`HostSession.preflight_success_prepared_fits` and `preflight_failure_noShapeDefect`
+`HostSession.preflight_success_prepared_fits` and `preflight_failure_reservedFree`
 (`Laws/Api/HostSession.lean`). Requirement R6. Reach: one recorded reply and the machine that
 holds its call; `instanceAt` is any lookup by address, and the session's is `callAt` at its
 admitted program. These laws do not establish that the lookup's instance is the checker's

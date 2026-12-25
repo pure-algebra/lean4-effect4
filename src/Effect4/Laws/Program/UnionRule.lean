@@ -22,9 +22,9 @@ The laws, in order:
   union members in the order (`Below`), a smaller target has an answer where a larger one has,
   and the answer is smaller.
 - **Transfer** (`lift_transfer`): a property of a value and an answer that the join keeps on
-  each side passes from each union member to the lifted rule. `ReadsUnion.lift_sound` is its form
-  for an operation on values: a member rule that is sound against a membership relation at each
-  union member lifts to a rule that is sound against it.
+  each side passes from each union member to the lifted rule. Its form for
+  membership at a declared name is `member_liftIn_transfer`
+  (`src/Effect4/Laws/Program/MemberTables.lean`).
 - **Every member** (`lift_all`): a property of answers that the least answer has, and that the
   join of two answers with it has, holds of the lifted answer where each union member's answer
   has it. Closed types are the instance (`lift_closed`, `lift_closed_pair`).
@@ -65,8 +65,7 @@ Placement. Concept `subtyping-algebra`. Requirement R14, under the claim
 `union-rule-lift` (decisions rows 282 and 285). Reach: every member rule into a carrier with a
 least answer and a join; the order `Ty.subN`, `Ty.normalize` and `Ty.members`; every relation
 between values and types that reads the normal form and the union members. Consumers: the two
-record rules (`src/Effect4/Laws/Program/Typed.lean`,
-`src/Effect4/Laws/Program/Typed/RecordOperations.lean`,
+record rules (`src/Effect4/Laws/Program/MemberRecord.lean`,
 `src/Effect4/Laws/Program/Typing/TermIntro.lean`), each conversion of candidate N, the closed
 types of a checked program, and the lifted eliminators of the type gap. The laws do not
 establish that any other rule reads a union this way, `checker-monotone`, or that tsgo agrees.
@@ -326,8 +325,8 @@ theorem lift_mono [AnswerOrder α] {lower upper : Ty → Option α} (below : Bel
 /-- **Transfer.** Take a relation `In` between values and types that reads the normal form and
 the union members. Take a property `P` of a value and an answer that the join keeps on each
 side. Where the member rule gives `P` at each normal union member that the value fits, the
-lifted rule gives `P` at the target. A part of the claim `union-rule-lift`. Its consumer is
-`ReadsUnion.lift_sound`, and each rule whose answer is no type. It carries the property that it
+lifted rule gives `P` at the target. A part of the claim `union-rule-lift`. Its consumers are
+`lift_laws`, and each rule whose answer is no type. It carries the property that it
 is given and no other: it says nothing of evaluation or of a target. -/
 @[semantics "subtyping-algebra" (requirement := R14)]
 theorem lift_transfer {V : Type} {In : V → Ty → Prop} {P : V → α → Prop}
@@ -344,42 +343,6 @@ theorem lift_transfer {V : Type} {In : V → Ty → Prop} {P : V → α → Prop
   obtain ⟨c, hc, hrule⟩ := Constructive.List.mapM_answer hanswers m hm
   exact joinAll_keeps (fun a b => left a b) (fun a b => right a b) hc
     (member ((Ty.normal_normalize t).members hm) (Ty.members_isMember hm) hrule hfit)
-
-/-- **A membership relation that reads a union**: it reads the normal form, the union members
-and the join. A value that fits a type fits its normal form, and fits one of its union members.
-A value that fits a type fits each join with it. The tree has two such relations: the shape
-check `Val.hasTy` (`RecordChecks.has_reads`, `src/Effect4/Laws/Program/Typed.lean`) and `Fits w`
-(`fits_reads`, `src/Effect4/Laws/Program/Typed/RecordOperations.lean`). -/
-structure ReadsUnion {V : Type} (M : V → Ty → Prop) : Prop where
-  /-- A value that fits a type fits its normal form. -/
-  normalize : ∀ {v : V} {t : Ty}, M v t → M v t.normalize
-  /-- A value that fits a type fits one of its union members. -/
-  members : ∀ {v : V} {t : Ty}, M v t → ∃ m ∈ t.members, M v m
-  /-- A value that fits a type fits its join with a type on the right. -/
-  joinLeft : ∀ {v : V} (a b : Ty), M v a → M v (Ty.join a b)
-  /-- A value that fits a type fits its join with a type on the left. -/
-  joinRight : ∀ {v : V} (a b : Ty), M v b → M v (Ty.join a b)
-
-/-- **Soundness transfer.** Take a membership relation that reads a union, a member rule that
-answers a type, and an operation on values. Let the member rule be sound against the relation at
-each normal union member: the operation answers a value that fits the member rule's answer.
-Then the lifted rule is sound against the relation at the target. A part of the claim
-`union-rule-lift`, as `lift_transfer` at one property. Its consumers are the four record
-theorems: `RecordChecks.fieldType` and `RecordChecks.setType`
-(`src/Effect4/Laws/Program/Typed.lean`), `record_fieldType_fits` and `record_setType_fits`
-(`src/Effect4/Laws/Program/Typed/RecordOperations.lean`). It is conditional on the member rule's
-own law, and it says nothing of a host. -/
-@[semantics "subtyping-algebra" (requirement := R14)]
-theorem ReadsUnion.lift_sound {V : Type} {M : V → Ty → Prop} (reads : ReadsUnion M)
-    {rule : Ty → Option Ty} {op : V → Option V}
-    (sound : ∀ {m a : Ty} {v : V}, Ty.Normal m → m.isMember = true → rule m = some a → M v m →
-      ∃ out, op v = some out ∧ M out a)
-    {t a : Ty} {v : V} (typed : lift rule t = some a) (fit : M v t) :
-    ∃ out, op v = some out ∧ M out a :=
-  lift_transfer (In := M) (P := fun v a => ∃ out, op v = some out ∧ M out a) reads.normalize
-    reads.members
-    (fun a b ⟨out, hop, hout⟩ => ⟨out, hop, reads.joinLeft a b hout⟩)
-    (fun a b ⟨out, hop, hout⟩ => ⟨out, hop, reads.joinRight a b hout⟩) sound typed fit
 
 /-- **Every member.** Take a property of answers that the least answer has, and that the join of
 two answers with it has. Where the member rule's answer has it at each union member of the

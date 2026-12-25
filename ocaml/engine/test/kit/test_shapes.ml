@@ -27,10 +27,10 @@ module Kit = Effect4_kit.Kit
 
 (* The rule: when S1 fails, a shape has changed. Take the digests this test prints as the new
    pins, and move [pinned_version] and Kit.format_version up by one, in the same commit. *)
-let pinned_version = 4
+let pinned_version = 5
 
 let pins =
-  [ "admit", "50dd5483906aca9aa38eb2036203e2b6066aed260389b14e8fca9b6106b71d15"
+  [ "admit", "8cf49ee14a84b6dc8054157188b66f01ba19f71696e5494aca48cdc464604ef1"
   ; "program", "1c64c460235b36677a1c5cc62a6aa2bc5a8eb4bd17a969ce7c4bef929954633f"
   ; "rows", "8bb28dafc37d3d6c4b6c344684f3b0d8b65fe0c4378e3944e9264044386e147a"
   ; "services", "6cf93867e4469d6394f62acfed9cf19a48c83ab6bf9ff9989c4b440b5603bd8e"

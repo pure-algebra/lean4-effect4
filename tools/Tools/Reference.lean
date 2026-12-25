@@ -14,8 +14,8 @@ the shell of `Tools.Site`, as for the documentation site. A page holds its subje
 tables and its figures. A sentence stands only where a table cannot carry the fact, as a template
 over a row's fields (`Template`, listed in `templates`).
 
-* `forms`: the 26 rows of `Effect4.Program.arms`, the constructors of `LayerTerm` with the
-  combinator and the line their docstrings cite, and the derived forms of
+* `forms`: the rows of `Effect4.Program.arms`, one for each constructor of `Eff`, the constructors
+  of `LayerTerm` with the combinator and the line their docstrings cite, and the derived forms of
   `Effect4.Codegen.Forms.all`;
 * `native`: the row of every operation that `NativeOp.spelled` lists, as the native signature
   gives it (`nativeSignature`);

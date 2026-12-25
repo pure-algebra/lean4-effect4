@@ -1,41 +1,42 @@
-import Effect4.Laws.Program.Typed.Assembly
+import Effect4.Laws.Program.Typed.AdmittedSource
 
 /-! H2 part-one controls for shared exit exclusion and buffered race failures.
-badName and notImplemented are refused at typed exit boundaries, while ordinary defects,
-interruptions, and missingService remain admitted. Since decisions row 152 the exclusion is also
-part of membership at an exit type (`Fits`' `exitOf` arm reads `ShapeFree`), so base exit
-membership refuses them too. The earlier judgments are history at
-`git:def8babcc:Test/Program/H2PartOne.lean` (`oldExitFits`, `OldRacePayload`, `OldLoopProtocol`). -/
+The machine's defects (`machineDie`: `badName`, `notImplemented`, `missingService`) are refused at
+typed exit boundaries and at an exit type, while ordinary defects and interruptions stay admitted.
+The last section runs programs on each side of the premise that the requirement row is empty. -/
 set_option autoImplicit false
 namespace Test.Program.H2PartOne
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Sched Effect4.Program.Denote
 open Effect4.Program.Typed
 abbrev W := Effect4.Program.Typed.World
 
-/-- The flip (decisions row 152): base exit membership refuses `die badName` at every type. -/
-theorem base_badName_refused (w : W) (ty : EffTy) :
-    ¬ FitsExit w ty (.failure (Cause.die .badName)) := fun h =>
-  (fitsExit_failure_shape h (.die .badName .empty) (List.mem_singleton_self _)).1 rfl
+/-- Base exit membership refuses each defect of the machine at every type (decisions rows 152 and 117). -/
+theorem base_machine_refused (w : W) (ty : EffTy) (defect : Defect)
+    (made : machineDie (.die defect .empty) = true) : ¬ FitsExit w ty (.failure (Cause.die defect)) :=
+  fun h => Bool.noConfusion
+    (made.symm.trans (fitsExit_failure_shape h (.die defect .empty) (List.mem_singleton_self _)))
 
-/-- The flip for `notImplemented`. -/
+theorem base_badName_refused (w : W) (ty : EffTy) : ¬ FitsExit w ty (.failure (Cause.die .badName)) :=
+  base_machine_refused w ty _ rfl
+
 theorem base_notImplemented_refused (w : W) (ty : EffTy) :
-    ¬ FitsExit w ty (.failure (Cause.die .notImplemented)) := fun h =>
-  (fitsExit_failure_shape h (.die .notImplemented .empty) (List.mem_singleton_self _)).2 rfl
+    ¬ FitsExit w ty (.failure (Cause.die .notImplemented)) := base_machine_refused w ty _ rfl
 
 theorem clean_still_allows_badName :
     cleanExit (.failure (Cause.die .badName)) = true := rfl
 
-theorem badName_refused (w : W) (ty : EffTy) :
-    ¬ ExitOk w ty (.failure (Cause.die .badName)) := by
-  intro typed
-  have excluded := typed.2 (.die .badName .empty) (List.mem_singleton_self _)
-  exact excluded.1 rfl
+theorem badName_refused (w : W) (ty : EffTy) : ¬ ExitOk w ty (.failure (Cause.die .badName)) :=
+  fun typed => base_badName_refused w ty typed.1
 
 theorem notImplemented_refused (w : W) (ty : EffTy) :
-    ¬ ExitOk w ty (.failure (Cause.die .notImplemented)) := by
-  intro typed
-  have excluded := typed.2 (.die .notImplemented .empty) (List.mem_singleton_self _)
-  exact excluded.2 rfl
+    ¬ ExitOk w ty (.failure (Cause.die .notImplemented)) :=
+  fun typed => base_notImplemented_refused w ty typed.1
+
+/-- **`E4-TYPED-CE-008`, repaired**: a missing service is refused at every type, a type whose row
+holds the key included, so no saved frame has it to carry between two rows. -/
+theorem missingService_refused (w : W) (ty : EffTy) (key : ServiceKey) :
+    ¬ ExitOk w ty (.failure (Cause.die (.missingService key))) :=
+  fun typed => base_machine_refused w ty _ rfl typed.1
 
 theorem bad_current_code_refused (root : ProgramSource) (w : W) (ty : EffTy) :
     ¬ TypedProg root w ty (.pure (.failure (Cause.die .badName))) :=
@@ -45,41 +46,21 @@ theorem notImplemented_current_code_refused (root : ProgramSource) (w : W) (ty :
     ¬ TypedProg root w ty (.pure (.failure (Cause.die .notImplemented))) :=
   fun typed => notImplemented_refused w ty (TypedProg.pure_inv typed)
 
-/-- The defect clause is finite and independent of requirement rows in part one. -/
-theorem ordinary_die_shape (ty : EffTy) (defect : Defect)
-    (notBadName : defect ≠ .badName) (implemented : defect ≠ .notImplemented) :
+/-- Every other defect stays admitted. -/
+theorem ordinary_die_shape (ty : EffTy) (defect : Defect) (free : machineDie (.die defect .empty) = false) :
     NoShapeDefect ty (.failure (Cause.die defect)) := by
   intro reason member
   simp only [Cause.die_reasons, List.mem_singleton] at member
   subst member
-  exact ⟨notBadName, implemented⟩
+  exact free
 
 theorem user_die_admitted (w : W) (ty : EffTy) (payload : Nat) :
     ExitOk w ty (.failure (Cause.die (.user payload))) :=
-  strongExit_of_clean w ty _ rfl
-    (ordinary_die_shape ty (.user payload) (by intro h; cases h) (by intro h; cases h))
+  strongExit_of_clean w ty _ rfl (ordinary_die_shape ty _ rfl)
 
 theorem user_current_code_admitted (root : ProgramSource) (w : W) (ty : EffTy) (payload : Nat) :
     TypedProg root w ty (.pure (.failure (Cause.die (.user payload)))) :=
   TypedProg.pure (user_die_admitted w ty payload)
-
-theorem missingService_admitted_at_any_type (w : W) (ty : EffTy) (key : ServiceKey) :
-    ExitOk w ty (.failure (Cause.die (.missingService key))) :=
-  strongExit_of_clean w ty _ rfl
-    (ordinary_die_shape ty (.missingService key) (by intro h; cases h) (by intro h; cases h))
-
-theorem missingService_empty_admitted (w : W) :
-    ExitOk w (EffTy.pure .unit) (.failure (Cause.die (.missingService nativeScopeKey))) :=
-  missingService_admitted_at_any_type w _ _
-
-theorem missingService_nonempty_admitted (w : W) :
-    ExitOk w ⟨.unit, .never, Env.Requirement.single nativeScopeKey⟩
-      (.failure (Cause.die (.missingService nativeScopeKey))) :=
-  missingService_admitted_at_any_type w _ _
-
-theorem missingService_current_code_admitted (root : ProgramSource) (w : W) (ty : EffTy)
-    (key : ServiceKey) : TypedProg root w ty (.pure (.failure (Cause.die (.missingService key)))) :=
-  TypedProg.pure (missingService_admitted_at_any_type w ty key)
 
 theorem interrupt_admitted (w : W) (ty : EffTy) (who : Option FiberId) :
     ExitOk w ty (.failure (Cause.interrupt who)) := by
@@ -124,16 +105,12 @@ def race (cause : CauseV) : Effect4.Program.Typed.RRace where
   registering := false
 
 theorem new_badName_refused :
-    ¬ RacePayload (program : ProgramSource) world (race (Cause.die .badName)) unitTy := by
-  intro typed
-  have excluded := typed.failures.2 (.die .badName .empty) (List.mem_singleton_self _)
-  exact excluded.1 rfl
+    ¬ RacePayload (program : ProgramSource) world (race (Cause.die .badName)) unitTy :=
+  fun typed => badName_refused _ _ typed.failures
 
 theorem new_notImplemented_refused :
-    ¬ RacePayload (program : ProgramSource) world (race (Cause.die .notImplemented)) unitTy := by
-  intro typed
-  have excluded := typed.failures.2 (.die .notImplemented .empty) (List.mem_singleton_self _)
-  exact excluded.2 rfl
+    ¬ RacePayload (program : ProgramSource) world (race (Cause.die .notImplemented)) unitTy :=
+  fun typed => notImplemented_refused _ _ typed.failures
 
 theorem new_admitted (cause : CauseV) (typed : ExitOk world unitTy (.failure cause)) :
     RacePayload (program : ProgramSource) world (race cause) unitTy := by
@@ -146,32 +123,11 @@ theorem new_admitted (cause : CauseV) (typed : ExitOk world unitTy (.failure cau
 
 theorem user_die_admitted (value : Nat) :
     RacePayload (program : ProgramSource) world (race (Cause.die (.user value))) unitTy := by
-  apply new_admitted
-  apply strongExit_of_clean world unitTy _ rfl
-  intro reason member
-  simp only [Cause.die_reasons, List.mem_singleton] at member
-  subst reason
-  exact ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  exact new_admitted _ (H2PartOne.user_die_admitted world unitTy value)
 
 theorem interrupt_admitted :
     RacePayload (program : ProgramSource) world (race (Cause.interrupt none)) unitTy := by
-  apply new_admitted
-  apply strongExit_of_clean world unitTy _ rfl
-  intro reason member
-  change reason ∈ [.interrupt none .empty] at member
-  rw [List.mem_singleton] at member
-  subst reason
-  trivial
-
-theorem missingService_admitted :
-    RacePayload (program : ProgramSource) world
-      (race (Cause.die (.missingService nativeScopeKey))) unitTy := by
-  apply new_admitted
-  apply strongExit_of_clean world unitTy _ rfl
-  intro reason member
-  simp only [Cause.die_reasons, List.mem_singleton] at member
-  subst reason
-  exact ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  exact new_admitted _ (H2PartOne.interrupt_admitted world unitTy none)
 
 /-- The final child can contribute an empty, admitted cause; settlement still publishes all
 previously buffered reasons. Thus checking only the new callback exit cannot close the hole. -/
@@ -198,200 +154,77 @@ theorem raceComplete_publishes_notImplemented :
 
 end RaceFailureBuffers
 
-/-! E4-TYPED-CE-008: retained part-two saved-frame witness from the model-probe audit.
-The local FullExitOk additionally refuses missingService at an empty requirement row.
-The accepted loop stack returns that failure unchanged across different requirement rows.
-This is a saved-frame witness, not a reachable-run claim or a refutation of base FitsExit;
-part one's live ExitOk deliberately admits missingService at both rows.
+/-! ## The premise on the requirement row
 
-Decisions row 117's side condition (seat D1, 2026-10-01): the iterator and loop protocols keep
-the requirement row from emptying (`LoopProtocol.step`'s `rows`, the condition under which part
-two transports along the frame, `exitOk2_transport` in the formal pass's G5), so the witness's
-stack is refused (`loop_refused`), and a loop frame that keeps the row is still accepted
-(`loop_kept_admitted`). Part two itself (`FullExitOk` as the live exit judgment)
-is not landed: it needs the presence clause per position, which the walk does not carry (seat
-D1's receipt). -/
-namespace MissingServiceTransport
-open Effect4.Program.Typed.Contracts
+A closed program never records a missing service (`m7_no_missingService`,
+`src/Effect4/Laws/Program/Typed/AdmittedSource.lean`). The two red programs show why the row must be
+empty. The three green ones read a service in a finalizer, after its region, and in a child. -/
 
-/-- The proposed full exclusion, retained here only to expose its transport obligation. -/
-def fullForbidden (ty : EffTy) : Reason Err Defect FiberId Ann → Bool
-  | .die defect _ => defect == .badName || defect == .notImplemented ||
-      (defect matches .missingService _ && ty.requires == Env.Requirement.empty)
-  | _ => false
+/-- A free key whose type code spells a number. -/
+def tag : ServiceKey := ⟨⟨100⟩, ⟨4⟩⟩
 
-def FullNoShapeDefect (ty : EffTy) : ExitV → Prop
-  | .success _ => True
-  | .failure cause => cause.reasons.any (fullForbidden ty) = false
+def rootExit (e : NativeEff) : Option ExitV :=
+  ((obs (Api.replay e 4000 [.evaluate Api.root]).machine).exits.find? (·.1 == Api.root)).bind (·.2)
 
-def FullExitOk (w : W) (ty : EffTy) (ex : ExitV) : Prop :=
-  FitsExit w ty ex ∧ FullNoShapeDefect ty ex
+def rowOf (e : NativeEff) : Option (List ServiceKey) :=
+  (Program.typeOfProgram (nativeSignature []) e).map (·.requires.elems)
 
-def inner : EffTy := ⟨.never, .never, Env.Requirement.single nativeScopeKey⟩
-def outer : EffTy := EffTy.pure .unit
-def missing : CauseV := Cause.die (.missingService nativeScopeKey)
-def name : EffName := .abort
-def saved : RSaved := ⟨.pure (.success .unit), [], false, none, false⟩
+/-- Red: the premise on the row is needed. This program's row holds its key, and it dies. -/
+def openRead : NativeEff := .service tag
+#guard rowOf openRead = some [tag]
+#guard rootExit openRead = some (.failure (Cause.die (.missingService tag)))
 
-/-- **The flip** (decisions row 117's side condition, proved): the loop frame's protocol keeps
-the requirement row from emptying, and `inner` requires the scope service while `outer` requires
-nothing, so the witness's stack is refused, under every exit judgment. -/
-theorem loop_refused (src : ProgramSource) (w : W)
-    (Ex : W → EffTy → ExitV → Prop) :
-    ¬ StackAccepts (TypedProg src) Ex (frameProtocols src) w inner outer [.loop name .unit] := by
-  intro h
-  cases h with
-  | cons head tail =>
-    cases tail
-    cases head with
-    | loop _ _ protocol =>
-      exact absurd ((protocol w (leHost_refl w)).unfold.2.1 rfl) (by decide)
+/-- Red: a scoped fork outside `scoped` reads the scope service. Its row holds the scope key. -/
+def openFork : NativeEff := .withFiber (.forkScoped (.succeed (.lit (.nat 1))) ⟨false, false, .inherit⟩)
+#guard rowOf openFork = some [Env.scopeKey]
+#guard rootExit openFork = some (.failure (Cause.die (.missingService Env.scopeKey)))
 
-/-- A loop that keeps its requirement row. -/
-def innerKept : EffTy := ⟨.unit, .never, Env.Requirement.single nativeScopeKey⟩
+/-- Green, a region left: the release is registered inside the region that provides the key and runs
+when the outer scope closes, after the region has restored the context. -/
+def releaseAfterRegion : NativeEff :=
+  .scoped (.bind (.provideService tag (.lit (.nat 7))
+    (.acquireRelease (.succeed (.lit .unit)) (.service tag))) (.succeed (.lit (.nat 1))))
+#guard rowOf releaseAfterRegion = some []
+#guard rootExit releaseAfterRegion = some (.success (.nat 1))
 
-/-- **Positive control** (proved): a loop frame that does not empty the row is accepted, here
-from `inner` to `innerKept`, both requiring the scope service. -/
-theorem loop_kept_admitted (src : ProgramSource) (w : W) :
-    StackAccepts (TypedProg src) FullExitOk (frameProtocols src) w inner innerKept
-      [.loop name .unit] := by
-  apply Effect4.Contracts.Path.cons (middle := innerKept)
-  · apply FrameAccepts.loop
-    intro w' _
-    exact LoopProtocol.fold (tin := inner) (tout := innerKept)
-      ⟨rfl, fun h => absurd h (by decide), fun _ _ _ _ _ h => False.elim h⟩
-  · exact Effect4.Contracts.Path.nil innerKept
+/-- Green, a finalizer in the region of its body: it reads the key after the body has failed. -/
+def finalizerReads : NativeEff :=
+  .provideService tag (.lit (.nat 7)) (.onExit (.fail (.lit (.nat 3))) (.service tag))
+#guard rowOf finalizerReads = some []
+#guard rootExit finalizerReads = some (.failure (Cause.fail (.tag 3)))
 
-theorem input_ok (w : W) : FullExitOk w inner (.failure missing) :=
-  ⟨fitsExit_of_clean w inner missing rfl
-    (ordinary_die_shape inner (.missingService nativeScopeKey) (fun h => nomatch h)
-      (fun h => nomatch h)), rfl⟩
+/-- Green, a child: it runs in the context of its parent at the fork, and is joined. -/
+def childReads : NativeEff :=
+  .provideService tag (.lit (.nat 7))
+    (.bind (.withFiber (.fork (.service tag) ⟨true, false, .inherit⟩)) (.awaitFiber (.var 0) .joinEffect))
+#guard rowOf childReads = some []
+#guard rootExit childReads = some (.success (.nat 7))
 
-theorem provenance : InterruptProvenance saved := by
-  constructor
-  · intro c h
-    cases h
-  · intro h
-    cases h
+def childReadsAdmitted : AdmittedProgram childReads (.ofTable []) where
+  ty := ⟨.nat, .never, .empty⟩
+  typed := by cbv
+  formed := (Effect4.Program.Formation.checkInput_eq_none_iff _ _).mp (by decide +kernel)
+  signature := by decide +kernel
+  columnsType := by decide +kernel
 
-/-- The actual stack walk passes the failure through the loop without changing it. -/
-theorem output_eq (interp : RInterp) :
-    (popR interp (.failure missing) [.loop name .unit] saved).2 =
-      some (.failure missing) := rfl
+/-- One family of worlds types that run after its load, after its evaluation and after a flush, and
+each world extends the ones before it. The two budgets are free. -/
+example (fuel compileFuel : Nat) : ∃ worlds : Nat → Typed.World,
+    (∀ i j, i ≤ j → hostOrder.le (worlds i) (worlds j)) ∧
+      ∀ i, TypedAt childReadsAdmitted fuel compileFuel (worlds i)
+        ([.evaluate Api.root, .flush].take i) :=
+  m7_admitted childReadsAdmitted rfl fuel compileFuel [.evaluate Api.root, .flush]
+    fun _ member => by
+      rcases List.mem_cons.mp member with rfl | member
+      · trivial
+      · cases List.mem_singleton.mp member; trivial
 
-theorem output_bad (w : W) : ¬ FullExitOk w outer (.failure missing) := by
-  intro typed
-  have excluded := typed.2
-  change true = false at excluded
-  exact Bool.noConfusion excluded
-
-end MissingServiceTransport
-
-/-! ## Row 117's presence clause, measured (seat D1, 2026-10-01)
-
-The formal pass's G5 proposes a presence clause in `SavedOk`'s current-code typing,
-`Provides ctx ty.requires`. Stated here over local copies (`Provides`, `SavedOkPresent`), it is
-not landed in `src/`, for two reasons proved below. The walk installs code at a frame's output
-type, not at the current code's, so presence at the current code alone is not re-established
-by it (`presence_not_walked`: a saved frame meeting the clause pops to one that does not, while
-the presence-free walk theorem still types it, `walked_typed`); a clause that holds per position
-needs the stack to carry each position's context. And the loaded root runs in the empty context
-(`loadR`), so at the load the clause asks the root row to be empty, which the checker does not
-(`load_presence_needs_closed_row`): M5 would gain that premise. -/
-namespace PresenceMeasure
-open Effect4.Program.Typed.Contracts
-
-/-- Presence: every key of the row is bound in the context. -/
-def Provides (ctx : Ctx) (r : Env.Requirement) : Prop :=
-  ∀ key, key ∈ r → (ctx.services.getV key).isSome = true
-
-/-- `SavedOk` with G5's presence clause at its current code. -/
-def SavedOkPresent (root : ProgramSource) (w : W) (final : EffTy) (ctx : Ctx) (x : RSaved) :
-    Prop :=
-  ∃ tin, TypedProg root w tin x.current ∧ Provides ctx tin.requires ∧
-    StackAccepts (TypedProg root) ExitOk (frameProtocols root) w tin final x.stack ∧
-    InterruptProvenance x
-
-/-- A row that requires the scope service. -/
-def keyTy : EffTy := ⟨.unit, .never, Env.Requirement.single nativeScopeKey⟩
-
-/-- An answer continuation the walk installs (it is neither a bare exit nor a closing marker). -/
-def next : ExitV → RProgram := fun _ => .vis (.inr (.sync Val.unit)) fun v => .pure (.success v)
-
-/-- Current code at the empty row, one answer frame up to `keyTy`. -/
-def x0 : RSaved := ⟨.pure (.success Val.unit), [.answer next], true, none, false⟩
-
-theorem next_typed (root : ProgramSource) (w : W) (ex : ExitV) :
-    TypedProg root w keyTy (next ex) :=
-  TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ _ _ h => nomatch h) () trivial fun _ _ ans post => by
-      change ans = Val.unit at post
-      subst post
-      exact TypedProg.pure ⟨trivial, trivial⟩
-
-theorem empty_provides (ctx : Ctx) : Provides ctx Env.Requirement.empty :=
-  fun key h => absurd h (Row.not_mem_empty key)
-
-theorem emptyCtx_lacks_scope : ¬ Provides emptyCtx keyTy.requires := by
-  intro h
-  have bound := h nativeScopeKey ((Row.mem_singleton _ _).mpr rfl)
-  change ((Env.Context.empty : Env.Ctx).getV nativeScopeKey).isSome = true at bound
-  rw [Env.Context.getV_empty] at bound
-  exact Bool.noConfusion bound
-
-/-- The input meets the presence clause in the empty context: its current code needs nothing. -/
-theorem input_present (root : ProgramSource) (w : W) :
-    SavedOkPresent root w keyTy emptyCtx x0 :=
-  ⟨EffTy.pure .unit, TypedProg.pure ⟨trivial, trivial⟩, empty_provides emptyCtx,
-    .cons (.answer next fun w' _ ex _ => next_typed root w' ex) (.nil keyTy),
-    ⟨(fun _ h => nomatch h), (fun h => nomatch h)⟩⟩
-
-/-- The walk at a success installs the answer frame's continuation, with nothing left on the
-stack. -/
-theorem walk_installs (interp : RInterp) :
-    popR interp (.success Val.unit) x0.stack x0 =
-      ({ x0 with stack := [], current := next (.success Val.unit) }, none) := rfl
-
-/-- **Presence at the current code is not walked** (proved): the frame `x0` meets the clause in
-the empty context, and the frame the walk leaves does not, since its code sits at the answer
-frame's output row, which requires the scope service. -/
-theorem presence_not_walked (root : ProgramSource) (w : W) :
-    SavedOkPresent root w keyTy emptyCtx x0 ∧
-      ¬ SavedOkPresent root w keyTy emptyCtx
-        (popR (interpR root.program) (.success Val.unit) x0.stack x0).1 := by
-  refine ⟨input_present root w, ?_⟩
-  rw [walk_installs]
-  rintro ⟨tin, _, present, stack, _⟩
-  cases stack
-  exact emptyCtx_lacks_scope present
-
-/-- The presence-free walk theorem still types the same output (`popR_typed`). -/
-theorem walked_typed (root : ProgramSource) (w : W) :
-    WalkTyped root (frameProtocols root) w keyTy
-      (popR (interpRAt root.program []) (.success Val.unit) x0.stack x0) :=
-  popR_typed _ _ _ w (hookLawsAt_interpRAt _ w [] (fun _ h => nomatch h)) x0.stack (EffTy.pure .unit) keyTy (.success Val.unit) x0
-    (.cons (.answer next fun w' _ ex _ => next_typed root w' ex) (.nil keyTy))
-    ⟨trivial, trivial⟩ ⟨(fun _ h => nomatch h), (fun h => nomatch h)⟩
-
-/-- A checked program whose row is not empty: `acquireRelease` outside `scoped` requires the
-scope service. -/
-def openProg : NativeEff := .acquireRelease (.succeed (.lit .unit)) (.succeed (.lit .unit))
-
-theorem openProg_checked :
-    Program.typeOfProgram (openProg : ProgramSource).signature openProg = some keyTy := by
-  decide +kernel
-
-/-- **At the load the clause needs a closed row** (proved): the loaded root's context is the empty
-one (`loadR`), which does not provide the row the checker gives `openProg`. -/
-theorem load_presence_needs_closed_row (fuel compileFuel : Nat) :
-    (∀ f ∈ (loadR openProg fuel compileFuel).fibers, f.context = emptyCtx) ∧
-      ¬ Provides emptyCtx keyTy.requires := by
-  refine ⟨fun f hf => ?_, emptyCtx_lacks_scope⟩
-  change f ∈ [_] at hf
-  rw [List.mem_singleton] at hf
-  subst hf
-  rfl
-
-end PresenceMeasure
+/-- The theorem at that program: no fiber of its run dies of the missing key, at any two budgets. -/
+example (fuel compileFuel : Nat) {id : FiberId} {cause : CauseV}
+    (recorded : (id, some (.failure cause)) ∈
+      (obs (Api.replay childReads fuel [.evaluate Api.root] [] compileFuel).machine).exits) :
+    .die (.missingService tag) .empty ∉ cause.reasons :=
+  m7_no_missingService childReadsAdmitted rfl fuel _
+    (fun _ member => by cases List.mem_singleton.mp member; trivial) recorded tag .empty
 
 end Test.Program.H2PartOne

@@ -128,7 +128,7 @@ def preds (root : ProgramSource) : Preds World where
     ∀ c, cell.completion = some c → CompletionStrong w ⟨a, e, Env.Requirement.empty⟩ c
   FinalizerOk w _ fin := FinalizerAdmitted root w fin
   CaptureOk w _ c := CaptureTyped root w c
-  ScopeExitOk w _ ex := Fits w (reifyExitVal ex) (.exitOf .unknown .unknown)
+  ScopeExitOk w _ ex := FitsExit w ⟨.unknown, .unknown, Env.Requirement.empty⟩ ex
 
 /-- The active park and saved stack agree on what the declared token delivers; the stack may hold
 row 188 (b)'s injected registration callback (`HostStack`). -/
@@ -333,7 +333,7 @@ codes that name a race is `RegistrationState` (in `TypedState`): the only race h
 `registerRace` on a registration marker (`Machine/Fibers.lean:937-944`), and both code clauses
 leave the marker to it. A fiber handle's liveness is `Fits`'s fiber arm with
 `WorldValid.fibers`; a fiber context's ambient scope is present by membership (`forkScoped` links
-the child into it, `:1474-1489`, `linkScope` `:1005-1036`): `ambientScope_live`, from `J`'s typed
+the child into it, `:1474-1489`, `linkScope` `:1005-1036`): `ambientScope_present`, from `J`'s typed
 state, which replaced this structure's stand-in field `ambientScopes` at decisions row 156. -/
 structure MachineLive (m : RState) : Prop where
   /-- The machine has not halted (`E4-TYPED-CE-014`): every halting arm of a command is an
@@ -377,39 +377,27 @@ structure ConfigTyped (root : ProgramSource) (rootTy : EffTy) (w : World) (m : R
   code : ReadCode root w m commands
   queue : QueueOk root w m commands
 
-/-- **Every fiber's ambient scope is present** (decisions rows 139 and 156), from `J`: the
-fiber context's services fit their keys' carriers (`preds`' `ServiceOk`), the world's service
-table is the source's (row 112), which types the reserved `Scope` key at `Ty.scope`, and a scope
-handle's membership reads its scope's presence (row 156). With `WorldValid.state` it is the
-machine's store: `forkScoped`'s link never halts on the ambient scope (`Machine/Fibers.lean`
-`:1474-1489`, `linkScope` `:1005-1036`). It replaced `MachineLive`'s stand-in field. -/
-theorem ambientScope_live {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
-    (typed : MachineTyped root rootTy w m) {f : RFiber} (hf : f ∈ m.fibers) {scope : Nat}
-    (ambient : Ctx.ambientScope f.context = some scope) : ScopeLive w scope := by
+/-- **A covered scope key reads as a present scope**: a fiber whose context binds the scope key
+holds a scope handle there (`ServicesFit` at the key's one carrier, `Ty.scope`), and that scope is
+live. So a scope read whose row holds the key never answers `missingService`.
+Consumers: `clause_ambientScope` and `clause_forkScoped`. -/
+theorem ambientScope_present {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
+    (typed : MachineTyped root rootTy w m) {f : RFiber} (hf : f ∈ m.fibers)
+    {row : Env.Requirement} (covered : f.context.services.Satisfies row)
+    (keyed : Env.scopeKey ∈ row) :
+    ∃ scope, Ctx.ambientScope f.context = some scope ∧ ScopeLive w scope := by
+  obtain ⟨value, bound⟩ := Option.isSome_iff_exists.mp (covered _ keyed)
+  change f.context.services.getV Env.scopeKey = some value at bound
   obtain ⟨⟨_, ok, _, _, _, _⟩, services, _, _⟩ := typed
-  have fit : ServicesFit w f.context.services := (ok.c0 f hf).c5
-  have bound : f.context.services.getV Env.scopeKey = some (Val.scopeHandle scope) := by
-    change Env.scopeOfVal (f.context.services.getV Env.scopeKey) = some scope at ambient
-    unfold Env.scopeOfVal at ambient
-    split at ambient
-    · rename_i sc hsc
-      cases ambient
-      exact hsc
-    · cases ambient
   have carrier : w.serviceTy Env.scopeKey = some Ty.scope := by
     rw [services]
-    rfl
-  exact (fit.1 Env.scopeKey _ _ bound carrier).2
-
-/-- **The ambient-scope read answers inside its post at `J`** (decisions row 156): the machine
-answers `.ambientScope` with the fiber context's ambient scope (`FiberAction.ambientScope`,
-`Machine/Fibers.lean:1491-1498`), which `J` holds present (`ambientScope_live`), so the handle
-fits `Ty.scope` (`ambientScope_answers`). -/
-theorem ambientScope_answers_of_typed {root : ProgramSource} {rootTy : EffTy} {w : World}
-    {m : RState} (typed : MachineTyped root rootTy w m) {f : RFiber} (hf : f ∈ m.fibers)
-    {scope : Nat} (ambient : Ctx.ambientScope f.context = some scope) :
-    fiberPost w .ambientScope () ((interpR root.program).scopeValue scope) :=
-  ambientScope_answers root w scope (ambientScope_live typed hf ambient)
+    exact serviceTy_scopeKey _
+  have fit : ServicesFit w f.context.services := (ok.c0 f hf).c5
+  obtain ⟨scope, rfl, live⟩ := fits_scope_inv (flatFits_fits (fit.1 Env.scopeKey _ _ bound carrier))
+  refine ⟨scope, ?_, live⟩
+  change Env.scopeOfVal (f.context.services.getV Env.scopeKey) = some scope
+  rw [bound]
+  rfl
 
 /-- A halted machine is outside `J` (row 139; probe C's `typedState_halt`, read at `J`). -/
 theorem machineTyped_not_halted (root : ProgramSource) (rootTy : EffTy) (w : World) (m : RState)
@@ -945,7 +933,7 @@ their programs, the foreign one by its capture's typing. -/
 /-- The void answer at rc.112's finalizer type. -/
 theorem exitOk_unit_finalizer (w : World) :
     ExitOk w ⟨.unknown, .never, Env.Requirement.empty⟩ (.success .unit) :=
-  ⟨(fitsExit_success_iff w _ _).mpr (live_of_handles_nil rfl), trivial⟩
+  ⟨(fitsExit_success_iff w _ _).mpr ((fits_capability rfl).mpr (live_of_handles_nil rfl)), trivial⟩
 
 /-- An exit at a type whose error column normalizes to `never` is an exit at the finalizer type
 `⟨unknown, never⟩`: the answer column is below `unknown`, the error column below `never`. -/
@@ -1016,13 +1004,13 @@ theorem finalizerTyped_of_admitted (root : ProgramSource) (w : World) (fin : Fin
     -- carried through the guard at `unit | Scope`; the last observer closes that scope
     refine seq_typed root (mid := ⟨.union .unit Ty.scope, .never, Env.Requirement.empty⟩) ?_ ?_ rfl
     · refine TypedProg.store () trivial fun w'' _ ans post => TypedProg.pure ⟨?_, trivial⟩
-      show Fits w'' ans .unit ∨ Fits w'' ans Ty.scope
+      refine member_union.mpr (?_ : Fits w'' ans .unit ∨ Fits w'' ans Ty.scope)
       rcases post with unit | scope
       · subst unit
-        exact Or.inl trivial
+        exact Or.inl (.leaf rfl rfl)
       · exact Or.inr scope
     · intro w'' o'' v hv
-      rcases hv with unit | scope
+      rcases member_union.mp hv with unit | scope
       · rw [fits_unit_inv unit]
         exact TypedProg.pure (exitOk_unit_finalizer w'')
       · obtain ⟨sc, rfl, live⟩ := fits_scope_inv scope
@@ -1058,14 +1046,15 @@ theorem finalizerTyped_of_admitted (root : ProgramSource) (w : World) (fin : Fin
       · refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
           (fun _ _ _ h => nomatch h) () (servicesFit_merge hprevious hsvc) fun w3 _ ans post => ?_
         subst post
-        exact TypedProg.pure ⟨trivial, trivial⟩
+        exact TypedProg.pure ⟨(.leaf rfl rfl), trivial⟩
       · intro w3 o3 _ _
         -- the construction query, then the masked release
         refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
           (fun _ _ _ h => nomatch h) () trivial fun w4 o4 completed hview => ?_
         have o14 : w'.leHost w4 := leHost_trans _ _ _ o12 (leHost_trans _ _ _ o3 o4)
         obtain ⟨rty, hpt, hnever⟩ := capture_release root w4 c completed (reifyExitVal ex)
-          (finalizerAdmitted_mono root o14 (.foreign c) hc) (fitsExit_mono o14 hex) hview
+          (finalizerAdmitted_mono root o14 (.foreign c) hc)
+            ((fitsExit_iff ..).mp (fitsExit_mono o14 hex)) hview
         exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
           (fun _ _ _ h => nomatch h) rty
           (.release _ _ rty hpt (servicesFit_mono (leHost_trans _ _ _ o3 o4) hprevious))
@@ -1415,34 +1404,97 @@ meets, at every world that types that machine (`AnswerOk`). This is the ghost ad
 the token table `Θ`, which no host sees, so it is the premise the host lane's executable admission
 must discharge (`admit_sound`, decisions rows 97–99), not a check a session runs. A tape with no
 host answer is admitted (`admittedTape_of_noHostAnswer`). -/
-def AdmittedTape (root : ProgramSource) (rootTy : EffTy) (fuel : Nat) (tape : List Api.Decision) :
-    Prop :=
+def AdmittedTape (root : ProgramSource) (rootTy : EffTy) (fuel : Nat) (tape : List Api.Decision)
+    (compileFuel : Nat := fuel) : Prop :=
   letI := termEvaluatorFor root.program
   Machine.Lift.AdmittedReplay (MachineTyped root rootTy) (fun w m d => AnswerOk w m d)
-    (interpR root.program) fuel (loadR root.program fuel fuel) tape
+    (interpR root.program) fuel (loadR root.program fuel compileFuel) tape
 
 theorem admittedTape_of_noHostAnswer (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
-    (tape : List Api.Decision) (free : ∀ d ∈ tape, NoHostAnswer d) :
-    AdmittedTape root rootTy fuel tape :=
+    (tape : List Api.Decision) (free : ∀ d ∈ tape, NoHostAnswer d) {compileFuel : Nat} :
+    AdmittedTape root rootTy fuel tape compileFuel :=
   admittedReplay_noHostAnswer root (MachineTyped root rootTy) fuel tape free _
 
 /-- **`J` at the end of every admitted replay** (M6c's route, host answers included): a typed load
 and decisions that keep `J` at an admitted answer give `J` on the reference replay of any admitted
 tape, through the replay lift (`Machine.Lift.replayEval_lift`). The explicit typed-load premise
 supplies the initial configuration; source-load adapters require row 117's closed row.
-`DecisionKeeps` supplies the actual later configuration transport. -/
-theorem admitted_typed (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
-    (load : ∃ w, MachineTyped root rootTy w (loadR root.program fuel fuel))
+`DecisionKeeps` supplies the actual later configuration transport. The compile budget is free. -/
+theorem admitted_typed (root : ProgramSource) (rootTy : EffTy) (fuel : Nat) {compileFuel : Nat}
+    (load : ∃ w, MachineTyped root rootTy w (loadR root.program fuel compileFuel))
     (decisions : ∀ d, DecisionKeeps root rootTy fuel d) (tape : List Api.Decision)
-    (admitted : AdmittedTape root rootTy fuel tape) :
-    ∃ w, MachineTyped root rootTy w (replayR root.program fuel tape).machine := by
+    (admitted : AdmittedTape root rootTy fuel tape compileFuel) :
+    ∃ w, MachineTyped root rootTy w (replayR root.program fuel tape compileFuel).machine := by
   obtain ⟨w₀, loaded⟩ := load
   letI := termEvaluatorFor root.program
   obtain ⟨w, _, typed⟩ := Machine.Lift.replayEval_lift hostOrder (MachineTyped root rootTy)
     (fun w m d => AnswerOk w m d) (interpR root.program) fuel
     (fun w m d _ held admitted => decisions d w m held admitted) tape w₀
-    (loadR root.program fuel fuel) loaded admitted
+    (loadR root.program fuel compileFuel) loaded admitted
   exact ⟨w, typed⟩
+
+/-- **`J` at a longer tape with no host answer**: a machine typed at a world, and a tape that goes
+on, give a later world that types the later machine. A step of `noHostAnswer_typed_along`. -/
+theorem noHostAnswer_typed_step (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
+    {compileFuel : Nat} (decisions : ∀ d, DecisionKeeps root rootTy fuel d)
+    (tape later : List Api.Decision) (free : ∀ d ∈ later, NoHostAnswer d) {w : World}
+    (typed : MachineTyped root rootTy w (replayR root.program fuel tape compileFuel).machine) :
+    ∃ w', hostOrder.le w w' ∧ MachineTyped root rootTy w'
+      (replayR root.program fuel (tape ++ later) compileFuel).machine := by
+  letI := termEvaluatorFor root.program
+  -- the suffix runs from the machine that the first tape reached, or the first tape was cut
+  have resumed : (replayR root.program fuel (tape ++ later) compileFuel).machine =
+        (replayR root.program fuel tape compileFuel).machine ∨
+      (replayR root.program fuel (tape ++ later) compileFuel).machine =
+        (replayEval (interpR root.program) fuel later
+          (replayR root.program fuel tape compileFuel).machine).machine := by
+    unfold replayR
+    rw [replayEval_append]
+    generalize replayEval (interpR root.program) fuel tape (loadR root.program fuel compileFuel) = r
+    cases r with
+    | frontier why m =>
+      cases why with
+      | fuel => exact .inl rfl
+      | tape => exact .inr rfl
+    | finished m => exact .inr rfl
+    | stuck why m => exact .inr rfl
+  rcases resumed with same | same
+  · exact ⟨w, hostOrder.refl w, same ▸ typed⟩
+  · obtain ⟨w', le, typed'⟩ := Machine.Lift.replayEval_lift hostOrder (MachineTyped root rootTy)
+      (fun w m d => AnswerOk w m d) (interpR root.program) fuel
+      (fun w m d _ held admitted => decisions d w m held admitted) later w _ typed
+      (admittedReplay_noHostAnswer root (MachineTyped root rootTy) fuel later free _)
+    exact ⟨w', le, same ▸ typed'⟩
+
+/-- **`J` along a run with no host answer**: from a machine typed at a world, one family of worlds
+types the machine after each decision that follows. Each world extends the ones before it, so each
+fiber, promise and cell has one type for the whole run. A step of `m7_admitted`. -/
+theorem noHostAnswer_typed_along (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
+    {compileFuel : Nat} (decisions : ∀ d, DecisionKeeps root rootTy fuel d) :
+    ∀ (later tape : List Api.Decision) (w : World), (∀ d ∈ later, NoHostAnswer d) →
+      MachineTyped root rootTy w (replayR root.program fuel tape compileFuel).machine →
+      ∃ worlds : Nat → World, worlds 0 = w ∧
+        (∀ i j, i ≤ j → hostOrder.le (worlds i) (worlds j)) ∧
+        ∀ i, MachineTyped root rootTy (worlds i)
+          (replayR root.program fuel (tape ++ later.take i) compileFuel).machine
+  | [], tape, w, _, typed =>
+    ⟨fun _ => w, rfl, fun _ _ _ => hostOrder.refl w, fun i => by
+      rw [List.take_nil, List.append_nil]; exact typed⟩
+  | d :: later, tape, w, free, typed => by
+    obtain ⟨w', le, next⟩ := noHostAnswer_typed_step root rootTy fuel decisions tape [d]
+      (fun e member => free e (List.mem_cons.mpr (.inl (List.mem_singleton.mp member)))) typed
+    obtain ⟨worlds, first, grows, held⟩ := noHostAnswer_typed_along root rootTy fuel decisions later
+      (tape ++ [d]) w' (fun e member => free e (List.mem_cons_of_mem d member)) next
+    refine ⟨fun | 0 => w | i + 1 => worlds i, rfl, fun i j le' => ?_, fun i => ?_⟩
+    · match i, j, le' with
+      | 0, 0, _ => exact hostOrder.refl w
+      | 0, j + 1, _ => exact hostOrder.trans (first.symm ▸ le) (grows 0 j (Nat.zero_le j))
+      | i + 1, j + 1, le' => exact grows i j (Nat.le_of_succ_le_succ le')
+    · match i with
+      | 0 => rw [List.take_zero, List.append_nil]; exact typed
+      | i + 1 =>
+        rw [List.take_succ_cons, List.append_cons]
+        exact held i
 
 /-- **M6c from M5 and M6b**: the answer-free case of `admitted_typed`. -/
 theorem reachable_of_ledger (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
@@ -1715,27 +1767,37 @@ theorem obsTyped_of_machineTyped {root : ProgramSource} {rootTy : EffTy} {w : Wo
 
 /-- The frame machine's replay halts exactly when the term reference's replay of the same tape
 does: `run_eq_ref`'s relation equates `stuck` (`BookMeans.stuck`). -/
-theorem replay_stuck_eq (e : NativeEff) (fuel : Nat) (tape : List Api.Decision) :
-    (Api.replay e fuel tape).machine.stuck = (replayR e fuel tape).machine.stuck := by
-  rw [replay_machine]
-  exact (ReplayRel.machine (replay_rel e fuel fuel tape)).stuck
+theorem replay_stuck_eq (e : NativeEff) (fuel : Nat) (tape : List Api.Decision)
+    (compileFuel : Nat := fuel) :
+    (Api.replay e fuel tape [] compileFuel).machine.stuck =
+      (replayR e fuel tape compileFuel).machine.stuck := by
+  rw [Api.replay_machine]
+  exact (ReplayRel.machine (replay_rel e compileFuel fuel tape)).stuck
+
+/-- The two replays of one tape observe the same exits and stores (`run_eq_ref`'s relation).
+A step of `obsTyped_admitted` and of `m7_admitted`. -/
+theorem replay_obs_eq (e : NativeEff) (fuel : Nat) (tape : List Api.Decision)
+    (compileFuel : Nat := fuel) :
+    obs (Api.replay e fuel tape [] compileFuel).machine =
+      obs (replayR e fuel tape compileFuel).machine := by
+  rw [Api.replay_machine]
+  exact bookMeans_obs (ReplayRel.machine (replay_rel e compileFuel fuel tape))
 
 /-- **M7's route at every admitted tape.** `J` on the reference replay (`admitted_typed`) crosses
 `run_eq_ref`'s relation, which holds on every tape: the frame machine's observation of the same
-tape is typed and its run has not halted. -/
-theorem obsTyped_admitted (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
-    (tape : List Api.Decision) (load : ∃ w, MachineTyped root rootTy w (loadR root.program fuel fuel))
-    (decisions : ∀ d, DecisionKeeps root rootTy fuel d) (admitted : AdmittedTape root rootTy fuel tape) :
-    ∃ w, MachineTyped root rootTy w (replayR root.program fuel tape).machine ∧
-      ExitsFit rootTy w (obs (Api.replay root.program fuel tape).machine) ∧
-      StoresFit root w (obs (Api.replay root.program fuel tape).machine).stores ∧
-      (Api.replay root.program fuel tape).machine.stuck = none := by
+tape is typed and its run has not halted. The compile budget is free. -/
+theorem obsTyped_admitted (root : ProgramSource) (rootTy : EffTy) (fuel : Nat) {compileFuel : Nat}
+    (tape : List Api.Decision)
+    (load : ∃ w, MachineTyped root rootTy w (loadR root.program fuel compileFuel))
+    (decisions : ∀ d, DecisionKeeps root rootTy fuel d)
+    (admitted : AdmittedTape root rootTy fuel tape compileFuel) :
+    ∃ w, MachineTyped root rootTy w (replayR root.program fuel tape compileFuel).machine ∧
+      ExitsFit rootTy w (obs (Api.replay root.program fuel tape [] compileFuel).machine) ∧
+      StoresFit root w (obs (Api.replay root.program fuel tape [] compileFuel).machine).stores ∧
+      (Api.replay root.program fuel tape [] compileFuel).machine.stuck = none := by
   obtain ⟨w, typed⟩ := admitted_typed root rootTy fuel load decisions tape admitted
-  have sameObs : obs (Api.replay root.program fuel tape).machine =
-      obs (replayR root.program fuel tape).machine := by
-    rw [replay_machine]
-    exact bookMeans_obs (ReplayRel.machine (replay_rel root.program fuel fuel tape))
-  rw [sameObs, replay_stuck_eq]
+  rw [replay_obs_eq root.program fuel tape compileFuel,
+    replay_stuck_eq root.program fuel tape compileFuel]
   exact ⟨w, typed, (obsTyped_of_machineTyped typed).1, (obsTyped_of_machineTyped typed).2,
     typed.live.running⟩
 
@@ -1794,9 +1856,9 @@ theorem replayR_bmeans_reachable (e : NativeEff) (fuel : Nat) (tape : List Api.D
   letI := evaluatorFor e
   obtain ⟨k, prefixFold⟩ := replayEval_machine_prefix e fuel tape (Api.load e fuel)
   refine ⟨(Api.replay e fuel tape).machine, ⟨(tape.take k).map fun d => (fuel, d), ?_⟩, ?_⟩
-  · rw [replay_machine, prefixFold]
+  · rw [Api.replay_machine, prefixFold]
     simp only [Guard.executePrefix, List.foldl_map]
-  · rw [replay_machine]
+  · rw [Api.replay_machine]
     exact ReplayRel.machine (replay_rel e fuel fuel tape)
 
 /-! ## Declared obligations

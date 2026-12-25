@@ -54,7 +54,7 @@ and refusal =
   | Refusal_errorType of fiber_id * Z.t * Eff_types.Ty.t
   | Refusal_deadHandle of fiber_id * Z.t
   | Refusal_reservedDefect of fiber_id * Z.t
-  | Refusal_unknownCell of Eff_types.RefKey.t
+  | Refusal_delayedRead of fiber_id * Z.t * Eff_types.RefKey.t
 and ('nu, 's, 'b, 'e, 'd, 'i, 'a, 'ch, 'k, 'f) run_fiber =
   ('nu, 's, 'b, 'e, 'd, 'i, 'a, 'ch, 'k, 'f) Closure_gen.run_fiber = {
   id : fiber_id;
@@ -188,6 +188,7 @@ and env =
   rows : (string * Z.t) list;
   defs : (string * Z.t) list;
   program_params : (string * Z.t) list;
+  closures : Z.t;
 }
 and 'op module_ =
   'op Closure_gen.module_ = {
@@ -1579,6 +1580,7 @@ and decl_reason =
   | DeclReason_applied
   | DeclReason_handleAtName
   | DeclReason_undeclaredName
+  | DeclReason_internalHandle
 and formation_reason =
   Closure_gen.formation_reason =
     FormationReason_repeatedField of string * Eff_types.Ty.t
@@ -2699,4 +2701,3 @@ val test_codegen_modeled_lane_round_trip :
   Eff_types.Val.t -> Eff_types.Val.t option
 val test_codegen_modeled_lane_sample_vals : Eff_types.Val.t list
 val run_tree_in_rocq : Eff_types.NativeOp.t Eff_types.Eff.t -> bool
-val run_tree_plain : Eff_types.NativeOp.t Eff_types.Eff.t -> bool

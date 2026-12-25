@@ -696,17 +696,13 @@ def arms : List Arm :=
   , ⟨"catchIf", "Effect.catchIf", "Prim.onFailure", "internal/effect.ts:2798-2810"⟩
   , ⟨"select", "t ? a : b | Option.match | caseTag (by the decision)", "decided by the environment at compile", "select packet §1"⟩
   , ⟨"iterate", "Effect.suspend(() => { let aN: T = initial; return Effect.map(Effect.whileLoop(…), () => result) })", "Prim.whileLoop, finished by the result term", "internal/effect.ts:4450-4470"⟩
-  , ⟨"restore", "pipe(body, saved)", "the body, under WithFiberAction.setInterruptible true when the saved bit is true", "internal/effect.ts:4340-4352"⟩ ]
+  , ⟨"restore", "pipe(body, saved)", "the body, under WithFiberAction.setInterruptible true when the saved bit is true", "internal/effect.ts:4340-4352"⟩
+  , ⟨"defs", "export const name = (request) => body, …; export const main", "the main program; a body by its address, at a call", "decisions rows 328 and 341"⟩
+  , ⟨"invoke", "name(request, (request) => program, …)", "Prim.suspend into the definition's body", "decisions row 340"⟩
+  , ⟨"provideContext", "Effect.provideContext", "updateContext region", "internal/effect.ts:2180-2199"⟩ ]
 
-/-- Every constructor has one arm and every arm one constructor. -/
-def constructorNames : List String :=
-  ["succeed", "fail", "failCause", "sync", "suspend", "perform", "bind", "gen",
-   "catchCause", "matchCause", "onExit", "exit", "uninterruptible", "interruptible",
-   "yieldNow", "awaitFiber", "withFiber", "scoped", "acquireRelease",
-   "provideLayer", "service", "provideService", "catchIf", "select", "iterate", "restore"]
-
-#guard arms.map Arm.constructor = constructorNames
-#guard constructorNames.length = 26
+-- One arm for each constructor, in declaration order, is checked where the generated signature
+-- names the constructors (`ctorNames`): `tools/Effect4Gen/guards/layerview.lean`.
 
 /-! ## The separation-4 receipts: first-order, decidable throughout -/
 

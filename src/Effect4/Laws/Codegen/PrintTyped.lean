@@ -3966,11 +3966,17 @@ theorem childEnv_template_depth
       rw [viewed] at binder
       rw [constructor] at offset
       exact binder.trans (offset.symm.trans level.symm)
+    -- a block's bodies and layers are the only closed children of a program node
+    have reads : ∀ k, (Node.eff source).closedChild k = false := by
+      intro k
+      cases source with
+      | defs decls bodies main layers => exact absurd rfl (notBlock decls bodies main layers)
+      | _ => rfl
     rw [childEnv_length s parent _ _ found]
     rw [childScope, actualChild]
     cases childFam <;>
       simp only [Effect4.Codegen.nodeOfFamily,
-        Node.childLevel, Node.closedChild, binderLevel, argDepth, Bool.false_eq_true, ↓reduceIte]
+        Node.childLevel, reads, binderLevel, argDepth, Bool.false_eq_true, ↓reduceIte]
   · simp only [family] at level
     rw [childEnv_length s parent _ _ found]
     rw [childScope, actualChild]

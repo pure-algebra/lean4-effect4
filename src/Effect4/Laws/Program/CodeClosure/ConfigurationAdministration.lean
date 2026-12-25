@@ -2,8 +2,8 @@ import Effect4.Laws.Program.CodeClosure.ConfigurationCommands
 
 /-!
 Concept: store-typing R4 and scope-lifetime-finalization R11.
-Question: existing source administration serves both configuration instances.
-Consumer: their actual command and decision transports.
+Question: source administration serves the one instance, `SourceScope.configurationModel`.
+Consumer: its actual command and decision transports.
 Local code introductions and scope changes remain explicit premises.
 These proofs move the existing settlement, drain, exit, and observer case analyses.
 -/

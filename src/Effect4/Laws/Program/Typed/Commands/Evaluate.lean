@@ -1227,7 +1227,7 @@ theorem yield_body_typed (root : ProgramSource) (w : World) (row : Env.Requireme
     (fun _ h => nomatch h) (fun _ _ _ h => nomatch h) () trivial (fun w' _ ans post => by
       change ans = Val.unit at post
       subst post
-      exact .unguard (ambientExit_const (strongExit_success w' _ _ trivial))
+      exact .unguard (ambientExit_const (strongExit_success w' _ _ (.leaf rfl rfl)))
         ⟨Row.subset_refl _, Row.subset_refl _⟩)
     ⟨Row.subset_refl _, Row.subset_refl _⟩
 
@@ -1526,7 +1526,7 @@ theorem configTyped_closeState {root : ProgramSource} {rootTy : EffTy} {w : Worl
     rfl
   have le : m.state.le s := (scopeCloseSnapshot_keys scope ex m.state s _ _ snap).1
   have valid : (reifyExitVal ex).validIn m.state = true := by
-    have v := fits_validIn (storeTyped_of_typedState typed.machine) hex
+    have v := fits_validIn (storeTyped_of_typedState typed.machine) ((fitsExit_iff ..).mp hex)
     rw [wide.state] at v
     exact v
   have closing : ∀ e ∈ m.state.scopes.entries,
@@ -1598,7 +1598,8 @@ theorem closeScope_installs_ambient (root : ProgramSource) (w : World) (scope : 
       exact ambient_seqGuard (mid := ⟨.unknown, .never, Env.Requirement.empty⟩)
         (finalizer_ambient root (admitted entry hentry fin hfin) exitFits) (Bounds.subN_never _)
         (fun _ _ _ _ =>
-          .pure (ambientExit_const ⟨trivial, trivial⟩) ⟨Row.subset_refl _, Row.subset_refl _⟩)
+          .pure (ambientExit_const ⟨(.leaf rfl rfl), trivial⟩)
+              ⟨Row.subset_refl _, Row.subset_refl _⟩)
     | _ :: _ :: _, hs, hcode =>
       cases hcode
       obtain ⟨entry, hentry, horder⟩ := mem_of_snapshot hs
@@ -1674,7 +1675,8 @@ theorem clause_closeScope (root : ProgramSource) (rootTy : EffTy) (scope : Nat) 
     have same : ty' = ty := Option.some.inj (declared'.symm.trans declared)
     subst same
     exact ⟨row, (((EffTy.pure .unit, row, row) : AmbientPosition), f.frame.interruptible), flag,
-      covered, rfl, .pure (ambientExit_const ⟨trivial, trivial⟩) ⟨Row.subset_refl _, Row.subset_refl _⟩,
+      covered, rfl, .pure (ambientExit_const ⟨(.leaf rfl rfl), trivial⟩)
+          ⟨Row.subset_refl _, Row.subset_refl _⟩,
       answered, ⟨prov.recorded, prov.deferred⟩⟩
   | some code =>
     dsimp only
@@ -2080,10 +2082,9 @@ theorem clause_getId (root : ProgramSource) (rootTy : EffTy) :
     (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ _ h => nomatch h) (Val.nat f.id.value)
     (fun _ _ _ => ⟨f.id, rfl⟩) (fun _ => rfl))
 
-/-- **`ambientScope`**: the context's ambient scope, present by `J` (`ambientScope_live`, decisions
-row 156), answered as its handle; without one, the `missingService` defect, which the exit judgment
-admits at every type (part one excludes only `badName` and `notImplemented`), at the code's
-position, whose failure row its entry covers. -/
+/-- **`ambientScope`**: the context's ambient scope, answered as its handle. The operation's row
+holds the scope key and the context covers that row, so a scope is there and is live
+(`ambientScope_present`): the read never answers `missingService`. -/
 theorem clause_ambientScope (root : ProgramSource) (rootTy : EffTy) :
     FiberClauseKeeps root rootTy .ambientScope := by
   intro w m rest f y next ev hc
@@ -2091,26 +2092,17 @@ theorem clause_ambientScope (root : ProgramSource) (rootTy : EffTy) :
     (prepareIterR (FiberAction.ambientScope _ m f y (answerWith next)))
   unfold FiberAction.ambientScope
   rw [show (interpRAt root.program m.completedExits).ambientScope = Ctx.ambientScope from rfl]
-  cases hscope : Ctx.ambientScope f.context with
-  | some scope =>
-    have live : ScopeLive w scope :=
-      ambientScope_live ev.typed.machine (rfiber?_mem ev.look) hscope
-    exact ev.settle_continue _ (ev.answer_typed hc (by rw [hc]; rfl) (fun _ h => nomatch h)
-      (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-      (Val.scopeHandle scope) (fun _ _ _ => fits_scopeHandle _ _ live) (fun _ => rfl))
-  | none =>
-    refine ev.settle_continue
-      { f.frame with current := .pure (.failure (Cause.die (.missingService Env.scopeKey))) }
-      (fun ty declared => ?_)
-    obtain ⟨row, tin, flag, covered, bit, current, stack, prov⟩ := ev.code (by rw [hc]; rfl) ty declared
-    have clean : NoShapeDefect tin.1.type (.failure (Cause.die (.missingService Env.scopeKey))) := by
-      intro reason member
-      simp only [Cause.die_reasons, List.mem_singleton] at member
-      subst member
-      exact ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
-    exact ⟨row, tin, flag, covered, bit,
-      .pure (ambientExit_failure (strongExit_of_clean w _ _ rfl clean) (ambient_entry current))
-        ⟨ambient_entry current, ambient_wf current⟩, stack, ⟨prov.recorded, prov.deferred⟩⟩
+  obtain ⟨ty, declared⟩ := ev.declared
+  obtain ⟨row, tin, _, covered, _, current, _, _⟩ := ev.code (by rw [hc]; rfl) ty declared
+  rw [hc] at current
+  obtain ⟨_, keyed, _⟩ := ambientProg_fiber_inv current (fun _ h => nomatch h) (fun _ h => nomatch h)
+    (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
+  obtain ⟨scope, present, live⟩ :=
+    ambientScope_present ev.typed.machine (rfiber?_mem ev.look) covered keyed
+  rw [present]
+  exact ev.settle_continue _ (ev.answer_typed hc (by rw [hc]; rfl) (fun _ h => nomatch h)
+    (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
+    (Val.scopeHandle scope) (fun _ _ _ => fits_scopeHandle _ _ live) (fun _ => rfl))
 
 /-! ## `scoped`: a scope made, the context extended, the body guarded -/
 
@@ -2304,7 +2296,8 @@ theorem clause_interruptScoped (root : ProgramSource) (rootTy : EffTy) (target :
       ⟨Row.subset_refl _, Row.subset_refl _⟩
     change ans = Val.unit at post
     subst post
-    exact .pure (ambientExit_const (strongExit_success w' _ _ trivial)) ⟨Row.subset_refl _, Row.subset_refl _⟩
+    exact .pure (ambientExit_const (strongExit_success w' _ _ (.leaf rfl rfl)))
+        ⟨Row.subset_refl _, Row.subset_refl _⟩
 
 /-! ## `interruptAs`: the interrupt recorded on a declared target -/
 
@@ -2511,7 +2504,8 @@ theorem clause_cancelRace (root : ProgramSource) (rootTy : EffTy) (raceId : Nat)
     rw [same ty' d]
     exact ⟨row, ((((⟨.unit, .never, Env.Requirement.empty⟩ : EffTy), row, row) : AmbientPosition),
       f.frame.interruptible), flag, covered, rfl,
-      .pure (ambientExit_const (strongExit_success w _ _ trivial)) ⟨Row.subset_refl _, Row.subset_refl _⟩,
+      .pure (ambientExit_const (strongExit_success w _ _ (.leaf rfl rfl)))
+          ⟨Row.subset_refl _, Row.subset_refl _⟩,
       hstack, ⟨prov.recorded, prov.deferred⟩⟩
   | some race =>
     let fr' : RSaved := { f.frame with stack := .answer (seqR next) :: f.frame.stack }

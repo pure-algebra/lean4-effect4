@@ -5,7 +5,7 @@
    Both trees use the same lowered evaluator and Tree.run, with one host and one observer.
    The observation is the host calls and replies, cell answers, and stop, as at the base.
    This finite comparison checks the control skeleton, not the shared evaluator or runner.
-   It proves neither lowering correctness nor the open ofProgram_eq_denoteRowsB statement.
+   It proves no lowering correctness. Lean proves ofProgram_eq_denoteRowsB of its own tree.
 
    Properties:
    R1  The adapter copies the four tree constructors and composes each continuation with

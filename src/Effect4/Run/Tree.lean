@@ -11,11 +11,10 @@ budget** `k`: every loop invocation tests its condition at most `k` times, and c
 definitions nest at most `k` deep. Where the budget ends, the tree has a `cut`. A cut is no exit
 and no failure. It says only that the budget found no further answer.
 
-The budget oracle uses `Tree.ofProgram_approx`, declared in `src/Effect4/Laws/Run/Tree.lean`.
-`Approx.ofProgram_approx` proves it over the generated control skeleton in `rocq/SkeletonApprox.v`.
-A larger budget only extends cuts, so a finish or wait stays unchanged.
-The connection to `denoteRowsB` remains the planned goal `ofProgram_eq_denoteRowsB`.
-No theorem over this generated development establishes adequacy against an interaction-tree meaning or divergence.
+A larger budget only extends cuts, so a finish or wait stays unchanged (`Tree.ofProgram_approx`,
+`src/Effect4/Laws/Run/Tree.lean`). On the row fragment with loops the tree is `denoteRowsB`'s
+(`Tree.ofProgram_eq_denoteRowsB`, the same file). No theorem ties the tree to the machine outside
+that fragment, or establishes divergence.
 A cut at one budget is a finite probe. `settle` reports it as unsettled, never as divergent.
 
 The tree extends the `denoteRowsB` arms of `src/Effect4/Laws/Program/DenoteRowsB.lean` with definitions, calls, parameters and contexts.

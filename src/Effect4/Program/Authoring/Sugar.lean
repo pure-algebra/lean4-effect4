@@ -25,7 +25,8 @@ open Effect4.Program
 /-! ## Binders as Lean functions over a fresh name.
 
 The fresh name is minted for the scope it is bound in (`Env.mint`: the reserved prefix, a stem
-naming the binder's role, the scope's length) and read through `minted`. `var` refuses the
+naming the binder's role, the scope's length and the closed scopes around it) and read through
+`minted`. `var` refuses the
 reserved prefix, so no name an author writes is bound in a mint's place and no name an author
 writes reads a mint (B-9; `var_push_minted`, `Laws/Program/Author.lean`). -/
 
@@ -39,7 +40,21 @@ def minting {Op : Type} (stem : String) (k : String → Src Op) : Src Op := fun 
 def bindWith {Op : Type} (first : Src Op) (rest : TermSrc → Src Op) : Src Op :=
   minting "answer" fun x => bind x first (rest (minted x))
 
-/-- `bindName name first (fun x => rest)` is `bind name first (rest (var name))` with user-chosen name. -/
+/-- A read of a minted name that refuses under the name an author wrote (`hint`). Where no binder of
+the minted name is in scope, the refusal is `unbound hint`. -/
+def mintedAs (hint name : String) : TermSrc := fun env p =>
+  (minted name env p).mapError fun _ => ⟨p, .unbound hint⟩
+
+/-- `bindAs hint first (fun r => rest)` is `bindWith` with the minted name's stem chosen: the form an
+`eff` block's `let hint ← first` takes. The hint names the variable in a refusal and binds nothing
+by itself: `var hint` does not read the binder, and another binder of the same hint captures
+nothing. -/
+def bindAs {Op : Type} (hint : String) (first : Src Op) (rest : TermSrc → Src Op) : Src Op :=
+  minting hint fun x => bind x first (rest (mintedAs hint x))
+
+/-- `bindName name first (fun x => rest)` is `bind name first (rest (var name))` with
+user-chosen name. The name is an author's: `var name` reads it anywhere in the rest, and an inner
+binder of the same name takes its place there. -/
 def bindName {Op : Type} (name : String) (first : Src Op) (rest : TermSrc → Src Op) : Src Op := fun env p =>
   bind name first (rest (var name)) env p
 
@@ -153,10 +168,15 @@ def unnestElems : List (TSyntax `doElem) → List (TSyntax `doElem)
 
 /-- `eff { ... }` or `eff do ...` authoring block for `Src Op` programs. Scoped to this namespace
 (decisions row 17, seat J2): `eff` is a keyword only where `Effect4.Program.Authoring` is open
-(`open scoped Effect4.Program.Authoring` outside it), never by import alone. -/
+(`open scoped Effect4.Program.Authoring` outside it), never by import alone. A block's variable is
+the Lean term that `let x ← e` binds: write `x`. `var "x"` never reads it. It reads the nearest `x`
+that `bind`, `bindName` or an entry's parameter wrote, around the block too, and it is refused where
+there is none. -/
 scoped syntax (name := effDo) "eff " doSeq : term
 
-/-- Expands a list of `doElem` into an authored `Src Op` program. -/
+/-- Expands a list of `doElem` into an authored `Src Op` program. `let x ← e` binds a Lean variable
+over a minted name (`bindAs`), so Lean's own scoping is the block's scoping: a term that reads an
+outer `x` keeps it under an inner `x`. -/
 def expandDoElems : List (TSyntax `doElem) → MacroM (TSyntax `term)
   | [] => `(succeed unit)
   | [elem] =>
@@ -183,7 +203,7 @@ def expandDoElems : List (TSyntax `doElem) → MacroM (TSyntax `term)
         `(andThen $e $restTerm)
       else
         let s := identToString x
-        `(bindName $(Syntax.mkStrLit s) $e (fun $x => $restTerm))
+        `(bindAs $(Syntax.mkStrLit s) $e (fun $x => $restTerm))
     | `(doElem| let _ $[: $_:term]? ← $e:term) =>
       `(andThen $e $restTerm)
     | `(doElem| let $pat:term $[: $_:term]? ← $_:term) =>
@@ -193,7 +213,7 @@ def expandDoElems : List (TSyntax `doElem) → MacroM (TSyntax `term)
         `(andThen $e $restTerm)
       else
         let s := identToString x
-        `(bindName $(Syntax.mkStrLit s) $e (fun $x => $restTerm))
+        `(bindAs $(Syntax.mkStrLit s) $e (fun $x => $restTerm))
     | `(doElem| _ ← $e:term) =>
       `(andThen $e $restTerm)
     | `(doElem| $pat:term ← $_:term) =>

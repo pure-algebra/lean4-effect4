@@ -96,10 +96,9 @@ end ServiceDef
 
 /-! ## Layers -/
 
-/-- `Layer.sync(key, value)` (`Layer.ts:1191`), and the `Layer.succeed` a string can take:
-the constructor takes a literal the value alphabet admits, and a string is not one
-(`PROV-FB-STRING-VALUE`), so a layer over a value is the layer whose body answers it. The
-body is closed, so `value` is a literal or an atom over literals. -/
+/-- `Layer.sync(key, value)` (`Layer.ts:1191`): the layer whose body answers the value. The
+constructor `Layer.succeed` takes a literal alone; this one takes any closed term, so `value` is a
+literal or an atom over literals. -/
 def Layer.value {Op : Type} (key : ServiceKey) (value : TermSrc) : LayerSrc Op :=
   Layer.effect key (Authoring.succeed value)
 

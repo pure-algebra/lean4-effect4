@@ -61,6 +61,23 @@ def Plan.next (p : Plan) (names : Array Name) : Array Name :=
   let index : Std.HashMap Name Node := p.nodes.foldl (fun m n => m.insert n.name n) {}
   names.foldl (init := #[]) fun acc n => pushNew acc ((index[n]?).map (·.restsOn) |>.getD #[])
 
+/-- The nodes that the proof of each of `names` uses, directly or through other nodes. A node's walk
+stops at the next node, so the edges are followed from node to node. -/
+def Plan.uses (p : Plan) (names : Array Name) : Array (Name × Array Name) :=
+  let nearest : Std.HashMap Name (Array Name) :=
+    p.nodes.foldl (fun m n => m.insert n.name n.nearest) {}
+  names.map fun name => Id.run do
+    let mut found : Array Name := nearest.getD name #[]
+    let mut seen : Std.HashSet Name := (Std.HashSet.ofArray found).insert name
+    -- each node enters `found` once, so the count of nodes bounds the loop
+    for i in [0:p.nodes.size] do
+      let some n := found[i]? | break
+      for d in nearest.getD n #[] do
+        unless seen.contains d do
+          seen := seen.insert d
+          found := found.push d
+    return (name, found)
+
 /-- Whether each imported module is in the tree that `scopes` names: one prefix test per module,
 not one per constant. A caller computes it once and passes it down as data:
 `EnvironmentHeader.moduleNames` builds a new array on every call, and a definition that returns

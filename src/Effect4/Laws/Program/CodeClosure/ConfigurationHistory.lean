@@ -3,8 +3,8 @@ import Effect4.Laws.Run.Frame
 
 /-!
 Concept: store-typing R4 and scope-lifetime-finalization R11.
-Question: one actual decision transport serves both source configuration instances.
-Consumer: lexical source ownership and full finalizer source funding.
+Question: one actual decision transport serves the source configuration.
+Consumer: lexical source ownership (`SourceScope.configurationModel`).
 The supplied native command, clock, and reply contracts remain explicit premises.
 The transport retains the existing dispatcher snapshot across every command budget.
 -/

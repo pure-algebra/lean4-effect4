@@ -88,6 +88,7 @@ def areas : List Area := [
   ⟨"src/Effect4/Run/Tape.lean", .runtime, 7, "Run/Tape", "what a tool reads off a run, in `Effect4.Run`: the machine's view, the decision of a journal row, the raw replay of a decision tape (`replayFrom`, `machineOf`, `enoughFor`), the tape of a journal (`tapeFrom`), a funded run and a machine at rest", false, true⟩,
   ⟨"src/Effect4/Author.lean", .runtime, 8, "Author", "the entry module for writing a program or a module: re-exports program authoring, `deriving Modeled`, the step language and the wrappers (decisions row 332)", false, true⟩,
   ⟨"src/Effect4/Emit.lean", .runtime, 8, "Emit", "the entry module for what leaves the tree: re-exports the printer, Schema documents, the codec and the runner's byte boundary (decisions row 332)", false, true⟩,
+  ⟨"src/Effect4/Format.lean", .runtime, 8, "Format", "the text of a carrier for `#eval` and for a string: `Repr` and `ToString` read off the canonical print, at low priority; imported on its own", false, true⟩,
   ⟨"src/Effect4/Library.lean", .runtime, 8, "Library", "the entry module of the prebuilt composed modules (decisions rows 332 and 335)", false, true⟩,
   ⟨"src/Effect4.lean", .runtime, 9, "Effect4", "the root: the face and the functional utilities; never Laws", false, true⟩,
   -- the proof graph
@@ -300,6 +301,7 @@ def exposures : List (String × Exposure) := [
   ("src/Effect4/Library.lean", .entry),
   ("src/Effect4/Laws/Author.lean", .entry),
   ("src/Effect4/Laws/Author/Explain.lean", .entry),
+  ("src/Effect4/Format.lean", .entry),
   ("src/Effect4/Library/Queue", .library),
   ("src/Effect4/Library/Semaphore", .library),
   ("src/Effect4/Library/Pool", .library),

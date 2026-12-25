@@ -53,7 +53,9 @@ theorem redA_scope :
     FitsExit scopeWorld scopeRoot (.success (Value.scope 7)) ∧
     ¬ Denote.ExitHasTy scopeRoot.answer scopeRoot.error Stores.empty
       (.success (Value.scope 7)) := by
-  refine ⟨rfl, (fitsExit_success_iff _ _ _).mpr ⟨rfl, ScopeStore.entryAt_make_self _ _ _⟩, ?_⟩
+  refine ⟨rfl, (fitsExit_success_iff _ _ _).mpr
+    ((fits_capability (t := .handle Ty.scopeTarget) rfl).mpr
+        ⟨rfl, ScopeStore.entryAt_make_self _ _ _⟩), ?_⟩
   intro h
   have hv : Val.validIn Stores.empty (Value.scope 7) = false := by decide
   have h2 : Val.validIn Stores.empty (Value.scope 7) = true := h.2
@@ -77,7 +79,8 @@ theorem redB_external :
     FitsExit fooWorld fooRoot (.success (Value.external 0)) ∧
     ¬ Denote.ExitHasTy fooRoot.answer fooRoot.error fooWorld.state
       (.success (Value.external 0)) := by
-  refine ⟨by decide, (fitsExit_success_iff _ _ _).mpr ⟨by decide, rfl⟩, ?_⟩
+  refine ⟨by decide, (fitsExit_success_iff _ _ _).mpr
+    ((fits_capability (t := .handle "Foo") rfl).mpr ⟨by decide, rfl⟩), ?_⟩
   intro h
   have hs : Val.hasTy (Value.external 0) (.handle "Foo") = false := by decide
   have h1 : Val.hasTy (Value.external 0) (.handle "Foo") = true := h.1

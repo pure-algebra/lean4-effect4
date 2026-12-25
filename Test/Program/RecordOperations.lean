@@ -1,4 +1,4 @@
-import Effect4.Laws.Program.Typed.RecordOperations
+import Effect4.Laws.Program.MemberRecord
 import Effect4.Laws.Program.Typed.Denotation
 import Effect4.Laws.Program.Handles.Term
 import Effect4.Laws.Program.MeaningSound
@@ -73,7 +73,7 @@ open Effect4.Program Effect4.Program.Typed Effect4.Machine
 -- The construction theorem returns the value produced by the executable operation.
 example (w : Typed.World) : ∃ value,
     Record.build [] [] = some value ∧ Fits w value (.record []) :=
-  record_build_fits (fields := []) (types := []) rfl .nil
+  record_buildIn_fits w.lawful (TyDecls.within_nil _) (fields := []) (types := []) rfl .nil
 
 -- The world theorem covers an actual record constructor through the term checker.
 example (w : Typed.World) : ∃ value,

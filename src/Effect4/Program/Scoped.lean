@@ -53,7 +53,7 @@ def scopedAlgebra (Op : Type) [ScopedOp Op] : EffAlgebra Op ScopeCarrier where
   eff_select := fun a0 a1 a2 a3 n => a0.scoped n && a2 (n + match a1 with | .bool => 0 | .option => 0 | (.tag _) => 1 | (.recordTag _) => 1) && a3 (n + match a1 with | .bool => 0 | .option => 1 | (.tag _) => 1 | (.recordTag _) => 1)
   eff_iterate := fun _ a1 a2 a3 a4 a5 n => a1.scoped n && a2.scoped (n + 1) && a3.scoped (n + 2) && a4.scoped (n + 1) && a5 (n + 1)
   eff_restore := fun a0 a1 n => a0.scoped n && a1 n
-  eff_defs := fun _ a1 a2 a3 n => a1 (n + 1) && a2 n && a3 0
+  eff_defs := fun _ a1 a2 a3 n => a1 1 && a2 n && a3 0
   eff_invoke := fun _ a1 a2 n => a1.scoped n && a2 (n + 1)
   eff_provideContext := fun a0 a1 n => a0.scoped n && a1 n
   action_fork := fun a0 _ n => a0 n
@@ -174,7 +174,7 @@ def Node.scopedAt {Op : Type} [ScopedOp Op] (n : Nat) : Node Op → Bool
 @[simp] theorem Eff.scopedAt_restore {Op : Type} [ScopedOp Op] (n : Nat) (a0 : Effect4.Program.Term) (a1 : Effect4.Program.Eff Op) :
     Eff.scopedAt n ((.restore a0 a1 : Eff Op)) = (a0.scoped n && Eff.scopedAt n a1) := rfl
 @[simp] theorem Eff.scopedAt_defs {Op : Type} [ScopedOp Op] (n : Nat) (a0 : List Effect4.Program.DefDecl) (a1 : Effect4.Program.Effs Op) (a2 : Effect4.Program.Eff Op) (a3 : Effect4.Program.LayerTerms Op) :
-    Eff.scopedAt n ((.defs a0 a1 a2 a3 : Eff Op)) = (Effs.scopedAt (n + 1) a1 && Eff.scopedAt n a2 && LayerTerms.scoped a3) := rfl
+    Eff.scopedAt n ((.defs a0 a1 a2 a3 : Eff Op)) = (Effs.scopedAt 1 a1 && Eff.scopedAt n a2 && LayerTerms.scoped a3) := rfl
 @[simp] theorem Eff.scopedAt_invoke {Op : Type} [ScopedOp Op] (n : Nat) (a0 : Nat) (a1 : Effect4.Program.Term) (a2 : Effect4.Program.Effs Op) :
     Eff.scopedAt n ((.invoke a0 a1 a2 : Eff Op)) = (a1.scoped n && Effs.scopedAt (n + 1) a2) := rfl
 @[simp] theorem Eff.scopedAt_provideContext {Op : Type} [ScopedOp Op] (n : Nat) (a0 : Effect4.Program.Term) (a1 : Effect4.Program.Eff Op) :
@@ -314,6 +314,12 @@ private def u : Eff Unit := .succeed (.lit .unit)
 -- a layer's body is closed: level 5 outside, level 0 inside
 #guard Eff.scopedAt 5 (.provideLayer (.effectDiscard (v 0)) false (v 4)) = false
 #guard Eff.scopedAt 5 (.provideLayer (.effectDiscard u) false (v 4)) = true
+-- a definition's body reads its request and nothing of the scope outside the block; the main
+-- program reads that scope
+#guard Eff.scopedAt 0 (.defs [] (.cons (v 0) .nil) u .nil) = true
+#guard Eff.scopedAt 5 (.defs [] (.cons (v 1) .nil) u .nil) = false
+#guard Eff.scopedAt 5 (.defs [] .nil (v 4) .nil) = true
+#guard Eff.scopedAt 5 (.defs [] .nil (v 5) .nil) = false
 -- the statement after a `bindYield` is one deeper; after a `yieldDiscard` it is not
 #guard Eff.scopedAt 0 (.gen (.cons (.bindYield u) (.cons (.ret (.var 0)) .nil))) = true
 #guard Eff.scopedAt 0 (.gen (.cons (.yieldDiscard u) (.cons (.ret (.var 0)) .nil))) = false

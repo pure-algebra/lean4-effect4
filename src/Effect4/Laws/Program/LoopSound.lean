@@ -384,7 +384,7 @@ theorem soundB (bad : ExitV) (k : Nat) : ∀ (e : NativeEff) (tys : TyEnv) (env 
     refine SoundB.thenB ih _ _ (fun ex w₁ _ _ ok₁ hex₁ => ?_)
     have ihf := soundB bad k f (tys ++ [.exitOf tb.answer tb.error]) (env ++ [reifyExitVal ex]) w₁
       tf hlf htf (hat.push ok₁ (show Typed.Fits w₁ (reifyExitVal ex) (.exitOf tb.answer tb.error)
-        from hex₁.1))
+        from (Typed.fitsExit_iff ..).mp hex₁.1))
     exact SoundB.thenB ihf _ _ (fun _ _ _ _ ok₂ hex₂ =>
       SoundB.pure ok₂.store _ (restore_ok (Typed.strongExit_mono _ _ _ _ ok₂.le hex₁) hex₂))
   | .succeed v, tys, env, w, t, hl, hty, hat => soundB_leaf bad k (.succeed v) tys env w t rfl hl hty hat

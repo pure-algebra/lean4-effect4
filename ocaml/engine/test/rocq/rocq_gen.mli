@@ -162,4 +162,3 @@ val run_tree_eval_provide : ctx -> Eff_types.Val.t -> ctx option
 val run_tree_eval_context_val : ctx -> Eff_types.Val.t
 val run_tree_eval_root : ctx
 val run_tree_in_rocq : Eff_types.NativeOp.t Eff_types.Eff.t -> bool
-val run_tree_plain : Eff_types.NativeOp.t Eff_types.Eff.t -> bool

@@ -216,12 +216,10 @@ theorem takeRow_identity (caller : Env) :
     List.nil_append], fun name member => ?_⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl
-  · exact later_mint_ne_answer (b := 99)
-      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inr (by decide))
-  · exact later_mint_ne_answer (b := 97)
-      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
+  · exact mint_ne_of_level
+      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
+      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
 
 /-- **`take`'s attempt: the row's scope binds the hint last**, so no later binder exists. -/
 theorem takeRow_hint (caller : Env) :
@@ -246,28 +244,22 @@ theorem takeWithdrawRow_identity (caller : Env) :
     fun name member => ?_⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact later_mint_ne_answer (b := 99)
-      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inr (by decide))
-  · exact later_mint_ne_answer (b := 97)
-      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 97)
+  · exact mint_ne_of_level
+      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
+      (by simp only [looped, named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [takeRow, looped, named, Env.push_length, List.length_cons,
-        List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 97)
+        List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [takeReplied, takeRow, looped, named, Env.push_length, List.length_cons,
-        List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 97)
+        List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [takePosted, takeReplied, takeRow, looped, named, Env.push_length,
-        List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 101)
+        List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [takeWaiting, takePosted, takeReplied, takeRow, looped, named,
-        Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inr (by decide))
+        Env.push_length, List.length_cons, List.length_nil]; omega) _ _
 
 /-- **`offer`'s attempt: the row's scope binds the identity, and the hint does not shadow
 it.** -/
@@ -278,9 +270,8 @@ theorem offerRow_identity (caller : Env) :
   refine ⟨by simp only [offerRow, named, Env.push, List.append_assoc, List.cons_append,
     List.nil_append], fun name member => ?_⟩
   rw [List.mem_singleton.mp member]
-  exact later_mint_ne_answer (b := 97)
-    (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-    (by decide) (Or.inl rfl)
+  exact mint_ne_of_level
+    (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
 
 /-- **`offer`'s attempt: the row's scope binds the hint last.** -/
 theorem offerRow_hint (caller : Env) :
@@ -301,20 +292,16 @@ theorem offerWithdrawRow_identity (caller : Env) :
     List.append_assoc, List.cons_append, List.nil_append], fun name member => ?_⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl
-  · exact later_mint_ne_answer (b := 97)
-      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 97)
-      (by simp only [offerRow, named, Env.push_length, List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 97)
+  · exact mint_ne_of_level
+      (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
+      (by simp only [offerRow, named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [offerReplied, offerRow, named, Env.push_length, List.length_cons,
-        List.length_nil]; omega)
-      (by decide) (Or.inl rfl)
-  · exact later_mint_ne_answer (b := 101)
+        List.length_nil]; omega) _ _
+  · exact mint_ne_of_level
       (by simp only [offerWaiting, offerReplied, offerRow, named, Env.push_length,
-        List.length_cons, List.length_nil]; omega)
-      (by decide) (Or.inr (by decide))
+        List.length_cons, List.length_nil]; omega) _ _
 
 -- Red control of the premise: where a later binder has the identity's own name, the name
 -- resolves to the later level, and a step would read that binder's value there.
@@ -477,7 +464,7 @@ def termUnder (row : Env) (step : TermSrc → TermSrc) : Option Term :=
 /-- The callers' scopes of the binding: a handle alone, a handle between two names, and a scope
 that already holds two minted names. -/
 def callers : List (List String) :=
-  [["q", "m"], ["x", "q", "m", "y"], ["q", "_%answer3", "m", "_%current5"]]
+  [["q", "m"], ["x", "q", "m", "y"], ["q", "_%answer%3%0", "m", "_%current%5%0"]]
 
 -- `take`'s attempt: the row's term is the take step at `takeRow`, with the identity and the
 -- hint under the names that the two `bindWith`s mint.
@@ -650,18 +637,18 @@ wrapper mints for the request's identity at that depth. A caller's term that rea
 through `minted` reads the identity inside the operation, and the handle outside it. No author
 can write such a name through `var`, which refuses the reserved prefix. -/
 
--- The caller's scope is one name, at depth 1. The wrapper mints `_%restore1` and then the
+-- The caller's scope is one name, at depth 1. The wrapper mints `_%restore%1%0` and then the
 -- identity's name at depth 2: the name that this scope already holds.
-#guard (masked { names := ["_%answer2"] }).mint "answer" == "_%answer2"
+#guard (masked { names := ["_%answer%2%0"] }).mint "answer" == "_%answer%2%0"
 -- At the caller's scope the term reads level 0. In the attempt's row it reads level 2, the
 -- identity: the row's request is the identity's variable, and not the caller's.
-#guard (minted "_%answer2" { names := ["_%answer2"] } []).toOption == some (Term.var 0)
-#guard ((treeAt ["_%answer2"] (Queue.take .nat (minted "_%answer2"))).bind takeAttemptOf).map
+#guard (minted "_%answer%2%0" { names := ["_%answer%2%0"] } []).toOption == some (Term.var 0)
+#guard ((treeAt ["_%answer%2%0"] (Queue.take .nat (minted "_%answer%2%0"))).bind takeAttemptOf).map
     (fun attempt => match attempt with
       | .bind (.perform (.refModifyWith _) request) _ => request == Term.var 2
       | _ => false) == some true
 -- A variable read through `var` cannot be that name: the scope reader refuses it.
-#guard (var "_%answer2" { names := ["_%answer2"] } []).toOption.isNone
+#guard (var "_%answer%2%0" { names := ["_%answer%2%0"] } []).toOption.isNone
 -- And an author's variable in the same place reads its own level, 0.
 #guard ((treeAt ["q"] (Queue.take .nat (var "q"))).bind takeAttemptOf).map
     (fun attempt => match attempt with
@@ -689,6 +676,22 @@ example (table : RowTable) (A : Ty) (message : MessageTy A) (s : TypedScope) (i 
     (held : s.types[i]? = some (.refOf (Queue.cellTy A))) :
     Answers (nativeSignature table) (Queue.take A (var "q")) s A :=
   Queue.take_types A message (kept_var rfl bound held)
+
+-- `take` at a variable that an `eff` block binds: `let q ← …` at the scope `outer`, read at every
+-- typed scope below it.
+example (table : RowTable) (A : Ty) (message : MessageTy A) (outer : Env) (s : TypedScope) (i : Nat)
+    (bound : s.env.names.resolve (outer.mint "q") = some i)
+    (held : s.types[i]? = some (.refOf (Queue.cellTy A)))
+    (below : outer.names.length < s.env.names.length) :
+    Answers (nativeSignature table) (Queue.take A (mintedAs "q" (outer.mint "q"))) s A :=
+  Queue.take_types A message (kept_bound bound held below)
+
+-- And below the block's next `let`: `let q ← …; let r ← …; take q`.
+example (table : RowTable) (A X : Ty) (message : MessageTy A) (s : TypedScope) :
+    Answers (nativeSignature table) (Queue.take A (mintedAs "q" (s.env.mint "q")))
+      ((s.push (.bound "q") (.refOf (Queue.cellTy A))).push (.bound "r") X) A :=
+  Queue.take_types A message (kept_bound (outer := s.env) (i := s.env.names.length)
+    (resolve_last s.env.names _) (held_last s _) (deeper_push s (.bound "q") _ (Nat.le_refl _))).push
 
 -- `offer` at two variables: the handle and the message.
 example (table : RowTable) (A : Ty) (message : MessageTy A) (s : TypedScope) (i j : Nat)
@@ -744,7 +747,7 @@ def operationsTyped (names : List String) (others : Ty → List Ty) (A : Ty) : B
 #guard Test.Program.QueueSteps.messageTypes.all
   (operationsTyped ["x", "q", "m", "y"] fun A => [.nat, .refOf (Queue.cellTy A), A, .bool])
 #guard Test.Program.QueueSteps.messageTypes.all
-  (operationsTyped ["q", "_%answer1", "m", "_%restore3", "_%current4"] fun A =>
+  (operationsTyped ["q", "_%answer%1%0", "m", "_%restore%3%0", "_%current%4%0"] fun A =>
     [.refOf (Queue.cellTy A), .nat, A, .bool, .unit])
 -- Red control: a message of another type has no answer.
 #guard answerAt ["q", "m"] [.refOf (Queue.cellTy .nat), .bool]

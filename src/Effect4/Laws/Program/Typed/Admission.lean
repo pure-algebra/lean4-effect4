@@ -1,4 +1,4 @@
-import Effect4.Laws.Program.Typed.RecordOperations
+import Effect4.Laws.Program.Typed.Declared
 import Effect4.Program.Checker
 import Effect4.Laws.Program.Sched
 import Effect4.Laws.Program.Signature
@@ -13,8 +13,8 @@ import Effect4.Laws.Program.Folds.Region
 
 D13 source admission (checking paths and environments against the checker) before protocol
 contracts, using the value membership judgments from `Typed/Membership.lean`. The shared exit
-judgment also excludes `badName` and `notImplemented`; clean failures require that explicit
-exclusion premise. `missingService` remains admitted in part one. Control admission (FR-09) is an
+judgment also excludes the machine's defects (`ShapeFree`); clean failures require that explicit
+exclusion premise. Control admission (FR-09) is an
 arm of the one program judgment `TypedProg` in `Typed/Residual.lean` (ruling 2026-09-23).
 -/
 
@@ -24,15 +24,14 @@ namespace Effect4.Program.Typed
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Sched Effect4.Program.Denote
 open Effect4.Laws.Effects
 
-/-- Part one excludes only `badName` and `notImplemented`. The type argument is retained
-for the shared exit interface; `missingService` remains admitted pending part two. -/
+/-- No failure of a typed exit dies with a defect of the machine, at any type (rows 107, 117).
+The clause does not read `ty.requires`: a missing service is excluded where the context is read
+(`AmbientProg`), so no position holds one. The type argument is the shared exit interface's. -/
 def NoShapeDefect (_ty : EffTy) : ExitV → Prop
   | .success _ => True
-  | .failure cause => ∀ reason ∈ cause.reasons, match reason with
-    | .die defect _ => defect ≠ .badName ∧ defect ≠ .notImplemented
-    | _ => True
+  | .failure cause => ShapeFree cause
 
-/-- Base membership and the part-one defect exclusion at every typed exit position. -/
+/-- Base membership and the exclusion of the machine's defects at every typed exit position. -/
 def ExitOk (w : World) (ty : EffTy) (ex : ExitV) : Prop :=
   FitsExit w ty ex ∧ NoShapeDefect ty ex
 
@@ -48,9 +47,9 @@ theorem noShapeDefect_of_interrupts (ty : EffTy) (cause : CauseV)
   intro reason member
   have tag := interrupts reason member
   cases reason with
-  | fail _ _ => trivial
+  | fail _ _ => rfl
   | die _ _ => cases tag
-  | interrupt _ _ => trivial
+  | interrupt _ _ => rfl
 
 /-- Removing Fail reasons does not introduce a shape defect. -/
 theorem noShapeDefect_stripFail (ty : EffTy) (cause : CauseV)
@@ -88,21 +87,22 @@ state reads (`PointTyped`): under a signature whose atoms are the native table's
 `nativeSignature`, every source signature), a term that types in a typed environment and
 evaluates there evaluates to a value of the term's type, where the signature's declaration table
 is within the world's (`TyDecls.Within`: empty, or the world's own). The proof is
-`evalTerm_fitsAll` (`Typed/RecordOperations.lean`) through `fitsAll_of_pointwise`. -/
+`evalTerm_answers` (`Laws/Program/Typed.lean`) at the world's reading. -/
 theorem evalTerm_fits {sig : Signature NativeOp} (hatom : sig.atomOf = nativeAtomTy)
-    (hconst : sig.constAtom = nativeConstAtom) {w : World}
-    (htypes : TyDecls.Within sig.types w.types) {env : List Ty}
+    {w : World} (htypes : TyDecls.Within sig.types w.types) {env : List Ty}
     {vals : List Val} {t : Term} {ty : Ty} {v : Val} (henv : EnvTyped w env vals)
-    (hty : termTy sig env t = some ty) (hev : evalTerm vals t = some v) : Fits w v ty :=
-  evalTerm_fitsAll sig hatom hconst w htypes t vals env ty v (fitsAll_of_pointwise henv.1 henv.2)
-    hty hev
+    (hty : termTy sig env t = some ty) (hev : evalTerm vals t = some v) : Fits w v ty := by
+  obtain ⟨_, he, h⟩ :=
+      evalTerm_answers w.lawful hatom htypes (fitsAll_of_pointwise henv.1 henv.2) t ty hty
+  cases he.symm.trans hev
+  exact h
 
 /-- `evalTerm_fits` at a native signature over any row table. -/
 theorem evalTerm_fits_native (table : RowTable) {w : World} {env : List Ty} {vals : List Val}
     {t : Term} {ty : Ty} {v : Val} (henv : EnvTyped w env vals)
     (hty : termTy (nativeSignature table) env t = some ty) (hev : evalTerm vals t = some v) :
     Fits w v ty :=
-  evalTerm_fits rfl rfl (TyDecls.within_nil _) henv hty hev
+  evalTerm_fits rfl (TyDecls.within_nil _) henv hty hev
 
 /-- The program the typed state is about, with its signature (decisions row 111: the host-row
 table, the service declarations and the named types, Σ_app) and the evidence that the signature is lawful
@@ -197,6 +197,15 @@ theorem ProgramSource.scopeSig_of_none (src : ProgramSource) (path : List Nat) {
 theorem ProgramSource.scopeSig_serviceTy (src : ProgramSource) (path : List Nat) :
     (src.scopeSig path).serviceTy = src.signature.serviceTy :=
   Signature.withParams_serviceTy _ _
+
+/-- The scope service's key is typed at the scope type (the one reserved service type). -/
+theorem serviceTy_scopeKey (app : SigApp) : app.serviceTy Env.scopeKey = some Ty.scope := rfl
+
+/-- Every scope's signature keeps the native scope key: the key a layer's own scope answers. -/
+theorem scopeSig_scopeKey (root : ProgramSource) (path : List Nat) :
+    (root.scopeSig path).scopeKey = Env.scopeKey := by
+  unfold ProgramSource.scopeSig
+  cases scopeParams root.program path <;> rfl
 
 /-- Every scope reads the source's declarations (`Signature.withParams_defOf`). A step of
 `invoke_arm`. -/

@@ -28,48 +28,68 @@ An author writes a program in Lean (row 420). The tools read, check, view and ex
 The `run` command left the compiler on 2026-10-22, because its API was not decided (row 449 (2)).
 The external to-do (`../effect4-todo`) still calls it, so the to-do does not build against HEAD.
 
-## The focus: an author runs a program
+## The focus: the core of the language
 
-Proposed 2026-12-23, for the owner's word. Work outside this section waits until the finish line.
+The owner, 2026-12-25: do the larger redesign of the core and of the proof infrastructure. The
+questions of the host boundary wait. The diagnosis, the target and the ten steps are in
+[the redesign note](research/2026-12-25-core-redesign/README.md).
 
-**The finish line.** The external to-do builds against HEAD, and every step of its README passes.
-One example that sleeps and calls a host also runs to its end: the rate limiter.
+**The finish line.** A program has one meaning that keeps every body. Equality of programs is a
+congruence. The machine agrees with that meaning, one operation at a time. A library form is an
+expansion with an equality theorem, and not a primitive.
 
-1. **Move the reactor's door to the core.** `Reactor.ofHost` and `tapeHost` move from the law graph
-   to `src/Effect4/Run/`. The executable then links no law module. Ruled in row 450 (2).
-2. **Give the drive a clock.** `Run.driveFrom` (`src/Effect4/Run/Basic.lean`) stops when only a timer
-   can move. A policy parameter advances the clock to the earliest timer, as a journal row. Row 449
-   (6), gap 6.
-3. **Give a library block one shape.** `Application.Imposed` takes one `Eff` block. It takes a list of
-   definitions instead, so an application can impose the Semaphore and the Queue. Row 449 (6), gap 3.
-4. **Let an application hold state across requests.** An imposed cell with no definitions of its own
-   gives it. Row 449 (6), gap 4.
-5. **Put `run` back over that API,** and repair the to-do on it.
+1. **A meaning that keeps every body, and an equality of programs.** Landed 2026-12-25: the control
+   tree (`src/Effect4/Laws/Program/ControlTree.lean`), its congruence (`SameTree.replaceAt`), and equal
+   completed runs on the block fragment (`SameTree.completed_blocks`).
+2. **One meaning.** The owner ruled on 2026-12-25 that the control tree is the meaning of a program.
+   The tools' call tree agrees with it on the row fragment with loops
+   (`src/Effect4/Laws/Run/Tree.lean`). An older reading goes when its last caller moves.
+3. **Results apart from scaffolding.** Each claim has a place since 2026-12-25: a headline, a step, or
+   beside a headline with a reason (`tools/ProofGraph/Registry.lean`). The report checks the last two.
+   `make unneeded` lists the modules that nothing needs. Their deletion waits for a ruling.
+4. **One step relation.** Landed 2026-12-25 (`src/Effect4/Laws/Machine/Writes.lean`): five families of
+   proofs read what a command wrote, and no longer take the command apart. Two of the release custody wait for a ruling.
+5. **One membership judgment.** Landed 2026-12-25 (`src/Effect4/Laws/Program/Member.lean`): the typed
+   world, the declared names and the shape check read one relation of a value and a type. The term
+   and atom laws have one proof each.
+6. **Safety reads the requirement row.** Landed 2026-12-25: an admitted program with an empty
+   requirement row never records a missing service (`m7_no_missingService`).
 
-Steps 2, 3 and 4 each need one ruling. The evidence is pages 4, 6 and 7 of
-[the walkthrough](research/2026-10-22-walkthrough/site/index.md).
+7. **The reading at one fiber, one operation at a time.** The masks landed 2026-12-25: a completed run
+   of a block or a plain program with a mask agrees with the control tree (`h9_blocks`). Scopes are
+   next. No statement covers a run with an interruption.
+
+Step 9 landed too, on 2026-12-25 (`src/Effect4/Laws/Program/Registration/`). A registered `onExit`
+finalizer starts at most once. An exited fiber has started each one, with two named exceptions
+(`exited_starts_all`). The claim by source address and its proof are gone. No theorem says that a
+scope's close starts each finalizer.
+
+Steps 8 and 10 follow in the note. Its section 5 says which steps wait for a ruling, and when.
 
 ## Parked
 
 Each item keeps its record. None starts before the finish line.
 
+- **An author runs a program**, the focus until 2026-12-25. Its parts are the drive's clock, the
+  library block's shape, an application's state across requests, and `run` over that API. The
+  record is `git:aca92a6:docs/STATE.md`, row 449 (6), and pages 4, 6 and 7 of
+  [the walkthrough](research/2026-10-22-walkthrough/site/index.md).
 - **The consolidation order**, [coherence.md](research/2026-10-20-coherence-audit/coherence.md) §9.1:
   M8, M9, M7's rest, M5, the typed host interface, the Lean name manifest and M10. M1 to M4, 4b and
   4c landed.
 - **One failure spelling** (row 451 (4)).
 - **The minimal authoring root** (row 450 (5)).
 - **The typed-editing concept** (row 446 (6)).
-- **The proof graph's next folds** (row 453 (7)): the host-free loop agreement and C4b. The results
-  that no claim needs wait too.
+- **The host-free loop agreement** (row 453 (7)). C4b and the results that no claim needs are steps 2
+  and 3 of the focus.
 - **The view kit's pare-back** (row 447 (4) and (5)).
 - **Deferred designs**: the store and the log, the carrier packages, the exchange (`coherence.md`
   §9.2).
 
 ## What the owner must decide
 
-1. The focus above.
-2. The three rulings of steps 2, 3 and 4, one at a time, when each step starts.
-3. Whether `main` on GitHub takes this branch. It stands at 2026-09-10.
+1. The five decisions of the redesign note, section 5, each when its step starts.
+2. Whether `main` on GitHub takes this branch. It stands at 2026-09-10.
 
 The parked work holds more: S-2, D1, S-1, D4 and D5 (`coherence.md` §10), and row 450 (7).
 

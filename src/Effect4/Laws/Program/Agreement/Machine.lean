@@ -194,12 +194,21 @@ def PlainFrameIn (context : Bool) : NCode → Bool
 /-- A stack of plain frames. -/
 def PlainStackIn (context : Bool) (K : List NCode) : Prop := ∀ f ∈ K, PlainFrameIn context f = true
 
-/-- The root's resolver and suspended-body hook always produce plain code, its actions read the
-context at most, and it holds no native scoped interception. -/
+/-- The fiber actions that one fiber answers in a step of its own: a read of the context or of the
+mask flag, and a mask around plain code. An address with no action names `none`. -/
+inductive PlainAction (context : Bool) : Option NAction → Prop
+  | absent : PlainAction context none
+  | getContext : PlainAction context (some .getContext)
+  | getInterruptible : PlainAction context (some .getInterruptible)
+  | mask {body : NCode} (flag : Bool) (h : PlainCodeIn context body = true) :
+      PlainAction context (some (.setInterruptible body flag))
+
+/-- The root's resolver and suspended-body hook always produce plain code, its actions are plain,
+and it holds no native scoped interception. -/
 structure PlainHooksIn (context : Bool) (root : NativeEff) : Prop where
   resolve : ∀ q, PlainCodeIn context (resolve root q) = true
   suspend : ∀ q, PlainCodeIn context (suspendBodyAt root (EffThunk.body q)) = true
-  action : ∀ p, actionAt root p = none ∨ actionAt root p = some WithFiberAction.getContext
+  action : ∀ p, PlainAction context (actionAt root p)
   noScoped : ∀ (p : Point) (body : NativeEff), Node.at_ (.eff root) p.path ≠ some (.eff (.scoped body))
 
 /-- Plain code without a context operation: the fragment of the progress theorem. -/
@@ -491,14 +500,14 @@ private theorem loopedRows_action {root : NativeEff} (hroot : LoopedRows root = 
     | _ => rfl
 
 /-- Every hook of a looped row program answers plain code.
-Placement: translation-simulation, rows-block-host/R6; consumer: the hosted session laws.
+Placement: translation-simulation, rows-block-host/R6; consumer: `replay_Mexit_of_localRun`.
 Reach: the context-free fragment, with no progress or host-reply claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem ContextFreeHooks.of_loopedRows {root : NativeEff} (hroot : LoopedRows root = true) :
     ContextFreeHooks root where
   resolve := loopedRows_plainCode_resolve hroot
   suspend := loopedRows_plainCode_suspendBodyAt hroot
-  action p := Or.inl (loopedRows_action hroot p)
+  action p := loopedRows_action hroot p ▸ .absent
   noScoped p body h := by
     have he := plain_at p.path (.eff root) (.scoped body) hroot h
     exact Bool.noConfusion he
@@ -534,18 +543,20 @@ theorem PlainStackIn.toPlain {K : List NCode} (hK : PlainStackIn context K) : Pl
     all_goals simp only [PlainFrameIn, Bool.and_eq_true, Bool.false_eq_true] at *
     all_goals aesop (add safe forward [PlainNameIn.toPlain, PlainCodeIn.toPlain])
 
+/-- `PlainCodeIn.toPlain`, of an action. -/
+theorem PlainAction.toPlain {action : Option NAction} (h : PlainAction context action) :
+    PlainAction true action := by
+  cases h with
+  | mask flag hb => exact .mask flag (PlainCodeIn.toPlain hb)
+  | _ => constructor
+
 /-- `PlainCodeIn.toPlain`, of the root's hooks. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem PlainHooksIn.toPlain {root : NativeEff} (h : PlainHooksIn context root) : PlainHooks root where
   resolve q := PlainCodeIn.toPlain (h.resolve q)
   suspend q := PlainCodeIn.toPlain (h.suspend q)
-  action := h.action
+  action p := (h.action p).toPlain
   noScoped := h.noScoped
-
-/-- Step of rows-block-host/R6; consumer: existing looped-row sessions in the new lane. -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem PlainHooks.of_loopedRows {root : NativeEff} (h : LoopedRows root = true) : PlainHooks root :=
-  (ContextFreeHooks.of_loopedRows h).toPlain
 
 /-! ### The local step, by the shape of the current primitive -/
 
@@ -651,6 +662,32 @@ theorem contextStep_act_context (root : NativeEff) (p : Point) (K : List NCode) 
     | _ => _) = _
   rw [h]
   rfl
+
+/-- The frames under a mask's body: a mask that changes the flag leaves one frame, which holds the
+flag of its entry. -/
+def maskFrames (flag i : Bool) (K : List NCode) : List NCode :=
+  if flag = i then K else .setInterruptible i :: K
+
+theorem maskFrames_false (i : Bool) (K : List NCode) : maskFrames false i K = maskStack i K := by
+  cases i <;> rfl
+
+/-- Step of rows-block-host/R6; consumer: the read of the mask flag. The answer is the flag of the
+fiber, and the fiber is masked until the answer's exit passes the frame that it left. -/
+theorem contextStep_act_getMask (root : NativeEff) (p : Point) (K : List NCode) (i : Bool)
+    (s : Stores) (ctx : Ctx) (h : actionAt root p = some WithFiberAction.getInterruptible) :
+    contextStep root (fiberOf (.withFiber (.act p)) K i) s ctx =
+      (.running (fiberOf (.success (.savedMask i)) (maskFrames false i K) false) s, ctx) := by
+  simp only [contextStep, fiberOf, interpAt, interpOf, h]
+  cases i <;> rfl
+
+/-- Step of rows-block-host/R6; consumer: the three mask forms. -/
+theorem contextStep_act_mask (root : NativeEff) (p : Point) {body : NCode} {flag : Bool}
+    (K : List NCode) (i : Bool) (s : Stores) (ctx : Ctx)
+    (h : actionAt root p = some (WithFiberAction.setInterruptible body flag)) :
+    contextStep root (fiberOf (.withFiber (.act p)) K i) s ctx =
+      (.running (fiberOf body (maskFrames flag i K) flag) s, ctx) := by
+  simp only [contextStep, fiberOf, interpAt, interpOf, h]
+  cases flag <;> cases i <;> rfl
 
 /-- Step of rows-block-host/R6; consumer: the context bracket entrance. -/
 theorem contextStep_captureMask (root : NativeEff) (K : List NCode) (i : Bool)
@@ -1737,6 +1774,14 @@ theorem contextStep_quiet {root : NativeEff} {cur : NCode} {K : List NCode} {i :
     · exact fallback h
   · exact fallback h
 
+/-- A mask leaves a plain stack plain. Consumer: `contextStep_plain`. -/
+theorem PlainStackIn.maskFrames {K : List NCode} (hK : PlainStack K) (flag i : Bool) :
+    PlainStack (maskFrames flag i K) := by
+  unfold Agreement.maskFrames
+  split
+  · exact hK
+  · exact hK.cons (Bool.or_true i)
+
 /-- The context-aware step keeps a running plain fiber plain.
 Placement: rows-block-host/R6; consumer: the hosted run invariant. -/
 @[semantics "translation-simulation" (requirement := R6)]
@@ -1750,17 +1795,29 @@ theorem contextStep_plain {root : NativeEff} (hroot : PlainHooks root)
   | withFiber thunk =>
     cases thunk with
     | act p =>
-      rcases hroot.action p with ha | ha
-      · have hs : contextStep root (fiberOf (.withFiber (.act p)) K i) s ctx =
+      have action := hroot.action p
+      generalize ha : actionAt root p = named at action
+      cases action with
+      | absent =>
+        have hs : contextStep root (fiberOf (.withFiber (.act p)) K i) s ctx =
             (.running (fiberOf (.failure (Cause.die Defect.notImplemented)) K i) s, ctx) := by
           simp only [contextStep, fiberOf, interpAt, interpOf, ha]
           rfl
         rw [hs] at h
         cases h
         exact ⟨_, _, _, rfl, rfl, hK⟩
-      · rw [contextStep_act_context root p K i s ctx ha] at h
+      | getContext =>
+        rw [contextStep_act_context root p K i s ctx ha] at h
         cases h
         exact ⟨_, _, _, rfl, rfl, hK⟩
+      | getInterruptible =>
+        rw [contextStep_act_getMask root p K i s ctx ha] at h
+        cases h
+        exact ⟨_, _, _, rfl, rfl, hK.maskFrames false i⟩
+      | mask flag hb =>
+        rw [contextStep_act_mask root p K i s ctx ha] at h
+        cases h
+        exact ⟨_, _, _, rfl, hb, hK.maskFrames flag i⟩
     | getCtx =>
       rw [contextStep_getCtx] at h
       cases h
@@ -1818,15 +1875,12 @@ theorem evaluatePrim_table_context (root : NativeEff) (hroot : PlainHooks root)
   | withFiber thunk =>
     cases thunk with
     | act p =>
-      rcases hroot.action p with ha | ha
-      · conv =>
-          lhs
-          simp only [evaluatePrim, hc, interpAt, interpOf, ha]
+      have action := hroot.action p
+      generalize ha : actionAt root p = named at action
+      cases action
+      case' mask flag _ => cases flag
+      all_goals
         conv =>
-          rhs
-          simp only [evaluatePrim, hc, interpAt, interpOf, ha]
-        rfl
-      · conv =>
           lhs
           simp only [evaluatePrim, hc, interpAt, interpOf, ha]
         conv =>
@@ -1999,10 +2053,12 @@ theorem evaluatePrim_contextStep (root : NativeEff) (hroot : PlainHooks root)
   | withFiber thunk =>
     cases thunk with
     | act p =>
-      rcases hroot.action p with ha | ha
-      · simp only [evaluatePrim, fiberAt_frame, fiberOf, interpAt, interpOf, ha, contextStep]
-        exact ⟨[], rfl⟩
-      · simp only [evaluatePrim, fiberAt_frame, fiberOf, interpAt, interpOf, ha, contextStep]
+      have action := hroot.action p
+      generalize ha : actionAt root p = named at action
+      cases action
+      case' mask flag _ => cases flag
+      all_goals
+        simp only [evaluatePrim, fiberAt_frame, fiberOf, interpAt, interpOf, ha, contextStep]
         exact ⟨[], rfl⟩
     | getCtx => exact ⟨[], rfl⟩
     | captureMask => cases i <;> exact ⟨[], rfl⟩

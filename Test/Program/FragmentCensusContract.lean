@@ -1,5 +1,6 @@
 import Effect4.Laws.Program.DenoteB
 import Effect4.Laws.Program.FragmentLoopedRows
+import Effect4.Laws.Program.FragmentBlock
 import Effect4.Laws.Program.Folds.Straight
 import Effect4.Laws.Program.Folds.Looped
 import Effect4.Laws.Program.Folds.DenoteRows
@@ -13,6 +14,8 @@ import Effect4.Program.Authoring
 The generated predicates name every constructor. Unknown constructors refuse generation.
 This battery compares its samples with the generated family's constructor inventory.
 Each constructor therefore needs both an explicit classification and a sample.
+
+`BodyRows` is a hand algebra (`bodyRowsAlg`), and its line pins the forms that it admits.
 
 Children are the straight leaf `succeed unit`, so a composite form is admitted exactly when the
 fragment admits its head.
@@ -77,6 +80,16 @@ def admitted (fragment : NativeEff → Bool) : List String :=
 #guard admitted LoopedRows =
   ["succeed", "fail", "failCause", "sync", "suspend", "perform", "bind", "catchCause",
    "matchCause", "onExit", "exit", "catchIf", "select", "iterate"]
+
+-- The completed-run fragment: every form that one fiber runs with no scope, layer or generator.
+#guard admitted (BodyRows []) =
+  ["succeed", "fail", "failCause", "sync", "suspend", "perform", "bind", "catchCause",
+   "matchCause", "onExit", "exit", "uninterruptible", "interruptible", "service",
+   "provideService", "catchIf", "select", "iterate", "restore", "invoke", "provideContext"]
+
+-- Of the fiber actions, it admits the two that one fiber answers by itself.
+#guard BodyRows [] (.withFiber .getInterruptible) && BodyRows [] (.withFiber (.context .empty))
+#guard !BodyRows [] (.withFiber .getId)
 
 private def data : Row := (Authoring.Row.host "data" .unit .nat .never "fragment control").row
 private def handle : Row := (Authoring.Row.host "handle" .unit NativeOp.kvTy .never "fragment control").row

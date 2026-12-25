@@ -18,9 +18,8 @@ and the handle invariant (`src/Effect4/Laws/Machine/Handles.lean`) are its corol
 Moved unchanged, names kept, by seat T2: the raw block, the record frames and the static projection
 from `src/Effect4/Laws/Program/Handles/Term.lean`, and the two record-frame lemmas
 `Typed.zipNames_columns` and `Typed.recordParts?_eq_some` from
-`src/Effect4/Laws/Program/Typed/RecordValues.lean`. Both modules import this one. The two `rfl`
-equations the proofs read (`evalTerm_app`, `evalTerms_cons`, `src/Effect4/Laws/Program/Typed.lean`)
-are their unfoldings here.
+`src/Effect4/Laws/Program/Typed/RecordValues.lean`. Both modules import this one. The proofs
+unfold `evalTerm` and `evalTerms` at each node.
 -/
 
 set_option autoImplicit false
@@ -202,9 +201,8 @@ supply registration of all output frames.
 
 The fold's clause of `evalTerm` as nested `Option.bind`s, and the two facts every law about it
 reads: a fold keeps what each step keeps, and a fold answers where each step answers. They are
-stated of any step, so the handle laws below, the two value judgments
-(`src/Effect4/Laws/Program/Typed.lean`, `src/Effect4/Laws/Program/Typed/RecordOperations.lean`)
-and term progress (`src/Effect4/Laws/Program/Typed/Denotation.lean`) read the same two. Steps of
+stated of any step, so the handle laws below and the one theorem of a term at members
+(`evalTerm_answers`, `src/Effect4/Laws/Program/Typed.lean`) read the same two. Steps of
 `fold-typed-atomic-update` and `handle-identity-laws` (R4). -/
 
 namespace Effect4.Program

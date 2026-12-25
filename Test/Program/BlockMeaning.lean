@@ -20,7 +20,7 @@ open Test.Program.DefinitionsControls (twiceProg evenOdd spinProg successVal)
 /-- The exit at a budget under the empty reply tape, at the empty table: `some none` is the
 frontier. -/
 def exitAt (e : NativeEff) (k : Nat) : Option (Option ExitV) :=
-  (hostRunBlockB (tapeHost []) (bodiesOf e) k [] e emptyCtx [] Stores.empty []).map (·.1)
+  (hostRunBlockB (tapeHost []) (bodiesOf e) k [] e .root [] Stores.empty []).map (·.1)
 
 -- tested: past the nesting, the meaning's exit is the machine's
 #guard (exitAt twiceProg 1).join == (Api.run twiceProg 200).exit
@@ -38,9 +38,9 @@ def exitAt (e : NativeEff) (k : Nat) : Option (Option ExitV) :=
 
 -- control: a valid call at budget zero is a cut, while its nonrecursive body finishes.
 #guard (hostRunBlockB (tapeHost []) [.succeed (.lit (.nat 7))] 0 []
-    (.perform (.call 0) (.lit .unit)) emptyCtx [] Stores.empty []).map (·.1) = some none
+    (.perform (.call 0) (.lit .unit)) .root [] Stores.empty []).map (·.1) = some none
 #guard (hostRunBlockB (tapeHost []) [.succeed (.lit (.nat 7))] 0 []
-    (.succeed (.lit (.nat 7))) emptyCtx [.unit] Stores.empty []).map (·.1) =
+    (.succeed (.lit (.nat 7))) .root [.unit] Stores.empty []).map (·.1) =
   some (some (.success (.nat 7)))
 
 end Test.Program.BlockMeaning

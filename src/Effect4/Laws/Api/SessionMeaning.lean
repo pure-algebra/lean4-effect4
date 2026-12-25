@@ -4,15 +4,16 @@ import Effect4.Laws.Auto.Semantics
 import Effect4.Laws.Program.Agreement.Hosted
 
 /-!
-# Api.SessionMeaning — the meaning under a run's reply tape is the run's observation (DI-69)
+# Api.SessionMeaning — a recorded run leaves its machine settled where the local run leads
 
 Slice H7 of `git:9455bff50:docs/research/2026-10-07-packet-host-meaning.md` (decisions row 310). The session's
 side of DI-69: a run's reply tape (`appliedExits`), the premise that a host drives it
-(`hostDriven`), and the theorem `denoteRows_eq_session` on the fragment `StraightRows`, which
-admits `catchIf` (the owner, row 310). Its proof is the packet's slice H8, in three layers:
+(`hostDriven`), and the session prefix (`session_settled`). The theorems that read it are H8 and H9
+on three fragments, in `src/Effect4/Laws/Api/SessionMeaningBlocks.lean`. Their proof has three
+layers:
 
-* the local run with calls goes where the meaning goes (`localRunC_compile`,
-  `Laws/Program/Agreement/Calls.lean`);
+* the local run with calls goes where the meaning goes (`localRunC_compileB`,
+  `Laws/Program/Agreement/Blocks.lean`);
 * each host decision keeps the machine in a settled form whose position the local run reaches,
   reading one reply for each answer (`holds_evaluate`, `holds_flush`, `holds_answer`,
   `Laws/Program/Agreement/Hosted.lean`);
@@ -20,9 +21,8 @@ admits `catchIf` (the owner, row 310). Its proof is the packet's slice H8, in th
   (`tapeFrom_answered`, here), so a recorded run's tape is a tape of such decisions.
 
 The local run with calls asks a host, a comodel of the row signature (`Effects.Comodel`); the
-reply tape is one host (`tapeHost`). So the same layers give **H9**, `denoteRows_eq_session_host`:
-for a finished run, under any host whose answers are the run's (`HostAnswered`), the run of the
-call tree under that host is the run's observation. H8 is the instance at the reply host.
+reply tape is one host (`tapeHost`). So the same layers serve H8, at the reply host, and H9, under
+any host whose answers are the run's (`HostAnswered`).
 -/
 
 set_option autoImplicit false
@@ -34,7 +34,8 @@ open Effect4.Api.HostSession (Key Reply Phase Session)
 open Effect4.Api.Runner (Command)
 
 /-- A decision that a host hands a one-fiber run: the root's evaluation, a flush, or an answer
-that holds an exit. An interruption, a clock step and a delayed cell read are not. -/
+that holds an exit. An interruption and a clock step are not. The session applies no other answer
+(`SourceScope.accepted_exit`, at the row's columns and at the call's instance). -/
 def hostDecision : Api.Decision → Bool
   | .answerAsync _ _ (.ofExit _) => true
   | decision => decision == Api.evaluate || decision == Api.flush
@@ -52,13 +53,6 @@ def appliedExits (s : Run) : ReplyTape := exitsOf (tapeOf s)
 premise reads the tape, as both sides of the statement do: a row that the session refuses, and
 a reply that it never applies, hand the machine nothing. -/
 def hostDriven (s : Run) : Bool := (tapeOf s).all hostDecision
-
-/-- The proposition of `denoteRows_eq_session`, on the fragment `frag`. -/
-def DenoteRowsEqSession (frag : RowTable → NativeEff → Bool) : Prop :=
-  ∀ (s : Run), Run.Reached s → funded s = true → atRest s = true → hostDriven s = true →
-    frag s.built.table s.built.program = true →
-    meaningRows s.built.table s.built.program [] Stores.empty (appliedExits s) =
-      s.exit.map fun ex => ((ex, s.machine.state), [])
 
 /-! ## A reply the session applies is at a guard the machine waits on -/
 
@@ -456,68 +450,5 @@ theorem session_tapeAnswered (s : Run) (hfund : funded s = true) (hhost : hostDr
     (session_answered s hfund) hhost []
   rw [List.append_nil] at hA
   exact hA
-
-/-- **The meaning under a run's reply tape is the run's observation** (DI-69). For a recorded
-run of a program of the fragment, the meaning of the program under the run's reply tape is the
-root's exit with the stores, and the reply tape is read to its end. Where the root has no exit,
-the meaning is the frontier. Reach: `StraightRows`, one fiber, every compile budget; a run that
-is funded, at rest and driven by a host: its controls evaluate the root or flush, and each reply
-holds an exit. It does not establish the same for a run with an interruption, a clock step, a
-delayed cell read or a handle row: each has a red control. It says nothing of a fiber, a scope or
-a loop. Concept `translation-simulation`, claim `rows-denotation-session`, role simulation;
-requirement R6. Consumer: a fact of a program's call tree, read on a run.
-
-The proof (slice H8): the session's tape is answered (`tapeFrom_answered`); each decision keeps
-the machine in a settled form whose position the local run with calls reaches (`tape_holds`); a
-machine at rest is exited or waits on a call; and there the meaning is what the local run says
-(`meaning_settled`), the compile's frontier being a divergence that rest excludes. -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem denoteRows_eq_session : DenoteRowsEqSession StraightRows := by
-  intro s hreach hfund hrest hhost hfrag
-  obtain ⟨p, hS, harmed, hL, hexit⟩ := session_settled s hreach hfund hrest hhost
-    (PlainHooks.of_loopedRows (LoopedRows.of_straightRows s.built.program hfrag)) (tapeHost s.built.table) _ _
-    (session_tapeAnswered s hfund hhost)
-  rw [hexit]
-  exact meaning_settled_tape s.built.program hfrag s.budget.compileFuel (appliedExits s) hS harmed hL
-
-/-- The proposition of `denoteRows_eq_session_host` (H9), on the fragment `frag`: for a recorded
-run whose root exited, under any host that gave the run's answers, the run of the program's call
-tree under the host is the root's exit with the stores, the host ending where the answers left
-it. -/
-def DenoteRowsEqSessionHost (frag : RowTable → NativeEff → Bool) : Prop :=
-  ∀ (s : Run), Run.Reached s → funded s = true → atRest s = true → hostDriven s = true →
-    frag s.built.table s.built.program = true →
-    ∀ {σ : Type} (host : Effects.Comodel (RowSig s.built.table) σ) (st st' : σ),
-      HostAnswered s.built.table host s.built.program s.budget.fuel (tapeOf s)
-        (Api.load s.built.program s.budget.compileFuel) st st' →
-      ∀ ex, s.exit = some ex →
-        hostRun host s.built.program [] Stores.empty st = some (ex, (s.machine.state, st'))
-
-/-- **H9: the host as a handler.** For a recorded run of a program of the fragment that is
-funded, at rest, driven by a host, and whose root exited: under any host whose answers are the
-run's (`HostAnswered`), the run of the program's call tree under that host is the root's exit
-with the stores, and the host ends at the state the run's answers left it in. The reply host is
-one host: H8. Reach: `StraightRows`, one fiber, every compile budget, finished runs. It does not
-establish that a host's drive finishes (progress), nor anything of a run that stopped at a call,
-an interruption, a clock step or a handle row. Concept `translation-simulation`, role
-simulation; requirement R6. Consumer: host utilities composed with `Effects.Comodel`'s
-constructions (`git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-10-09-host-coalgebra.md`, slice CO-5). -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem denoteRows_eq_session_host : DenoteRowsEqSessionHost StraightRows := by
-  intro s hreach hfund hrest hhost hfrag σ host st st' hA ex hex
-  obtain ⟨p, hS, harmed, hL, hexit⟩ := session_settled s hreach hfund hrest hhost
-    (PlainHooks.of_loopedRows (LoopedRows.of_straightRows s.built.program hfrag)) host st st' hA
-  -- an exited root is the exit form, where the host is asked nothing
-  have hstop : p.hostAnswer host st' = none := by
-    rcases hS with ⟨cur, K, i, s', k, tr, t, ctx, hm, -, -⟩ | ⟨cur, K, i, s', k, tr, t, ctx, hm, -, -⟩ |
-      ⟨ex', fr, s', k, tr, nt, ctx, hm, rfl, -⟩
-    · rw [hexit, hm, Myield_fiber?] at hex
-      cases hex
-    · rw [hexit, hm, Mcall_fiber?] at hex
-      cases hex
-    · rfl
-  rw [meaning_settled host s.built.program hfrag s.budget.compileFuel st st' hS harmed hL hstop,
-    ← hexit, hex]
-  rfl
 
 end Effect4.Run

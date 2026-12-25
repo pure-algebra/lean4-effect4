@@ -108,25 +108,6 @@ theorem transfer_path {before after : NativeMachine} {word}
     have last := ih first.1
     exact ⟨last.1, first.2.trans L last.2⟩
 
-/-- A local permission is threaded along the existing edit path beside its place transfer. -/
-def TransferOn (P : NativeMachine → Prop) (before after : NativeMachine)
-    (edit : Machine.Edit EffName EffThunk Val Err Defect FiberId Ann Ctx Stores NCode
-      (FrameFiber EffName EffThunk Val Err Defect FiberId Ann)
-      (FrameEvent EffName EffThunk Val Err Defect FiberId Ann)) : Prop :=
-  P before → P after ∧ Transfer (L := L) before after edit
-
-/-- The existing path composes permission and accounting without another command traversal. -/
-theorem transfer_path_on {P : NativeMachine → Prop} {before after : NativeMachine} {word}
-    (path : Effect4.Contracts.Path (TransferOn (L := L) P) before after word)
-    (held : P before) (ok : Ok before) : P after ∧ Ok after ∧ L.Balanced before [] [] after [] [] := by
-  induction path with
-  | nil machine => exact ⟨held, ok, Nat.le_refl _⟩
-  | cons edge rest ih =>
-    have first := edge held
-    have moved := first.2.2 ok
-    have last := ih first.1 moved.1
-    exact ⟨last.1, last.2.1, moved.2.trans L last.2.2⟩
-
 theorem update_transfer (control : Control L Free) (m : NativeMachine) (old next : NFiber)
     (target : FiberId) (found : m.fiber? target = some old) (id : next.id = old.id)
     (bounded : L.fiber next ≤ L.fiber old) :
@@ -152,13 +133,6 @@ theorem modify_transfer (control : Control L Free) (m : NativeMachine) (target :
   · exact ⟨ok, Nat.le_refl _⟩
   · rename_i old found
     exact (update_transfer control m old (edit old) target found (id old) (bounded old)).2 ok
-
-theorem observe_transfer (control : Control L Free) (m : NativeMachine)
-    (target : FiberId) (observer : Observer) :
-    Transfer (L := L) m (m.observe target observer) (.observe target observer) := by
-  refine ⟨rfl, ?_⟩
-  exact modify_transfer control m target (fun fiber => {fiber with observers := fiber.observers ++ [observer]})
-    (fun _ => rfl) (fun fiber => control.metadata fiber _ rfl rfl rfl (Nat.le_refl _))
 
 theorem emit_transfer (events : Events L) (m : NativeMachine)
     (word : List (RunEvent EffName EffThunk Val Err Defect FiberId Ann Ctx))
@@ -195,63 +169,6 @@ theorem state_transfer (m : NativeMachine) (state : Stores)
     Transfer (L := L) m {m with state := state} (.setState state) :=
   ⟨rfl, fun ok => ⟨state_ok ok state, PlaceLedger.state_balance L m state [] [] bounded⟩⟩
 
-/-- The observer producer retains a supplied permission over its actual race keys. -/
-theorem observer_balance_on (control : Control L Free) (events : Events L)
-    (interp : Native.NInterp) (stores : StoreHooks L interp)
-    (P : NativeMachine → Prop)
-    (stable : ∀ before after : NativeMachine,
-      after.races.map Race.id = before.races.map Race.id → P before → P after)
-    (raceStep : ∀ (m : NativeMachine) (key : Nat) (old next : Race EffName EffThunk Val Err Defect FiberId Ann),
-      m.race? key = some old → next.id = old.id → next.programs = old.programs → P m →
-      Transfer (L := L) m (m.updateRace next) (.updateRace next))
-    (id : FiberId) (exit : ExitV) (acc : NativeMachine × List Native.NCmd)
-    (observer : Observer) (permission : P acc.1) (ok : Ok acc.1) :
-    L.Balanced acc.1 [] [] (fireObserver interp id exit acc observer).1 [] [] := by
-  apply (transfer_path_on (L := L) (P := P)
-    (word := Edits.observerWord interp id exit acc.1 observer) (held := permission) (ok := ok) ?_).2.2
-  apply (Edits.observer_producer_path_races interp (fun _ => 0) (fun _ => True)
-    id exit acc observer ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_).1
-  · intro m target old next found key frame _ _ count _ _ _ _ _ held
-    exact ⟨stable m _ rfl held, metadata_transfer control m old next target found key
-      (congrArg FrameFiber.current frame) (congrArg FrameFiber.stack frame) (Nat.le_of_eq count)⟩
-  · intro m target observed _ held
-    refine ⟨stable m _ ?_ held, observe_transfer control m target observed⟩
-    change (m.observe target observed).races.map Race.id = m.races.map Race.id
-    unfold RunMachine.observe RunMachine.modify
-    split <;> rfl
-  · intro m id observer held
-    exact ⟨stable m _ rfl held, emit_transfer events m [.observerFired id observer]
-      (by intro event member; have same := List.mem_singleton.mp member; subst event; rfl)⟩
-  · intro m id exit held
-    exact ⟨stable m _ rfl held, emit_transfer events m [.raceSettled id exit]
-      (by intro event member; have same := List.mem_singleton.mp member; subst event; rfl)⟩
-  · intro m key exit held
-    exact ⟨stable m _ rfl held, emit_transfer events m [.callback key exit]
-      (by intro event member; have same := List.mem_singleton.mp member; subst event; rfl)⟩
-  · intro m scope key state _ found held
-    exact ⟨stable m _ rfl held, state_transfer m state (stores.drop scope key m.state state found)⟩
-  · intro m scope key _ _ held
-    exact ⟨stable m _ rfl held, halt_transfer_at m (.unknownScope scope)⟩
-  · intro m key old next _ found same programs held
-    exact ⟨stable m _ (RunMachine.race_ids_update m next) held,
-      raceStep m key old next found same programs held⟩
-  · intro who extra targets held
-    apply Edits.interrupts_path interp who extra _ targets held
-    intro target acc
-    apply Edits.interrupt_path interp who extra
-    · intro m target old found permission
-      refine ⟨stable m _ rfl permission, ?_⟩
-      apply update_transfer control m old _ target found
-        (StackLedger.interruptRecord_key interp (some who) extra old)
-      exact control.interruption (interruptCause interp (some who) extra old.id) old
-    · intro m target permission
-      exact ⟨stable m _ rfl permission, emit_transfer events m [.interruptRecorded (some who) target]
-        (by intro event member; have same := List.mem_singleton.mp member; subst event; rfl)⟩
-  · exact fun _ => ⟨rfl, True.intro⟩
-  · exact fun _ _ _ _ => ⟨rfl, True.intro⟩
-  · exact fun _ _ _ _ _ _ => ⟨rfl, True.intro⟩
-  · exact fun _ _ _ _ _ _ _ _ _ => ⟨rfl, True.intro⟩
-
 theorem post_path_at (control : Control L Free) (events : Events L)
     (m : NativeMachine) (owner : FiberId) (priority : Nat)
     (task : Task EffName EffThunk Val Err Defect FiberId Ann) :
@@ -287,32 +204,6 @@ theorem Control.fiberEdits_balance_at (control : Control L Free)
   dsimp only
   omega
 
-theorem link_balance_at (control : Control L Free) (events : Events L)
-    (interp : Native.NInterp) (stores : StoreHooks L interp)
-    (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId)
-    (who : Option FiberId) (extra : ReasonAnnotations Ann) (m : NativeMachine) (ok : Ok m) :
-    L.Balanced m [] [] (linkScope interp m mode scope target who extra).1 [] [] := by
-  have plan : Effect4.Contracts.Path (Transfer (L := L)) m
-      (linkScopeEdits interp m mode scope target who extra).1 (Edits.linkWord interp m mode scope target who) := by
-    apply Edits.link_plan_path interp mode scope target who m
-    · intro state key found
-      exact state_transfer m state (stores.link mode scope target m.state state key found)
-    · intro held
-      apply emit_transfer events
-      intro event member
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-      rcases member with rfl | rfl <;> rfl
-    · intro held key
-      apply emit_transfer events
-      intro event member
-      have same := List.mem_singleton.mp member
-      subst event
-      rfl
-    · intro held why
-      exact halt_transfer_at held why
-  have kept := transfer_path plan ok
-  exact kept.2.trans L (control.fiberEdits_balance_at _ _ kept.1)
-
 theorem Control.replace_changed (control : Control L Free) (old next : NFiber)
     (key : next.id = old.id) (free : Free next.frame.current)
     (saved : next.frame.stack = old.frame.stack) (count : next.currentOpCount ≤ old.currentOpCount) :
@@ -339,19 +230,6 @@ theorem settle_balance_at (control : Control L Free) (quiet : NoPending L)
     (fun id y => quiet.commands (.deliver id y))
     (fun id exit => quiet.commands (.finish id exit)) id rest it [] ok.idsUnique
   simpa only [PlaceLedger.Balanced, quiet.held_eq] using settled
-
-theorem settle_bookkeeping_at (control : Control L Free) (quiet : NoPending L)
-    (m : NativeMachine) (old : NFiber) (it : Native.NIter) (rest : List Native.NCmd)
-    (ok : Ok it.machine) (found : m.fiber? old.id = some old)
-    (rows : it.machine.fibers = m.fibers) (key : it.fiber.id = old.id)
-    (weight : L.fiber it.fiber ≤ L.fiber old)
-    (before : L.Balanced m [] [] it.machine [] []) :
-    L.Balanced m [] [] (settle old.id rest it).1 [] [] := by
-  have stored : it.machine.fiber? old.id = some old := by
-    simp only [RunMachine.fiber?, rows]
-    exact found
-  have installed := control.update it.machine old it.fiber ok stored key weight
-  exact (before.trans L installed).trans L (settle_balance_at control quiet old.id rest it ok)
 
 theorem spawn_balance_at (control : Control L Free) (events : Events L)
     (interp : Native.NInterp) (m : NativeMachine) (parent : NFiber) (program : NCode)

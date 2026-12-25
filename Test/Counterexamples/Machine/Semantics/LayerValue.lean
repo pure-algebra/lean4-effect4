@@ -106,10 +106,16 @@ theorem untypedEffect_location : Api.explain untypedEffect =
 theorem valueControl_checked : Api.typeOf valueControl = some (EffTy.pure .nat) := by
   decide +kernel
 
-/-- Literal-alphabet refusal remains first, including at an unknown key. -/
-theorem literal_refusal_first :
+/-- A string is a layer's value since 2026-12-24 (`E4-PROV-CE-004`, retired). So the key decides its
+leaf, as it decides a number's: an unknown key is refused. -/
+theorem string_unknown_key_refused :
     Checker.checkLayer (nativeSignature []) [] (.succeed unknownKey (.str "x")) =
-      .error ⟨[], .literalOutsideAlphabet (.str "x")⟩ := by decide +kernel
+      .error ⟨[], .serviceUnknown unknownKey⟩ := by decide +kernel
+
+/-- And at a key of a number, a string is refused by its type. -/
+theorem string_at_nat_refused :
+    Checker.checkLayer (nativeSignature []) [] (.succeed key (.str "x")) =
+      .error ⟨[], .valueNotSubtype key .string .nat⟩ := by decide +kernel
 
 /-- Existing effect-body refusal remains before the key lookup. -/
 theorem effect_body_refusal_first :

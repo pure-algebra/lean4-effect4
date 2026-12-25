@@ -333,9 +333,8 @@ theorem clause_forkIn (root : ProgramSource) (rootTy : EffTy) (child : Point)
     (fun _ _ state present typed => configTyped_cons_link typed (by rw [state]; exact live) present)
 
 /-- **`forkScoped`** (`Machine/Fibers.lean:1474-1489`, `internal/effect.ts:5400-5406`): `forkIn` on the
-context's ambient scope, present by `J` (`ambientScope_live`), its handle answered as a success; with
-no ambient scope, the `missingService` defect, which the exit judgment admits at every type, at the
-code's position. -/
+context's ambient scope, its handle answered as a success. The operation's row holds the scope key,
+so a live scope is there (`ambientScope_present`). -/
 theorem clause_forkScoped (root : ProgramSource) (rootTy : EffTy) (child : Point)
     (options : Supervision.ForkOptions) (site : List Nat) :
     FiberClauseKeeps root rootTy (.forkScoped child options site) := by
@@ -347,13 +346,14 @@ theorem clause_forkScoped (root : ProgramSource) (rootTy : EffTy) (child : Point
   subst bit
   change AmbientProg root w row q f.frame.current at current
   rw [hc] at current
-  obtain ⟨cert, ⟨pre, requires⟩, typedNext, entry, wf⟩ :=
+  obtain ⟨cert, ⟨pre, requires⟩, typedNext, _, _⟩ :=
     ambientProg_fiber_inv current (fun _ h => nomatch h) (fun _ h => nomatch h)
       (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
   change EffTy at cert
   have typedChild : AmbientProg root w row ((cert, row, row) : AmbientPosition)
       (bodyR (interpRAt root.program m.completedExits) (.at_ child)) :=
-    denoteAt_ambient root ev.typed.machine.sourceWF ⟨ev.typed.machine.services, ev.typed.machine.types⟩ pre.1 requires pre.2
+    denoteAt_ambient root ev.typed.machine.sourceWF ⟨ev.typed.machine.services, ev.typed.machine.types⟩ pre.1
+      (Row.subset_trans (Row.subset_union_left _ _) requires) pre.2
   have freshΓ : w.Γ ⟨m.nextId⟩ = none := (fresh_of_typed ev.typed.machine).2
   have ord : w.leHost (w.addFiber ⟨m.nextId⟩ cert) := addFiber_leHost freshΓ
   have typedCode : AmbientProg root (w.addFiber ⟨m.nextId⟩ cert) row q
@@ -364,30 +364,15 @@ theorem clause_forkScoped (root : ProgramSource) (rootTy : EffTy) (child : Point
     (fun f v => answerR f (next (.success v))) site))
   unfold FiberAction.forkScoped
   rw [show (interpRAt root.program m.completedExits).ambientScope = Ctx.ambientScope from rfl]
-  cases hscope : Ctx.ambientScope f.context with
-  | some scope =>
-    have live : m.state.ScopeLive scope := by
-      have l : w.state.ScopeLive scope :=
-        ambientScope_live ev.typed.machine (rfiber?_mem ev.look) hscope
-      rw [ev.typed.machine.wide.state] at l
-      exact l
-    exact ev.spawn_settles _ typedChild covered { options with daemon := true } site declared
-      covered stack prov typedCode (fun g => [.link .forkIn scope ⟨m.nextId⟩ (some g.id)
-        ((interpRAt root.program m.completedExits).stackAnnotations g.id)])
-      (fun _ _ state present typed => configTyped_cons_link typed (by rw [state]; exact live) present)
-  | none =>
-    refine ev.settle_continue
-      { f.frame with current := .pure (.failure (Cause.die (.missingService Env.scopeKey))) }
-      (fun ty' declared' => ?_)
-    have same : ty' = ty := Option.some.inj (declared'.symm.trans declared)
-    subst same
-    refine ⟨row, (q, f.frame.interruptible), flag, covered, rfl,
-      .pure (ambientExit_failure (strongExit_of_clean w _ _ rfl ?_) entry) ⟨entry, wf⟩, stack,
-      ⟨prov.recorded, prov.deferred⟩⟩
-    intro reason member
-    simp only [Cause.die_reasons, List.mem_singleton] at member
-    subst member
-    exact ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+  obtain ⟨scope, ambient, live⟩ := ambientScope_present ev.typed.machine (rfiber?_mem ev.look)
+    covered (requires _ ((Row.mem_union _ _ _).mpr (.inr ((Row.mem_singleton _ _).mpr rfl))))
+  change w.state.ScopeLive scope at live
+  rw [ev.typed.machine.wide.state] at live
+  rw [ambient]
+  exact ev.spawn_settles _ typedChild covered { options with daemon := true } site declared
+    covered stack prov typedCode (fun g => [.link .forkIn scope ⟨m.nextId⟩ (some g.id)
+      ((interpRAt root.program m.completedExits).stackAnnotations g.id)])
+    (fun _ _ state present typed => configTyped_cons_link typed (by rw [state]; exact live) present)
 
 /-! ## `raceRegister` -/
 

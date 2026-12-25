@@ -240,20 +240,20 @@ for its accumulator. Under the fold's binders the name reads the accumulator. Th
 value and the accumulator are two numbers, so the checker types both readings alike. -/
 
 /-- A scope whose one name is its own fold's accumulator name. -/
-def clash : Env := { names := ["_%acc1"] }
+def clash : Env := { names := ["_%acc%1%0"] }
 
-#guard clash.mint "acc" == "_%acc1"
+#guard clash.mint "acc" == "_%acc%1%0"
 -- At the scope the name reads the caller's value.
-#guard (minted "_%acc1" clash []).toOption.bind (evalTerm [Val.nat 7]) == some (Val.nat 7)
+#guard (minted "_%acc%1%0" clash []).toOption.bind (evalTerm [Val.nat 7]) == some (Val.nat 7)
 -- Under the fold's two binders it reads the accumulator.
-#guard (minted "_%acc1" (clash.push [clash.mint "acc", clash.mint "item"]) []).toOption.bind
+#guard (minted "_%acc%1%0" (clash.push [clash.mint "acc", clash.mint "item"]) []).toOption.bind
   (evalTerm [Val.nat 7, Val.nat 100, Val.nat 5]) == some (Val.nat 100)
 -- So a fold whose body answers the name answers its initial value, and not the caller's.
-#guard ((foldWith (app "cons" [nat 1, nilT]) (nat 100) fun _ _ => minted "_%acc1")
+#guard ((foldWith (app "cons" [nat 1, nilT]) (nat 100) fun _ _ => minted "_%acc%1%0")
   clash []).toOption.bind (evalTerm [Val.nat 7]) == some (Val.nat 100)
 -- The checker types the fold at a number under both readings.
-#guard decide (typeOf ["_%acc1"] [.nat]
-    (foldWith (app "cons" [nat 1, nilT]) (nat 100) fun _ _ => minted "_%acc1") =
+#guard decide (typeOf ["_%acc%1%0"] [.nat]
+    (foldWith (app "cons" [nat 1, nilT]) (nat 100) fun _ _ => minted "_%acc%1%0") =
   some .nat)
 -- A name that `bindWith` mints is no such name: the same fold answers the caller's value.
 #guard ((foldWith (app "cons" [nat 1, nilT]) (nat 100) fun _ _ => minted cellName)

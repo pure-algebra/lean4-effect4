@@ -105,6 +105,16 @@ bank-census: ## @measurements every Effect4 aesop rule bank: its rules, simp lem
 	$(LAKE) build Effect4Laws
 	$(LAKE) env lean tools/BankCensusRun.lean
 
+# The law modules that nothing needs (`tools/ProofGraph/Reach.lean`). What a battery or a tool takes
+# from the law graph stands in Lean's reference file of that module, so the recipe first builds each
+# library that holds one. It prints two lists and writes no file: a list is a measure, and a ruling
+# comes before a deletion.
+UNNEEDED_LIBS := Test Tools Compiler Conform Examples Effect4Gen Effect4Gen.Exe Effect4Gen.CatalogueExe \
+  Effect4GenNative ProofGraph OCaml5
+unneeded: ## @measurements the law modules that nothing needs, with their lines; then those that only a claim beside a headline or an import keeps
+	$(LAKE) build Effect4Laws $(UNNEEDED_LIBS)
+	$(LAKE) env lean --run tools/Drivers/Unneeded.lean
+
 profile-module: ## @measurements FILE=<src/…/X.lean>: re-elaborate one built module with the profiler and aesop's statistics; summary here, raw logs in .lake/gen/profile/
 	@test -n "$(FILE)" || { echo "usage: make profile-module FILE=src/Effect4/Laws/…/X.lean"; exit 2; }
 	$(PY) scripts/profile-module.py $(FILE)

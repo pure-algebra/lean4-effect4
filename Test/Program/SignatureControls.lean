@@ -228,6 +228,15 @@ def todoTypes : TyDecls :=
 #guard admitSig { types := [("Box", .list (.var 0))] } = .error (.decl 0 .typeVariable)
 #guard admitSig { types := [("A", .nat), ("B", .app "A" [.nat])] } = .error (.decl 1 .applied)
 #guard admitSig { types := [("A", .nat), ("A", .string)] } = .error (.conflictingDecl "A")
+-- tested: a body holds none of the machine's own handles, at any depth (decisions row 97). A row
+-- would reach the handle through the name, and the name hides it from the row's own check
+#guard [.refOf .nat, .deferredOf .nat .never, .fiberOf .nat .never, .contextOf .empty,
+    .handle Ty.scopeTarget, .list (.record [("cell", false, .refOf .nat)])].all fun body =>
+  admitSig { types := [("Count", .nat), ("Box", body)] } = .error (.decl 1 .internalHandle)
+#guard admitSig { rows := [{ rowA with answer := .app "Box" [] }], types := [("Box", .refOf .nat)] } =
+  .error (.decl 0 .internalHandle)
+-- control: a host's own handle in a body is no handle of the machine
+#guard admitSig { types := [("Box", .list (.handle "Db"))] } = .ok ()
 #guard admitSig { types := [("A", .app "B" []), ("B", .app "A" [])] } = .error (.unguardedDecl "A")
 -- control: a row's own refusal comes first, before the table's
 #guard admitSig { rows := [cellRow], types := [("A", .app "A" [])] } =

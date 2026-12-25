@@ -1,6 +1,7 @@
 import Effect4.Laws.Auto.Semantics
 import ProofGraph.Goal
 import ProofGraph.Sketch
+import Test.Audit.ReachFixture
 
 namespace Test.Audit.SemanticsCensus
 
@@ -55,6 +56,15 @@ Test.Audit.SemanticsCensus	_private.Test.Audit.SemanticsCensus.0.Test.Audit.Sema
 proof_goal wantedGoal : True
 /-- a theorem that rests on the goal: proved modulo `wantedGoal` -/
 theorem restingWitness : True ∧ True := ⟨wantedGoal, True.intro⟩
+/-- a result that no root of the controls reaches; it keeps the module of the step that it uses -/
+theorem looseWitness : 1 = 1 := Test.Audit.ReachFixture.step
+-- a stand-in that a statement speaks of behind a definition, which the report's titles must name
+def standIn : Nat := 0
+def behind : Nat := standIn
+/-- its statement names `behind` alone, and `behind` is the stand-in -/
+theorem standInWitness : behind = behind := rfl
+/-- its proof uses the stand-in, and its statement does not speak of it -/
+theorem standInProof : 0 = 0 := (rfl : standIn = 0)
 -- a sketch: proved modulo its two parts, which no requirement of the controls reaches
 /--
 info: Test.Audit.SemanticsCensus.sketchedGoal: proved modulo 2 part(s)

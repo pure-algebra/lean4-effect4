@@ -8,7 +8,7 @@ Concept: translation-simulation, R6.
 Question: admitted reply facts serve Run.CallTree.request_leads and Routing authorization.
 Reach: actual session admission, checked external-only source, and actual recorded histories.
 Limit: reply shape alone proves neither the call-prefix simulation nor progress or outside-host agreement.
-Unlock: the operational prefix uses submitted exits after excluding delayed cell reads at the real boundary.
+Unlock: the operational prefix uses submitted exits, because admission refuses a delayed cell read.
 -/
 set_option autoImplicit false
 namespace Effect4.Program.SourceScope
@@ -137,30 +137,27 @@ theorem instance_exit_tape {app : SigApp} (closed : ConcreteReplies app.rows)
         simp only [absent, Bool.not_false, typed, Bool.true_and]
       · cases admitted
 
-/-- Neither admission branch accepts a delayed cell read from an empty reference heap.
+/-- **Every answer that the session accepts holds an exit**, at the row's own columns
+(`admitted_exit`) and at the call's checked instance. Reach: every application and every machine.
 Consumer: the actual recorded reply tape in CallTree.request_leads. -/
 theorem accepted_exit (app : SigApp) (calls : List (List Nat × CallInstance NativeOp))
     (m : NativeMachine) (fiber : FiberId) (token : Nat)
-    (answer : Completion Val Err Defect FiberId Ann) (empty : m.state.refs = [])
+    (answer : Completion Val Err Defect FiberId Ann)
     (accepted : Accepted app calls m (.answerAsync fiber token answer)) :
     ∃ exit, answer = .ofExit exit := by
-  cases answer with
-  | ofExit exit => exact ⟨exit, rfl⟩
-  | ofRefGet cell =>
-    obtain ⟨record, plain | specialized⟩ := accepted
-    · have same := acceptReply_decision app m record _ plain
-      simp only [RunDecision.answerAsync.injEq] at same
-      have envelope := acceptReply_envelope app m record _ plain
-      unfold Envelope at envelope
-      rw [← same.2.2] at envelope
-      obtain ⟨_, _, row, _, _, admitted⟩ := admitted_row app m record.fiber record.token
-        (.ofRefGet cell) envelope.2.2
-      rw [empty_heap_refused app.types row m record.fiber record.token cell empty] at admitted
-      cases admitted
-    · obtain ⟨envelope, same⟩ := acceptAtInstance_sound app _ m record _ specialized
-      simp only [RunDecision.answerAsync.injEq] at same
-      obtain ⟨_, _, _, _, _, checked, _, _, _, _, _, _, admitted⟩ := envelope
-      rw [← same.2.2] at admitted
-      cases admitted
+  obtain ⟨record, plain | specialized⟩ := accepted
+  · have same := acceptReply_decision app m record _ plain
+    simp only [RunDecision.answerAsync.injEq] at same
+    have envelope := acceptReply_envelope app m record _ plain
+    unfold Envelope at envelope
+    rw [same.2.2]
+    exact admitted_exit envelope.2.2
+  · obtain ⟨envelope, same⟩ := acceptAtInstance_sound app _ m record _ specialized
+    simp only [RunDecision.answerAsync.injEq] at same
+    obtain ⟨_, _, _, _, _, checked, _, _, _, _, _, _, admitted⟩ := envelope
+    rw [← same.2.2] at admitted
+    cases answer with
+    | ofExit exit => exact ⟨exit, rfl⟩
+    | ofRefGet cell => cases admitted
 
 end Effect4.Program.SourceScope

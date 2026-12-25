@@ -1,0 +1,69 @@
+import Effect4.Laws.Program.DenoteCtl
+open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote
+namespace Probe
+variable {S : Effects.Signature.{0,0}}
+abbrev M (S : Effects.Signature.{0,0}) := List Val → Effects.Program S (Option ExitV)
+/-- the one fold of an exit -/
+def handle (b v c : M S) : M S := fun env => thenOpt (b env) fun
+  | .success x => v (env ++ [x])
+  | .failure e => c (env ++ [Val.exitErr e])
+/-- the missing eliminator: raise the cause that a value holds -/
+def rethrow (i : Nat) : M S := fun env =>
+  match env[i]?.bind exitOfVal with
+  | some ex => pure (some ex)
+  | none => pure none
+def ret (f : Val → Val) (i : Nat) : M S := fun env => match env[i]? with
+  | some v => pure (some (.success (f v))) | none => pure none
+
+theorem last (env : List Val) (x : Val) : (env ++ [x])[env.length]? = some x := by
+  rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl
+
+variable (c : Ctl S)
+theorem matchCause_handle (b v h : NativeEff) (env : List Val) :
+    denoteCtl c (.matchCause b v h) env = handle (denoteCtl c b) (denoteCtl c v) (denoteCtl c h) env := by
+  simp only [denoteCtl, handle]; congr 1
+theorem bind_handle (a b : NativeEff) (env : List Val) :
+    denoteCtl c (.bind a b) env = handle (denoteCtl c a) (denoteCtl c b) (rethrow env.length) env := by
+  simp only [denoteCtl, handle]; congr 1; funext ex
+  cases ex with
+  | success v => rfl
+  | failure e => simp only [rethrow, last, Option.bind_some, exitOfVal_exitErr]
+theorem catchCause_handle (b h : NativeEff) (env : List Val) :
+    denoteCtl c (.catchCause b h) env = handle (denoteCtl c b) (ret id env.length) (denoteCtl c h) env := by
+  simp only [denoteCtl, handle]; congr 1; funext ex
+  cases ex with
+  | success v => simp only [ret, last, id]
+  | failure e => rfl
+theorem exit_handle (b : NativeEff) (env : List Val) :
+    denoteCtl c (.exit b) env = handle (denoteCtl c b) (ret Val.exitOk env.length) (ret id env.length) env := by
+  simp only [denoteCtl, handle]; congr 1; funext ex
+  cases ex with
+  | success v => simp only [ret, last]; rfl
+  | failure e => simp only [ret, last, id]; rfl
+theorem catchIf_handle (hr : c.readsCatchIf = true) (test : Term) (b h : NativeEff) (env : List Val) :
+    denoteCtl c (.catchIf test b h) env =
+      handle (denoteCtl c b) (ret id env.length)
+        (fun env' => match env'[env.length]?.bind Val.cause? with
+          | some cause => match caughtErrorValue? env test cause with
+            | some value => denoteCtl c h (env ++ [value])
+            | none => rethrow env.length env'
+          | none => pure none) env := by
+  simp only [denoteCtl, handle, hr, ite_true]; congr 1; funext ex
+  cases ex with
+  | success v => simp only [ret, last, id]
+  | failure e =>
+    simp only [last, Option.bind_some]
+    have hc : Val.cause? (Val.exitErr e) = some e := Val.cause?_exitErr e
+    rw [hc]
+    show _ = (match caughtErrorValue? env test e with
+      | some value => denoteCtl c h (env ++ [value])
+      | none => rethrow env.length (env ++ [Val.exitErr e]))
+    cases caughtErrorValue? env test e with
+    | none => simp only [rethrow, last, Option.bind_some, exitOfVal_exitErr]
+    | some v => rfl
+#print axioms bind_handle
+#print axioms catchIf_handle
+#print axioms matchCause_handle
+#print axioms exit_handle
+#print axioms catchCause_handle
+end Probe

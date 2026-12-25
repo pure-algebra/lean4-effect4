@@ -134,9 +134,8 @@ theorem returnRow_item (caller : Env) :
   refine ⟨by simp only [returnRow, hookRow, named, Env.push, List.append_assoc, List.cons_append,
     List.nil_append], fun name member => ?_⟩
   rw [List.mem_singleton.mp member]
-  exact later_mint_ne_answer (b := 101)
-    (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega)
-    (by decide) (Or.inr (by decide))
+  exact mint_ne_of_level
+    (by simp only [named, Env.push_length, List.length_cons, List.length_nil]; omega) _ _
 
 -- Red control of the premise: where a later binder has the item's own name, the name resolves
 -- to the later level, and the return would read that binder's value there.
@@ -269,7 +268,7 @@ def drainOf : Eff NativeOp → Option (Eff NativeOp)
 /-- The callers' scopes of the binding: a handle alone, between two names, and beside two names
 under the reserved prefix. -/
 def callers : List (List String) :=
-  [["p"], ["x", "p", "y"], ["p", "_%answer3", "_%current5"]]
+  [["p"], ["x", "p", "y"], ["p", "_%answer%3%0", "_%current%5%0"]]
 
 /-- The lease step of a statement, at a caller's scope: the identity and the hint under the
 names that the two `bindWith`s mint. -/
@@ -533,7 +532,7 @@ def programsTyped (names : List String) (types : List Ty) : Bool :=
 -- names under the reserved prefix.
 #guard programsTyped ["p", "n"] [poolTy, .nat]
 #guard programsTyped ["x", "p", "n", "y"] [.bool, poolTy, .nat, .string]
-#guard programsTyped ["p", "_%answer1", "n", "_%restore3", "_%current4"]
+#guard programsTyped ["p", "_%answer%1%0", "n", "_%restore%3%0", "_%current%4%0"]
   [poolTy, .bool, .nat, .bool, .unit]
 -- A body that fails with a number: the checker answers the body's failure type.
 #guard answerAt ["p"] [poolTy] (Pool.use .nat (var "p") fun _ => fail (nat 3)) =

@@ -35,9 +35,9 @@ theorem typedProg_not_bind_closed (root : ProgramSource) (w : Typed.World) :
       (∀ w', w.leHost w' → ∀ ex, ExitOk w' mid ex → TypedProg root w' ty (k ex)) ∧
       ¬ TypedProg root w ty (p.bind k) := by
   refine ⟨EffTy.pure .nat, EffTy.pure .unit, closeAtNat, toUnit, ?_, ?_, ?_⟩
-  · exact .unguard (strongExit_success w _ (Val.nat 0) trivial)
+  · exact .unguard (strongExit_success w _ (Val.nat 0) (.leaf rfl rfl))
   · intro w' _ ex _
-    exact .pure (strongExit_success w' _ Val.unit trivial)
+    exact .pure (strongExit_success w' _ Val.unit (.leaf rfl rfl))
   · intro typed
     change TypedProg root w (EffTy.pure .unit)
       (.vis (.inr (.unguard (.success (Val.nat 0)))) _) at typed
@@ -46,7 +46,7 @@ theorem typedProg_not_bind_closed (root : ProgramSource) (w : Typed.World) :
     | unguard payload =>
       have fits := payload.1
       rw [fitsExit_success_iff] at fits
-      exact fits
+      exact nomatch member_unit.mp fits
 
 /-! The same refusal at the constructor: the closing marker's payload must fit `unit`, and
 `nat 0` does not. -/
@@ -87,7 +87,7 @@ theorem catchNat_typed (root : ProgramSource) (w : Typed.World) :
   refine TypedProg.guard natTy ?_ ?_ ?_
   · refine TypedProg.unguard ⟨?_, trivial⟩
     rw [fitsExit_success_iff]
-    exact trivial
+    exact .leaf rfl rfl
   · intro w' _ ex hpost
     exact TypedProg.pure hpost.2
   · intro w' _ ex hfit _
@@ -98,7 +98,7 @@ theorem toUnit_typed (root : ProgramSource) (w : Typed.World) :
   intro w' _ ex _
   refine TypedProg.pure ⟨?_, trivial⟩
   rw [fitsExit_success_iff]
-  exact trivial
+  exact .leaf rfl rfl
 
 /-- **Red control: a first program with no closing marker outside a guard body does not bind.**
 The guard's skip clause sends the body's success past `toUnit`, so the sequence must fit `unit`
@@ -114,7 +114,7 @@ theorem bind_not_typed (root : ProgramSource) (w : Typed.World) :
     have hs := (skip w (leHost_refl w) (.success (Val.nat 1)) hb rfl).1
     rw [fitsExit_success_iff] at hs
     change Typed.Fits w (Val.nat 1) .unit at hs
-    simp only [Typed.Fits, Typed.FitsAt] at hs
+    cases member_unit.mp hs
 
 /-- The same refutation in the shape of `typedProg_not_bind_closed`. -/
 theorem guard_bind_not_closed (root : ProgramSource) (w : Typed.World) :
@@ -130,7 +130,7 @@ typed by `seq_typed` where a general bind is not. -/
 theorem seq_sample (root : ProgramSource) (w : Typed.World) :
     TypedProg root w natTy
       ((guardR .onSuccess (.pure (.success (Val.nat 1)))).bind (seqR fun v => .pure (.success v))) :=
-  seq_typed root (TypedProg.pure (strongExit_success w natTy (Val.nat 1) trivial))
+  seq_typed root (TypedProg.pure (strongExit_success w natTy (Val.nat 1) (.leaf rfl rfl)))
     (fun w' _ v fits => TypedProg.pure (strongExit_success w' natTy v fits)) rfl
 
 /-! The guard's skip clause refuses the body's success at `unit`. -/
@@ -146,8 +146,8 @@ but is expected to have type
 #guard_msgs (error) in
 example (root : ProgramSource) (w : Typed.World) :
     TypedProg root w unitTy (catchNat.bind toUnit) :=
-  TypedProg.guard natTy (TypedProg.unguard (strongExit_success w natTy (Val.nat 1) trivial))
-    (fun w' _ _ _ => TypedProg.pure (strongExit_success w' unitTy Val.unit trivial))
+  TypedProg.guard natTy (TypedProg.unguard (strongExit_success w natTy (Val.nat 1) (.leaf rfl rfl)))
+    (fun w' _ _ _ => TypedProg.pure (strongExit_success w' unitTy Val.unit (.leaf rfl rfl)))
     (fun _ _ _ fits _ => fits)
 
 end Test.Program.TypedProgBindRed

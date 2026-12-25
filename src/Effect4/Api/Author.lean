@@ -1,5 +1,7 @@
 import Effect4.Api.Built
 import Effect4.Program.Authoring.Services
+import Effect4.Program.Authoring.ApplicationService
+import Effect4.Store.Carrier.Utf8
 
 /-!
 # Api.Author — one call from what an author wrote to what a run needs
@@ -18,6 +20,10 @@ the located one: `admitProgram` answers `illTyped` with the program's located re
 (`programRefusal`, which is `Api.explain`'s), and the build reports it as the checker's. The
 build admits at the application of the module's rows and named types (`Built.app`); a module's
 services join the signature in the Σ_app slice's step 3.
+
+An application (`Program/Authoring/Application.lean`) is built the same way: `Application.build`
+elaborates its service module, named for the application, and hands it to `build`. Its refusal
+names the entry when the service block refuses one before the build (`ApplicationRefusal`).
 
 The table is the module's own. That is the point of declaring rows: an external position is
 a position in whichever table is supplied beside the program (DI-22), and a module that
@@ -82,6 +88,13 @@ def program (src : Src NativeOp) : Except BuildRefusal Built := build { main := 
 
 end Author
 
+/-- Why an application could not be built: the build's located refusal, and the entry whose open
+program it is located in when the service block refuses that entry before the build. -/
+structure ApplicationRefusal where
+  entry : Option String
+  why : BuildRefusal
+deriving DecidableEq
+
 namespace Built
 
 /-- Check an edited candidate against the existing host table, retaining declared row names.
@@ -92,26 +105,30 @@ separate `Option` result before this operation is called. -/
 def rebuild (b : Built) (candidate : Program) : Except BuildRefusal Built :=
   Author.Internal.finishBuild candidate b.app
 
-/-- The certified type of the built program. -/
-def ty (b : Built) : EffTy := b.typed.ty
-
-/-- The full keys the built program performs against, in the canonical key order. -/
-def requires (b : Built) : List Effect4.ServiceKey := b.typed.requires
-
-/-- Whether the built program needs nothing from its surroundings. -/
-def closed (b : Built) : Bool := b.typed.closed
-
-/-- The position a declared spelling was given in the table. -/
-def positionOf (b : Built) (spelling : String) : Option Nat :=
-  b.app.rows.findIdx? (·.spelling == spelling)
-
-/-- `Effect.runSyncExit` on a built program. (The ordinary run of a built program is a value a
-caller holds, `Run.open` followed by `Rows.start` and `Rows.flush`; it is not a projection of `Built`.) -/
-def runSync (b : Built) (budget : Budget := {}) : ExitV := b.typed.runSync budget
-
-/-- The canonical bytes of the built program. -/
-def bytes (b : Built) : Store.Bytes := b.typed.bytes
-
 end Built
 
 end Effect4.Api
+
+namespace Effect4.Program.Authoring.Application
+
+/-- A name with its first letter in upper case, when that letter is `a` to `z`: the name's bytes
+with 32 taken from the first. It is `String.capitalize` within `[propext, Quot.sound]`. -/
+def capitalizeAscii (name : String) : String :=
+  match Data.Ascii.bytesOf name with
+  | first :: rest =>
+    if 97 ≤ first && first ≤ 122 then (Store.decodeString ((first - 32) :: rest)).getD name else name
+  | [] => name
+
+/-- **An application's service**: its name with a capital first letter, then `App` (`todo` gives
+`TodoApp`). The printed module exports the service under that name. -/
+def serviceName (app : Application NativeOp) : String := capitalizeAscii app.name ++ "App"
+
+/-- **An application, built**: its service module (`serviceModule`), elaborated, typed and admitted
+by `Api.Author.build`; or the refusal, located. -/
+def build (app : Application NativeOp) : Except Api.ApplicationRefusal Api.Built :=
+  match app.serviceModule app.serviceName with
+  | .error (.scope e r) => .error ⟨some e, .scope r⟩
+  | .error (.typing e r) => .error ⟨some e, .typing r⟩
+  | .ok m => (Api.Author.build m).mapError (⟨none, ·⟩)
+
+end Effect4.Program.Authoring.Application

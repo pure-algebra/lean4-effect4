@@ -207,9 +207,8 @@ theorem acquireIn_ambient (root : ProgramSource) {w : World} (hwf : SourceWF roo
   unfold acquireInR
   -- the `Scope` read
   refine ambient_seqGuard (mid := EffTy.pure Ty.scope)
-    (ambient_fiberAdmin rfl (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-      (fun _ _ _ h => nomatch h) () trivial (fun w1 _ ans post =>
-        .pure ⟨strongExit_success w1 _ _ post, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩))
+    (ambient_readScope_typed root w (requires _ ((Row.mem_union _ _ _).mpr
+      (.inr ((Row.mem_singleton _ _).mpr (scopeSig_scopeKey root _).symm)))))
     (Bounds.subN_never _) (fun w1 o1 v hv => ?_)
   obtain ⟨s, rfl, hlive⟩ := fits_scope_inv hv
   simp only [seqR, Val.scope?_scopeHandle]
@@ -232,7 +231,7 @@ theorem acquireIn_ambient (root : ProgramSource) {w : World} (hwf : SourceWF roo
     (Bounds.subN_never _) (fun w3 o3 u hu => ?_)
   simp only [seqR]
   have hval : Fits w3 aval a.answer := fits_mono o3 hfit
-  rcases hu with hunit | hexit
+  rcases member_union.mp hu with hunit | hexit
   · rw [fits_unit_inv hunit, ite_eq_left rfl]
     exact .pure ⟨strongExit_success w3 _ aval hval, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
   · obtain ⟨ex, hex⟩ := exitOfVal_of_fits hexit
@@ -447,7 +446,8 @@ theorem bodyTyped_ambient (root : ProgramSource) {w : World} (hwf : SourceWF roo
     exact ambient_fiberAdmin rfl (fun _ h => nomatch h) (fun _ h => nomatch h)
       (fun _ h => nomatch h) (fun _ _ _ h => nomatch h) () trivial (fun w' _ ans post => by
         subst post
-        exact .pure ⟨strongExit_success w' _ _ trivial, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩)
+        exact .pure ⟨strongExit_success w' _ _ (.leaf rfl rfl), Row.subset_refl _⟩
+            ⟨Row.subset_refl _, Row.subset_refl _⟩)
   | acquireIn p ctx ty h node hsvc =>
     obtain ⟨acquire, release, hat⟩ := node
     exact acquireIn_ambient root hwf htie h hat hsvc (acquired p ctx rfl) requires

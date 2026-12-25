@@ -316,7 +316,7 @@ theorem afterInterruptCode_typed (root : ProgramSource) {rootTy : EffTy} {w : Wo
   | awaitAll targets =>
     obtain ⟨answer, error, cols, rfl⟩ := reply
     refine seq_typed_clean root (mid := EffTy.pure (.list (.exitOf .unknown .unknown))) ?_
-      (fun _ _ _ _ => TypedProg.pure ⟨trivial, trivial⟩) rfl
+      (fun _ _ _ _ => TypedProg.pure ⟨(.leaf rfl rfl), trivial⟩) rfl
     refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
       (fun _ _ _ h => nomatch h) (Ty.list (.exitOf .unknown .unknown)) ?_ ?_
     · refine .inl ⟨.unknown, .unknown, rfl, fun t ht => ?_⟩
@@ -329,7 +329,7 @@ theorem afterInterruptCode_typed (root : ProgramSource) {rootTy : EffTy} {w : Wo
     | joinEffect =>
       obtain ⟨sourceTy, declared, rfl⟩ := reply
       refine seq_typed root (mid := sourceTy) ?_
-        (fun _ _ _ _ => TypedProg.pure ⟨trivial, trivial⟩) rfl
+        (fun _ _ _ _ => TypedProg.pure ⟨(.leaf rfl rfl), trivial⟩) rfl
       simp only [awaitCode]
       split
       · rename_i ex hx
@@ -347,11 +347,12 @@ theorem afterInterruptCode_typed (root : ProgramSource) {rootTy : EffTy} {w : Wo
     | awaitValue =>
       obtain ⟨sourceTy, declared, rfl⟩ := reply
       refine seq_typed_clean root (mid := EffTy.pure (.exitOf sourceTy.answer sourceTy.error)) ?_
-        (fun _ _ _ _ => TypedProg.pure ⟨trivial, trivial⟩) rfl
+        (fun _ _ _ _ => TypedProg.pure ⟨(.leaf rfl rfl), trivial⟩) rfl
       simp only [awaitCode]
       split
       · rename_i ex hx
-        exact TypedProg.pure ⟨(exitTyped target ex sourceTy hx declared).1, trivial⟩
+        exact TypedProg.pure
+            ⟨(fitsExit_iff ..).mp (exitTyped target ex sourceTy hx declared).1, trivial⟩
       · refine TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h)
           (fun _ h => nomatch h) (fun _ _ _ h => nomatch h) PUnit.unit ?_ ?_
         · show (w.Γ target).isSome = true

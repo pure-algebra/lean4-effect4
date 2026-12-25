@@ -1,0 +1,13 @@
+import Effect4.Api
+set_option autoImplicit false
+open Effect4 Effect4.Machine Effect4.Program
+def sus : Nat → NativeEff → NativeEff | 0, e => e | n + 1, e => .suspend (sus n e)
+/-- a cell, a child that sets it, then n suspensions and a read -/
+def prog (n : Nat) : NativeEff :=
+  .bind (.perform .refMake (.lit (.nat 0)))
+    (.bind (.withFiber (.fork (.perform .refSet (.app "pair" (.cons (.var 0) (.cons (.lit (.nat 1)) .nil)))) { startImmediately := false, daemon := false, maskMode := .inherit }))
+      (sus n (.perform .refGet (.var 0))))
+partial def vs : Val → String | .nat n => s!"{n}" | .unit => "()" | .ctor i xs => s!"#{i}({", ".intercalate (xs.map vs)})" | _ => "?"
+def go (n : Nat) : String := match (Api.run (prog n) 40000 [] 5000).exit with
+  | some (.success v) => vs v | some (.failure _) => "failure" | none => "none"
+#eval (go 0, go 1000, go 2030, go 2050, go 2500)

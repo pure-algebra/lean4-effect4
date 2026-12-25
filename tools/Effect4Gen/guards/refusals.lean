@@ -38,8 +38,9 @@ def rowReasons : List RowReason :=
 
 def serviceReasons : List ServiceReason := [.reservedName, .nonFlatCarrier, .conflictsBuiltin]
 
-/-- Every reason a named type's declaration is refused (decisions row 401 (2)). -/
-def declReasons : List DeclReason := [.internalSpelling, .typeVariable, .applied]
+/-- Every reason a named type's declaration is refused (decisions rows 401 (2) and 406 (1)). -/
+def declReasons : List DeclReason :=
+  [.internalSpelling, .typeVariable, .applied, .handleAtName, .undeclaredName, .internalHandle]
 
 /-- Every fault of a layer reference, in declaration order (decisions row 341). -/
 def refFaults : List RefFault := [.notBefore, .encloses, .noLayer, .toReference, .otherScope]
@@ -47,7 +48,9 @@ def refFaults : List RefFault := [.notBefore, .encloses, .noLayer, .toReference,
 def signatures : List SigRefusal :=
   rowReasons.map (SigRefusal.row 0) ++ [.duplicateRow ("Db", [.name "get"])] ++
     serviceReasons.map (SigRefusal.service 1) ++ [.duplicateCode ⟨7⟩, .unservedKey 2 ⟨⟨30⟩, ⟨30⟩⟩] ++
-    declReasons.map (SigRefusal.decl 3) ++ [.conflictingDecl "Todo", .unguardedDecl "Loop"]
+    declReasons.map (SigRefusal.decl 3) ++
+    [.rowName 1 .handleAtName, .rowName 1 .undeclaredName] ++
+    [.conflictingDecl "Todo", .unguardedDecl "Loop"]
 
 def admissions : List AdmitRefusal :=
   [.illTyped ⟨[1], .unboundVariable [] 3 1⟩, .illTyped ⟨[], .unknownAtom [0] "inc"⟩] ++

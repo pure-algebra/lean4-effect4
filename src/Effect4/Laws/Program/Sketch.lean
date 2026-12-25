@@ -51,8 +51,10 @@ that fold at two signatures. Requirement R14, under decisions rows 282 and 288.
   (`SigProgram`). It does not establish anything of a program that performs a hole, any
   behaviour, or that a hole table is lawful. Consumer: a sketch whose holes are all filled is an
   ordinary program, and the checker decides it.
-- **`sketch-weakening`** (claim, role weakening; pointer `sketch_weakening`, which is H2
-  and H3 as one statement). Reach: the same, with H3's premise at the extended signature. It
+- **`sketch-weakening`** (claim, role weakening; pointer `sketch_weakening`, which is H2 on a
+  whole program, definition blocks and layer references included, with H2 and H3 for the check of
+  one part). Reach: every application and two hole tables; H3's premise is at the extended
+  signature. It
   does not establish an omission or a filling: those are the replacement law's. Consumer:
   declaring a hole, and composing two sketches.
 - **`hole-rule`** (claim, role compatibility; pointer `Sketch.hole_hasTy`). Reach: a
@@ -247,11 +249,27 @@ theorem sketch_reads_its_holes (app : SigApp) (holes more : RowTable) {e : Nativ
   rw [← SigApp.withHoles_withHoles]
   exact check_restrict ((app.withHoles holes).withHoles_extends more) hp env p
 
-/-- **The claim `sketch-weakening`, as one statement**: H2 and H3 for one application and two
-hole tables. It is the pointer that the claim's row needs, and it adds nothing to its two
-parts. -/
+/-- **H2 on a whole program**: the type that the whole-program check gives stays when more holes are
+declared, definition blocks and layer references included. A step of `sketch_weakening`. -/
+@[semantics "initial-algebras-folds" (requirement := R14)]
+theorem sketch_program_more_holes (app : SigApp) (holes more : RowTable) {e : NativeEff}
+    {t : EffTy} (h : typeOfProgram (app.withHoles holes).signature e = some t) :
+    typeOfProgram (app.withHoles (holes ++ more)).signature e = some t := by
+  unfold typeOfProgram at h ⊢
+  split at h
+  case isTrue wf =>
+    rw [ite_eq_left wf, ← SigApp.withHoles_withHoles,
+      checkModule_ext ((app.withHoles holes).withHoles_extends more)
+        (Effect4.Laws.Auto.toOption_eq_some.mp h)]
+    rfl
+  case isFalse => cases h
+
+/-- **The claim `sketch-weakening`, as one statement**: for one application and two hole tables,
+H2 on a whole program, then H2 and H3 for the check of one part. -/
 @[semantics "initial-algebras-folds" (requirement := R14)]
 theorem sketch_weakening (app : SigApp) (holes more : RowTable) :
+    (∀ {e : NativeEff} {t : EffTy}, typeOfProgram (app.withHoles holes).signature e = some t →
+      typeOfProgram (app.withHoles (holes ++ more)).signature e = some t) ∧
     (∀ {e : NativeEff} {env : TyEnv} {p : List Nat} {t : EffTy},
       Checker.check (app.withHoles holes).signature env p e = .ok t →
         Checker.check (app.withHoles (holes ++ more)).signature env p e = .ok t) ∧
@@ -259,7 +277,8 @@ theorem sketch_weakening (app : SigApp) (holes more : RowTable) :
       ∀ (env : TyEnv) (p : List Nat),
         Checker.check (app.withHoles (holes ++ more)).signature env p e =
           Checker.check (app.withHoles holes).signature env p e) :=
-  ⟨sketch_more_holes app holes more, sketch_reads_its_holes app holes more⟩
+  ⟨sketch_program_more_holes app holes more, sketch_more_holes app holes more,
+    sketch_reads_its_holes app holes more⟩
 
 /-- H2 on a sketch: declaring more holes keeps the sketch admitted modulo its holes, at the
 same type. -/

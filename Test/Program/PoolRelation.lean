@@ -266,4 +266,25 @@ example (tb : Table) (res : Nat → Val) (s : State) (id : Nat) (hint : Deferred
       (mint_ne_of_head (b := 97) (c := 99) (by decide) (by decide) (by decide) _ _)
       (mint_ne_of_head (b := 105) (c := 99) (by decide) (by decide) (by decide) _ _))
 
+/-! ## The return step in an `eff` block
+
+An author writes `let item ← …; let lease ← …` and hands the two variables to the return step. The
+row's own binder for the cell's value is the written name `s`. -/
+
+/-- The scope after a block's `let item ← …`. -/
+def afterItem : Env := Env.push {} [Env.mint {} "item"]
+
+/-- The scope after the block's `let lease ← …`. -/
+def afterLease : Env := afterItem.push [afterItem.mint "lease"]
+
+/-- Reader of `captured_bound`: the return step at the scope of a block's two variables. -/
+example (tb : Table) (res : Nat → Val) (s : State) (item stamp : Nat) :
+    Reads (Pool.returnStep (mintedAs "item" (Env.mint {} "item"))
+        (mintedAs "lease" (afterItem.mint "lease")) (var "s")) (afterLease.push ["s"]) []
+      [Val.nat item, Val.nat stamp, cellVal tb res s]
+      (Val.tuple [returnReplyVal (giveBack s item stamp).2,
+        cellVal tb res (giveBack s item stamp).1]) :=
+  returnStep_agrees tb res s item stamp rfl (captured_bound (i := 0) rfl rfl (by decide))
+    (captured_bound (i := 1) rfl rfl (by decide)) (captured_var (x := "s") rfl rfl rfl).atScope
+
 end Test.Program.PoolRelation

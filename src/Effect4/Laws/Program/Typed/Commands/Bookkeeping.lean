@@ -1471,7 +1471,7 @@ theorem scopeStateOk_world {root : ProgramSource} {w w' : World} (ord : w.leHost
   | openMap entries =>
     exact ⟨fun v0 hv => finalizerAdmitted_mono root ord v0.2 (h.1 v0 hv),
       fun v0 hv => finNameOk_world ord (h.2 v0 hv)⟩
-  | closed exit => exact fits_mono ord h
+  | closed exit => exact fitsExit_mono ord h
 
 /-- **The store clauses at a later world** with the same cell declarations, given that each due
 completion's key is kept. -/
@@ -2610,8 +2610,8 @@ result type, pinned by its token's declaration. -/
 
 theorem subN_unknown (t : Ty) : Ty.subN t .unknown = true := Ty.sub_unknown _
 
-/-- A failed exit's membership from its error-column half and part one's exclusion: this seat's
-one construction through `fitsExit_failure_iff`. Under row 152 the proof passes the exclusion
+/-- A failed exit's membership from its error-column half and the exclusion of the machine's defects:
+this seat's one construction through `fitsExit_failure_iff`. Under row 152 the proof passes the exclusion
 too (`.mpr ⟨h, _shape⟩`, `NoShapeDefect`'s failure arm being `ShapeFree` by `Iff.rfl`), and no
 caller changes. -/
 theorem failureFits_of_cause {w : World} {ty : EffTy} {c : CauseV} (h : FitsCause w ty.error c)

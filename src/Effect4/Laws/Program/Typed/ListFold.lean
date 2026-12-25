@@ -112,10 +112,9 @@ structure ListFoldRules (sig : Signature NativeOp) : Prop where
         ∃ v, evalTerm vals (.fold accTy list init body) = some v ∧ Fits w v B
   /-- **Typed evaluation: preservation.** A fold that the checker types and that answers, over
   values that fit, answers a member of its type. It takes the answer as a premise and proves
-  no answer: its premises differ from `typed`'s, and it is a separate theorem. -/
-  preserved : sig.atomOf = nativeAtomTy → sig.constAtom = nativeConstAtom →
-    ∀ (w : World) (vals : List Val) (env : List Ty), TyDecls.Within sig.types w.types →
-      FitsAll w vals env →
+  no answer. It follows from `typed`, because `evalTerm` is a function. -/
+  preserved : sig.atomOf = nativeAtomTy → ∀ (w : World) (vals : List Val) (env : List Ty),
+    TyDecls.Within sig.types w.types → FitsAll w vals env →
       ∀ (accTy : Option Ty) (list init body : Term) (B : Ty) (v : Val),
         termTy sig env (.fold accTy list init body) = some B →
           evalTerm vals (.fold accTy list init body) = some v → Fits w v B
@@ -140,8 +139,8 @@ structure ListFoldRules (sig : Signature NativeOp) : Prop where
 /-- **The list fold's rules hold** (the claim `fold-typed-atomic-update`), at every signature.
 Each field is one theorem: the two definitional equations, the builder's scope law
 (`Authoring.fold_scoped`), `foldlM_refuses`, `evalTerm_weaken`, `termTy_weaken`,
-`termTy_fold_invIn`, `fold_fits`, the fold's cases of `evalTerm_progress` and of
-`evalTerm_fitsAll`, `refModify_typed_step`, and the fold's cases of `readTerm_printTerm` and
+`termTy_fold_invIn`, `fold_fits`, the fold's case of `evalTerm_progress`,
+`refModify_typed_step`, and the fold's cases of `readTerm_printTerm` and
 `readTerm_exact`.
 
 It establishes nothing about a module that uses the fold and no agreement with a target. Its
@@ -158,12 +157,13 @@ theorem fold_typed_atomic_update (sig : Signature NativeOp) : ListFoldRules sig 
   weakenTy := termTy_weaken sig
   typing := fun _ _ _ _ _ _ h => termTy_fold_invIn h
   semantic := fun _ _ _ _ _ _ _ _ _ _ hlist hvalue hinit hstart hbody =>
-    fold_fits hlist hvalue hinit hstart hbody
+    fold_answers hlist hvalue hinit hstart hbody
   typed := fun hatom _ _ _ htypes hfit accTy list init body B hty =>
     evalTerm_progress hatom htypes hfit (.fold accTy list init body) B hty
-  preserved := fun hatom hconst w vals env htypes hfit accTy list init body B v hty hev =>
-    evalTerm_fitsAll sig hatom hconst w htypes (.fold accTy list init body) vals env B v hfit hty
-      hev
+  preserved := fun hatom _ _ _ htypes hfit accTy list init body B _ hty hev => by
+    obtain ⟨_, he, h⟩ := evalTerm_progress hatom htypes hfit (.fold accTy list init body) B hty
+    cases he.symm.trans hev
+    exact h
   step := fun hatom _ _ _ htypes henv _ _ _ hty _ _ _ hcell ha =>
     refModify_typed_step hatom htypes henv hty hcell ha
   readPrint := fun _ _ term hs hc hu => readTerm_printTerm term hs hc hu

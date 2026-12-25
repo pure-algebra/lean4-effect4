@@ -510,7 +510,7 @@ theorem clause_yieldNow (root : ProgramSource) (rootTy : EffTy) (priority : Nat)
     intro ty' d' row'
     rw [addToken_Θ_self] at d'
     cases d'
-    exact .pure (ambientExit_const (strongExit_success w1 _ _ trivial))
+    exact .pure (ambientExit_const (strongExit_success w1 _ _ (.leaf rfl rfl)))
       ⟨Row.subset_refl _, Row.subset_refl _⟩
   have tasks : ∀ b ∈ d.buckets, ∀ t ∈ b.tasks, (∃ b' ∈ f.dispatcher.buckets, t ∈ b'.tasks) ∨
       TaskOk (preds root) w1 Expect.root t := fun b hb t ht => by
@@ -674,7 +674,8 @@ theorem clause_await_of_parks (root : ProgramSource) (rootTy : EffTy) (target : 
       rw [same ty' d]
       exact ⟨row, (((EffTy.pure (.exitOf sourceTy.answer sourceTy.error), row, row) : AmbientPosition),
           f.frame.interruptible), flag, covered, rfl,
-        .pure (ambientExit_const ⟨exitOk.1, trivial⟩) ⟨Row.subset_refl _, Row.subset_refl _⟩,
+        .pure (ambientExit_const ⟨(fitsExit_iff ..).mp exitOk.1, trivial⟩)
+            ⟨Row.subset_refl _, Row.subset_refl _⟩,
         .cons (.inl (ambient_seqFrame (Bounds.subN_never _)
           (fun w' o v hv => typedNext w' o v ⟨sourceTy, o.1.2.1 _ _ hsrc, hv⟩) entry wf)) stack,
         ⟨prov.recorded, prov.deferred⟩⟩
@@ -881,7 +882,7 @@ theorem clause_awaitNewChildren_of_parks (root : ProgramSource) (rootTy : EffTy)
       rw [hc] at current
       obtain ⟨_, _, typedNext, entry, wf⟩ := ambientProg_fiber_inv current (fun _ h => nomatch h)
         (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ _ h => nomatch h)
-      exact walkAnswer_codeOk (replyTy := .unit) covered stack prov trivial
+      exact walkAnswer_codeOk (replyTy := .unit) covered stack prov (.leaf rfl rfl)
         (fun w' o ans hv => typedNext w' o ans (fits_unit_inv hv)) entry wf
 
 /-! ## The cancel frame of a park -/
@@ -902,7 +903,7 @@ theorem parkCancelThenFail_typed (root : ProgramSource) {w : World} {ty : EffTy}
   intro w' _ ans post
   have unit : ans = Val.unit := post
   subst unit
-  exact TypedProg.pure ⟨trivial, trivial⟩
+  exact TypedProg.pure ⟨(.leaf rfl rfl), trivial⟩
 
 /-- The park's cancel program is administrative code. -/
 theorem parkCancelThenFail_admin (root : ProgramSource) (host : FiberId) (token : Nat) (cause : CauseV) :

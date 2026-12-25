@@ -29,25 +29,18 @@ open Program Machine
 
 example : ∃ out, Map.fromEntries (Val.fibers []) = some out ∧
     Val.hasTy out (.map .string .nat) = true :=
-  MapChecks.fromEntries (by decide)
+  (MapValues.fromEntries_answers (r := .shape [] []) (member_shape.mpr (by decide))).imp
+    fun _ h => ⟨h.1, member_shape.mp h.2⟩
 
 -- Typed lookup keeps present undefined and present Option.none distinct from absence.
 example (w : Typed.World) : ∃ out,
     Map.get (Map.write [("x", .unit)]) "x" = some out ∧ Typed.Fits w out (.option .undefined) := by
-  apply Typed.MapFits.get
-  exact ⟨rfl, fun _ he => by
-    rcases List.mem_cons.mp he with rfl | he
-    · exact ⟨True.intro, True.intro⟩
-    · exact nomatch he⟩
+  exact MapValues.get_answers (Typed.fits_of_hasTy_shapeDecides w _ (by decide) _ [] (by decide)) _
 
 example (w : Typed.World) : ∃ out,
     Map.get (Map.write [("x", Store.Val.none)]) "x" = some out ∧
       Typed.Fits w out (.option (.option .nat)) := by
-  apply Typed.MapFits.get
-  exact ⟨rfl, fun _ he => by
-    rcases List.mem_cons.mp he with rfl | he
-    · exact ⟨True.intro, True.intro⟩
-    · exact nomatch he⟩
+  exact MapValues.get_answers (Typed.fits_of_hasTy_shapeDecides w _ (by decide) _ [] (by decide)) _
 
 -- This declaration table supplies a concrete positive witness for the handle premises below.
 def declaredWorld : Typed.World :=
@@ -60,26 +53,29 @@ example : Typed.RefDeclared declaredWorld ⟨9⟩ .nat := ⟨.nat, rfl, Ty.subN_
 example (w : Typed.World) (key : RefKey) (h : Typed.RefDeclared w key .nat) :
     ∃ out, Map.get (Map.write [("cell", Store.Val.some (Val.cell key))]) "cell" = some out ∧
       Typed.Fits w out (.option (.option (.refOf .nat))) := by
-  apply Typed.MapFits.get
-  exact ⟨rfl, fun _ he => by
-    rcases List.mem_cons.mp he with rfl | he
-    · exact ⟨True.intro, h⟩
-    · exact nomatch he⟩
+  refine MapValues.get_answers (member_map.mpr ⟨_, rfl, rfl, fun _ he => ?_⟩) _
+  rcases List.mem_cons.mp he with rfl | he
+  · exact ⟨.leaf rfl rfl, member_option.mpr (.inr ⟨_, rfl, Typed.fits_cell.mpr h⟩)⟩
+  · exact nomatch he
 
 example (w : Typed.World) (key : RefKey) (h : Typed.RefDeclared w key .nat) :
     ∃ out, Map.set (Map.write [("cell", Store.Val.some (Val.cell key))]) "label" (.str "new") = some out ∧
       Typed.Fits w out (.map .string (.union (.option (.refOf .nat)) .string)) := by
-  apply Typed.MapFits.set (w := w) (replacement := .str "new")
-    (key := "label") (b := .string) (hr := True.intro)
-  exact ⟨rfl, fun _ he => by
-    rcases List.mem_cons.mp he with rfl | he
-    · exact ⟨True.intro, h⟩
-    · exact nomatch he⟩
+  refine MapValues.set_answers (member_map.mpr ⟨_, rfl, rfl, fun _ he => ?_⟩) "label"
+      (.leaf rfl rfl)
+  rcases List.mem_cons.mp he with rfl | he
+  · exact ⟨.leaf rfl rfl, member_option.mpr (.inr ⟨_, rfl, Typed.fits_cell.mpr h⟩)⟩
+  · exact nomatch he
 
 example (w : Typed.World) (key : RefKey) (h : ¬ Typed.RefDeclared w key .nat) :
     ¬ Typed.Fits w (Map.write [("cell", Store.Val.some (Val.cell key))])
       (.map .string (.option (.refOf .nat))) := by
   intro hf
-  exact h ((hf.2 _ List.mem_cons_self).2)
+  obtain ⟨_, he, _, hall⟩ := member_map.mp hf
+  cases he
+  obtain hn | ⟨_, he, hc⟩ := member_option.mp (hall _ List.mem_cons_self).2
+  · cases hn
+  · cases he
+    exact h (Typed.fits_cell.mp hc)
 
 end Effect4.Test.MapTyping

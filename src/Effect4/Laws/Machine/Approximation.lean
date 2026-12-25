@@ -30,13 +30,15 @@ What is proved:
   `iteration`, `fireObserver`, `exitFiber`, `settle`), and so do `driveStep`, `drive`,
   `stepDecision.fire`, `stepDecision.flushAll`, `stepDecision.flushRoot`, `stepDecision`,
   and `replayEval` on the machine inside its result. No interp hook returns a machine; the
-  hooks return stores, so nothing the frame instance's `RunInterp` chooses can
-  shrink a trace. An arbitrary D1 `FiberEvaluator` can return a whole machine:
-  its trace premise is explicit in `drive_extends_of_step` and
-  `drive_trace_mono_of_step` (`CORE-FB-TRACE`).
+  hooks return stores, so no choice of a `RunInterp` can shrink a trace. An arbitrary D1
+  `FiberEvaluator` returns a whole machine, so the laws from `iteration` on take one premise on
+  it: `FiberEvaluator.KeepsTrace`, one evaluation extends the trace (`CORE-FB-TRACE`). The bare
+  evaluator has it (`frameEvaluator_keepsTrace`), and so has the evaluator of each compiled
+  program (`src/Effect4/Laws/Program/EvaluatorKeeps.lean`).
 * **Fuel is monotone across work boundaries.** `drive_trace_mono`, `fire_trace_mono`,
   `flushAll_trace_mono`, and `stepDecision_trace_mono_all` extend the trace at every
-  larger budget. `replay_obs_mono` proves the replay order along every tape.
+  larger budget. `replay_obs_mono` proves the replay order along every tape. Its form at a public
+  run is `Api.replay_mono_fuel` (`src/Effect4/Laws/Api/Fuel.lean`).
 * **The order and the three laws over `replayEval`.** `ReplayResult.le`: a `frontier m` is
   below every result whose trace extends `m.trace`; `finished` and `stuck` are below
   themselves only. Reflexive, transitive, antisymmetric on terminal results. Then the
@@ -239,38 +241,40 @@ theorem Extends.exists {a b : RunMachine ν σ β ε δ ι α χ St κ φ η} (h
   let ⟨ev, hev⟩ := h
   ⟨ev, hev.symm⟩
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem emit_trace (m : RunMachine ν σ β ε δ ι α χ St) (ev : List (RunEvent ν σ β ε δ ι α χ)) :
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core evaluator in
+theorem emit_trace (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    (ev : List (RunEvent ν σ β ε δ ι α χ κ η)) :
     (m.emit ev).trace = m.trace ++ ev := by
   -- the field-local guard (direction L4): an empty emit is the trace itself
   cases ev with
   | nil => exact (List.append_nil _).symm
   | cons _ _ => rfl
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem update_trace (m : RunMachine ν σ β ε δ ι α χ St) (f : RunFiber ν σ β ε δ ι α χ) :
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core evaluator in
+theorem update_trace (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (f : RunFiber ν σ β ε δ ι α χ κ φ) :
     (m.update f).trace = m.trace := by aesop
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem modify_trace (m : RunMachine ν σ β ε δ ι α χ St) (id : FiberId)
-    (k : RunFiber ν σ β ε δ ι α χ → RunFiber ν σ β ε δ ι α χ) : (m.modify id k).trace = m.trace := by
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core evaluator in
+theorem modify_trace (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (id : FiberId)
+    (k : RunFiber ν σ β ε δ ι α χ κ φ → RunFiber ν σ β ε δ ι α χ κ φ) :
+    (m.modify id k).trace = m.trace := by
   unfold modify
   split <;> rfl
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem halt_trace (m : RunMachine ν σ β ε δ ι α χ St) (why : Stuck) :
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core evaluator in
+theorem halt_trace (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (why : Stuck) :
     (m.halt why).trace = m.trace := by aesop
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem updateRace_trace (m : RunMachine ν σ β ε δ ι α χ St) (r : Race ν σ β ε δ ι α) :
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core evaluator in
+theorem updateRace_trace (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (r : Race ν σ β ε δ ι α κ) :
     (m.updateRace r).trace = m.trace := by aesop
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem arm_trace (m : RunMachine ν σ β ε δ ι α χ St) (owner : FiberId) :
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core evaluator in
+theorem arm_trace (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (owner : FiberId) :
     (m.arm owner).trace = m.trace := by aesop
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem disarm_trace (m : RunMachine ν σ β ε δ ι α χ St) (owner : FiberId) :
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core evaluator in
+theorem disarm_trace (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (owner : FiberId) :
     (m.disarm owner).trace = m.trace := by aesop
 
 /-- R2 edit interpretation keeps the existing trace. The fuel and replay laws consume this fact. -/
@@ -287,16 +291,30 @@ theorem applyFiberEdits_trace (edits : List (FiberEdit ε δ ι α))
 
 /-- A machine-first tuple whose machine extends `m`: the shape every helper that returns a
 machine beside other things has, so a hop through it is one lemma. -/
-def Grows (m : RunMachine ν σ β ε δ ι α χ St) {R : Type w} (e : RunMachine ν σ β ε δ ι α χ St × R) :
+def Grows (m : RunMachine ν σ β ε δ ι α χ St κ φ η) {R : Type w}
+    (e : RunMachine ν σ β ε δ ι α χ St κ φ η × R) :
     Prop := Extends m e.1
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem Grows.refl (m : RunMachine ν σ β ε δ ι α χ St) {R : Type w} (r : R) : Grows m (m, r) :=
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core evaluator in
+theorem Grows.refl (m : RunMachine ν σ β ε δ ι α χ St κ φ η) {R : Type w} (r : R) :
+    Grows m (m, r) :=
   Extends.refl m
 
 end RunMachine
 
 open RunMachine
+
+/-- **One evaluation keeps the trace** (`CORE-FB-TRACE`): the machine that an evaluation answers
+has the trace of the machine that it read, and then some. It is the one premise of the fuel laws
+on the evaluator. `FiberEvaluator` alone does not give it, because an evaluator answers a whole
+machine. The instances are the bare primitive evaluator (`frameEvaluator_keepsTrace`) and each
+compiled program's evaluator (`Program.evaluatorFor_keepsTrace`,
+`src/Effect4/Laws/Program/EvaluatorKeeps.lean`). -/
+class FiberEvaluator.KeepsTrace (evaluator : FiberEvaluator ν σ β ε δ ι α χ St κ φ η) : Prop where
+  /-- The answered machine extends the machine that the evaluation read. -/
+  evaluate_extends : ∀ (interp : RunInterp ν σ β ε δ ι α χ St κ)
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (f : RunFiber ν σ β ε δ ι α χ κ φ)
+    (yielding : Bool), Extends m (evaluator.evaluate interp m f yielding).machine
 
 /-! ### The tactic
 
@@ -388,7 +406,9 @@ theorem linkScopeEdits_grows {interp : RunInterp ν σ β ε δ ι α χ St} {m 
   rw [Edits.link_plan_word]
   exact Edits.run_extends _ _
 
-theorem linkScope_grows {interp : RunInterp ν σ β ε δ ι α χ St} {m : RunMachine ν σ β ε δ ι α χ St}
+omit evaluator in
+theorem linkScope_grows {interp : RunInterp ν σ β ε δ ι α χ St κ}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
     {mode : Supervision.ScopeMode} {scope : Nat} {target : FiberId}
     {interruptor : Option FiberId} {extra : ReasonAnnotations α} :
     Grows m (linkScope interp m mode scope target interruptor extra) := by
@@ -417,35 +437,40 @@ macro "hops_leaf" : tactic => `(tactic| first
   | exact linkScopeEdits_grows
   | exact forkFinalizers_grows)
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] evaluator in
 @[aesop unsafe 90% apply (rule_sets := [Effect4.Fibers])]
-theorem launchEntrant_grows {interp : RunInterp ν σ β ε δ ι α χ St} {raceId : Nat}
-    {m : RunMachine ν σ β ε δ ι α χ St} {host : RunFiber ν σ β ε δ ι α χ}
-    {program : Prim ν σ β ε δ ι α} {site : List Nat} : Grows m (launchEntrant interp raceId m host program site) := by
+theorem launchEntrant_grows {interp : RunInterp ν σ β ε δ ι α χ St κ} {raceId : Nat}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {host : RunFiber ν σ β ε δ ι α χ κ φ}
+    {program : κ} {site : List Nat} :
+    Grows m (launchEntrant interp raceId m host program site) := by
   unfold Grows
   rw [Edits.launch_word]
   exact Edits.run_extends _ _
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] evaluator in
 /-- `injectYield` extends the diagnostic trace and changes no store observation. -/
-theorem injectYield_extends {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ}
-    {yielding : Bool} {it : Iter ν σ β ε δ ι α χ St} (h : injectYield m f yielding = some it) :
+theorem injectYield_extends {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
+    {f : RunFiber ν σ β ε δ ι α χ κ φ}
+    {yielding : Bool} {it : Iter ν σ β ε δ ι α χ St κ φ η}
+    (h : injectYield m f yielding = some it) :
     Extends m it.machine := by
   rw [Edits.inject_word _ _ _ _ h]
   exact Edits.run_extends _ _
 
 /-! ### The exit path -/
 
-theorem fireObserver_grows {interp : RunInterp ν σ β ε δ ι α χ St} {id : FiberId}
-    {exit : Exit β ε δ ι α} {acc : RunMachine ν σ β ε δ ι α χ St × List (Cmd ν σ β ε δ ι α)}
+omit evaluator in
+theorem fireObserver_grows {interp : RunInterp ν σ β ε δ ι α χ St κ} {id : FiberId}
+    {exit : Exit β ε δ ι α} {acc : RunMachine ν σ β ε δ ι α χ St κ φ η × List (Cmd ν σ β ε δ ι α κ)}
     {observer : Observer} : Grows acc.1 (fireObserver interp id exit acc observer) := by
   unfold Grows
   rw [Edits.observer_word]
   exact Edits.run_extends _ _
 
-theorem fireObserver_fold_grows {interp : RunInterp ν σ β ε δ ι α χ St} {id : FiberId}
+omit evaluator in
+theorem fireObserver_fold_grows {interp : RunInterp ν σ β ε δ ι α χ St κ} {id : FiberId}
     {exit : Exit β ε δ ι α} {observers : List Observer}
-    {acc : RunMachine ν σ β ε δ ι α χ St × List (Cmd ν σ β ε δ ι α)} :
+    {acc : RunMachine ν σ β ε δ ι α χ St κ φ η × List (Cmd ν σ β ε δ ι α κ)} :
     Grows acc.1 (observers.foldl (fireObserver interp id exit) acc) := by
   induction observers generalizing acc with
   | nil => exact Grows.refl _ _
@@ -458,9 +483,10 @@ macro "hops_observers" : tactic => `(tactic| first
   | hops_leaf
   | exact fireObserver_fold_grows)
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
-theorem exitFiber_grows {interp : RunInterp ν σ β ε δ ι α χ St} {m : RunMachine ν σ β ε δ ι α χ St}
-    {f : RunFiber ν σ β ε δ ι α χ} {exit : Exit β ε δ ι α} :
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] evaluator in
+theorem exitFiber_grows {interp : RunInterp ν σ β ε δ ι α χ St κ}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
+    {f : RunFiber ν σ β ε δ ι α χ κ φ} {exit : Exit β ε δ ι α} :
     Grows m (exitFiber interp m f exit) := by
   unfold Grows
   rw [Edits.exit_word]
@@ -531,41 +557,53 @@ theorem evaluatePrim_extends {interp : RunInterp ν σ β ε δ ι α χ St}
     | trace_leaf; done
     | trace_chain with hops_leaf
 
-theorem iteration_extends {interp : RunInterp ν σ β ε δ ι α χ St}
-    {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ} {yielding : Bool} :
+/-- The bare primitive evaluator keeps the trace: no hook of its interpreter answers a machine. -/
+instance frameEvaluator_keepsTrace :
+    (frameEvaluator : FiberEvaluator ν σ β ε δ ι α χ St _ _ _).KeepsTrace :=
+  ⟨fun _ _ _ _ => evaluatePrim_extends⟩
+
+theorem iteration_extends [evaluator.KeepsTrace]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ} {yielding : Bool} :
     Extends m (iteration interp m f yielding).machine := by
   unfold iteration
-  try dsimp only
+  dsimp only
   split
-  · next it h => exact Extends.trans (injectYield_extends h) evaluatePrim_extends
-  · exact evaluatePrim_extends
+  · next it h =>
+    exact Extends.trans (injectYield_extends h)
+      (FiberEvaluator.KeepsTrace.evaluate_extends _ _ _ _)
+  · exact FiberEvaluator.KeepsTrace.evaluate_extends _ _ _ _
 
 /-! ### The loop -/
 
-omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] in
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] evaluator in
 /-- The existing disposition pass emits nothing. The R2 settlement growth proof consumes it. -/
-theorem settleOutcome_grows {id : FiberId} {rest : List (Cmd ν σ β ε δ ι α)}
-    {it : Iter ν σ β ε δ ι α χ St} : Grows it.machine (settleOutcome id rest it) := by
+theorem settleOutcome_grows {id : FiberId} {rest : List (Cmd ν σ β ε δ ι α κ)}
+    {it : Iter ν σ β ε δ ι α χ St κ φ η} : Grows it.machine (settleOutcome id rest it) := by
   unfold Grows
   rw [Edits.outcome_word]
   exact Edits.run_extends _ _
 
-theorem settle_grows {id : FiberId} {rest : List (Cmd ν σ β ε δ ι α)} {it : Iter ν σ β ε δ ι α χ St} :
+omit evaluator in
+theorem settle_grows {id : FiberId} {rest : List (Cmd ν σ β ε δ ι α κ)}
+    {it : Iter ν σ β ε δ ι α χ St κ φ η} :
     Grows it.machine (settle id rest it) := by
   unfold Grows
   rw [Edits.settle_word]
   exact Edits.run_extends _ _
 
+omit core evaluator in
 /-- The drain of owed resumes grows the machine: every scheduled entry is a post. -/
-theorem drainOwed_grows_aux (m : RunMachine ν σ β ε δ ι α χ St) :
-    ∀ (due : List (Owed (Prim ν σ β ε δ ι α))), Grows m (drainOwed m due) := by
+theorem drainOwed_grows_aux (m : RunMachine ν σ β ε δ ι α χ St κ φ η) :
+    ∀ (due : List (Owed κ)), Grows m (drainOwed m due) := by
   intro due
   unfold Grows
   rw [Edits.drain_word]
   exact Edits.run_extends _ _
 
-theorem drainOwed_grows {m : RunMachine ν σ β ε δ ι α χ St}
-    {due : List (Owed (Prim ν σ β ε δ ι α))} : Grows m (drainOwed m due) :=
+omit core evaluator in
+theorem drainOwed_grows {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
+    {due : List (Owed κ)} : Grows m (drainOwed m due) :=
   drainOwed_grows_aux m due
 
 /-- The hops of one command: the observer folds, a single fired observer (an entrant's
@@ -579,197 +617,18 @@ macro "hops_cmd" : tactic => `(tactic| first
   | exact exitFiber_grows
   | exact settle_grows)
 
-theorem driveStep_grows {interp : RunInterp ν σ β ε δ ι α χ St} {m : RunMachine ν σ β ε δ ι α χ St}
-    {cmd : Cmd ν σ β ε δ ι α} {rest : List (Cmd ν σ β ε δ ι α)} :
+theorem driveStep_grows [evaluator.KeepsTrace]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ} {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
+    {cmd : Cmd ν σ β ε δ ι α κ} {rest : List (Cmd ν σ β ε δ ι α κ)} :
     Grows m (driveStep interp m cmd rest) := by
   unfold Grows
   cases cmd <;> simp only [driveStep] <;> (repeat' split) <;> first
     | exact Extends.trans iteration_extends settle_grows
-    | exact Extends.trans evaluatePrim_extends settle_grows
+    | exact Extends.trans (FiberEvaluator.KeepsTrace.evaluate_extends _ _ _ _) settle_grows
     | trace_chain with hops_cmd
 
-/-- The loop keeps the trace: `drive_trace_extends` is the review's form of it. -/
-theorem drive_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel : Nat}
-    {m : RunMachine ν σ β ε δ ι α χ St} {cmds : List (Cmd ν σ β ε δ ι α)} :
-    Extends m (drive interp fuel m cmds) := by
-  induction fuel generalizing m cmds with
-  | zero => exact Extends.refl _
-  | succ fuel ih =>
-    cases cmds with
-    | nil => rw [drive_nil]; exact Extends.refl _
-    | cons cmd rest =>
-      rw [drive_succ_cons]
-      split
-      · exact Extends.refl _
-      · exact Extends.trans driveStep_grows ih
-
-theorem drive_trace_extends (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (cmds : List (Cmd ν σ β ε δ ι α)) :
-    ∃ ev, (drive interp fuel m cmds).trace = m.trace ++ ev :=
-  drive_extends.exists
-
-/-- The hops through everything a decision reaches. -/
-macro "hops_loop" : tactic => `(tactic| first
-  | hops_cmd
-  | exact drive_extends)
-
-/-! ### The decisions -/
-
-theorem fireStep_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel : Nat}
-    {owner : FiberId} {acc : RunMachine ν σ β ε δ ι α χ St × Bool}
-    {task : Task ν σ β ε δ ι α} :
-    Extends acc.1 (fireStep interp fuel owner acc task).1 := by
-  unfold fireStep
-  split
-  · dsimp only
-    rw [← drive_eq_driveState]
-    exact Extends.trans (by trace_leaf) drive_extends
-  · exact Extends.refl _
-
-theorem fireTasks_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel : Nat}
-    {owner : FiberId} {acc : RunMachine ν σ β ε δ ι α χ St × Bool}
-    {tasks : List (Task ν σ β ε δ ι α)} :
-    Extends acc.1 (tasks.foldl (fireStep interp fuel owner) acc).1 := by
-  induction tasks generalizing acc with
-  | nil => exact Extends.refl _
-  | cons task tasks ih =>
-    rw [List.foldl_cons]
-    exact Extends.trans fireStep_extends ih
-
-theorem fire_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel : Nat}
-    {m : RunMachine ν σ β ε δ ι α χ St} {owner : FiberId} :
-    Extends m (stepDecision.fire interp fuel m owner) := by
-  unfold stepDecision.fire fireState
-  try dsimp only
-  split
-  · exact Extends.refl _
-  · next o _ =>
-    refine Extends.trans (b := (m.update { o with dispatcher := o.dispatcher.drain.2 }).disarm owner)
-      (by trace_leaf) ?_
-    exact fireTasks_extends (interp := interp) (fuel := fuel) (owner := owner)
-      (acc := ((m.update { o with dispatcher := o.dispatcher.drain.2 }).disarm owner, true))
-      (tasks := o.dispatcher.drain.1)
-
-theorem fire_trace_extends (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (owner : FiberId) :
-    ∃ ev, (stepDecision.fire interp fuel m owner).trace = m.trace ++ ev :=
-  fire_extends.exists
-
-theorem flushAll_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel rounds : Nat}
-    {m : RunMachine ν σ β ε δ ι α χ St} :
-    Extends m (stepDecision.flushAll interp fuel rounds m) := by
-  change Extends m (flushAllState interp fuel rounds m).1
-  induction rounds generalizing m with
-  | zero => exact Extends.refl _
-  | succ rounds ih =>
-    unfold flushAllState
-    split
-    · exact Extends.refl _
-    · split
-      · exact Extends.refl _
-      · dsimp only
-        split
-        · exact Extends.trans fire_extends ih
-        · exact fire_extends
-
-theorem flushRoot_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel : Nat} {root : FiberId}
-    {rounds : Nat} {m : RunMachine ν σ β ε δ ι α χ St} :
-    Extends m (stepDecision.flushRoot interp fuel root rounds m) := by
-  change Extends m (flushRootState interp fuel root rounds m).1
-  induction rounds generalizing m with
-  | zero => cases h : m.fiber? root <;> simp only [flushRootState, h] <;> exact Extends.refl _
-  | succ rounds ih =>
-    unfold flushRootState
-    split
-    · exact Extends.refl _
-    · split
-      · exact Extends.refl _
-      · dsimp only
-        split
-        · exact Extends.trans fire_extends ih
-        · exact fire_extends
-
-@[aesop unsafe 90% apply (rule_sets := [Effect4.Fibers])]
-theorem advance_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel : Nat} {millis : ClockMillis} :
-    ∀ {rounds : Nat} {m : RunMachine ν σ β ε δ ι α χ St},
-      Extends m (advanceState interp fuel millis rounds m).1
-  | 0, m => Extends.refl _
-  | rounds + 1, m => by
-    unfold advanceState
-    split
-    · exact Extends.refl _
-    · rcases hc : interp.clockStep millis m.state with ⟨o, st⟩
-      cases o with
-      | none => exact List.prefix_rfl
-      | some owed =>
-        dsimp only
-        have h1 : Extends m ({ m with state := st } : RunMachine ν σ β ε δ ι α χ St) :=
-          List.prefix_rfl
-        have h2 : Extends m
-            (drainOwed ({ m with state := st } : RunMachine ν σ β ε δ ι α χ St) [owed]).1 :=
-          Extends.trans h1 drainOwed_grows
-        have h3 : Extends m (driveState interp fuel
-            (drainOwed ({ m with state := st } : RunMachine ν σ β ε δ ι α χ St) [owed]).1
-            ((drainOwed ({ m with state := st } : RunMachine ν σ β ε δ ι α χ St) [owed]).2 ++
-              [Cmd.drainDue])).1 := by
-          rw [← drive_eq_driveState]
-          exact Extends.trans h2 drive_extends
-        split
-        · split
-          · exact Extends.trans h3 (Extends.trans flushAll_extends advance_extends)
-          · exact Extends.trans h3 flushAll_extends
-        · exact h3
-
-theorem stepDecision_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel : Nat}
-    {m : RunMachine ν σ β ε δ ι α χ St} {decision : RunDecision ν σ β ε δ ι α} :
-    Extends m (stepDecision interp fuel m decision) := by
-  cases decision <;> simp only [stepDecision, stepDecisionState, stepDecisionState.loop] <;>
-    (repeat' split) <;> first
-    | exact fire_extends
-    | exact flushAll_extends
-    | exact advance_extends
-    | trace_chain with hops_loop
-
-theorem stepDecision_trace_extends (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (decision : RunDecision ν σ β ε δ ι α) :
-    ∃ ev, (stepDecision interp fuel m decision).trace = m.trace ++ ev :=
-  stepDecision_extends.exists
-
-/-- The machine inside a replay result. -/
-def ReplayResult.machine : ReplayResult ν σ β ε δ ι α χ St κ φ η →
-    RunMachine ν σ β ε δ ι α χ St κ φ η
-  | ReplayResult.finished m => m
-  | ReplayResult.frontier _ m => m
-  | ReplayResult.stuck _ m => m
-
-theorem replayEval_extends {interp : RunInterp ν σ β ε δ ι α χ St} {fuel : Nat}
-    {tape : List (RunDecision ν σ β ε δ ι α)} {m : RunMachine ν σ β ε δ ι α χ St} :
-    Extends m (replayEval interp fuel tape m).machine := by
-  induction tape generalizing m with
-  | nil =>
-    unfold replayEval
-    (repeat' split) <;> exact Extends.refl _
-  | cons decision tape ih =>
-    unfold replayEval
-    split
-    · exact Extends.refl _
-    · dsimp only
-      have hstep : Extends m (stepDecisionState interp fuel m decision).1 := by
-        rw [← stepDecision_eq_state]
-        exact stepDecision_extends
-      split
-      · exact Extends.trans hstep ih
-      · exact hstep
-
-theorem replayEval_trace_extends (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St) :
-    ∃ ev, (replayEval interp fuel tape m).machine.trace = m.trace ++ ev :=
-  replayEval_extends.exists
-
-/-! ### Fuel is monotone on one loop -/
-
-/-- An arbitrary evaluator needs a trace-preservation premise. The frame
-instance discharges it with `driveStep_grows`; D1 does not constrain every
+/-- An arbitrary evaluator needs a trace-preservation premise. `driveStep_grows`
+discharges it for each evaluator with `KeepsTrace`; D1 does not constrain every
 possible interpreter to retain a trace (`CORE-FB-TRACE`). -/
 theorem drive_extends_of_step (interp : RunInterp ν σ β ε δ ι α χ St κ)
     (hstep : ∀ (m : RunMachine ν σ β ε δ ι α χ St κ φ η) cmd rest,
@@ -787,6 +646,189 @@ theorem drive_extends_of_step (interp : RunInterp ν σ β ε δ ι α χ St κ)
       · exact Extends.refl _
       · exact Extends.trans (hstep m cmd rest) (ih _ _)
 
+/-- The loop keeps the trace: `drive_trace_extends` is the review's form of it. -/
+theorem drive_extends [evaluator.KeepsTrace]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ} {fuel : Nat}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {cmds : List (Cmd ν σ β ε δ ι α κ)} :
+    Extends m (drive interp fuel m cmds) :=
+  drive_extends_of_step interp (fun _ _ _ => driveStep_grows) fuel m cmds
+
+theorem drive_trace_extends [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (cmds : List (Cmd ν σ β ε δ ι α κ)) :
+    ∃ ev, (drive interp fuel m cmds).trace = m.trace ++ ev :=
+  drive_extends.exists
+
+/-- The hops through everything a decision reaches. -/
+macro "hops_loop" : tactic => `(tactic| first
+  | hops_cmd
+  | exact drive_extends)
+
+/-! ### The decisions -/
+
+theorem fireStep_extends [evaluator.KeepsTrace]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ} {fuel : Nat}
+    {owner : FiberId} {acc : RunMachine ν σ β ε δ ι α χ St κ φ η × Bool}
+    {task : Task ν σ β ε δ ι α κ} :
+    Extends acc.1 (fireStep interp fuel owner acc task).1 := by
+  unfold fireStep
+  split
+  · dsimp only
+    rw [← drive_eq_driveState]
+    exact Extends.trans (by trace_leaf) drive_extends
+  · exact Extends.refl _
+
+theorem fireTasks_extends [evaluator.KeepsTrace]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ} {fuel : Nat}
+    {owner : FiberId} {acc : RunMachine ν σ β ε δ ι α χ St κ φ η × Bool}
+    {tasks : List (Task ν σ β ε δ ι α κ)} :
+    Extends acc.1 (tasks.foldl (fireStep interp fuel owner) acc).1 := by
+  induction tasks generalizing acc with
+  | nil => exact Extends.refl _
+  | cons task tasks ih =>
+    rw [List.foldl_cons]
+    exact Extends.trans fireStep_extends ih
+
+theorem fire_extends [evaluator.KeepsTrace]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ} {fuel : Nat}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {owner : FiberId} :
+    Extends m (stepDecision.fire interp fuel m owner) := by
+  unfold stepDecision.fire fireState
+  split
+  · exact Extends.refl _
+  · next o _ =>
+    refine Extends.trans (b := (m.update { o with dispatcher := o.dispatcher.drain.2 }).disarm owner)
+      (by trace_leaf) ?_
+    exact fireTasks_extends (interp := interp) (fuel := fuel) (owner := owner)
+      (acc := ((m.update { o with dispatcher := o.dispatcher.drain.2 }).disarm owner, true))
+      (tasks := o.dispatcher.drain.1)
+
+theorem fire_trace_extends [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (owner : FiberId) :
+    ∃ ev, (stepDecision.fire interp fuel m owner).trace = m.trace ++ ev :=
+  fire_extends.exists
+
+theorem flushAll_extends [evaluator.KeepsTrace]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ} {fuel rounds : Nat}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} :
+    Extends m (stepDecision.flushAll interp fuel rounds m) := by
+  change Extends m (flushAllState interp fuel rounds m).1
+  induction rounds generalizing m with
+  | zero => exact Extends.refl _
+  | succ rounds ih =>
+    unfold flushAllState
+    split
+    · exact Extends.refl _
+    · split
+      · exact Extends.refl _
+      · dsimp only
+        split
+        · exact Extends.trans fire_extends ih
+        · exact fire_extends
+
+theorem flushRoot_extends [evaluator.KeepsTrace]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ} {fuel : Nat} {root : FiberId}
+    {rounds : Nat} {m : RunMachine ν σ β ε δ ι α χ St κ φ η} :
+    Extends m (stepDecision.flushRoot interp fuel root rounds m) := by
+  change Extends m (flushRootState interp fuel root rounds m).1
+  induction rounds generalizing m with
+  | zero => cases h : m.fiber? root <;> simp only [flushRootState, h] <;> exact Extends.refl _
+  | succ rounds ih =>
+    unfold flushRootState
+    split
+    · exact Extends.refl _
+    · split
+      · exact Extends.refl _
+      · dsimp only
+        split
+        · exact Extends.trans fire_extends ih
+        · exact fire_extends
+
+@[aesop unsafe 90% apply (rule_sets := [Effect4.Fibers])]
+theorem advance_extends [evaluator.KeepsTrace]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ} {fuel : Nat} {millis : ClockMillis} :
+    ∀ {rounds : Nat} {m : RunMachine ν σ β ε δ ι α χ St κ φ η},
+      Extends m (advanceState interp fuel millis rounds m).1
+  | 0, m => Extends.refl _
+  | rounds + 1, m => by
+    unfold advanceState
+    split
+    · exact Extends.refl _
+    · rcases hc : interp.clockStep millis m.state with ⟨o, st⟩
+      cases o with
+      | none => exact List.prefix_rfl
+      | some owed =>
+        dsimp only
+        have h1 : Extends m ({ m with state := st } : RunMachine ν σ β ε δ ι α χ St κ φ η) :=
+          List.prefix_rfl
+        have h2 : Extends m
+            (drainOwed ({ m with state := st } : RunMachine ν σ β ε δ ι α χ St κ φ η) [owed]).1 :=
+          Extends.trans h1 drainOwed_grows
+        have h3 : Extends m (driveState interp fuel
+            (drainOwed ({ m with state := st } : RunMachine ν σ β ε δ ι α χ St κ φ η) [owed]).1
+            ((drainOwed ({ m with state := st } : RunMachine ν σ β ε δ ι α χ St κ φ η) [owed]).2 ++
+              [Cmd.drainDue])).1 := by
+          rw [← drive_eq_driveState]
+          exact Extends.trans h2 drive_extends
+        split
+        · split
+          · exact Extends.trans h3 (Extends.trans flushAll_extends advance_extends)
+          · exact Extends.trans h3 flushAll_extends
+        · exact h3
+
+theorem stepDecision_extends [evaluator.KeepsTrace]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ} {fuel : Nat}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {decision : RunDecision ν σ β ε δ ι α} :
+    Extends m (stepDecision interp fuel m decision) := by
+  cases decision <;> simp only [stepDecision, stepDecisionState, stepDecisionState.loop] <;>
+    (repeat' split) <;> first
+    | exact fire_extends
+    | exact flushAll_extends
+    | exact advance_extends
+    | trace_chain with hops_loop
+
+theorem stepDecision_trace_extends [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (decision : RunDecision ν σ β ε δ ι α) :
+    ∃ ev, (stepDecision interp fuel m decision).trace = m.trace ++ ev :=
+  stepDecision_extends.exists
+
+/-- The machine inside a replay result. -/
+def ReplayResult.machine : ReplayResult ν σ β ε δ ι α χ St κ φ η →
+    RunMachine ν σ β ε δ ι α χ St κ φ η
+  | ReplayResult.finished m => m
+  | ReplayResult.frontier _ m => m
+  | ReplayResult.stuck _ m => m
+
+theorem replayEval_extends [evaluator.KeepsTrace]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ} {fuel : Nat}
+    {tape : List (RunDecision ν σ β ε δ ι α)} {m : RunMachine ν σ β ε δ ι α χ St κ φ η} :
+    Extends m (replayEval interp fuel tape m).machine := by
+  induction tape generalizing m with
+  | nil =>
+    unfold replayEval
+    (repeat' split) <;> exact Extends.refl _
+  | cons decision tape ih =>
+    unfold replayEval
+    split
+    · exact Extends.refl _
+    · dsimp only
+      have hstep : Extends m (stepDecisionState interp fuel m decision).1 := by
+        rw [← stepDecision_eq_state]
+        exact stepDecision_extends
+      split
+      · exact Extends.trans hstep ih
+      · exact hstep
+
+theorem replayEval_trace_extends [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
+    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St κ φ η) :
+    ∃ ev, (replayEval interp fuel tape m).machine.trace = m.trace ++ ev :=
+  replayEval_extends.exists
+
+/-! ### Fuel is monotone on one loop -/
+
 theorem drive_trace_mono_of_step (interp : RunInterp ν σ β ε δ ι α χ St κ)
     (hstep : ∀ (m : RunMachine ν σ β ε δ ι α χ St κ φ η) cmd rest,
       Extends m (driveStep interp m cmd rest).1)
@@ -799,12 +841,11 @@ theorem drive_trace_mono_of_step (interp : RunInterp ν σ β ε δ ι α χ St 
 
 /-- More fuel on the same commands extends the trace: the splitting law and the growth of
 the trace together. -/
-theorem drive_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) {n n' : Nat} (h : n ≤ n')
-    (m : RunMachine ν σ β ε δ ι α χ St) (cmds : List (Cmd ν σ β ε δ ι α)) :
-    Extends (drive interp n m cmds) (drive interp n' m cmds) := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
-  rw [drive_add, drive_eq_driveState interp n]
-  exact drive_extends
+theorem drive_trace_mono [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) {n n' : Nat} (h : n ≤ n')
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (cmds : List (Cmd ν σ β ε δ ι α κ)) :
+    Extends (drive interp n m cmds) (drive interp n' m cmds) :=
+  drive_trace_mono_of_step interp (fun _ _ _ => driveStep_grows) h m cmds
 
 /-! ## The order on replay results -/
 
@@ -843,6 +884,15 @@ theorem le_trans {a b c : ReplayResult ν σ β ε δ ι α χ St κ φ η} (h�
   | stuck why m => unfold le at h₁; subst h₁; exact h₂
 
 omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core evaluator in
+/-- A result above another one has the longer trace, also where the lower one is terminal. -/
+theorem le.machine_extends {a b : ReplayResult ν σ β ε δ ι α χ St κ φ η} (h : le a b) :
+    Extends a.machine b.machine := by
+  cases a with
+  | frontier _ m => exact h
+  | finished m => unfold le at h; subst h; exact Extends.refl m
+  | stuck why m => unfold le at h; subst h; exact Extends.refl m
+
+omit [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] core evaluator in
 /-- Antisymmetry on terminal results; two frontiers with the same trace may still differ
 elsewhere, so the order is a preorder on frontiers. -/
 theorem le_antisymm_terminal {a b : ReplayResult ν σ β ε δ ι α χ St κ φ η} (ht : a.terminal = true)
@@ -867,8 +917,8 @@ theorem replayEval_nil_machine (interp : RunInterp ν σ β ε δ ι α χ St κ
   (repeat' split) <;> rfl
 
 /-- A single decision always returns its own machine, including at a fuel frontier. -/
-theorem replayEval_single_machine (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (decision : RunDecision ν σ β ε δ ι α)
+theorem replayEval_single_machine (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (decision : RunDecision ν σ β ε δ ι α)
     (hs : m.stuck = none) :
     (replayEval interp fuel [decision] m).machine = stepDecision interp fuel m decision := by
   rw [stepDecision_eq_state]
@@ -1209,9 +1259,10 @@ theorem stepDecision_stable (interp : RunInterp ν σ β ε δ ι α χ St κ) (
 
 /-- A task snapshot at a larger budget extends the earlier trace. An unfinished
 task stops the smaller run before the following task can emit an event. -/
-theorem fireTasks_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fuel k : Nat)
-    (owner : FiberId) (tasks : List (Task ν σ β ε δ ι α))
-    (m : RunMachine ν σ β ε δ ι α χ St) (b : Bool) :
+theorem fireTasks_trace_mono [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel k : Nat)
+    (owner : FiberId) (tasks : List (Task ν σ β ε δ ι α κ))
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (b : Bool) :
     Extends (tasks.foldl (fireStep interp fuel owner) (m, b)).1
       (tasks.foldl (fireStep interp (fuel + k) owner) (m, b)).1 := by
   induction tasks generalizing m b with
@@ -1236,8 +1287,9 @@ theorem fireTasks_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fu
         simpa only [hs] using ih
           (driveState interp fuel (m.emit [RunEvent.ranTask owner task]) (taskCmds task)).1 true
 
-theorem fire_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fuel k : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (owner : FiberId) :
+theorem fire_trace_mono [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel k : Nat)
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (owner : FiberId) :
     Extends (stepDecision.fire interp fuel m owner) (stepDecision.fire interp (fuel + k) m owner) := by
   simp only [stepDecision.fire, fireState]
   cases hf : m.fiber? owner with
@@ -1246,8 +1298,9 @@ theorem fire_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fuel k 
 
 /-- More task fuel and more rounds extend a flush's trace, even if the smaller
 flush stopped at a fuel frontier. -/
-theorem flushAll_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fuel rounds : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (k j : Nat) :
+theorem flushAll_trace_mono [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel rounds : Nat)
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (k j : Nat) :
     Extends (stepDecision.flushAll interp fuel rounds m)
       (stepDecision.flushAll interp (fuel + k) (rounds + j) m) := by
   change Extends (flushAllState interp fuel rounds m).1
@@ -1291,11 +1344,11 @@ def Suffices (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat) :
       let r := stepDecisionState interp fuel m decision
       r.2 && Suffices interp fuel tape r.1
 
-/-- A terminal replay did not cross an unfinished unit of work. The converse
-fails for tapes that leave live fibers waiting for another decision. -/
-theorem Suffices_of_replay_terminal (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
+/-- A replay that is no fuel frontier did not cross an unfinished unit of work. A tape frontier
+counts: the replay then waits for a decision, not for fuel. -/
+theorem Suffices_of_not_fuel (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
     (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
-    (h : (replayEval interp fuel tape m).terminal = true) :
+    (h : ∀ held, replayEval interp fuel tape m ≠ .frontier .fuel held) :
     Suffices interp fuel tape m = true := by
   induction tape generalizing m with
   | nil => rfl
@@ -1305,9 +1358,41 @@ theorem Suffices_of_replay_terminal (interp : RunInterp ν σ β ε δ ι α χ 
     | none =>
       simp only [replayEval, hs] at h
       cases hr : (stepDecisionState interp fuel m decision).2
-      · simp only [hr, Bool.false_eq_true, ite_false, ReplayResult.terminal] at h
+      · simp only [hr, Bool.false_eq_true, ite_false] at h
+        exact absurd rfl (h _)
       · simp only [hr, ite_true] at h
         simp only [Suffices, hs, hr, ih _ h, Bool.true_and]
+
+/-- A terminal replay did not cross an unfinished unit of work. The converse
+fails for tapes that leave live fibers waiting for another decision. -/
+theorem Suffices_of_replay_terminal (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
+    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    (h : (replayEval interp fuel tape m).terminal = true) :
+    Suffices interp fuel tape m = true :=
+  Suffices_of_not_fuel interp fuel tape m fun held same => by
+    rw [same] at h
+    cases h
+
+/-- A replay that is not halted, and whose fuel sufficed, ends at a machine that is not halted.
+`Api.fairTape_unarmed` (`src/Effect4/Laws/Api/Fairness.lean`) consumes it. -/
+theorem replay_live (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
+    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    (enough : Suffices interp fuel tape m = true)
+    (live : ∀ why held, replayEval interp fuel tape m ≠ .stuck why held) :
+    (replayEval interp fuel tape m).machine.stuck = none := by
+  induction tape generalizing m with
+  | nil =>
+    cases hs : m.stuck with
+    | some why => exact absurd (replayEval_of_stuck interp fuel m hs []) (live why m)
+    | none => rw [replayEval_nil_machine, hs]
+  | cons decision tape ih =>
+    cases hs : m.stuck with
+    | some why => exact absurd (replayEval_of_stuck interp fuel m hs _) (live why m)
+    | none =>
+      simp only [Suffices, hs] at enough
+      obtain ⟨hr, rest⟩ := Bool.and_eq_true_iff.mp enough
+      simp only [replayEval, hs, hr, ite_true] at live ⊢
+      exact ih _ rest live
 
 /-- Compatibility: under `Suffices`, every larger fuel replays to the same result. -/
 theorem replay_stable (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
@@ -1373,8 +1458,9 @@ def SingleLoop : RunDecision ν σ β ε δ ι α → Bool
   | _ => true
 
 @[aesop unsafe 90% apply (rule_sets := [Effect4.Fibers])]
-theorem advance_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat) (millis : ClockMillis) :
-    ∀ (rounds : Nat) (m : RunMachine ν σ β ε δ ι α χ St) (k j : Nat),
+theorem advance_trace_mono [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat) (millis : ClockMillis) :
+    ∀ (rounds : Nat) (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (k j : Nat),
       Extends (advanceState interp fuel millis rounds m).1
         (advanceState interp (fuel + k) millis (rounds + j) m).1
   | 0, m, k, j => by simp only [Nat.zero_add, advanceState]; exact advance_extends
@@ -1418,8 +1504,9 @@ theorem advance_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) (fuel
     · simp only [ite_true]; exact Extends.refl _
 
 /-- More fuel on a single-loop decision extends the trace. -/
-theorem stepDecision_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) {n n' : Nat} (h : n ≤ n')
-    (m : RunMachine ν σ β ε δ ι α χ St) (decision : RunDecision ν σ β ε δ ι α)
+theorem stepDecision_trace_mono [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) {n n' : Nat} (h : n ≤ n')
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (decision : RunDecision ν σ β ε δ ι α)
     (hd : SingleLoop decision = true) :
     Extends (stepDecision interp n m decision) (stepDecision interp n' m decision) := by
   cases decision with
@@ -1454,8 +1541,9 @@ theorem stepDecision_trace_mono (interp : RunInterp ν σ β ε δ ι α χ St) 
 
 /-- Every decision now extends its trace with more fuel: task and round
 boundaries stop instead of continuing after exhaustion. -/
-theorem stepDecision_trace_mono_all (interp : RunInterp ν σ β ε δ ι α χ St) {n n' : Nat}
-    (h : n ≤ n') (m : RunMachine ν σ β ε δ ι α χ St)
+theorem stepDecision_trace_mono_all [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) {n n' : Nat}
+    (h : n ≤ n') (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
     (decision : RunDecision ν σ β ε δ ι α) :
     Extends (stepDecision interp n m decision) (stepDecision interp n' m decision) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
@@ -1469,9 +1557,10 @@ theorem stepDecision_trace_mono_all (interp : RunInterp ν σ β ε δ ι α χ 
 
 /-- More fuel refines replay on every tape. A frontier is compared by trace
 prefix; finished and stuck results are unchanged. The initial machine is fixed. -/
-theorem replay_obs_mono (interp : RunInterp ν σ β ε δ ι α χ St) {n n' : Nat}
+theorem replay_obs_mono [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) {n n' : Nat}
     (h : n ≤ n') (tape : List (RunDecision ν σ β ε δ ι α))
-    (m : RunMachine ν σ β ε δ ι α χ St) :
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) :
     ReplayResult.le (replayEval interp n tape m) (replayEval interp n' tape m) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
   induction tape generalizing m with
@@ -1497,8 +1586,8 @@ theorem replay_obs_mono (interp : RunInterp ν σ β ε δ ι α χ St) {n n' : 
         exact ih _
 
 /-- A single-loop decision that halted is the same decision at every larger fuel. -/
-theorem stepDecision_stuck_stable (interp : RunInterp ν σ β ε δ ι α χ St) (fuel : Nat)
-    (m : RunMachine ν σ β ε δ ι α χ St) (decision : RunDecision ν σ β ε δ ι α)
+theorem stepDecision_stuck_stable (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (decision : RunDecision ν σ β ε δ ι α)
     (hd : SingleLoop decision = true) (hs : (stepDecision interp fuel m decision).stuck.isSome = true) :
     ∀ k, stepDecision interp (fuel + k) m decision = stepDecision interp fuel m decision := by
   intro k
@@ -1541,9 +1630,10 @@ theorem stepDecision_stuck_stable (interp : RunInterp ν σ β ε δ ι α χ St
 
 /-- The frontier half of monotonicity on a one-decision tape: a frontier at fuel `n` is
 below the result at any larger fuel. -/
-theorem replay_frontier_mono_single (interp : RunInterp ν σ β ε δ ι α χ St) {n n' : Nat}
-    (h : n ≤ n') (m : RunMachine ν σ β ε δ ι α χ St) (decision : RunDecision ν σ β ε δ ι α)
-    (hd : SingleLoop decision = true) {why : Exhaustion} {m₁ : RunMachine ν σ β ε δ ι α χ St}
+theorem replay_frontier_mono_single [evaluator.KeepsTrace]
+    (interp : RunInterp ν σ β ε δ ι α χ St κ) {n n' : Nat}
+    (h : n ≤ n') (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (decision : RunDecision ν σ β ε δ ι α)
+    (hd : SingleLoop decision = true) {why : Exhaustion} {m₁ : RunMachine ν σ β ε δ ι α χ St κ φ η}
     (hf : replayEval interp n [decision] m = ReplayResult.frontier why m₁) :
     ReplayResult.le (ReplayResult.frontier why m₁) (replayEval interp n' [decision] m) := by
   refine ReplayResult.frontier_le ?_
@@ -1559,9 +1649,9 @@ theorem replay_frontier_mono_single (interp : RunInterp ν σ β ε δ ι α χ 
     exact stepDecision_trace_mono interp h m decision hd
 
 /-- The stuck half: a halt at fuel `n` is the result at every larger fuel. -/
-theorem replay_stuck_mono_single (interp : RunInterp ν σ β ε δ ι α χ St) {n n' : Nat}
-    (h : n ≤ n') (m : RunMachine ν σ β ε δ ι α χ St) (decision : RunDecision ν σ β ε δ ι α)
-    (_hd : SingleLoop decision = true) {why : Stuck} {m₁ : RunMachine ν σ β ε δ ι α χ St}
+theorem replay_stuck_mono_single (interp : RunInterp ν σ β ε δ ι α χ St κ) {n n' : Nat}
+    (h : n ≤ n') (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (decision : RunDecision ν σ β ε δ ι α)
+    (_hd : SingleLoop decision = true) {why : Stuck} {m₁ : RunMachine ν σ β ε δ ι α χ St κ φ η}
     (hst : replayEval interp n [decision] m = ReplayResult.stuck why m₁) :
     ReplayResult.le (ReplayResult.stuck why m₁) (replayEval interp n' [decision] m) := by
   show replayEval interp n' [decision] m = ReplayResult.stuck why m₁
@@ -1670,39 +1760,45 @@ theorem leastUpTo_bound_mono {p : Nat → Bool} {n f : Nat} (found : leastUpTo p
 
 /-- The least fuel under `bound` that suffices for `tape` from `m`; `none` records "none
 under this bound", never divergence. -/
-def leastSufficient (interp : RunInterp ν σ β ε δ ι α χ St)
-    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St) (bound : Nat) :
+def leastSufficient (interp : RunInterp ν σ β ε δ ι α χ St κ)
+    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    (bound : Nat) :
     Option Nat :=
   leastUpTo (fun fuel => Suffices interp fuel tape m) bound
 
-theorem leastSufficient_sound (interp : RunInterp ν σ β ε δ ι α χ St)
-    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St) {bound f : Nat}
+theorem leastSufficient_sound (interp : RunInterp ν σ β ε δ ι α χ St κ)
+    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    {bound f : Nat}
     (found : leastSufficient interp tape m bound = some f) : Suffices interp f tape m = true :=
   leastUpTo_sound found
 
-theorem leastSufficient_least (interp : RunInterp ν σ β ε δ ι α χ St)
-    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St) {bound f : Nat}
+theorem leastSufficient_least (interp : RunInterp ν σ β ε δ ι α χ St κ)
+    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    {bound f : Nat}
     (found : leastSufficient interp tape m bound = some f) :
     ∀ g, g < f → Suffices interp g tape m = false :=
   leastUpTo_least found
 
 /-- Raising the bound cannot change a least sufficient fuel that already exists. -/
-theorem leastSufficient_bound_mono (interp : RunInterp ν σ β ε δ ι α χ St)
-    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St) {bound f : Nat}
+theorem leastSufficient_bound_mono (interp : RunInterp ν σ β ε δ ι α χ St κ)
+    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    {bound f : Nat}
     (found : leastSufficient interp tape m bound = some f) {bound' : Nat} (le : bound ≤ bound') :
     leastSufficient interp tape m bound' = some f :=
   leastUpTo_bound_mono found le
 
-theorem leastSufficient_isSome (interp : RunInterp ν σ β ε δ ι α χ St)
-    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St) {n bound : Nat}
+theorem leastSufficient_isSome (interp : RunInterp ν σ β ε δ ι α χ St κ)
+    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    {n bound : Nat}
     (hs : Suffices interp n tape m = true) (le : n ≤ bound) :
     (leastSufficient interp tape m bound).isSome = true :=
   leastUpTo_isSome hs le
 
 /-- Coherence: the replay at the least sufficient fuel is the replay at every fuel above
 it — the join of the chain, reached at a finite stage. -/
-theorem replay_colimit (interp : RunInterp ν σ β ε δ ι α χ St)
-    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St) {bound f : Nat}
+theorem replay_colimit (interp : RunInterp ν σ β ε δ ι α χ St κ)
+    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    {bound f : Nat}
     (found : leastSufficient interp tape m bound = some f) :
     ∀ k, replayEval interp (f + k) tape m = replayEval interp f tape m :=
   replay_stable interp f tape m (leastSufficient_sound interp tape m found)
@@ -1711,8 +1807,9 @@ theorem replay_colimit (interp : RunInterp ν σ β ε δ ι α χ St)
 searched fuel is at most that fuel, and the replay there is the replay at the searched
 fuel. The colimit is a function of the tape and the machine, not of the bound or of the
 fuel that found it. -/
-theorem replay_colimit_eq_of_sufficient (interp : RunInterp ν σ β ε δ ι α χ St)
-    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St) {n bound : Nat}
+theorem replay_colimit_eq_of_sufficient (interp : RunInterp ν σ β ε δ ι α χ St κ)
+    (tape : List (RunDecision ν σ β ε δ ι α)) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    {n bound : Nat}
     (hs : Suffices interp n tape m = true) (le : n ≤ bound) :
     ∃ f, leastSufficient interp tape m bound = some f ∧ f ≤ n ∧
       replayEval interp n tape m = replayEval interp f tape m := by

@@ -28,7 +28,8 @@ def observerDeliveredType (mode : Supervision.ObserverMode) (sourceTy : EffTy) :
 /-- Reification is exactly the value at Exit<A,E> in FitsExit's definition. -/
 theorem reifyExitVal_fits (w : World) (ty : EffTy) (exit : ExitV)
     (typed : FitsExit w ty exit) :
-    Fits w (reifyExitVal exit) (.exitOf ty.answer ty.error) := typed
+    Fits w (reifyExitVal exit) (.exitOf ty.answer ty.error) :=
+  (fitsExit_iff ..).mp typed
 
 /-- The actual interpreter hook constructs the result just typed above. -/
 theorem observer_exitValue_typed (root : ProgramSource) (w : World) (ty : EffTy)

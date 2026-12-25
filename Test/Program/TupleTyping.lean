@@ -33,6 +33,8 @@ open Program Machine
 #guard termTy (nativeSignature []) [.list .nat] (.tupleAt (.var 0) 0) = none
 
 example : ∃ out, Val.tupleAt? (.list [.nat 1, .str "x", .bool true]) 1 = some out ∧
-    Val.hasTy out .string = true := Tuple.typeAt_typed (input := .tuple [.nat, .string, .bool]) rfl rfl
+    Val.hasTy out .string = true :=
+  (Tuple.typeAt_answers Reading.shape_lawful (input := .tuple [.nat, .string, .bool]) rfl
+    (member_shape.mpr rfl)).imp fun _ h => ⟨h.1, member_shape.mp h.2⟩
 
 end Effect4.Test.TupleTyping

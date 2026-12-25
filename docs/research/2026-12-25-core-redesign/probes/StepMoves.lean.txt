@@ -1,0 +1,944 @@
+import Effect4.Laws.Machine.EditObserverWords
+import Effect4.Laws.Program.EvaluateR
+import Effect4.Laws.Machine.ForkLedgerInvariant
+set_option autoImplicit false
+set_option linter.unusedSectionVars false
+namespace Probe
+open Effect4 Effect4.Machine
+universe u v
+variable {ν σ : Type u} {β : Type v} {ε δ ι α χ : Type u} {St : Type (max u v)}
+  {κ φ η : Type (max u v)} {legal : Prop}
+
+/-- How one write moves a fiber's park. -/
+inductive ParkMove (legal : Prop) (bound : Nat) : RunFiber ν σ β ε δ ι α χ κ φ → RunFiber ν σ β ε δ ι α χ κ φ → Prop
+  | same {f g} (parked : g.parked = f.parked) (pending : g.pending = f.pending) : ParkMove legal bound f g
+  | clear {f g} (parked : g.parked = .notParked) (pending : g.pending = []) : ParkMove legal bound f g
+  | park {f g} (p : Pending ν β ε δ ι α) (fresh : legal → p.token < bound) (from_ : legal → f.pending = [])
+      (parked : g.parked = .withGuard p.token) (pending : g.pending = f.pending ++ [p]) : ParkMove legal bound f g
+  | resume {f g} (token : Nat) (at_ : f.parked = .withGuard token) (parked : g.parked = .notParked)
+      (pending : g.pending = f.pending.filter fun p => p.token ≠ token) : ParkMove legal bound f g
+  | advance {f g} (h : Pending ν β ε δ ι α → Pending ν β ε δ ι α) (token : ∀ p, (h p).token = p.token)
+      (parked : g.parked = f.parked) (pending : g.pending = f.pending.map h) : ParkMove legal bound f g
+
+/-- One write of the scheduler, with the premise its producer has at that state. -/
+inductive Move (legal : Prop) : RunMachine ν σ β ε δ ι α χ St κ φ η → RunMachine ν σ β ε δ ι α χ St κ φ η → Prop
+  | fiber {m} {f g : RunFiber ν σ β ε δ ι α χ κ φ} (found : m.fiber? f.id = some f) (id : g.id = f.id)
+      (park : ParkMove legal m.nextToken f g) : Move legal m (m.update g)
+  | dropToken {m} (token : Nat) : Move legal m (m.dropToken token)
+  | child {m} (c : RunFiber ν σ β ε δ ι α χ κ φ) (record : ForkRecord) (id : c.id = ⟨m.nextId⟩)
+      (named : record.child = ⟨m.nextId⟩) (parked : c.parked = .notParked) (pending : c.pending = []) :
+      Move legal m {m with fibers := m.fibers ++ [c], nextId := m.nextId + 1, forks := m.forks ++ [record]}
+  | race {m} (r : Race ν σ β ε δ ι α κ) (id : r.id = m.nextRace) (token : r.token = m.nextToken) (host : (m.fiber? r.host).isSome = true) :
+      Move legal m {m with races := m.races ++ [r], nextRace := m.nextRace + 1, nextToken := m.nextToken + 1}
+  | raceUpdate {m} (old r : Race ν σ β ε δ ι α κ) (found : m.race? r.id = some old) (host : r.host = old.host) (token : r.token = old.token) :
+      Move legal m (m.updateRace r)
+  | token {m} : Move legal m {m with nextToken := m.nextToken + 1}
+  | quiet {m n} (fibers : n.fibers = m.fibers) (races : n.races = m.races) (nextId : n.nextId = m.nextId)
+      (nextToken : n.nextToken = m.nextToken) (nextRace : n.nextRace = m.nextRace) (forks : n.forks = m.forks) : Move legal m n
+
+inductive Moves (legal : Prop) : RunMachine ν σ β ε δ ι α χ St κ φ η → RunMachine ν σ β ε δ ι α χ St κ φ η → Prop
+  | refl (m) : Moves legal m m
+  | tail {a b c} (first : Moves legal a b) (last : Move legal b c) : Moves legal a c
+
+theorem Moves.one {a b : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Move legal a b) : Moves legal a b := .tail (.refl a) h
+theorem Moves.trans {a b c : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal a b) (y : Moves legal b c) : Moves legal a c := by
+  induction y with
+  | refl => exact x
+  | tail _ last ih => exact .tail ih last
+theorem Moves.keeps (I : RunMachine ν σ β ε δ ι α χ St κ φ η → Prop) (kept : ∀ a b, Move legal a b → I a → I b)
+    {a b : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal a b) (h : I a) : I b := by
+  induction x with
+  | refl => exact h
+  | tail _ last ih => exact kept _ _ last ih
+
+def Shape (f : RunFiber ν σ β ε δ ι α χ κ φ) : Prop :=
+  match f.parked with
+  | .notParked => f.pending = []
+  | .withGuard token => ∃ pending, f.pending = [pending] ∧ pending.token = token
+
+/-- Eleven scheduler clauses, for any code. Eight are clauses of `GuardState` and of `SchedulerState`;
+the last three are the fork ledger's. -/
+structure Sched (m : RunMachine ν σ β ε δ ι α χ St κ φ η) : Prop where
+  fiberIds : (m.fibers.map RunFiber.id).Nodup
+  fibersBelow : ∀ id ∈ m.fibers.map RunFiber.id, id.value < m.nextId
+  raceIds : (m.races.map Race.id).Nodup
+  racesBelow : ∀ id ∈ m.races.map Race.id, id < m.nextRace
+  raceHosts : ∀ race ∈ m.races, race.host ∈ m.fibers.map RunFiber.id
+  pendingShape : ∀ f ∈ m.fibers, Shape f
+  raceTokens : ∀ race ∈ m.races, race.token < m.nextToken
+  parkedBelow : ∀ f ∈ m.fibers, ∀ token, f.parked = .withGuard token → token < m.nextToken
+  forkIds : (m.forks.map ForkRecord.child).Nodup
+  forksBelow : ∀ id ∈ m.forks.map ForkRecord.child, id.value < m.nextId
+  forksHeld : m.forks.map ForkRecord.child ⊆ m.fibers.map RunFiber.id
+
+theorem snoc {A : Type u} {xs : List A} {x : A} (h : xs.Nodup) (fresh : x ∉ xs) : (xs ++ [x]).Nodup := by
+  refine List.nodup_append.mpr ⟨h, List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩, ?_⟩
+  rintro a ha b hb rfl
+  exact fresh (List.mem_singleton.mp hb ▸ ha)
+
+theorem Shape.of_move {bound : Nat} {f g : RunFiber ν σ β ε δ ι α χ κ φ} (move : ParkMove True bound f g) (h : Shape f) : Shape g := by
+  cases move with
+  | same parked pending => unfold Shape at h ⊢; rw [parked, pending]; exact h
+  | clear parked pending => unfold Shape; rw [parked]; exact pending
+  | park p fresh from_ parked pending => unfold Shape; rw [parked]; exact ⟨p, by rw [pending, from_ trivial]; rfl, rfl⟩
+  | resume token at_ parked pending =>
+    unfold Shape at h ⊢; rw [at_] at h; rw [parked]
+    obtain ⟨p, only, rfl⟩ := h
+    simp only [pending, only, List.filter_cons, List.filter_nil, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte]
+  | advance k token parked pending =>
+    unfold Shape at h ⊢; rw [parked, pending]
+    split at h
+    · rw [h]; rfl
+    · obtain ⟨p, only, same⟩ := h
+      exact ⟨k p, by rw [only]; rfl, (token p).trans same⟩
+
+theorem below_of_move {bound : Nat} {f g : RunFiber ν σ β ε δ ι α χ κ φ} (move : ParkMove True bound f g)
+    (h : ∀ token, f.parked = .withGuard token → token < bound) : ∀ token, g.parked = .withGuard token → token < bound := by
+  intro token at_
+  cases move with
+  | same parked pending => exact h token (parked ▸ at_)
+  | clear parked pending => rw [parked] at at_; cases at_
+  | park p fresh from_ parked pending => rw [parked] at at_; cases at_; exact fresh trivial
+  | resume _ _ parked pending => rw [parked] at at_; cases at_
+  | advance k _ parked pending => exact h token (parked ▸ at_)
+
+theorem Sched.move {a b : RunMachine ν σ β ε δ ι α χ St κ φ η} (step : Move True a b) (h : Sched a) : Sched b := by
+  cases step with
+  | @fiber f g found id park =>
+    have ids : (a.update g).fibers.map RunFiber.id = a.fibers.map RunFiber.id := RunMachine.update_keeps_ids g a
+    have mem := RunMachine.mem_of_fiber? found
+    refine ⟨ids ▸ h.1, ids ▸ h.2, h.3, h.4, ids ▸ h.5, ?_, h.7, ?_, h.9, h.10, ids ▸ h.11⟩
+    · intro x hx
+      rcases RunMachine.mem_update hx with rfl | ⟨old, _⟩
+      · exact (h.6 f mem).of_move park
+      · exact h.6 x old
+    · intro x hx
+      rcases RunMachine.mem_update hx with rfl | ⟨old, _⟩
+      · exact below_of_move park (h.8 f mem)
+      · exact h.8 x old
+  | dropToken token =>
+    have ids : (a.dropToken token).fibers.map RunFiber.id = a.fibers.map RunFiber.id := by
+      simp only [RunMachine.dropToken, List.map_map]; rfl
+    refine ⟨ids ▸ h.1, ids ▸ h.2, h.3, h.4, ids ▸ h.5, ?_, h.7, ?_, h.9, h.10, ids ▸ h.11⟩
+    · intro x hx
+      obtain ⟨f, mem, rfl⟩ := List.mem_map.mp hx
+      exact h.6 f mem
+    · intro x hx
+      obtain ⟨f, mem, rfl⟩ := List.mem_map.mp hx
+      exact h.8 f mem
+  | child c record id named parked pending =>
+    have fresh : (⟨a.nextId⟩ : FiberId) ∉ a.fibers.map RunFiber.id := fun mem => Nat.lt_irrefl _ (h.2 _ mem)
+    have fresh' : (⟨a.nextId⟩ : FiberId) ∉ a.forks.map ForkRecord.child := fun mem => Nat.lt_irrefl _ (h.10 _ mem)
+    have grow {ids : List FiberId} (below : ∀ id ∈ ids, id.value < a.nextId) : ∀ id ∈ ids ++ [⟨a.nextId⟩], id.value < a.nextId + 1 := by
+      intro x hx
+      rcases List.mem_append.mp hx with old | new
+      · exact Nat.lt_succ_of_lt (below x old)
+      · cases List.mem_singleton.mp new; exact Nat.lt_succ_self _
+    refine ⟨?_, ?_, h.3, h.4, ?_, ?_, h.7, ?_, ?_, ?_, ?_⟩ <;>
+      simp only [List.map_append, List.map_cons, List.map_nil, id, named]
+    · exact snoc h.1 fresh
+    · exact grow h.2
+    · exact fun race mem => List.mem_append_left _ (h.5 race mem)
+    · intro x hx
+      rcases List.mem_append.mp hx with old | new
+      · exact h.6 x old
+      · cases List.mem_singleton.mp new; unfold Shape; rw [parked]; exact pending
+    · intro x hx token at_
+      rcases List.mem_append.mp hx with old | new
+      · exact h.8 x old token at_
+      · cases List.mem_singleton.mp new; rw [parked] at at_; cases at_
+    · exact snoc h.9 fresh'
+    · exact grow h.10
+    · intro x hx
+      rcases List.mem_append.mp hx with old | new
+      · exact List.mem_append_left _ (h.11 old)
+      · exact List.mem_append_right _ new
+  | race r id token host =>
+    have fresh : a.nextRace ∉ a.races.map Race.id := fun mem => Nat.lt_irrefl _ (h.4 _ mem)
+    refine ⟨h.1, h.2, ?_, ?_, ?_, h.6, ?_, fun f mem token at_ => Nat.lt_succ_of_lt (h.8 f mem token at_), h.9, h.10, h.11⟩ <;>
+      simp only [List.map_append, List.map_cons, List.map_nil, id]
+    · refine List.nodup_append.mpr ⟨h.3, List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩, ?_⟩
+      rintro x hx y hy rfl
+      exact fresh (List.mem_singleton.mp hy ▸ hx)
+    · intro x hx
+      rcases List.mem_append.mp hx with old | new
+      · exact Nat.lt_succ_of_lt (h.4 x old)
+      · cases List.mem_singleton.mp new; exact Nat.lt_succ_self _
+    · intro x hx
+      rcases List.mem_append.mp hx with old | new
+      · exact h.5 x old
+      · cases List.mem_singleton.mp new
+        obtain ⟨f, found⟩ := Option.isSome_iff_exists.mp host
+        exact List.mem_map.mpr ⟨f, RunMachine.mem_of_fiber? found, RunMachine.id_of_fiber? found⟩
+    · intro x hx
+      rcases List.mem_append.mp hx with old | new
+      · exact Nat.lt_succ_of_lt (h.7 x old)
+      · cases List.mem_singleton.mp new; rw [token]; exact Nat.lt_succ_self _
+  | raceUpdate old r found host token =>
+    have ids : (a.updateRace r).races.map Race.id = a.races.map Race.id := RunMachine.race_ids_update a r
+    refine ⟨h.1, h.2, ids ▸ h.3, ids ▸ h.4, ?_, h.6, ?_, h.8, h.9, h.10, h.11⟩
+    · intro x hx
+      obtain ⟨s, mem, rfl⟩ := List.mem_map.mp hx
+      split
+      · rw [host]; exact h.5 old (List.mem_of_find?_eq_some found)
+      · exact h.5 s mem
+    · intro x hx
+      obtain ⟨s, mem, rfl⟩ := List.mem_map.mp hx
+      split
+      · rw [token]; exact h.7 old (List.mem_of_find?_eq_some found)
+      · exact h.7 s mem
+  | token => exact ⟨h.1, h.2, h.3, h.4, h.5, h.6, fun r mem => Nat.lt_succ_of_lt (h.7 r mem), fun f mem token at_ => Nat.lt_succ_of_lt (h.8 f mem token at_), h.9, h.10, h.11⟩
+  | quiet fibers races nextId nextToken nextRace forks =>
+    exact ⟨fibers ▸ h.1, by rw [fibers, nextId]; exact h.2, races ▸ h.3, by rw [races, nextRace]; exact h.4,
+      by rw [fibers, races]; exact h.5, by rw [fibers]; exact h.6, by rw [races, nextToken]; exact h.7, by rw [fibers, nextToken]; exact h.8, forks ▸ h.9, by rw [forks, nextId]; exact h.10,
+      by rw [forks, fibers]; exact h.11⟩
+
+/-! ## One command, for any code and any evaluator -/
+section step
+variable [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] [core : FiberCore ν β ε δ ι α κ φ]
+
+theorem ParkMove.left {b : Nat} {f f' g : RunFiber ν σ β ε δ ι α χ κ φ} (h : ParkMove legal b f g) (parked : f'.parked = f.parked)
+    (pending : f'.pending = f.pending) : ParkMove legal b f' g := by
+  cases h with
+  | same p q => exact .same (p.trans parked.symm) (q.trans pending.symm)
+  | clear p q => exact .clear p q
+  | resume t a p q => exact .resume t (parked.trans a) p (pending ▸ q)
+  | park p fresh from_ x y => exact .park p fresh (fun l => pending.trans (from_ l)) x (pending ▸ y)
+  | advance k t p q => exact .advance k t (p.trans parked.symm) (pending ▸ q)
+theorem ParkMove.right {b : Nat} {f g g' : RunFiber ν σ β ε δ ι α χ κ φ} (h : ParkMove legal b f g) (parked : g'.parked = g.parked := by rfl)
+    (pending : g'.pending = g.pending := by rfl) : ParkMove legal b f g' := by
+  cases h with
+  | same p q => exact .same (parked.trans p) (pending.trans q)
+  | clear p q => exact .clear (parked.trans p) (pending.trans q)
+  | resume t a p q => exact .resume t a (parked.trans p) (pending.trans q)
+  | park p fresh from_ x y => exact .park p fresh from_ (parked.trans x) (pending.trans y)
+  | advance k t p q => exact .advance k t (parked.trans p) (pending.trans q)
+
+theorem interrupt_park (b : Nat) (cause : Cause ε δ ι α) (f : RunFiber ν σ β ε δ ι α χ κ φ) :
+    ParkMove legal b f (interruptWithCause cause f).1 ∧ (interruptWithCause cause f).1.id = f.id := by
+  unfold interruptWithCause
+  dsimp only
+  (repeat' split) <;> first | exact ⟨.same rfl rfl, rfl⟩ | exact ⟨.clear rfl rfl, rfl⟩
+
+theorem quiet_ {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} (h : Move legal m n) : Moves legal m n := .one h
+theorem Moves.quiet {m n k : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal m n) (a : k.fibers = n.fibers := by rfl) (b : k.races = n.races := by rfl) (c : k.nextId = n.nextId := by rfl)
+    (d : k.nextToken = n.nextToken := by rfl) (e : k.nextRace = n.nextRace := by rfl) (f : k.forks = n.forks := by rfl) : Moves legal m k := .tail x (.quiet a b c d e f)
+theorem Moves.emit {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal m n) (es : List (RunEvent ν σ β ε δ ι α χ κ η)) : Moves legal m (n.emit es) := x.quiet
+theorem Moves.write {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} {f g : RunFiber ν σ β ε δ ι α χ κ φ} {id : FiberId} (x : Moves legal m n) (found : n.fiber? id = some f)
+    (park : ParkMove legal n.nextToken f g) (same : g.id = f.id := by rfl) : Moves legal m (n.update g) :=
+  .tail x (.fiber (RunMachine.id_of_fiber? found ▸ found) same park)
+theorem Moves.modify {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal m n) (id : FiberId)
+    (k : RunFiber ν σ β ε δ ι α χ κ φ → RunFiber ν σ β ε δ ι α χ κ φ)
+    (same : ∀ f, (k f).id = f.id ∧ (k f).parked = f.parked ∧ (k f).pending = f.pending) : Moves legal m (n.modify id k) := by
+  unfold RunMachine.modify
+  split
+  · exact x
+  · rename_i f found; exact x.write found (.same (same f).2.1 (same f).2.2) (same f).1
+theorem Moves.raceWrite {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} {old r : Race ν σ β ε δ ι α κ} {id : Nat} (x : Moves legal m n) (found : n.race? id = some old)
+    (same : r.id = old.id := by rfl) (host : r.host = old.host := by rfl) (token : r.token = old.token := by rfl) : Moves legal m (n.updateRace r) :=
+  .tail x (.raceUpdate old r (same.trans (RunMachine.id_of_race? found) ▸ found) host token)
+
+theorem fiberEdit_moves (e : FiberEdit ε δ ι α) {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal m n) : Moves legal m (applyFiberEdit e n).1 := by
+  cases e with
+  | observe target o => exact x.modify target _ (fun _ => ⟨rfl, rfl, rfl⟩)
+  | dropToken t => exact .tail x (.dropToken t)
+  | interrupt target cause =>
+    simp only [applyFiberEdit]
+    split
+    · exact x
+    · rename_i f found; exact x.write found (interrupt_park _ cause f).1 (interrupt_park (legal := legal) 0 cause f).2
+theorem fiberEdits_moves (es : List (FiberEdit ε δ ι α)) {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal m n) : Moves legal m (applyFiberEdits es n).1 := by
+  unfold applyFiberEdits
+  generalize ([] : List (Cmd ν σ β ε δ ι α κ)) = cs
+  induction es generalizing n cs with
+  | nil => exact x
+  | cons e rest ih => exact ih (fiberEdit_moves e x) _
+theorem interrupts_moves (interp : RunInterp ν σ β ε δ ι α χ St κ) (who : FiberId) (extra : ReasonAnnotations α) (ts : List FiberId)
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (acc : RunMachine ν σ β ε δ ι α χ St κ φ η × List (Cmd ν σ β ε δ ι α κ)) (x : Moves legal m acc.1) :
+    Moves legal m (interruptEach interp who extra ts acc).1 := by
+  unfold interruptEach
+  induction ts generalizing acc with
+  | nil => exact x
+  | cons t rest ih =>
+    refine ih _ ?_
+    dsimp only
+    split
+    · exact x
+    · rename_i f found
+      exact (x.write found (interrupt_park _ _ f).1 (interrupt_park (legal := legal) 0 _ f).2).quiet
+theorem spawn_moves (interp : RunInterp ν σ β ε δ ι α χ St κ) {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal m n)
+    (parent : RunFiber ν σ β ε δ ι α χ κ φ) (program : κ) (options : Supervision.ForkOptions) (site : List Nat) :
+    Moves legal m (spawn interp n parent program options site).1 :=
+  (Moves.tail x (.child _ _ rfl rfl rfl rfl)).quiet
+theorem launch_moves (interp : RunInterp ν σ β ε δ ι α χ St κ) (race : Nat) {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal m n)
+    (host : RunFiber ν σ β ε δ ι α χ κ φ) (program : κ) (site : List Nat) : Moves legal m (launchEntrant interp race n host program site).1 :=
+  spawn_moves interp x host program ⟨true, true, .interruptible⟩ site
+theorem postTask_moves {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal m n) (owner : FiberId) (p : Nat) (t : Task ν σ β ε δ ι α κ) :
+    Moves legal m (n.postTask owner p t) := by
+  unfold RunMachine.postTask
+  split
+  · exact x.quiet
+  · rename_i f found; exact (x.write (g := {f with dispatcher := f.dispatcher.enqueue p t}) found (.same rfl rfl)).quiet
+theorem drain_moves (due : List (Owed κ)) {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal m n) : Moves legal m (drainOwed n due).1 := by
+  induction due generalizing n with
+  | nil => exact x
+  | cons d rest ih =>
+    unfold drainOwed
+    split
+    · exact ih x
+    · exact ih (postTask_moves x _ _ _)
+theorem link_moves (interp : RunInterp ν σ β ε δ ι α χ St κ) {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal m n)
+    (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId) (who : Option FiberId) (extra : ReasonAnnotations α) :
+    Moves legal m (linkScopeEdits interp n mode scope target who extra).1 := by
+  unfold linkScopeEdits
+  dsimp only
+  (repeat' split) <;> first | exact x | exact x.quiet
+
+theorem observer_moves (interp : RunInterp ν σ β ε δ ι α χ St κ) (id : FiberId) (exit : Exit β ε δ ι α) (o : Observer)
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} (acc : RunMachine ν σ β ε δ ι α χ St κ φ η × List (Cmd ν σ β ε δ ι α κ)) (x0 : Moves legal m acc.1) :
+    Moves legal m (fireObserver interp id exit acc o).1 := by
+  have x : Moves legal m (acc.1.emit [.observerFired id o]) := x0.quiet
+  unfold fireObserver
+  split
+  · exact x
+  · exact x.modify _ _ (fun _ => ⟨rfl, rfl, rfl⟩)
+  · dsimp only; split <;> exact x.quiet
+  · rename_i waiter token
+    dsimp only
+    split
+    · exact x
+    · split
+      · exact x
+      · rename_i p _
+        split
+        · have y : Moves legal m (if (p.failFast && !exit.isSuccess && p.collected.all Exit.isSuccess) = true then
+              interruptEach interp waiter (interp.stackAnnotations waiter) p.remaining (acc.1.emit [.observerFired id (.countdown waiter token)], [])
+              else (acc.1.emit [.observerFired id (.countdown waiter token)], [])).1 := by
+            split
+            · exact interrupts_moves interp _ _ _ m _ x
+            · exact x
+          split
+          · exact y
+          · rename_i current found
+            split
+            · exact y
+            · split
+              · exact y.write found (.advance _ (fun q => by split <;> rfl) rfl rfl)
+              · exact fiberEdit_moves _ (y.write found (.advance _ (fun q => by split <;> rfl) rfl rfl))
+        · exact x
+  · rename_i raceId
+    dsimp only
+    split
+    · exact x
+    · rename_i race found
+      split
+      · exact ((x.raceWrite (r := race.afterExit id exit) found).raceWrite (r := {race.afterExit id exit with settled := true})
+          (old := race.afterExit id exit) (id := raceId) (RunMachine.race?_updateRace_at _ _ race _ found rfl)).quiet
+      · exact x.raceWrite (r := race.afterExit id exit) found
+  · exact x.quiet
+
+/-- What a turn of any evaluator gives: scheduler moves that leave its own record alone, and the park of its returned record. -/
+structure Turn (legal : Prop) (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (f : RunFiber ν σ β ε δ ι α χ κ φ) (it : Iter ν σ β ε δ ι α χ St κ φ η) : Prop where
+  machine : Moves legal m it.machine
+  table : ∀ old, m.fiber? f.id = some old → it.machine.fiber? f.id = some old
+  id : it.fiber.id = f.id
+  park : ParkMove legal it.machine.nextToken f it.fiber
+
+theorem outcome_moves (id : FiberId) (rest : List (Cmd ν σ β ε δ ι α κ)) (it : Iter ν σ β ε δ ι α χ St κ φ η) {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
+    {old : RunFiber ν σ β ε δ ι α χ κ φ} (x : Moves legal m it.machine) (found : it.machine.fiber? it.fiber.id = some old) (park : ParkMove legal it.machine.nextToken old it.fiber) :
+    Moves legal m (settleOutcome id rest it).1 := by
+  have same := (RunMachine.id_of_fiber? found).symm
+  unfold settleOutcome
+  split
+  · exact x.write found park same
+  · exact x.write found park same
+  · split
+    · exact x.write found (.clear rfl rfl) same
+    · exact x.write found park.right same
+  · exact x.write found park same
+  · exact x.write found park same
+  · exact (x.write (g := {it.fiber with running := false}) found park.right same).quiet
+
+theorem settle_moves (id : FiberId) (rest : List (Cmd ν σ β ε δ ι α κ)) {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f old : RunFiber ν σ β ε δ ι α χ κ φ}
+    {it : Iter ν σ β ε δ ι α χ St κ φ η} (turn : Turn legal m f it) (found : m.fiber? f.id = some old) (parked : old.parked = f.parked) (pending : old.pending = f.pending) :
+    Moves legal m (settle id rest it).1 := by
+  have here : it.machine.fiber? it.fiber.id = some old := turn.id ▸ turn.table old found
+  have park := turn.park.left parked pending
+  unfold settle
+  split
+  · exact outcome_moves id rest it turn.machine here park
+  · have y := fiberEdits_moves it.edits (turn.machine.write here park (RunMachine.id_of_fiber? here).symm)
+    dsimp only
+    split
+    · exact y.quiet
+    · rename_i owner reread
+      exact outcome_moves id rest _ y (RunMachine.id_of_fiber? reread ▸ reread) (.same rfl rfl)
+
+def Awake (legal : Prop) (f : RunFiber ν σ β ε δ ι α χ κ φ) : Prop := legal → f.pending = []
+
+theorem exit_moves (interp : RunInterp ν σ β ε δ ι α χ St κ) {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {id : FiberId} {f old : RunFiber ν σ β ε δ ι α χ κ φ}
+    (found : m.fiber? id = some old) (same : f.id = old.id) (parked : f.parked = old.parked) (pending : f.pending = old.pending) (exit : Exit β ε δ ι α) :
+    Moves legal m (exitFiber interp m f exit).1 := by
+  unfold exitFiber
+  split
+  · unfold exitFiber.exitInterruptChildren
+    refine Moves.emit (Moves.write (.refl m) found ?_ ?_) _
+    · exact .same parked pending
+    · exact same
+  · unfold exitFiber.exitStore
+    have y : Moves legal m ((m.update (f.publish exit)).emit [.exited (f.publish exit).id exit]) :=
+      ((Moves.refl m).write (g := f.publish exit) found (.clear rfl rfl) same).quiet
+    dsimp only
+    split
+    · refine y.write (f := f.publish exit) (id := id) ?_ (.same rfl rfl)
+      exact RunMachine.fiber?_update_self found (f.publish exit) (same.trans (RunMachine.id_of_fiber? found))
+    · exact y
+
+variable [evaluator : FiberEvaluator ν σ β ε δ ι α χ St κ φ η]
+
+/-- The evaluator's one obligation. -/
+def Turns (legal : Prop) (interp : RunInterp ν σ β ε δ ι α χ St κ) : Prop :=
+  ∀ (m : RunMachine ν σ β ε δ ι α χ St κ φ η) f y, Awake legal f → (m.fiber? f.id).isSome = true → Turn legal m f (evaluator.evaluate interp m f y)
+
+/-- The queue's one obligation here: the head command continues only an awake fiber. -/
+def Due (legal : Prop) (m : RunMachine ν σ β ε δ ι α χ St κ φ η) : Cmd ν σ β ε δ ι α κ → Prop
+  | .loop id _ | .deliver id _ => ∀ f, m.fiber? id = some f → Awake legal f
+  | .registrationDone race _ => ∀ r f, m.race? race = some r → m.fiber? r.host = some f → Awake legal f ∧ (legal → r.token < m.nextToken)
+  | .evaluate _ | .resume _ _ _ => True
+  | _ => True
+
+theorem iteration_turn (interp : RunInterp ν σ β ε δ ι α χ St κ) (turns : Turns legal (φ := φ) (η := η) interp) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    (f : RunFiber ν σ β ε δ ι α χ κ φ) (y : Bool) (awake : Awake legal f) (held : (m.fiber? f.id).isSome = true) : Turn legal m f (iteration interp m f y) := by
+  have top : (countOp (runloopTop f)).id = f.id ∧ (countOp (runloopTop f)).parked = f.parked ∧ (countOp (runloopTop f)).pending = f.pending := by
+    unfold countOp runloopTop; split <;> exact ⟨rfl, rfl, rfl⟩
+  unfold iteration
+  dsimp only
+  split
+  · rename_i next fired
+    unfold injectYield at fired
+    split at fired
+    · cases fired
+      have t := turns (m.emit [.yieldInjected (countOp (runloopTop f)).id (countOp (runloopTop f)).currentOpCount])
+        {countOp (runloopTop f) with yieldOverride := none, frame := core.answerWith (countOp (runloopTop f)).frame (core.yieldBefore (core.current (countOp (runloopTop f)).frame))} true
+        (fun l => top.2.2.trans (awake l)) (top.1 ▸ held)
+      exact ⟨((Moves.refl m).quiet).trans t.machine, fun old found => top.1 ▸ t.table old (top.1 ▸ found), t.id.trans top.1, by
+        refine ParkMove.left t.park ?_ ?_
+        · exact top.2.1.symm
+        · exact top.2.2.symm⟩
+    · cases fired
+  · have t := turns m (countOp (runloopTop f)) y (fun l => top.2.2.trans (awake l)) (top.1 ▸ held)
+    exact ⟨t.machine, fun old found => top.1 ▸ t.table old (top.1 ▸ found), t.id.trans top.1, t.park.left top.2.1.symm top.2.2.symm⟩
+
+/-- **Every command is a word of moves**, for any code, saved state, events and evaluator. -/
+theorem driveStep_moves (interp : RunInterp ν σ β ε δ ι α χ St κ) (turns : Turns legal (φ := φ) (η := η) interp) (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    (c : Cmd ν σ β ε δ ι α κ) (rest : List (Cmd ν σ β ε δ ι α κ)) (due : Due legal m c) : Moves legal m (driveStep interp m c rest).1 := by
+  cases c with
+  | evaluate id =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · rename_i f found; split
+      · exact .refl m
+      · refine Moves.emit (Moves.write (.refl m) found ?_ ?_) _
+        · exact .same rfl rfl
+        · rfl
+  | loop id y =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · rename_i f found
+      have at_ := RunMachine.id_of_fiber? found ▸ found
+      exact settle_moves id rest (iteration_turn interp turns m f y (due f found) (Option.isSome_iff_exists.mpr ⟨f, at_⟩)) at_ rfl rfl
+  | deliver id y =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · rename_i f found
+      have at_ := RunMachine.id_of_fiber? found ▸ found
+      exact settle_moves id rest (turns m f y (due f found) (Option.isSome_iff_exists.mpr ⟨f, at_⟩)) at_ rfl rfl
+  | resume id token answer =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · rename_i f found; split
+      · rename_i guard at_; split
+        · rename_i same
+          subst same
+          refine Moves.emit (Moves.write (.refl m) found ?_ ?_) _
+          · exact .resume _ at_ rfl rfl
+          · rfl
+        · exact .refl m
+      · exact .refl m
+  | launch race =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · rename_i r found; split
+      · exact .refl m
+      · split
+        · exact .refl m
+        · split
+          · exact .refl m
+          · refine Moves.emit (Moves.raceWrite (old := r) (id := race) (launch_moves interp race (.refl m) _ _ _) ?_ ?_ ?_ ?_) _
+            · exact found
+            all_goals rfl
+  | enrollRace race child =>
+    simp only [driveStep]; split
+    · rename_i r c found held; 
+      have x := (Moves.refl (legal := legal) m).raceWrite (r := {r with state := {r.state with live := r.state.live ++ [child]}}) found rfl rfl
+      split
+      · exact observer_moves interp child _ _ _ x
+      · exact x.modify _ _ (fun _ => ⟨rfl, rfl, rfl⟩)
+    · exact .refl m
+  | registrationDone race y =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · rename_i r found
+      have x := (Moves.refl (legal := legal) m).raceWrite (r := {r with registering := false}) found rfl rfl
+      split
+      · exact x
+      · rename_i f held
+        have awake := due r f found held
+        have at_ : m.fiber? f.id = some f := RunMachine.id_of_fiber? held ▸ held
+        split
+        · exact settle_moves f.id rest (f := f) (old := f) ⟨x, fun old h => h, rfl, .same rfl rfl⟩ at_ rfl rfl
+        · exact settle_moves f.id rest (f := f) (old := f) ⟨x.quiet, fun old h => h, rfl,
+            .park ⟨r.token, none, [], [], .void, false⟩ awake.2 awake.1 rfl rfl⟩ at_ rfl rfl
+  | interruptTarget target who extra =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · rename_i f found
+      exact ((Moves.refl m).write found (interrupt_park _ _ f).1 (interrupt_park (legal := legal) 0 _ f).2).quiet
+  | afterInterrupt host y kind =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · rename_i f found
+      exact settle_moves f.id rest (f := f) (old := f) ⟨.refl m, fun _ h => h, rfl, .same rfl rfl⟩ (RunMachine.id_of_fiber? found ▸ found) rfl rfl
+  | raceCancel race host y remaining visited =>
+    simp only [driveStep]; (repeat' split) <;> exact .refl m
+  | trackChild parent child =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · split
+      · exact .refl m
+      · refine Moves.modify (Moves.modify (.refl m) _ _ ?_) _ _ ?_ <;> exact fun _ => ⟨rfl, rfl, rfl⟩
+  | observe id exit o => exact observer_moves interp id exit o (m, []) (.refl m)
+  | exitDone id =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · rename_i f found; exact (Moves.refl m).write found (.same rfl rfl)
+  | closeParAwait host y fibers =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · rename_i f found
+      exact settle_moves f.id rest (f := f) (old := f) ⟨.refl m, fun _ h => h, rfl, .same rfl rfl⟩ (RunMachine.id_of_fiber? found ▸ found) rfl rfl
+  | link mode scope target who extra => exact fiberEdits_moves _ (link_moves interp (.refl m) mode scope target who extra)
+  | finish id exit =>
+    simp only [driveStep]; split
+    · exact .refl m
+    · rename_i f found; exact exit_moves interp (f := {f with running := false}) found rfl rfl rfl exit
+  | drainDue => exact drain_moves _ (Moves.one (.quiet rfl rfl rfl rfl rfl rfl))
+  | wake list phase => exact Moves.one (.quiet rfl rfl rfl rfl rfl rfl)
+
+/-! ## The shared fiber actions, once for both evaluators -/
+section actions
+omit evaluator
+theorem spawn_table (interp : RunInterp ν σ β ε δ ι α χ St κ) (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (parent : RunFiber ν σ β ε δ ι α χ κ φ)
+    (program : κ) (options : Supervision.ForkOptions) (site : List Nat) (id : FiberId) (old : RunFiber ν σ β ε δ ι α χ κ φ)
+    (h : m.fiber? id = some old) : (spawn interp m parent program options site).1.fiber? id = some old := by
+  change List.find? _ (m.fibers ++ _) = _
+  rw [List.find?_append]
+  change (m.fiber? id).or _ = _
+  rw [h]; rfl
+
+theorem Turn.same {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ} {it : Iter ν σ β ε δ ι α χ St κ φ η} (machine : Moves legal m it.machine)
+    (table : ∀ old, m.fiber? f.id = some old → it.machine.fiber? f.id = some old := by exact fun _ h => h)
+    (id : it.fiber.id = f.id := by rfl) (parked : it.fiber.parked = f.parked := by rfl) (pending : it.fiber.pending = f.pending := by rfl) : Turn legal m f it :=
+  ⟨machine, table, id, .same parked pending⟩
+/-- An answer writes the frame alone. -/
+def Plain (answer : FiberAction.Answer ν σ β ε δ ι α χ κ φ) : Prop :=
+  ∀ f v, (answer f v).id = f.id ∧ (answer f v).parked = f.parked ∧ (answer f v).pending = f.pending
+
+variable (interp : RunInterp ν σ β ε δ ι α χ St κ) (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (f : RunFiber ν σ β ε δ ι α χ κ φ) (y : Bool)
+  {answer : FiberAction.Answer ν σ β ε δ ι α χ κ φ} (plain : Plain answer)
+include plain
+
+theorem started (program : κ) (options : Supervision.ForkOptions) (site : List Nat) (now : Bool) (v : β) (nested : List (Cmd ν σ β ε δ ι α κ)) :
+    Turn legal m f ⟨(start (spawn interp m f program options site).1 (spawn interp m f program options site).2.1 (spawn interp m f program options site).2.2 now).1,
+      answer (start (spawn interp m f program options site).1 (spawn interp m f program options site).2.1 (spawn interp m f program options site).2.2 now).2.1 v,
+      y, .continue_, nested, []⟩ := by
+  have x := spawn_moves (legal := legal) interp (.refl m) f program options site
+  have t := spawn_table interp m f program options site f.id
+  cases now
+  · exact .same (x.quiet) t (plain _ _).1 (plain _ _).2.1 (plain _ _).2.2
+  · exact .same x t (plain _ _).1 (plain _ _).2.1 (plain _ _).2.2
+theorem fork_turn (program : κ) (options : Supervision.ForkOptions) (site : List Nat) :
+    Turn legal m f (FiberAction.fork interp m f y program options answer site) := by
+  unfold FiberAction.fork
+  dsimp only
+  split
+  · exact started interp m f y plain program options site _ _ _
+  · have t := started (legal := legal) interp {m with middlewareInstalled := true} f y plain program options site options.startImmediately
+      (interp.fiberValue ⟨m.nextId⟩) []
+    exact ⟨((Moves.refl m).quiet).trans t.1, t.2, t.3, t.4⟩
+theorem forkIn_turn (program : κ) (options : Supervision.ForkOptions) (scope : Nat) (site : List Nat) :
+    Turn legal m f (FiberAction.forkIn interp m f y program options scope answer site) :=
+  started interp m f y plain program {options with daemon := true} site _ _ _
+theorem forkScoped_turn (program : κ) (options : Supervision.ForkOptions) (site : List Nat) :
+    Turn legal m f (FiberAction.forkScoped interp m f y program options answer site) := by
+  unfold FiberAction.forkScoped
+  split
+  · rename_i scope _
+    exact forkIn_turn interp m f y plain program options scope site
+  · exact .same (.refl m)
+theorem link_table (mode : Supervision.ScopeMode) (scope : Nat) (target : FiberId) (who : Option FiberId) (extra : ReasonAnnotations α) :
+    (linkScopeEdits interp m mode scope target who extra).1.fibers = m.fibers := by
+  unfold linkScopeEdits; dsimp only; (repeat' split) <;> rfl
+theorem runIn_turn (target : FiberId) (scope : Nat) : Turn legal m f (FiberAction.runIn interp m f y target scope answer) := by
+  refine .same (link_moves interp (.refl m) _ _ _ _ _) (fun old h => ?_) (plain _ _).1 (plain _ _).2.1 (plain _ _).2.2
+  unfold RunMachine.fiber? at h ⊢
+  exact (link_table interp m plain .fiberRunIn scope target (some target) .empty).symm ▸ h
+theorem answers (v : β) (out : Outcome ν σ β ε δ ι α) (n : List (Cmd ν σ β ε δ ι α κ)) (e : List (FiberEdit ε δ ι α)) : Turn legal m f ⟨m, answer f v, y, out, n, e⟩ :=
+  .same (.refl m) (fun _ h => h) (plain _ _).1 (plain _ _).2.1 (plain _ _).2.2
+theorem setContext_turn (c : χ) : Turn legal m f (FiberAction.setContext interp m f y c answer) := by
+  unfold FiberAction.setContext
+  exact .same ((Moves.refl m).quiet) (fun _ h => h) (plain _ _).1 (plain _ _).2.1 (plain _ _).2.2
+theorem ambientScope_turn : Turn legal m f (FiberAction.ambientScope interp m f y answer) := by
+  unfold FiberAction.ambientScope; split
+  · exact answers m f y plain _ _ _ _
+  · exact .same (.refl m)
+theorem interruptScoped_turn (t : FiberId) : Turn legal m f (FiberAction.interruptScoped interp m f y t answer) := by
+  unfold FiberAction.interruptScoped; split
+  · exact answers m f y plain _ _ _ _
+  · exact .same (.refl m)
+theorem cancelRace_turn (r : Nat) : Turn legal m f (FiberAction.cancelRace interp m f y r answer) := by
+  unfold FiberAction.cancelRace; split
+  · exact answers m f y plain _ _ _ _
+  · exact .same (.refl m)
+omit plain
+theorem forks_moves (host : RunFiber ν σ β ε δ ι α χ κ φ) (ps : List κ) {n : RunMachine ν σ β ε δ ι α χ St κ φ η} (x : Moves legal m n) :
+    Moves legal m (forkFinalizers interp n host ps).1 ∧ ∀ id old, n.fiber? id = some old → (forkFinalizers interp n host ps).1.fiber? id = some old := by
+  induction ps generalizing n with
+  | nil => exact ⟨x, fun _ _ h => h⟩
+  | cons p rest ih =>
+    have next := ih (spawn_moves interp x host p ⟨true, true, .inherit⟩ [])
+    exact ⟨next.1, fun id old h => next.2 id old (spawn_table interp n host p _ _ id old h)⟩
+theorem closePar_turn (ps : List κ) : Turn legal m f (FiberAction.closePar interp m f y ps) :=
+  .same (forks_moves interp m f ps (.refl m)).1 (fun old h => (forks_moves (legal := legal) interp m f ps (.refl m)).2 _ old h)
+theorem closeScope_turn (scope : Nat) (exit : Exit β ε δ ι α) : Turn legal m f (FiberAction.closeScope interp m f y scope exit) := by
+  unfold FiberAction.closeScope
+  split
+  · exact .same (.refl m)
+  · exact .same ((Moves.refl m).quiet)
+  · exact .same ((Moves.refl m).quiet)
+theorem interruptAs_turn (t who : FiberId) : Turn legal m f (FiberAction.interruptAs interp m f y t who) := by
+  unfold FiberAction.interruptAs; split
+  · exact .same (.refl m)
+  · exact .same ((Moves.refl m).quiet)
+theorem race_turn (held : (m.fiber? f.id).isSome = true) (es : List κ) (site : Option (List Nat)) (mode : Supervision.RaceMode) :
+    Turn legal m f (beginRace interp m f y es site mode) :=
+  .same ((Moves.one (.race _ rfl rfl held)).quiet)
+theorem register_turn (r : Nat) : Turn legal m f (registerRace m f y r) := by
+  unfold registerRace; split
+  · exact .same (.refl m)
+  · rename_i race found; exact .same ((Moves.refl m).raceWrite (r := {race with registering := true}) found)
+theorem token_moves : Moves legal m {m with nextToken := m.nextToken + 1} := .one .token
+theorem yieldNow_turn (awake : Awake legal f) (p : Nat) : Turn legal m f (FiberAction.yieldNow interp m f y p) :=
+  ⟨(token_moves m).quiet, fun _ h => h, rfl, .park ⟨m.nextToken, none, [], [], .void, false⟩ (fun _ => Nat.lt_succ_self _) awake rfl rfl⟩
+theorem join_turn (awake : Awake legal f) (t : FiberId) (mode : Supervision.ObserverMode) : Turn legal m f (FiberAction.join interp m f y t mode) := by
+  unfold FiberAction.join; split
+  · exact .same (.refl m)
+  · split
+    · exact .same (.refl m)
+    · exact ⟨(token_moves m).quiet, fun _ h => h, rfl, .park ⟨m.nextToken, none, [], [], .void, false⟩ (fun _ => Nat.lt_succ_self _) awake rfl rfl⟩
+theorem countdown_turn (awake : Awake legal f) (ts : List FiberId) (r : Resume ν) (ff : Bool) (out : RunMachine ν σ β ε δ ι α χ St κ φ η → Bool → Outcome ν σ β ε δ ι α) :
+    Turn legal m f (let (m, f, parked, edits) := countdownParkEdits interp m f ts r ff
+      ⟨m, f, y, out m parked, [], edits⟩ : Iter ν σ β ε δ ι α χ St κ φ η) := by
+  unfold countdownParkEdits
+  dsimp only
+  split
+  · exact .same (token_moves m)
+  · rename_i exits target remaining _
+    exact ⟨(token_moves m).quiet, fun _ h => h, rfl, .park ⟨m.nextToken, some target, remaining, exits, r, ff⟩ (fun _ => Nat.lt_succ_self _) awake rfl rfl⟩
+end actions
+end step
+
+/-! ## The two evaluators -/
+section native
+open Effect4.Program Effect4.Program.Sched
+variable [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α]
+local notation "Core" => (FiberAction.coreAnswer (ν := ν) (σ := σ) (β := β) (ε := ε) (δ := δ) (ι := ι) (α := α) (χ := χ)
+  (κ := Prim ν σ β ε δ ι α) (φ := FrameFiber ν σ β ε δ ι α))
+theorem core_plain : Plain Core := fun _ _ => ⟨rfl, rfl, rfl⟩
+
+theorem frame_turn (interp : RunInterp ν σ β ε δ ι α χ St) (m : RunMachine ν σ β ε δ ι α χ St) (f : RunFiber ν σ β ε δ ι α χ) (y : Bool) :
+    Turn legal m f (evaluatePrim.stepFrame interp m f y) := by
+  unfold evaluatePrim.stepFrame evaluatePrim.finishFrame
+  dsimp only
+  split <;> exact .same ((Moves.refl m).quiet)
+
+theorem action_turn (interp : RunInterp ν σ β ε δ ι α χ St) (m : RunMachine ν σ β ε δ ι α χ St) (f : RunFiber ν σ β ε δ ι α χ) (y : Bool)
+    (awake : Awake legal f) (held : (m.fiber? f.id).isSome = true) (a : WithFiberAction ν σ β ε δ ι α χ) :
+    Turn legal m f (evaluatePrim.withFiber interp m f y a) := by
+  cases a with
+  | fork p o s => exact fork_turn interp m f y core_plain p o s
+  | forkIn p o sc s => exact forkIn_turn interp m f y core_plain p o sc s
+  | forkScoped p o s => exact forkScoped_turn interp m f y core_plain p o s
+  | ambientScope => exact ambientScope_turn interp m f y core_plain
+  | runIn t s => exact runIn_turn interp m f y core_plain t s
+  | interrupt t => exact .same (.refl m)
+  | interruptAs t who =>
+    change Turn legal m f (evaluatePrim.interruptAs interp m f y t who)
+    unfold evaluatePrim.interruptAs; split <;> exact .same ((Moves.refl m).quiet)
+  | interruptScoped t => exact interruptScoped_turn interp m f y core_plain t
+  | interruptAll ts who => exact .same (.refl m)
+  | awaitAll ts => exact countdown_turn interp m f y awake ts _ _ FiberAction.outcomeOf
+  | awaitAllFailFast ts => exact countdown_turn interp m f y awake ts _ _ FiberAction.outcomeOf
+  | snapshotChildren => exact .same (.refl m)
+  | awaitNewChildren s => exact countdown_turn interp m f y awake _ _ _ FiberAction.outcomeOf
+  | raceAll es s => exact race_turn interp m f y held es s _
+  | raceAllFirst es s => exact race_turn interp m f y held es s _
+  | setInterruptible b flag => cases flag <;> exact .same (.refl m)
+  | setContext c => exact setContext_turn interp m f y core_plain c
+  | getContext => exact .same (.refl m)
+  | getId => exact .same (.refl m)
+  | closeScope s e => unfold evaluatePrim.withFiber; dsimp only; split <;> exact .same ((Moves.refl m).quiet)
+  | closePar ps => exact closePar_turn interp m f y ps
+  | refuse c => exact .same (.refl m)
+  | dropObservers t => exact .same (.refl m)
+  | cancelRace r => unfold evaluatePrim.withFiber; dsimp only; split <;> exact .same (.refl m)
+  | getInterruptible => exact .same (.refl m)
+
+theorem async_turn {κ φ η : Type (max u v)} [FiberCore ν β ε δ ι α κ φ] (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (f g : RunFiber ν σ β ε δ ι α χ κ φ) (awake : Awake legal f) (st : St) (y : Bool)
+    (id : g.id = f.id) (pending : g.pending = f.pending) (es : List (RunEvent ν σ β ε δ ι α χ κ η)) :
+    Turn legal m f ⟨({m with state := st, nextToken := m.nextToken + 1}).emit es, g.park ⟨m.nextToken, none, [], [], .void, false⟩, y, .parked, [], []⟩ :=
+  ⟨(token_moves m).quiet, fun _ h => h, id, .park ⟨m.nextToken, none, [], [], .void, false⟩ (fun _ => Nat.lt_succ_self _) awake rfl (by change g.pending ++ _ = _; rw [pending])⟩
+
+theorem prim_turn (interp : RunInterp ν σ β ε δ ι α χ St) (m : RunMachine ν σ β ε δ ι α χ St) (f : RunFiber ν σ β ε δ ι α χ) (y : Bool)
+    (awake : Awake legal f) (held : (m.fiber? f.id).isSome = true) : Turn legal m f (evaluatePrim interp m f y) := by
+  have fin (exit : Exit β ε δ ι α) : Turn legal m f (evaluatePrim.finalizerOr interp m f y exit) := by
+    unfold evaluatePrim.finalizerOr
+    dsimp only
+    (repeat' split) <;> first | exact frame_turn interp m f y | exact .same ((Moves.refl m).quiet)
+  unfold evaluatePrim
+  split
+  · exact yieldNow_turn interp m f y awake _
+  · dsimp only
+    split
+    · exact .same ((token_moves m).quiet)
+    · split
+      · refine async_turn m f _ awake _ y ?_ ?_ _ <;> rfl
+      · refine async_turn m f _ awake _ y ?_ ?_ _ <;> rfl
+  · split
+    · exact .same (.refl m)
+    · exact register_turn m f y _
+    · exact countdown_turn interp m f y awake _ _ _ (fun _ parked => if parked then .parked else .continue_)
+    · split
+      · exact .same (.refl m)
+      · split
+        · exact .same (.refl m)
+        · exact ⟨(token_moves m).quiet, fun _ h => h, rfl, .park ⟨m.nextToken, none, [], [], .void, false⟩ (fun _ => Nat.lt_succ_self _) awake rfl rfl⟩
+    · split
+      · split
+        · exact action_turn interp m f y awake held _
+        · exact frame_turn interp m f y
+      · split
+        · exact .same ((Moves.refl m).quiet)
+        · exact .same (.refl m)
+      · exact fin _
+      · exact fin _
+      · exact frame_turn interp m f y
+
+/-- **The compiled machine's evaluator turns.** -/
+theorem native_turns (root : NativeEff) (table : RowTable) (interp : RunInterp EffName EffThunk Val Err Defect FiberId Ann Ctx Stores) :
+    letI := evaluatorFor root table
+    Turns legal (φ := FrameFiber EffName EffThunk Val Err Defect FiberId Ann) (η := FrameEvent EffName EffThunk Val Err Defect FiberId Ann) interp := by
+  intro m f y awake held
+  have onExit (exit : ExitV) : Turn legal m f (exitScoped root m f y exit) := by
+    unfold exitScoped
+    dsimp only
+    split
+    · split
+      · exact .same ((Moves.refl m).quiet)
+      · split <;> exact .same ((Moves.refl m).quiet)
+    · exact prim_turn _ m f y awake held
+  change Turn legal m f (evaluateNative root m f y table)
+  unfold evaluateNative
+  split
+  · split
+    · exact .same ((Moves.refl m).quiet)
+    · exact prim_turn _ m f y awake held
+  · exact onExit _
+  · exact onExit _
+  · exact prim_turn _ m f y awake held
+
+
+/-- A turn from the same record with more frames saved. -/
+theorem Turn.before {κ φ η : Type (max u v)} [FiberCore ν β ε δ ι α κ φ] {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f f' : RunFiber ν σ β ε δ ι α χ κ φ} {it : Iter ν σ β ε δ ι α χ St κ φ η}
+    (t : Turn legal m f' it) (id : f'.id = f.id) (parked : f.parked = f'.parked) (pending : f.pending = f'.pending) : Turn legal m f it :=
+  ⟨t.1, fun old h => id ▸ t.2 old (id ▸ h), t.3.trans id, t.4.left parked pending⟩
+/-- A later quiet write of the turn's result. -/
+theorem Turn.after {κ φ η : Type (max u v)} [FiberCore ν β ε δ ι α κ φ] {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ} {it it' : Iter ν σ β ε δ ι α χ St κ φ η}
+    (t : Turn legal m f it) (fibers : it'.machine.fibers = it.machine.fibers) (races : it'.machine.races = it.machine.races) (nextId : it'.machine.nextId = it.machine.nextId)
+    (nextToken : it'.machine.nextToken = it.machine.nextToken) (nextRace : it'.machine.nextRace = it.machine.nextRace) (forks : it'.machine.forks = it.machine.forks)
+    (id : it'.fiber.id = it.fiber.id) (parked : it'.fiber.parked = it.fiber.parked) (pending : it'.fiber.pending = it.fiber.pending) : Turn legal m f it' :=
+  ⟨.tail t.1 (.quiet fibers races nextId nextToken nextRace forks), fun old h => by unfold RunMachine.fiber?; rw [fibers]; exact t.2 old h,
+    id.trans t.3, nextToken ▸ t.4.right parked pending⟩
+
+theorem answers_plain (next : Val → RProgram) : Plain (answerWith next) := fun _ _ => ⟨rfl, rfl, rfl⟩
+
+theorem coreR_plain : Plain (FiberAction.coreAnswer (ν := EffName) (σ := EffThunk) (β := Val) (ε := Err) (δ := Defect) (ι := FiberId) (α := Ann) (χ := Ctx) (κ := RProgram) (φ := RSaved)) :=
+  fun _ _ => ⟨rfl, rfl, rfl⟩
+
+theorem fiberR_turn (interp : RInterp) (m : RState) (f : RFiber) (y : Bool) (awake : Awake legal f) (held : (m.fiber? f.id).isSome = true)
+    (op : FiberOp) (next : op.answer → RProgram) : Turn legal m f (evaluateFiberR interp m f y op next) := by
+  have deliver (ex : ExitV) : Turn legal m f (deliverR interp m f y ex) := by
+    unfold deliverR; dsimp only; cases ex <;> (dsimp only; (repeat' split) <;> exact .same (.refl m))
+  cases op with
+  | construction | guard_ | frontier | suspend | foreignRelease | sync | getInterruptible | closeWalk | scopeExit => exact .same (.refl m)
+  | «scoped» => exact .same ((Moves.refl m).quiet)
+  | unguard ex => exact deliver ex
+  | finishFinalizer ex => exact deliver ex
+  | gen p => unfold evaluateFiberR; dsimp only; split <;> exact .same (.refl m)
+  | loop p c => unfold evaluateFiberR; dsimp only; split <;> exact .same (.refl m)
+  | yieldNow p => exact (yieldNow_turn interp m (saveAnswerR f (seqR next)) y awake p).before rfl rfl rfl
+  | async register request =>
+    unfold evaluateFiberR
+    dsimp only
+    split
+    · exact .same ((token_moves m).quiet)
+    · refine async_turn m f _ awake _ y ?_ ?_ _
+      · split <;> rfl
+      · split <;> rfl
+  | await t mode =>
+    cases mode
+    · exact (join_turn interp m (saveAnswerR f _) y awake t _).before rfl rfl rfl
+    · exact (join_turn interp m (saveAnswerR f _) y awake t _).before rfl rfl rfl
+  | fork c o s => exact fork_turn interp m f y (answers_plain _) _ o s
+  | forkIn c o sc s => exact forkIn_turn interp m f y (answers_plain _) _ o sc s
+  | forkScoped c o s => exact forkScoped_turn interp m f y (answer := fun f v => answerR f (next (.success v))) (fun _ _ => ⟨rfl, rfl, rfl⟩) _ o s
+  | runIn t s => exact runIn_turn interp m f y (answers_plain _) t s
+  | interrupt t => exact .same (.refl m)
+  | interruptAs t who => exact (interruptAs_turn interp m (saveAnswerR f (seqR next)) y t who).before rfl rfl rfl
+  | interruptScoped t =>
+    unfold evaluateFiberR; dsimp only; split
+    · exact .same (.refl m)
+    · exact (interruptScoped_turn interp m (saveAnswerR f (seqR next)) y coreR_plain t).before rfl rfl rfl
+  | interruptAll ts who => exact .same (.refl m)
+  | awaitAll ts => exact (countdown_turn interp m (saveAnswerR f (seqR next)) y awake ts _ _ FiberAction.outcomeOf).before rfl rfl rfl
+  | awaitAllFailFast ts => exact (countdown_turn interp m (saveAnswerR f (seqR next)) y awake ts _ _ FiberAction.outcomeOf).before rfl rfl rfl
+  | snapshotChildren => exact .same (.refl m)
+  | awaitNewChildren s => exact (countdown_turn interp m (saveAnswerR f (seqR next)) y awake _ _ _ FiberAction.outcomeOf).before rfl rfl rfl
+  | raceAll es s => exact (race_turn interp m (saveAnswerR f next) y held _ s _).before rfl rfl rfl
+  | raceAllFirst es s => exact (race_turn interp m (saveAnswerR f next) y held _ s _).before rfl rfl rfl
+  | raceRegister r => exact register_turn m f y r
+  | mask flag b => exact .same (.refl m)
+  | setContext c => exact setContext_turn interp m f y (answers_plain _) c
+  | getContext => exact .same (.refl m)
+  | getId => exact .same (.refl m)
+  | closeScope s e => exact (closeScope_turn interp m (saveAnswerR f next) y s e).before rfl rfl rfl
+  | refuse c => exact .same (.refl m)
+  | dropObservers t => exact .same (.refl m)
+  | cancelRace r => exact (cancelRace_turn interp m (saveAnswerR f (seqR next)) y coreR_plain r).before rfl rfl rfl
+  | ambientScope => exact ambientScope_turn interp m f y (answers_plain _)
+  | closeIter strategy order ex =>
+    cases strategy with
+    | sequential => unfold evaluateFiberR; dsimp only; split <;> exact .same (.refl m)
+    | parallel => exact (closePar_turn interp m (saveAnswerR f next) y _).before rfl rfl rfl
+
+/-- **The reference machine's evaluator turns.** -/
+theorem term_turns (root : NativeEff) (table : RowTable) (interp : RInterp) : letI := termEvaluatorFor root table
+    Turns legal (φ := RSaved) (η := Unit) interp := by
+  intro m f y awake held
+  have raw : Turn legal m f (evaluateRawR (interpRAt root m.completedExits table) m (answerR f (prepareR m.completedExits f.frame.current)) y) := by
+    refine Turn.before (f' := answerR f (prepareR m.completedExits f.frame.current)) ?_ rfl rfl rfl
+    unfold evaluateRawR
+    split
+    · rename_i ex _; unfold deliverR; cases ex <;> (dsimp only; (repeat' split) <;> exact .same (.refl m))
+    · exact fiberR_turn (interpRAt root m.completedExits table) m (answerR f (prepareR m.completedExits f.frame.current)) y awake held _ _
+    · split
+      · exact .same ((Moves.refl m).quiet)
+      · exact .same (.refl m)
+  change Turn legal m f (prepareIterR _)
+  unfold prepareIterR
+  split
+  · exact raw
+  · exact raw
+  · unfold prepareScopedExitR
+    split
+    · dsimp only
+      split <;> exact raw.after rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    · exact raw.after rfl rfl rfl rfl rfl rfl rfl rfl rfl
+end native
+
+/-- One statement, both machines. -/
+theorem native_step (root : Effect4.Program.NativeEff) (table : Effect4.Program.RowTable) (interp) (m) (c) (rest) (due : Due True m c) (h : Sched m) :
+    Sched (driveStep (evaluator := Effect4.Program.evaluatorFor root table) interp m c rest).1 :=
+  letI := Effect4.Program.evaluatorFor root table
+  (driveStep_moves interp (native_turns root table interp) m c rest due).keeps Sched (fun _ _ => Sched.move) h
+theorem term_step (root : Effect4.Program.NativeEff) (table : Effect4.Program.RowTable) (interp) (m) (c) (rest) (due : Due True m c) (h : Sched m) :
+    Sched (driveStep (evaluator := Effect4.Program.Sched.termEvaluatorFor root table) interp m c rest).1 :=
+  letI := Effect4.Program.Sched.termEvaluatorFor root table
+  (driveStep_moves interp (term_turns root table interp) m c rest due).keeps Sched (fun _ _ => Sched.move) h
+
+/-- The fork ledger's own invariant, with no premise on the queue: the tree's statement, for any code. -/
+theorem ledger_move {κ φ η : Type (max u v)} {a b : RunMachine ν σ β ε δ ι α χ St κ φ η} (step : Move False a b) (h : ForkLedger.Invariant.Ok a) : ForkLedger.Invariant.Ok b := by
+  cases step with
+  | @fiber f g found id park => exact ForkLedger.Invariant.of_view h (RunMachine.update_keeps_ids g a) rfl (Nat.le_refl _)
+  | dropToken token => exact ForkLedger.Invariant.of_view h (by simp only [RunMachine.dropToken, List.map_map]; rfl) rfl (Nat.le_refl _)
+  | child c record id named parked pending =>
+    simpa only [ForkLedger.Invariant.Ok, List.map_append, List.map_cons, List.map_nil, id, named] using ForkLedger.Invariant.ViewOk.spawn h
+  | race r id token host => exact h
+  | raceUpdate old r found host token => exact h
+  | token => exact h
+  | quiet fibers races nextId nextToken nextRace forks => exact ForkLedger.Invariant.of_view h (by rw [fibers]) (by rw [forks]) (Nat.le_of_eq nextId.symm)
+theorem due_raw {κ φ η : Type (max u v)} [FiberCore ν β ε δ ι α κ φ] (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (c : Cmd ν σ β ε δ ι α κ) : Due False m c := by
+  cases c <;> first | exact trivial | exact fun _ _ => False.elim | exact fun _ _ _ _ => ⟨False.elim, False.elim⟩
+theorem ledger_native (root : Effect4.Program.NativeEff) (table : Effect4.Program.RowTable) (interp) (m) (c) (rest) (h : ForkLedger.Invariant.Ok m) :
+    ForkLedger.Invariant.Ok (driveStep (evaluator := Effect4.Program.evaluatorFor root table) interp m c rest).1 :=
+  letI := Effect4.Program.evaluatorFor root table
+  (driveStep_moves interp (native_turns root table interp) m c rest (due_raw m c)).keeps _ (fun _ _ => ledger_move) h
+theorem ledger_term (root : Effect4.Program.NativeEff) (table : Effect4.Program.RowTable) (interp) (m) (c) (rest) (h : ForkLedger.Invariant.Ok m) :
+    ForkLedger.Invariant.Ok (driveStep (evaluator := Effect4.Program.Sched.termEvaluatorFor root table) interp m c rest).1 :=
+  letI := Effect4.Program.Sched.termEvaluatorFor root table
+  (driveStep_moves interp (term_turns root table interp) m c rest (due_raw m c)).keeps _ (fun _ _ => ledger_move) h
+
+/-! ## Every decision, from one closure law -/
+section decisions
+variable [DecidableEq ε] [DecidableEq δ] [DecidableEq ι] [DecidableEq α] [core : FiberCore ν β ε δ ι α κ φ]
+variable [evaluator : FiberEvaluator ν σ β ε δ ι α χ St κ φ η]
+
+theorem edits_of_moves (interp : RunInterp ν σ β ε δ ι α χ St κ) (I : RunMachine ν σ β ε δ ι α χ St κ φ η → Prop)
+    (kept : ∀ a b, Move False a b → I a → I b) : Lift.MachineEdits interp I where
+  drain m owner f h found := by
+    refine Moves.keeps I kept (Moves.quiet (Moves.write (.refl m) found ?_ ?_)) h
+    · exact .same rfl rfl
+    · rfl
+  ran m owner t h := (((Moves.refl m).emit [.ranTask owner t])).keeps I kept h
+  yield m id v h := ((Moves.refl m).modify id (fun f => {f with yieldOverride := some v}) (fun _ => ⟨rfl, rfl, rfl⟩)).keeps I kept h
+  interrupt m who extra target t h found := by
+    have e : Moves False m (Lift.interruptEdit interp m who extra target t) := by
+      unfold Lift.interruptEdit
+      dsimp only
+      split
+      · exact Moves.write (((Moves.refl m).emit _).emit _) found (interrupt_park _ _ t).1 (interrupt_park (legal := False) 0 _ t).2
+      · exact Moves.write ((Moves.refl m).emit _) found (interrupt_park _ _ t).1 (interrupt_park (legal := False) 0 _ t).2
+    exact e.keeps I kept h
+  middleware m h := ((Moves.refl m).quiet).keeps I kept h
+  clock m millis h _ := ((Moves.refl m).quiet).keeps I kept h
+  owed m owed h := (drain_moves [owed] (.refl m)).keeps I kept h
+  prepare m id token answer h := ((Moves.refl m).quiet).keeps I kept h
+
+/-- **One closure law gives the invariant at every decision**, for any evaluator that turns. -/
+theorem decision_keeps (interp : RunInterp ν σ β ε δ ι α χ St κ) (turns : Turns False (φ := φ) (η := η) interp)
+    (I : RunMachine ν σ β ε δ ι α χ St κ φ η → Prop) (kept : ∀ a b, Move False a b → I a → I b)
+    (fuel : Nat) (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (d : RunDecision ν σ β ε δ ι α) (h : I m) : I (stepDecisionState interp fuel m d).1 :=
+  Lift.machineFact_stepDecision interp I (fun m c rest _ held => (driveStep_moves interp turns m c rest (due_raw m c)).keeps I kept held)
+    (edits_of_moves interp I kept) fuel m d h
+end decisions
+
+end Probe
+#print axioms Probe.Sched.move
+#print axioms Probe.driveStep_moves
+#print axioms Probe.native_turns
+#print axioms Probe.term_turns
+#print axioms Probe.native_step
+#print axioms Probe.term_step
+#print axioms Probe.ledger_native
+#print axioms Probe.ledger_term
+#print axioms Probe.decision_keeps

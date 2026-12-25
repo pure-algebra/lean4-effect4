@@ -16,8 +16,8 @@ address within the refused term (`TermTypingRefusal`). A cause's refusal is loca
 of its leaf within the cause, and its reason is the leaf term's located refusal
 (`CauseTypingRefusal`), so the two addresses stay separate.
 
-A literal always has a type (`argTy`'s literal arm), so no literal is a cause here; the literal
-outside the value alphabet is a layer value's reason (`TypeReason.literalOutsideAlphabet`).
+A literal always has a type (`argTy`'s literal arm), so no literal is a cause here. Each literal is
+a value of the machine too, so no layer's value gives `TypeReason.literalOutsideAlphabet`.
 
 The fold's carrier takes the type environment: a list fold types its body under two more binders
 (decisions row 228), so a reason inside that body is found at the body's own environment.

@@ -146,18 +146,18 @@ theorem fitsExit_of_exitOfVal {w : World} {v : Val} {a e : Ty} {ex : ExitV}
     rw [reifyExitVal_eq_exitImage]
     exact exitImage.ofVal_exact hex
   subst hv
-  exact h
+  exact (fitsExit_iff ..).mpr h
 
 /-- A present memo map's handle is a member of the memo map type (decisions row 187, amended by
 F-WF). -/
 theorem fits_memoMap (w : World) (o : MemoMapId) (h : MemoLive w o) : Fits w (Val.memoMap o) Ty.memoMap := by
-  show HandleFits w HandleKind.memoMap.byte o.index Ty.memoMapTarget
-  exact ⟨rfl, h⟩
+  exact (fits_capability (t := .handle Ty.memoMapTarget) rfl).mpr ⟨rfl, h⟩
 
 /-- A member of the memo map type is a memo map's handle. -/
 theorem fits_memoMap_inv {w : World} {y : Val} (h : Fits w y Ty.memoMap) :
     ∃ o, y = Val.memoMap o ∧ MemoLive w o := by
-  simp only [Fits, FitsAt, Ty.memoMap] at h
+  replace h := (fits_capability (t := .handle Ty.memoMapTarget) rfl).mp h
+  simp only [Capability] at h
   split at h
   · rename_i kind index
     simp only [HandleFits] at h
@@ -288,12 +288,12 @@ theorem scopeAdd_typed {w : World} {scope : Nat} {fin : FinName} (hlive : ScopeL
   · refine TypedProg.store (op := .scopeAdd scope fin) (cert := ()) ⟨hlive, hadm⟩
       (fun w'' _ ans post => .pure (strongExit_success w'' _ ans ?_))
     rcases post with rfl | ⟨ex, rfl, hex⟩
-    · exact Or.inl trivial
-    · exact Or.inr hex
+    · exact .left (.leaf rfl rfl)
+    · exact .right ((fitsExit_iff ..).mp hex)
   · simp only [seqR]
-    rcases hv with hunit | hexit
+    rcases member_union.mp hv with hunit | hexit
     · rw [fits_unit_inv hunit, ite_eq_left rfl]
-      exact .pure (strongExit_success w' _ _ trivial)
+      exact .pure (strongExit_success w' _ _ (.leaf rfl rfl))
     · obtain ⟨ex, hexv⟩ := exitOfVal_of_fits hexit
       have hne : v ≠ Val.unit := by
         intro h
@@ -302,14 +302,14 @@ theorem scopeAdd_typed {w : World} {scope : Nat} {fin : FinName} (hlive : ScopeL
       rw [ite_eq_right hne, hexv]
       exact seqGuard_typed root (mid := ⟨.unknown, .never, Env.Requirement.empty⟩)
         (finalizerTyped_of_admitted root w fin hadm w' o ex (fitsExit_of_exitOfVal hexit hexv))
-        (Bounds.subN_never _) (fun w'' _ _ _ => .pure (strongExit_success w'' _ _ trivial))
+        (Bounds.subN_never _) (fun w'' _ _ _ => .pure (strongExit_success w'' _ _ (.leaf rfl rfl)))
 
 /-- `fromBuild`'s finalizer (`Layer.ts:343`): the layer scope closed on failure only. -/
 theorem closeChildOnFailure_typed {w : World} {child : Nat} (hlive : ScopeLive w child)
     (ex : ExitV) (hex : FitsExit w ⟨.unknown, .unknown, Env.Requirement.empty⟩ ex) :
     TypedProg root w (EffTy.pure .unit) (denoteFin (.closeChildOnFailure child) ex) := by
   cases ex with
-  | success v => exact .pure (strongExit_success w _ _ trivial)
+  | success v => exact .pure (strongExit_success w _ _ (.leaf rfl rfl))
   | failure c =>
     exact TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
       (fun _ _ _ h => nomatch h) () ⟨hlive, hex⟩ (fun _ _ _ post => .pure post)
@@ -372,13 +372,15 @@ theorem memoize_typed {w : World} {available : Env.Requirement} {q : Point} {m :
       ⟨l, lt, hat, hcheck, rfl⟩ (fun _ _ h => nomatch h) (fun w' _ ans post => ?_)
     refine .pure ⟨strongExit_success w' _ ans ?_, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
     rcases post with rfl | ⟨cell, owner, hhit, hdecl, hpresent⟩
-    · exact Or.inl trivial
+    · exact .left (.leaf rfl rfl)
     · rw [Val.memoHit?_exact hhit]
-      exact Or.inr ⟨⟨_, _, hdecl, ⟨Ty.subN_refl _, Ty.subN_refl _⟩, ⟨Ty.subN_refl _, Ty.subN_refl _⟩⟩,
-        fits_memoMap w' owner hpresent⟩
+      exact .right (fits_pair
+          (fits_promise.mpr
+            ⟨_, _, hdecl, ⟨Ty.subN_refl _, Ty.subN_refl _⟩, ⟨Ty.subN_refl _, Ty.subN_refl _⟩⟩)
+        (fits_memoMap w' owner hpresent))
   · have o12 := leHost_trans _ _ _ o1 o2
     simp only [seqR]
-    rcases hv with hunit | hhit
+    rcases member_union.mp hv with hunit | hhit
     · -- a miss: the entry built at the layer's columns, the construction into its scope
       rw [fits_unit_inv hunit]
       show AmbientProg root w2 available _ (if Val.unit = Val.unit then _ else _)
@@ -403,7 +405,8 @@ theorem memoize_typed {w : World} {available : Env.Requirement} {q : Point} {m :
             ⟨l, lt, hat, hcheck, exitOk_widen (Ty.subN_refl _) (Ty.subN_refl _) hex⟩
             (fun _ _ h => nomatch h) (fun w6 _ ans post => by
               subst post
-              exact .pure ⟨strongExit_success w6 _ _ trivial, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩))
+              exact .pure ⟨strongExit_success w6 _ _ (.leaf rfl rfl), Row.subset_refl _⟩
+                  ⟨Row.subset_refl _, Row.subset_refl _⟩))
     · -- a hit: the entry finalizer registered, then the await of the entry's deferred
       obtain ⟨x, y, rfl, hx, hy⟩ := (fits_prod_iff w2 v _ _).mp hhit
       obtain ⟨c, rfl, hdecl⟩ := fits_deferredOf_inv hx
@@ -567,9 +570,7 @@ theorem reasonsOfList_fit {w : World} {a e : Ty} : ∀ (xs : List Val),
       (match r with
         | .fail err _ => ∃ v, valOfErr err = some v ∧ Fits w v e
         | .die _ _ | .interrupt _ _ => True) ∧
-      (match r with
-        | .die defect _ => defect ≠ .badName ∧ defect ≠ .notImplemented
-        | _ => True)
+      machineDie r = false
   | [], _, r, hr => by
     simp only [reasonsOfList] at hr
     exact nomatch hr
@@ -577,17 +578,11 @@ theorem reasonsOfList_fit {w : World} {a e : Ty} : ∀ (xs : List Val),
     simp only [reasonsOfList, List.mem_append] at hr
     rcases hr with hx | hrest
     · have hfx := hall x (List.mem_cons_self ..)
-      simp only [Fits, FitsAt] at hfx
-      split at hfx
+      obtain ⟨⟨_, rfl, _⟩ | ⟨_, _, rfl, hc, hcause⟩, hshape⟩ := member_exit.mp hfx
       · simp only [reasonsOfVal] at hx
         exact nomatch hx
-      · rename_i written
-        split at hfx
-        · rename_i c hc
-          simp only [reasonsOfVal, hc, Option.map_some, Option.getD_some] at hx
-          exact ⟨hfx.1 r hx, hfx.2 r hx⟩
-        · exact hfx.elim
-      · exact hfx.elim
+      · simp only [reasonsOfVal, hc, Option.map_some, Option.getD_some] at hx
+        exact ⟨hcause r hx, hshape _ hc r hx⟩
     · exact reasonsOfList_fit rest (fun y hy => hall y (List.mem_cons_of_mem _ hy)) r hrest
 
 /-- A fiber's declaration persists at every later world. -/
@@ -609,10 +604,7 @@ theorem ambient_scopeFork {w : World} {available : Env.Requirement} {scope : Nat
 
 /-- A tuple's member is a list holding one item per column. -/
 theorem fits_tuple_inv {w : World} {v : Val} {ts : List Ty} (h : Fits w v (.tuple ts)) :
-    ∃ xs, v = .list xs ∧ ItemsFit (ts.map (fun t x => Fits w x t)) xs := by
-  cases v with
-  | list xs => exact ⟨xs, rfl, (fits_tuple w xs ts).mp h⟩
-  | _ => exact (h : False).elim
+    ∃ xs, v = .list xs ∧ ItemsFit (ts.map (fun t x => Fits w x t)) xs := member_tuple.mp h
 
 /-- Items fitting their columns in order: each item fits some column, and each column has an
 item fitting it. -/
@@ -884,7 +876,8 @@ theorem forkLayer_typed {w : World} {available : Env.Requirement} {q : Point} {m
         exact hstack)⟩
     (fun w' _ ans post => ?_) ⟨Row.subset_refl _, Row.subset_refl _⟩
   obtain ⟨id, rfl, hΓ⟩ := post
-  exact .pure ⟨strongExit_success w' _ _ ⟨buildTy lt, hΓ, Ty.subN_refl _, Ty.subN_refl _⟩,
+  exact .pure ⟨strongExit_success w' _ _
+      (fits_fiber.mpr ⟨buildTy lt, hΓ, Ty.subN_refl _, Ty.subN_refl _⟩),
     Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩
 
 /-- **`mergeAllEffect`'s loop for two siblings** (`Layer.ts:1597-1600`): a sequential child of the
@@ -1116,9 +1109,6 @@ theorem orDieCause_exitOk {w : World} {T T' : EffTy} {c : CauseV} (h : ExitOk w 
     | die _ _ => trivial
     | interrupt _ _ => trivial
 
-/-- The scope service's key is typed at the scope type (the one reserved service type). -/
-theorem serviceTy_scopeKey (app : SigApp) : app.serviceTy Env.scopeKey = some Ty.scope := rfl
-
 /-- A layer descendant's parameters are the layer's: its path below the layer's, its stack the
 layer's. -/
 theorem layerStack_below {w : World} {available : Env.Requirement} {q q' : Point}
@@ -1191,12 +1181,6 @@ theorem construction_typed {w : World} {available : Env.Requirement} {q : Point}
     · exact Provision.satisfies_merge_left _ _ _ covered k
         (hreq k ((Row.mem_diff k _ _).mpr ⟨member, fun h => isScope ((Row.mem_singleton _ _).mp h)⟩))
 
-/-- Every scope's signature keeps the native scope key: the key a layer's own scope answers. -/
-theorem scopeSig_scopeKey (root : ProgramSource) (path : List Nat) :
-    (root.scopeSig path).scopeKey = Env.scopeKey := by
-  unfold ProgramSource.scopeSig
-  cases scopeParams root.program path <;> rfl
-
 /-- The recursion's motive: the build of a layer term is typed at every admitted point of it, at a
 world whose service table is the source's, into a present scope through a present memo map
 (finding F-WF), at every available row holding the layer's requirement row and typing the point's
@@ -1221,10 +1205,10 @@ theorem succeed_builds {key : ServiceKey} {value : Lit} {K : Nat} :
   rw [denoteLayer_succeed]
   have hlit : ∃ x, Lit.toVal value = some x ∧ Fits w x (Lit.ty value) := by
     cases value with
-    | unit => exact ⟨_, rfl, trivial⟩
-    | nat n => exact ⟨_, rfl, trivial⟩
-    | bool b => exact ⟨_, rfl, trivial⟩
-    | str s' => exact nomatch hlv
+    | unit => exact ⟨_, rfl, .leaf rfl rfl⟩
+    | nat n => exact ⟨_, rfl, .leaf rfl rfl⟩
+    | bool b => exact ⟨_, rfl, .leaf rfl rfl⟩
+    | str s' => exact ⟨_, rfl, .leaf rfl rfl⟩
   obtain ⟨x, hx, hfx⟩ := hlit
   rw [hx]
   have hsty' : root.sig.serviceTy key = some ty := hsty

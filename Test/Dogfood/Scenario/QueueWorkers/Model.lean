@@ -5,7 +5,8 @@ import Test.Dogfood.Scenario.QueueWorkers.Program
 
 Decisions rows 254 and 275. The scenario and its proof modules share these definitions.
 The fed reading counts resolved values at the actual feeder offer continuation.
-The Original namespace retains the reply-application reading and its delayed-read control.
+The Original namespace retains the reply-application reading. A delayed cell read separated the two
+readings until 2026-12-25. Admission refuses one now, so the two readings differ in form alone.
 -/
 
 set_option autoImplicit false
@@ -287,7 +288,8 @@ def Original.TerminalReplies (s : Run) : Prop :=
     (Api.Runner.Command.submit reply, Api.HostSession.Phase.preflight) ∈ Scenario.rows s →
       ∃ exit, reply.completion = .ofExit exit
 
-/-- The original claim reads accepted reply applications, including delayed completions. -/
+/-- The original claim reads accepted reply applications, as the fed reading had them before
+2026-12-25, when an accepted reply could be a delayed cell read. -/
 def Original.HeldWithinFed : Prop :=
   ∀ (total fuel : Nat) (b : Api.Built) (moves : List Move),
     Effect4.Api.Author.build (crew total) = .ok b →
