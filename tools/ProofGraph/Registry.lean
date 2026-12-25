@@ -234,8 +234,9 @@ def registry : Registry where
       definition := "What the text of a program computes with no machine: an exit, the stores \
         and, under a host, the last state of the host. It starts from given stores, values of \
         its variables, services and a mask flag. A whole program starts from empty stores, with \
-        no service and no mask. It can also wait at a host call. A budget limits the rounds of each loop and the depth of the calls. The meaning is the \
-        result at every budget past some bound, and a program that never ends has none."
+        no service and no mask. It can also wait at a host call. A budget limits the \
+        rounds of each loop and the depth of the calls. The meaning is the result at every budget \
+        past some bound, and a program that never ends has none."
       stands := [`Effect4.Program.Denote.meaning, `Effect4.Program.Denote.meaningB,
         `Effect4.Program.Denote.meaningRows, `Effect4.Program.Denote.denoteBlockB] },
     { word := "control tree"
