@@ -25,7 +25,7 @@ claim" lists the claims that did not hold.
 | CP-03 | `Effect4.Format` prints a carrier from its canonical JSON, where the carrier has no `Repr` or `ToString` of its own. `#eval` shows a built program, an exit and a refusal. | `src/Effect4/Format.lean` |
 | CP-03 | `Built`'s projections stand in one file. `Built.emit` and `Application.build` are in the core. `Effect4.Run` re-exports the typed host and the reactors. | `src/Effect4/Api/{Built,Author,Codegen}.lean`; `src/Effect4/Run.lean`; `tools/Compiler/Check.lean` |
 | CP-04 | `let x ← e` in an `eff` block binds a minted name (`bindAs`). A mint counts the closed scopes around it (`E4-AUTHOR-CE-003`). | `src/Effect4/Program/Authoring.lean`; `src/Effect4/Program/Authoring/Sugar.lean`; `src/Effect4/Laws/Step/Reading.lean` |
-| CP-02 | A delayed cell read that admission accepts can give a value outside the row's answer type. It is a registered counterexample (`E4-HOST-CE-016`). No declaration changes. | `Test/Counterexamples/Machine/Runtime/DelayedRead.lean` |
+| CP-02 | A delayed cell read as a host answer is refused, by the owner's ruling of 2026-12-25 (`Refusal.delayedRead`, `E4-HOST-CE-016`). It replaces `Refusal.unknownCell`, which nothing produces now. The laws of the driver lose the premise that a reactor answers with exits (`Reactor.ExitsOnly`, deleted). | `src/Effect4/Program/Admit.lean`; `src/Effect4/Laws/Program/Admit.lean`; `src/Effect4/Laws/Api/HostDrive.lean`; `src/Effect4/Laws/Run/Outcome.lean`; `Test/Counterexamples/Machine/Runtime/DelayedRead.lean` |
 | CP-05 | The drive's host state after a refused reply is a registered counterexample (`E4-HOST-CE-014`). No declaration changes. | `Test/Counterexamples/Machine/Runtime/DriveRefusal.lean` |
 
 ## Placement of the theorems
@@ -33,6 +33,9 @@ claim" lists the claims that did not hold.
 | Theorem | Concept and requirement | Claim or consumer | Reach | What it does not establish |
 | --- | --- | --- | --- | --- |
 | `mint_inj` | `translation-simulation`, authoring elaboration, R10 | `mint_ne_of_stem`, `mint_depth_inj` and the lemmas of a wrapper's binders | every two scopes and every two stems | what a term reads at a scope: that is `captured_minted` and `kept_minted` |
+| `admitted_exit` | `host-session-protocol`, R6 | `accepted_exit`; `drive_hostAnswered`, and through it `runWith_denotes`, `runWith_denotesB` and `runWith_finishes` | every application, machine and answer | anything of a completion that a program stores in a deferred |
+| `accepted_exit` (restated) | `translation-simulation`, R6 | a step of `recorded-call-tree-prefix` | every session; the premise of an empty heap is gone | the call-tree prefix past external-only programs: `ExternalOnly` stays, for clock reads and native stores |
+| The laws of the driver (restated) | `translation-simulation`, R6; `host-session-protocol`, R12 | their claims in the registry | every reactor inside the envelope; the premise `ExitsOnly` is gone, in the planned goal `rows_divergence_adequate` too | progress, or a funded run |
 | `driveFrom_congr` | `translation-simulation`, R6 | a step of `rows-denotation-driver`; consumers `runWith_tape` and `runWith_tape_guarded` | two reactors that agree on the table's rows; every round count and every state | an answer, progress |
 | `runWith_tape` | `translation-simulation`, R6 | a step of `rows-denotation-driver`; reader `list_run` | every built program, list, budget and round count; no premise on the rows' keys | an answer, progress |
 | `runWith_tape_guarded` | `translation-simulation`, R6 | a step of `rows-denotation-driver`; reader `todo_runWith_tape` | the same, each host behind the rows' types | that the rows admit the list's exits |
@@ -53,7 +56,7 @@ These claims did not hold at the base, or not as written.
 | Issue | Claim | What a run or a source shows |
 | --- | --- | --- |
 | CP-02 | The machine mints the external handle, and the host's number is dropped | Two concurrent acquisitions applied out of order swap their resources, and every row is accepted. The host's number has to be kept beside the machine's index. |
-| CP-02 | The two handle holes close together | The declared name was one hole. The delayed read is another, and it needs no name and no handle: a program typed `number` finishes with a string (`E4-HOST-CE-016`). |
+| CP-02 | The two handle holes close together | The declared name was one hole. The delayed read is another, and it needs no name and no handle: a program typed `number` finished with a string (`E4-HOST-CE-016`). Both are closed now. |
 | CP-02 | A declared body refuses all five handle constructors | Row 97 is about the machine's own kinds. A host's own `handle` in a named type is legal (row 406 (1)), and it stays so. |
 | CP-02 | A reified exit that carries a reserved defect is refused by `Val.hasTy` | The exit codec filters by `Val.hasTy`. The change makes `Schema.encode` refuse an exit that the owner's ruling R5 of 2026-10-19 writes. It is not in this landing. |
 | CP-03 | `driveFrom_tape` states the list host's run | The session law asks for a reactor behind its rows' types. So the landing has two statements: `runWith_tape`, and `runWith_tape_guarded` for the session law. |
@@ -64,9 +67,9 @@ These claims did not hold at the base, or not as written.
 
 ## The rulings owed
 
-Nothing below is in this landing.
+Ruling 1 is given and landed. Nothing of rulings 2 to 7 is in this landing.
 
-1. **A delayed cell read as a host answer** (`E4-HOST-CE-016`). Recommended: refuse each one until a cell has a declaration, as row 97 does for a handle. No host in the tree sends one. It drops a positive control that the proposed contract lists (`docs/core/host-boundary.md` §4.7).
+1. **A delayed cell read as a host answer** (`E4-HOST-CE-016`). **Ruled by the owner on 2026-12-25: refuse.** Admission refuses each one until a cell has a declaration, as row 97 does for a handle. The positive control of `docs/core/host-boundary.md` §4.7 waits for that declaration.
 2. **The host's own number for an external handle** (the first clause of row 100, parked). Recommended: it stays parked, and `Kit.replyFault` is repaired alone. No host in the tree holds two unapplied handle replies, so none reaches the wedge. The Kit route has a smaller fault, and a serial host meets it. `replyFault` (`src/Effect4/Run/Kit.lean`) checks against an empty allocation table, so a second acquisition is never answered. The Lean half is a finite probe at the base. The OCaml half (`ocaml/engine/kit/kit.ml`) is by reading. The full change needs a new version of the host protocol and of the live record. It also needs a way for a `Reactor` to read the map, because a reactor does not receive the run.
 3. **A reserved defect inside a reified exit** (row 152 (a) against ruling R5). Recommended: the refusal stands at the host's reply, and the codec stays total.
 4. **The drive after a refused reply** (D4, parked; `E4-HOST-CE-014`). Recommended text: a refused reply moves neither the machine nor the state of the host. The bind stays recorded. A later drive does not ask the host again.
@@ -78,6 +81,7 @@ Nothing below is in this landing.
 
 An agent does not edit `docs/core/decisions.md`. These are for the coordinator.
 
+- **New, ruled by the owner on 2026-12-25.** Admission refuses a delayed cell read as a host answer until a cell has a declaration (`E4-HOST-CE-016`). The rule holds at the row's columns and at the call's instance. Every admitted answer holds an exit (`admitted_exit`). It narrows the first clause of row 100 and point (5) of row 310: a delayed cell read is no open case of DI-69 now.
 - **Row 450 (2), amended.** The list host is `Reactor.tape` in the core. `ofHost` and `tapeHost` stay in the law graph, and `runWith_tape` ties the two.
 - **Rows 17 and 332, amended.** A carrier with no `Repr` or `ToString` of its own gets one from its canonical JSON, by one import (`Effect4.Format`). A derived instance stays, and many carriers have one (`SigRefusal`, `Row`). So `#eval` shows such a carrier as Lean constructors, and a string shows it as JSON.
 - **Rows 401 (2) and 402 (5), amended** (both decided by the coordinator). A declaration's body holds no handle of the machine. The clause also refuses a table whose name no host row reaches. No authored type can name such a handle (`src/Effect4/Schema/Modeled.lean`).

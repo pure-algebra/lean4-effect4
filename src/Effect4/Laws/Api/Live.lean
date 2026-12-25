@@ -387,8 +387,8 @@ where the row's answer column allocates nothing. It applies `application_payload
 `application_live`, `reached_callInstance`, `preflight_success_prepared_fits` and
 `preflight_failure_noShapeDefect`. It does not establish that the row's columns admit only members
 of the call's instance (`admitAnswer_instance`). It does not establish that the expansion of layer
-references keeps a call at its address (`expansion-keeps-call`). It says nothing of handle rows or
-delayed cell reads (row 100), or of the ghost admission `AnswerOk` (row 99). It does not establish
+references keeps a call at its address (`expansion-keeps-call`). It says nothing of handle rows (row 100), or
+of the ghost admission `AnswerOk` (row 99). It does not establish
 that a run is funded, host progress, or anything of a lowered session. Unlocks: R6, and row 99's
 step on data rows. -/
 @[semantics "host-session-protocol" (requirement := R6)]

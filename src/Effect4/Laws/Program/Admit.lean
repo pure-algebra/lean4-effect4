@@ -106,6 +106,20 @@ theorem admitted_row (app : SigApp) (m : NativeMachine) (fiber : FiberId) (token
   split at h <;> try cases h
   exact ⟨_, _, _, by assumption, by assumption, h⟩
 
+/-- **Every host answer that the decision check admits holds an exit.** A delayed cell read is
+refused: the fiber would read the cell after other fibers run, and a write in between breaks the
+row's type (`E4-HOST-CE-016`). Concept `host-session-protocol`, requirement R6. Reach: every
+application, machine and answer. It says nothing of a completion that a program stores in a
+Deferred. Consumers: `SourceScope.accepted_exit`, and the driver's laws (`drive_hostAnswered`,
+`src/Effect4/Laws/Api/HostDrive.lean`), which ask nothing more of a reactor inside the envelope. -/
+theorem admitted_exit {app : SigApp} {m : NativeMachine} {fiber : FiberId} {token : Nat}
+    {answer : Completion Val Err Defect FiberId Ann}
+    (h : admit app m (.answerAsync fiber token answer) = none) : ∃ exit, answer = .ofExit exit := by
+  obtain ⟨_, _, _, _, _, admitted⟩ := admitted_row app m fiber token answer h
+  cases answer with
+  | ofExit exit => exact ⟨exit, rfl⟩
+  | ofRefGet cell => cases admitted
+
 /-- With no host table, every host answer is refused, whatever the parked machine holds.
 This is the runtime boundary behind M6's no-host-answer scope (row 95, `E4-SCHED-CE-015`). -/
 theorem emptyTable_refuses_every_answer (m : NativeMachine) (fiber : FiberId) (token : Nat)
@@ -859,12 +873,7 @@ theorem admitAnswer_minted (decls : TyDecls) (row : Row) (m : NativeMachine) (fi
         | false => simp [admitAnswer, ht, hm] at h
         | true => exact ((mintedIn_iff_MintedIn m value).mp hm).1
     | failure cause => simp [Completion.keys, exitKeys, MintedIn, Ok]
-  | ofRefGet cell =>
-    cases hc : m.state.refs[cell.index]? with
-    | none => simp [admitAnswer, hc] at h
-    | some value =>
-      obtain ⟨hlt, _⟩ := List.getElem?_eq_some_iff.mp hc
-      simp [Completion.keys, MintedIn, Ok, Handle.existsIn, RunMachine.world, hlt]
+  | ofRefGet cell => cases h
 
 /-- Admission strengthens the existing tape premise at each inspected decision. -/
 theorem admitted_decision_minted (app : SigApp) (m : NativeMachine) (d : NativeDecision)

@@ -144,10 +144,6 @@ def clocked : NativeEff := .bind (call (num 1)) (.perform .clockNow (.lit .unit)
 -- control (`hostDriven`): a clock step before a clock read
 #guard raw clocked [wait] (script [[.start], [.tick 5], reply 5]) =
   some (true, true, true, false, false)
--- control (`hostDriven`): a delayed cell read as the reply
-#guard raw (.bind (.perform .refMake (num 7)) (call (num 1))) [wait]
-    (script [[.start], answer (.row "H.wait") (.ofRefGet ⟨0⟩)]) =
-  some (true, true, true, false, false)
 -- control (`funded`): a command budget of 5 cuts the last step of three calls. The run is at
 -- rest and no row is refused. 6 is the least command budget at which the run is funded
 #guard raw chain [wait] (script [[.start], reply 5, reply 6, reply 7]) { fuel := 5, compileFuel := 1000 } =
@@ -171,10 +167,11 @@ def clocked : NativeEff := .bind (call (num 1)) (.perform .clockNow (.lit .unit)
 #guard raw chain [wait] (script [[.start], reply 5, reply 6, reply 7])
     { fuel := 1000, compileFuel := 3 } = some (true, true, true, true, true)
 
--- finite evaluation (the premise reads the tape): a delayed cell read that the session receives
--- and never applies hands the machine nothing. The run is host-driven
-#guard rawPremises (.bind (.perform .refMake (num 7)) (call (num 1))) [wait]
-    [.start, .receive (.row "H.wait") (.ofRefGet ⟨0⟩)] = some green
+-- finite evaluation (the premise reads the tape): a delayed cell read that the session refuses
+-- hands the machine nothing. The run is host-driven, and the two sides are equal
+#guard raw (.bind (.perform .refMake (num 7)) (call (num 1))) [wait]
+    (script [[.start], answer (.row "H.wait") (.ofRefGet ⟨0⟩)]) =
+  some (true, true, true, true, true)
 
 /-! ## A host as a handler: an in-memory repository -/
 

@@ -59,16 +59,17 @@ def answered (answer : Completion Val Err Defect FiberId Ann) : List Api.Decisio
   -- The handle-free reply rule refuses the shape before the liveness check.
   some (.answerType Api.root 0 (.refOf .nat))
 #guard refusal (program 0) [Api.evaluate, .answerAsync Api.root 0 (.ofRefGet ⟨0⟩)] =
-  some (.unknownCell ⟨0⟩)
+  some (.delayedRead Api.root 0 ⟨0⟩)
 #guard refusal (program 0) [Api.evaluate, .answerAsync Api.root 0 accepted,
   .answerAsync Api.root 0 accepted] = some (.notParked Api.root)
 #guard (Api.replaySteps (program 0) 1000 [Api.evaluate] table).map (fun step => step.2.2) =
   [[⟨Api.root, 0, .external 0, Val.nat 1⟩]]
 
-/-- A live cell alone is not enough: its value must inhabit the awaited type. -/
-def boolAfterCell : NativeEff := .bind (.perform .refMake (.lit (.nat 7))) (program 2)
-#guard refusal boolAfterCell [Api.evaluate, .answerAsync Api.root 0 (.ofRefGet ⟨0⟩)] =
-  some (.answerType Api.root 0 .bool)
+/-- A live cell whose value inhabits the awaited type is refused too: the fiber would read the cell
+after other fibers run (`E4-HOST-CE-016`). -/
+def natAfterCell : NativeEff := .bind (.perform .refMake (.lit (.nat 7))) (program 0)
+#guard refusal natAfterCell [Api.evaluate, .answerAsync Api.root 0 (.ofRefGet ⟨0⟩)] =
+  some (.delayedRead Api.root 0 ⟨0⟩)
 
 /-- Receiver methods cover zero, one and two arguments, and explicit type arguments. -/
 def methodTable : RowTable :=

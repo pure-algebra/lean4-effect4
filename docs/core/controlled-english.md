@@ -478,7 +478,7 @@ Each entry is one row of six columns:
 | **host session** (session) | The one keyed route by which host answers enter a run: the machine and its ledger of calls, bound, pending, applied and retired. The run's journal is a different thing. | `Session`, `submit`, `applyReply` (`src/Effect4/Api/HostSession.lean`) | — | — | — |
 | **host protocol** | The session's state automaton: idle, awaitingAsync, parked, terminated. Its messages carry the journal's host commands, a call to bind and a reply to submit, typed by the row table. Protocol typing is a different term (§3.2). | `Protocol`, `allows` (`src/Effect4/Api/HostProtocol.lean`) | session types (Wadler 2012, audit P35), by analogy | — | — |
 | **call** | A program's external operation. It parks a fiber at a token. | — | — | — | — |
-| **host answer** | The completion that a host gives for a call: a success, a failure, or a delayed cell read. | `admitAnswer` (`src/Effect4/Program/Admit.lean`) | — | — | — |
+| **host answer** | The completion that a host gives for a call. Admission takes a success or a failure, and it refuses a delayed cell read. | `admitAnswer` (`src/Effect4/Program/Admit.lean`) | — | — | — |
 | **reply** | A message that carries a host answer for one recorded call. | `submit` (`src/Effect4/Api/HostSession.lean`) | — | — | — |
 | **envelope** | The reply fields that must match the recorded call: version, session, binding, raw table, call id, key, row, request and category. Envelope matching is not answer typing. | — | — | — | — |
 | **call correlation** | Matching a reply to its recorded call by the envelope fields. | `preflight` (`src/Effect4/Api/HostSession.lean`) | — | "linear nonce correlation", "nonce" | — |

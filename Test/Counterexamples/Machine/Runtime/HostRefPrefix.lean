@@ -5,9 +5,11 @@ import Effect4.Laws.Auto.KernelRfl
 /-!
 Concept: translation-simulation R6, boundary of `recorded-call-tree-prefix`.
 Counterexample E4-HOST-CE-011.
-Consumer: repair the internal `request_leads` fragment before proving Routing's original clause.
-A submitted cell read produces a second request without any submitted exit.
-This checked control concerns the general helper; the actual Routing program allocates no cell.
+Consumer: `SourceScope.accepted_exit` (`src/Effect4/Laws/Program/HostReplyTape.lean`), which gives
+`Run.CallTree.request_leads` a tape of exits.
+A cell read that the session accepted gave a second request with no submitted exit, so no reply
+tape placed that request in the call tree. The session refuses the read now, and the run waits at
+the tree's first call. The unchecked machine still shows the second request.
 -/
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -38,51 +40,23 @@ def answered : Run := waiting.answer ⟨Api.root, 0⟩ (.ofRefGet ⟨0⟩)
 theorem fragment_admitted : StraightRows table program = true := by decide
 theorem no_cause_handler : NoCauseHandler program = true := by decide
 theorem no_clock_read : NoClockRead program = true := by decide
+
+/-- Control: the prefix law still leaves this program out, because it allocates a cell. -/
 theorem external_only_refused : SourceScope.ExternalOnly program → False := by
   unfold SourceScope.ExternalOnly
   decide
-theorem first_request : requestOf waiting.machine Api.root 0 = some (.external 0, .unit) := by kernel_rfl
-theorem second_request : requestOf answered.machine Api.root 1 = some (.external 1, .nat 17) := by kernel_rfl
+
+/-- The call tree waits at the first call under the empty tape. -/
 theorem reply_tree_request : treeWaits table program [] = .waiting 0 .unit := by kernel_rfl
 
-theorem answered_reached : Run.Reached answered :=
-  Run.Reached.play waiting _ (Run.Reached.play initial _ (Run.Reached.open built "cell-prefix" ⟨100, 100⟩))
+/-- The refused read leaves the run at that call. -/
+theorem refused_request :
+    requestOf answered.machine Api.root 0 = some (.external 0, .unit) := by kernel_rfl
 
-def call0 : Call := ⟨version, "cell-prefix", table, 0, Api.root, .external 0, .unit⟩
-def reply0 : Reply := ⟨version, "cell-prefix", 0, ⟨Api.root, 0⟩, .ofRefGet ⟨0⟩⟩
-
-theorem journal_shape : answered.journal =
-    [.control Api.evaluate, .bind call0 0, .submit reply0, .apply ⟨Api.root, 0⟩] := by
-  kernel_rfl
-
-theorem no_submitted_exit (reply : Reply) (ex : ExitV)
-    (member : Command.submit reply ∈ answered.journal) : reply.completion ≠ .ofExit ex := by
-  rw [journal_shape] at member
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with impossible | impossible | same | impossible
-  · cases impossible
-  · cases impossible
-  · cases same
-    intro impossible
-    cases impossible
-  · cases impossible
-
-theorem submitted_tape_empty (tape : ReplyTape)
-    (submitted : ∀ ex ∈ tape, ∃ reply, Command.submit reply ∈ answered.journal ∧
-      reply.completion = .ofExit ex) : tape = [] := by
-  cases tape with
-  | nil => rfl
-  | cons ex rest =>
-    obtain ⟨reply, member, completion⟩ := submitted ex List.mem_cons_self
-    exact False.elim (no_submitted_exit reply ex member completion)
-
-theorem prefix_conclusion_refuted :
-    ¬ ∃ tape : ReplyTape,
-      (∀ ex ∈ tape, ∃ reply, Command.submit reply ∈ answered.journal ∧
-        reply.completion = .ofExit ex) ∧
-      treeWaits table program tape = .waiting 1 (.nat 17) := by
-  rintro ⟨tape, submitted, waitingAt⟩
-  rw [submitted_tape_empty tape submitted, reply_tree_request] at waitingAt
-  cases waitingAt
+-- Red control: the unchecked machine takes the read and sends the cell's 17 to the second call. The
+-- tape of its decisions holds no exit.
+#guard requestOf (Api.replay program 100
+    [Api.evaluate, .answerAsync Api.root 0 (.ofRefGet ⟨0⟩)] table).machine Api.root 1 =
+  some (.external 1, .nat 17)
 
 end Test.Counterexamples.HostRefPrefix

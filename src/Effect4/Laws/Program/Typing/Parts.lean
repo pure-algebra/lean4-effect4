@@ -25,7 +25,7 @@ Concept `host-session-protocol`; property: reply admission at the call's checked
 - Reach: every signature, every program that `Checker.checkModule` admits, every address of a
   call, at the root's empty environment. Rows 323 and 328.
 - It does not establish: that the expansion of layer references keeps a call at its address
-  (`expansion-keeps-call`); handle rows; delayed cell reads (row 100); anything of a run.
+  (`expansion-keeps-call`); handle rows (row 100); anything of a run.
 - Unlocks: R6, typed replies for every program built with installed definitions; R14, the focus
   inside such a program; R10, through a module law read on sessions (seat HOST's P3).
 

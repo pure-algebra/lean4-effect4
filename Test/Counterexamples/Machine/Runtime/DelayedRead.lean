@@ -2,13 +2,15 @@ import Effect4.Run
 
 /-!
 Counterexample E4-HOST-CE-016.
-Concept: host-session-protocol R6, the admission of a delayed cell read (`Completion.ofRefGet`).
-Consumer: the ruling on a delayed read as a host answer (`docs/core/host-boundary.md` §4.4, §4.7).
+Concept: host-session-protocol R6, a delayed cell read (`Completion.ofRefGet`) as a host answer.
+Consumer: the refusal `Refusal.delayedRead` (`src/Effect4/Program/Admit.lean`) and its law
+`admitted_exit` (`src/Effect4/Laws/Program/Admit.lean`); `docs/core/host-boundary.md` §5.
 
-`admitAnswer` checks a delayed read by what the cell holds when the reply is checked. The fiber
-reads the cell when it runs again. A sibling fiber that writes the cell in between changes the
-answer. Its program is well typed, because the cell's own type is wider than the row's answer.
-So a program checked at `number` finishes with a string. The session accepts every reply.
+Admission checked a delayed read by what the cell held when the reply was checked. The fiber read
+the cell when it ran again. A sibling fiber that wrote the cell in between changed the answer. Its
+program is well typed, because the cell's own type is wider than the row's answer. So a program
+checked at `number` finished with a string, and the session accepted every reply. The session
+refuses each delayed read now. The unchecked machine shows the run that the refusal excludes.
 No type here is a handle or a name. The lines below are finite evaluations.
 -/
 
@@ -57,27 +59,38 @@ def exitOf (r : Option Run) : Option ExitV := r.bind (·.exit)
 def refusals (r : Option Run) : List Api.HostSession.Refusal :=
   (r.map (·.phases)).getD [] |>.filterMap fun | .refused why => some why | _ => none
 
--- The program is typed `number`. It finishes with a string, and no row is refused.
-#guard exitOf (raced answered (.ofRefGet ⟨0⟩)) = some (.success (.str "S"))
-#guard refusals (raced answered (.ofRefGet ⟨0⟩)) = []
--- Where a term reads the answer, the run dies with the defect that no typed program has.
-#guard (exitOf (raced added (.ofRefGet ⟨0⟩))).any fun ex =>
+/-- The same decisions as a tape. -/
+def tape (answer : Answer) : List Api.Decision :=
+  [Api.evaluate, .answerAsync Api.root 0 (number 7), .yieldVerdict Api.root true,
+    .answerAsync Api.root 1 answer, Api.flush]
+
+-- Red control: the unchecked machine takes the read. The program is typed `number`, and it finishes
+-- with a string. Where a term reads the answer, the run dies with a defect that no typed program
+-- has.
+#guard (Api.replay answered 1000 (tape (.ofRefGet ⟨0⟩)) table).exit = some (.success (.str "S"))
+#guard (Api.replay added 1000 (tape (.ofRefGet ⟨0⟩)) table).exit.any fun ex =>
   match ex with
   | .failure c => c.reasons.any reservedDie
   | .success _ => false
 
--- Control: the same tape with the number as a value.
+-- The checked replay refuses the read, and names the call and the cell.
+#guard match Api.replayChecked answered 1000 (tape (.ofRefGet ⟨0⟩)) table with
+  | .inr (.decision _ _ why _) => why = .delayedRead Api.root 1 ⟨0⟩
+  | _ => false
+
+/-- The host offers the read to the session, and then the writer runs. -/
+def offered : Option Run := (atWait answered).map fun r =>
+  (r.receive wait (.ofRefGet ⟨0⟩)).control Api.flush
+
+-- The session refuses it, with a write in between and with none. The call waits.
+#guard refusals offered = [.envelope]
+#guard exitOf offered = none
+#guard refusals ((atWait answered).map fun r => r.receive wait (.ofRefGet ⟨0⟩)) = [.envelope]
+-- The refused read fills no slot, so a value answers the same bound call, by its number 1.
+-- (`Run.answer` claims a new call each time, so it does not answer a bound one: `E4-HOST-CE-014`.)
+#guard exitOf (offered.map fun r => (r.play [.submit ⟨version, "delayed", 1, wait, number 7⟩,
+  .apply wait]).control Api.flush) = some (.success (.nat 7))
+-- Control: the race with the number as a value.
 #guard exitOf (raced added (number 7)) = some (.success (.nat 8))
--- Control: the delayed read with no write in between.
-#guard exitOf ((atWait answered).map fun r =>
-  (r.answer wait (.ofRefGet ⟨0⟩)).control Api.flush) = some (.success (.nat 7))
-
-/-- The read is received while it fits. The writer runs, and then the read is applied. -/
-def held : Option Run := (atWait answered).map fun r =>
-  ((r.receive wait (.ofRefGet ⟨0⟩)).control Api.flush).play [.apply wait]
-
--- The application is refused, and the slot stays filled. So no other reply enters at that key.
-#guard refusals held = [.envelope]
-#guard refusals (held.map fun r => r.receive wait (number 7)) = [.envelope, .duplicateCall, .pendingReply]
 
 end Test.Counterexamples.DelayedRead

@@ -34,7 +34,8 @@ open Effect4.Api.HostSession (Key Reply Phase Session)
 open Effect4.Api.Runner (Command)
 
 /-- A decision that a host hands a one-fiber run: the root's evaluation, a flush, or an answer
-that holds an exit. An interruption, a clock step and a delayed cell read are not. -/
+that holds an exit. An interruption and a clock step are not. The session applies no other answer
+(`admitted_exit`). -/
 def hostDecision : Api.Decision → Bool
   | .answerAsync _ _ (.ofExit _) => true
   | decision => decision == Api.evaluate || decision == Api.flush
@@ -462,9 +463,8 @@ run of a program of the fragment, the meaning of the program under the run's rep
 root's exit with the stores, and the reply tape is read to its end. Where the root has no exit,
 the meaning is the frontier. Reach: `StraightRows`, one fiber, every compile budget; a run that
 is funded, at rest and driven by a host: its controls evaluate the root or flush, and each reply
-holds an exit. It does not establish the same for a run with an interruption, a clock step, a
-delayed cell read or a handle row: each has a red control. It says nothing of a fiber, a scope or
-a loop. Concept `translation-simulation`, claim `rows-denotation-session`, role simulation;
+holds an exit. It does not establish the same for a run with an interruption, a clock step or a
+handle row: each has a red control. It says nothing of a fiber, a scope or a loop. Concept `translation-simulation`, claim `rows-denotation-session`, role simulation;
 requirement R6. Consumer: a fact of a program's call tree, read on a run.
 
 The proof (slice H8): the session's tape is answered (`tapeFrom_answered`); each decision keeps

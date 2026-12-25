@@ -2672,7 +2672,7 @@ private theorem answer_decision {program : Api.Program} {app : SigApp}
     obtain ⟨i, request, row, hreq, hrow, hadmit⟩ :=
       admitted_row app s.machine r.fiber r.token r.completion envelope.2.2
     obtain ⟨ex, hex⟩ := SourceScope.accepted_exit app s.calls s.machine r.fiber r.token
-      r.completion hstore.1 (preflight_accepted s reply _ hpre)
+      r.completion (preflight_accepted s reply _ hpre)
     rw [hex] at hadmit
     have admits := SourceScope.admitted_exit_tape hrow hadmit
     rw [hstore.2.1] at admits
@@ -2681,7 +2681,7 @@ private theorem answer_decision {program : Api.Program} {app : SigApp}
     obtain ⟨envelope, same⟩ := acceptAtInstance_sound app _ s.machine r d specialized
     subst same
     obtain ⟨ex, hex⟩ := SourceScope.accepted_exit app s.calls s.machine r.fiber r.token
-      r.completion hstore.1 (preflight_accepted s reply _ hpre)
+      r.completion (preflight_accepted s reply _ hpre)
     obtain ⟨index, hop, admits⟩ := SourceScope.instance_exit_tape concrete envelope hex
     obtain ⟨_, hreq, i, row, _, _, hopi, hrow, _⟩ := envelope
     rw [hopi] at hop
