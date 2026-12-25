@@ -1587,6 +1587,8 @@ def inhabited (t : Ty) : Bool := cata_ty inhabitedAlg t
   (`moduleHasTy_replace` (`src/Effect4/Laws/Program/Typing/Parts.lean`)). Definition blocks are
   covered. A program with a layer reference is outside, because the judgment has no rule for one.
   The replacement can remove the layer that a reference names, and then the whole has no type.
+  The replacement can be typed under an extension of the signature, such as a table with one more
+  host operation. The whole program then has its type under that extension.
 - **The replacement law (`typed-replacement`)**: a typed node splits at an address of a program
   into an environment and a type of the focus. Every program of that type in that environment
   stands in the focus's place, under every extension of the typing signature
@@ -2093,7 +2095,8 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   A mask runs its body at the mask's flag. A finalizer runs masked. `getInterruptible` answers the flag.
   `denoteBlockB_mask` states that a mask is transparent around a program whose trees read no flag (`Flagless`), its definitions included.
   It can fail around a program that reads the flag (`E4-DEN-CE-010`).
-  A scope, a layer, a generator and a second fiber read as a cut there. No theorem connects their trees to a run yet.
+  A scoped region, an action on a scope, a layer, a generator and a second fiber read as a cut there. No theorem connects their trees to a run yet.
+  A program of `BlockRows` can make a scope and read the clock, because each is one store operation.
   `Control.SameTree.effEquiv` gives `EffEquiv` from equal control trees, on the row fragment with loops.
 - **Equal trees, equal completed runs (`control-tree-runs`)**: The claim is about two programs of `BlockRows` with one control tree, and a completed run of each.
   One host alone drove both runs and answered them from one state. Then the exits, the final stores and the final host states are equal.
@@ -2211,11 +2214,12 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   The frame machine never halts (M7c, row 139).
   (`m7_proved` (`src/Effect4/Laws/Program/Typed/Commands/Clauses/All.lean`)).
   For a program that the API admits, more holds at the empty row table, with a closed requirement row
-  and an answer-free tape. One world types the reference machine, the exits and the stores.
-  Where the tape goes on, a later world extends the first. So each fiber, cell and deferred keeps its type.
+  and an answer-free tape. One family of worlds types the run, with one world after each decision.
+  That world types the reference machine, the exits and the stores. A later world extends an earlier one.
+  So each fiber, cell and deferred has one type for the whole run.
   This holds at every command budget and compile budget
   (`m7_admitted` (`src/Effect4/Laws/Program/Typed/AdmittedSource.lean`)).
-  The world is existential. It fixes the program's own type alone, and not the type that the checker gave a fork.
+  The worlds are existential. They fix the program's own type alone, and not the type that the checker gave a fork.
 - **Typed exits and observations (`m7-exit-handles-valid`, `obs-typed-admitted`,
   `m7-results-exit-hasty`)**: Take a lawful, checked program with an empty requirement row.
   On every reference machine that an answer-free tape reaches, each recorded success value names

@@ -641,15 +641,28 @@ it stands for, and the report prints them above the headlines. The report refuse
 headline uses, and a term whose Lean name is no constant. No check compares a sentence or a term with
 its theorem, so a new headline needs a reader who opens the definitions.
 
+Two more readers then compared the terms with the bodies of their definitions. Five of the nine terms
+were wrong or left out a condition, and each now follows its body:
+
+- A stored value is well formed only when no whole number is stored as a floating-point number.
+- A basic program can make a scope and read the clock.
+- The budget of a meaning also limits the depth of the calls. A meaning can start from any stores.
+- A control tree is not finite, and it holds the test of a loop as text (`loop_text_apart`).
+- An accepted program has an answer type and an error type that each have a value or are `never`.
+
+The two readers also led to two stronger theorems. `m7_admitted` gives one family of worlds over the
+whole run in place of two worlds at two points. `moduleHasTy_replace` takes a new part that is typed
+under an extension of the signature.
+
 | Theorem | Concept and requirement | Claim | Reach | What it does not establish |
 | --- | --- | --- | --- | --- |
-| `m7_admitted` (stronger) | `translation-simulation`, R9 | `m7-admitted` | an admitted closed program at the empty row table, with no host answer, at each pair of budgets; one world at each tape, and a later world extends it | that a type in the world is the one that the checker gave |
+| `m7_admitted` (stronger) | `translation-simulation`, R9 | `m7-admitted` | an admitted closed program at the empty row table, with no host answer, at each pair of budgets; one family of worlds over the whole run, each extending the ones before it | that a type in the world is the one that the checker gave |
 | `m7_no_missingService` (stronger) | `context-requirements`, R9 | `closed-row-no-missing-service` | as above, at each pair of budgets | that a run completes |
 | `handles_minted` (stronger) | `store-typing` | `handles-minted` | each row table and pair of budgets | typing; the identifiers that the module excludes |
 | `h9_frontier_blocks`, `runWith_denotes_blocks` | `host-session-protocol` and R12; `translation-simulation` and R6 | `rows-loop-frontier-host`, `rows-loop-driver` | `BlockRows`, a funded run at rest that a host drives | a clock step, an interruption, progress |
 | `sketch_weakening` (stronger) | `initial-algebras-folds`, R14 | `sketch-weakening` | a whole program, blocks and layer references included | an omission or a filling |
 | `wholeProgram_typed_iff` | `initial-algebras-folds`, R1 | `module-check` | each signature and program | a run |
-| `moduleHasTy_replace` | `initial-algebras-folds`, R14 | `module-replacement` | a typed whole program with no layer reference | a program with a layer reference; behaviour |
+| `moduleHasTy_replace` | `initial-algebras-folds`, R14 | `module-replacement` | a typed whole program with no layer reference; the new part can be typed under an extension of the signature | a program with a layer reference; behaviour |
 | `Cas.sound` (no change) | `exact-codecs`, R13 | `cas-store-sound` | each store that the event interpreter reaches | a host's disk; the truth of a result |
 
 **The claims about the bare evaluator.** The scheduler loop takes its evaluator as a parameter. A
