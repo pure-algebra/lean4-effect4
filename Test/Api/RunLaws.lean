@@ -2,7 +2,7 @@ import Effect4.Laws.Api.Fairness
 import Effect4.Program.Profile
 import Test.Program.CompileContract
 
-/-! The laws of the command budget and of the ready queue, read at runs of `Api.replay`
+/-! The laws of the command budget and of the queue of armed owners, read at runs of `Api.replay`
 (`src/Effect4/Laws/Api/Fuel.lean`, `src/Effect4/Laws/Api/Fairness.lean`). The programs take the two
 paths that the bare primitive evaluator does not have: a host call, and a scoped region. -/
 set_option autoImplicit false
@@ -45,9 +45,9 @@ theorem finished_same (p : Api.Program) (f f' cf : Nat) (tape : List Api.Decisio
 #guard (Api.replay waiting 0 [] waitTable).reasons = [.compileFuel Api.root, .awaitDecision]
 #guard (Api.replay waiting 40 [] waitTable).reasons = [.awaitDecision]
 
-/-! ## The ready queue -/
+/-! ## The queue of armed owners -/
 
-/-- The root forks two children that wait for a turn, inside a scoped region. -/
+/-- The root forks two children inside a scoped region. Their starts are tasks on its dispatcher. -/
 def twoChildren : Api.Program :=
   .scoped (.bind (.withFiber (.fork (.succeed (.lit (.nat 1))) deferredChild))
     (.withFiber (.fork (.succeed (.lit (.nat 2))) deferredChild)))
@@ -57,8 +57,8 @@ def armed : Api.Machine := (Api.replay twoChildren 100 [Api.evaluate] [] 100).ma
 
 #guard armed.armed = [Api.root]
 
--- Control: with too little command budget for its turn the premise `FlushReady` fails.
-#guard !(FlushReady (evaluator := evaluatorFor twoChildren []) (interpOf twoChildren []) 1 1 armed)
+-- Control: with too little command budget for its turn the premise `FlushRuns` fails.
+#guard !(FlushRuns (evaluator := evaluatorFor twoChildren []) (interpOf twoChildren []) 1 1 armed)
 
 /-! ### A queue of more than one fiber -/
 
@@ -80,12 +80,13 @@ def answered (n : Nat) : List Api.Decision :=
   [Api.evaluate, Api.flush] ++ (List.range n).map fun i =>
     .answerAsync ⟨i + 1⟩ i (.ofExit (.success (.nat 7)))
 
-/-- The machine at which each of the `n` children waits for a turn. -/
+/-- The machine at which each of the `n` children is queued: the start of the fiber that it forked
+is a task on its dispatcher. -/
 def queued (n : Nat) : Api.Machine := (Api.replay (parent n) 60 (answered n) waitTable 60).machine
 
-/-- `FlushReady` at the queue of `n` children. -/
-def ready (n fuel : Nat) : Bool :=
-  FlushReady (evaluator := evaluatorFor (parent n) waitTable) (interpOf (parent n) waitTable) fuel
+/-- `FlushRuns` at the queue of `n` children. -/
+def runs (n fuel : Nat) : Bool :=
+  FlushRuns (evaluator := evaluatorFor (parent n) waitTable) (interpOf (parent n) waitTable) fuel
     (queued n).armed.length (queued n)
 
 /-- Whether the flush decision serves an owner. -/
@@ -95,10 +96,17 @@ def served (n fuel : Nat) (owner : FiberId) : Bool :=
 
 #guard (queued 2).armed = [⟨1⟩, ⟨2⟩]
 
+/-- The law at each queue of this kind. A run reaches the machine, so the order of the queue is no
+premise: that it holds no fiber twice, and that each queued fiber exists. -/
+theorem all_served (n fuel : Nat) (enough : runs n fuel = true)
+    (bound : (queued n).armed.length ≤ fuel) :
+    ∀ owner ∈ (queued n).armed, served n fuel owner = true := fun owner member =>
+  (Api.flush_fair (parent n) waitTable 60 fuel (queued n)
+    (Api.replay_reachable (parent n) 60 (answered n) waitTable 60) enough bound owner member).2
+
 /-- The flush serves both children. -/
-theorem both_served : ∀ owner ∈ (queued 2).armed, served 2 60 owner = true := fun owner member =>
-  (Api.flush_fair (parent 2) waitTable 60 (queued 2) (by decide +kernel)
-    (by decide +kernel : ready 2 60 = true) (by decide +kernel) owner member).2
+theorem both_served : ∀ owner ∈ (queued 2).armed, served 2 60 owner = true :=
+  all_served 2 60 (by decide +kernel) (by decide +kernel)
 
 -- Control: one round does not reach the second child, so the bound on the rounds is exact here.
 #guard !(FiredWithin (evaluator := evaluatorFor (parent 2) waitTable)
@@ -107,12 +115,12 @@ theorem both_served : ∀ owner ∈ (queued 2).armed, served 2 60 owner = true :
 -- `E4-LIVE-CE-003`: the command budget suffices for each turn, and it is less than the length of
 -- the queue. A flush decision has as many rounds as its command budget, so it leaves two owners.
 #guard (queued 7).armed.length = 7
-#guard ready 7 5
+#guard runs 7 5
 #guard (List.range 7).map (fun i => served 7 5 ⟨i + 1⟩) =
   [true, true, true, true, true, false, false]
 #guard (stepDecision (evaluator := evaluatorFor (parent 7) waitTable)
   (interpOf (parent 7) waitTable) 5 (queued 7) .flush).armed = [⟨6⟩, ⟨7⟩]
-#guard ready 7 7 && (queued 7).armed.all (served 7 7)
+#guard runs 7 7 && (queued 7).armed.all (served 7 7)
 
 /-! ### A fair tape -/
 

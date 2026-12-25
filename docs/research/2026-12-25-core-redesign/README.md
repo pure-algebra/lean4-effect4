@@ -499,10 +499,10 @@ or the choice of a headline. The report says so.
 
 | Place | Claims |
 | --- | --- |
-| headline | 53 |
-| beside a headline | 172 |
-| step of a headline | 92 |
-| step of claims beside a headline alone | 25 |
+| headline | 45 |
+| beside a headline | 183 |
+| step of a headline | 86 |
+| step of claims beside a headline alone | 30 |
 | no theorem of its own | 6 |
 
 Three claims that the brief asks to put beside a headline are steps: `denote-typed-layer-free`,
@@ -612,9 +612,58 @@ How to read them:
   guard is a check of the command.
 - The lists are of modules. A module that stays can hold theorems that nothing uses.
 
-The review compared every sentence with the statement of its theorem. Sixteen sentences left out a premise
-or named too wide a fragment, and they are corrected. No check does that comparison, so a new
-headline needs a reader.
+**The sentences, after the audit.** The first review compared every sentence with the printed statement
+of its theorem, and it corrected sixteen sentences. It read no definition behind the statement.
+A second audit read all 53 headlines through the definitions, and a second reader checked each
+finding. It found 27 sentences that said more than their theorems. The first review missed them for
+four reasons:
+
+- A premise sits inside a definition. `hostDriven` excludes a clock step and an interruption, and
+  `FirstProfile` excludes three kinds of request.
+- A default argument fixes a value. `Api.replay` takes the compile budget equal to the command budget
+  when a caller names none.
+- A word stands for less than a reader takes. A machine's queue holds dispatchers with a scheduled
+  callback, and the sentence said ready fibers.
+- A statement unfolds its own definition, or it is about terms that no program uses.
+
+What changed, in this order of preference:
+
+| What was done | Claims |
+| --- | --- |
+| The theorem is stronger, so a short sentence is true | `handles-minted`, `sketch-weakening`, `module-check`, `rows-loop-driver`, `m7-admitted`, `closed-row-no-missing-service`, and `rows-loop-frontier-host` beside the 27 |
+| A stronger theorem of the tree is the headline, and the claim stands beside it | `cas-result-once` and `cas-interrupted-roots` under `cas-store-sound`, `typed-replacement` under `module-replacement` |
+| The claim stands beside a headline, with the reason | `frontier-names-work`, `modeled-codec`, `built-admission-exact`, `profile-plus-exact`, `call-chain-equivalence`, `latch-steps-agree`, `pubsub-single-steps-agree` |
+| The sentence names each premise that limits it | the other eleven, and `outstanding-request-persists` and `funded-run-replay` beside the 27 |
+
+The laws of a host's run now have one fragment, `BlockRows`. So one term names it in four sentences.
+The registry holds nine such terms (`terms`). Each has one definition and the Lean definitions that
+it stands for, and the report prints them above the headlines. The report refuses a term that no
+headline uses, and a term whose Lean name is no constant. No check compares a sentence or a term with
+its theorem, so a new headline needs a reader who opens the definitions.
+
+Two more readers then compared the terms with the bodies of their definitions. Five of the nine terms
+were wrong or left out a condition, and each now follows its body:
+
+- A stored value is well formed only when no whole number is stored as a floating-point number.
+- A basic program can make a scope and read the clock.
+- The budget of a meaning also limits the depth of the calls. A meaning can start from any stores.
+- A control tree is not finite, and it holds the test of a loop as text (`loop_text_apart`).
+- An accepted program has an answer type and an error type that each have a value or are `never`.
+
+The two readers also led to two stronger theorems. `m7_admitted` gives one family of worlds over the
+whole run in place of two worlds at two points. `moduleHasTy_replace` takes a new part that is typed
+under an extension of the signature.
+
+| Theorem | Concept and requirement | Claim | Reach | What it does not establish |
+| --- | --- | --- | --- | --- |
+| `m7_admitted` (stronger) | `translation-simulation`, R9 | `m7-admitted` | an admitted closed program at the empty row table, with no host answer, at each pair of budgets; one family of worlds over the whole run, each extending the ones before it | that a type in the world is the one that the checker gave |
+| `m7_no_missingService` (stronger) | `context-requirements`, R9 | `closed-row-no-missing-service` | as above, at each pair of budgets | that a run completes |
+| `handles_minted` (stronger) | `store-typing` | `handles-minted` | each row table and pair of budgets | typing; the identifiers that the module excludes |
+| `h9_frontier_blocks`, `runWith_denotes_blocks` | `host-session-protocol` and R12; `translation-simulation` and R6 | `rows-loop-frontier-host`, `rows-loop-driver` | `BlockRows`, a funded run at rest that a host drives | a clock step, an interruption, progress |
+| `sketch_weakening` (stronger) | `initial-algebras-folds`, R14 | `sketch-weakening` | a whole program, blocks and layer references included | an omission or a filling |
+| `wholeProgram_typed_iff` | `initial-algebras-folds`, R1 | `module-check` | each signature and program | a run |
+| `moduleHasTy_replace` | `initial-algebras-folds`, R14 | `module-replacement` | a typed whole program with no layer reference; the new part can be typed under an extension of the signature | a program with a layer reference; behaviour |
+| `Cas.sound` (no change) | `exact-codecs`, R13 | `cas-store-sound` | each store that the event interpreter reaches | a host's disk; the truth of a result |
 
 **The claims about the bare evaluator.** The scheduler loop takes its evaluator as a parameter. A
 program runs on `evaluatorFor`, which adds the host calls and the entry and exit of a scope. Three
@@ -631,11 +680,15 @@ says that one evaluation keeps the queue as a prefix. Both are proved at each pr
 | Theorem | Concept and requirement | Claim | Reach | What it does not establish |
 | --- | --- | --- | --- | --- |
 | `Api.replay_mono_fuel` | `reactive-scheduling`, R12 | `replay-fuel-refines` | each program, row table and tape, at one compile budget | a law on the compile budget; progress |
-| `Api.flush_fair` | `reactive-scheduling`, R12 | `flush-fair` | each machine whose queue meets `FlushReady`, with a command budget of at least the queue's length | that a reached queue has no duplicate; a budget that suffices |
+| `Api.flush_fair` | `reactive-scheduling`, R12 | `flush-fair` | each machine that decisions reach from the loaded program, where `FlushRuns` holds, with a command budget of at least the queue's length | that no turn starts at a halted machine; a budget that suffices |
 | `Api.fairTape_unarmed` | `reactive-scheduling`, R12 | `fair-tape-drains-armed` | one finite tape | liveness on infinite tapes |
 
-A flush decision makes at most as many rounds as its command budget. A real program with seven ready
-fibers refuted the first sentence of `flush-fair`, which left that out (`E4-LIVE-CE-003`).
+A flush decision makes at most as many rounds as its command budget. A real program with seven armed
+owners refuted the first sentence of `flush-fair`, which left that out (`E4-LIVE-CE-003`).
+
+A reached queue holds no fiber twice, and each queued fiber exists. `Guard.readyOk_reachable` proves
+both (`src/Effect4/Laws/Program/Guard/ReadyQueue.lean`). So `Api.flush_fair` asks for a reached machine
+in place of these two premises.
 
 The registry now names its stand-ins (`standIns`). The report reads each claim's statement through
 its definitions. It refuses one that speaks of `frameEvaluator` when the title does not say so.

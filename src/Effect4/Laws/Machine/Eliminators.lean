@@ -4,8 +4,8 @@ import Effect4.Machine.Fibers
 
 /-!
 Concept: reactive-scheduling R11, serving the native evaluator classifications.
-Consumers: NativeExecutor and Guard.ReturnCommands use the evaluator's generated cases.
-Lean realizes these eliminators and matcher equalities once for both consumers.
+Consumers: NativeExecutor, Guard.ReturnCommands and Machine.Scheduling use the evaluator's generated
+cases. Lean realizes these eliminators and matcher equalities once for all consumers.
 This module adds no evaluator, syntax, or behavioral claim.
 -/
 

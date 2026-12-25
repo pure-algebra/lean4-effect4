@@ -1,13 +1,15 @@
 import Effect4.Laws.Machine.Approximation
-import Effect4.Laws.Machine.Keeps
+import Effect4.Laws.Machine.Eliminators
+import Effect4.Laws.Machine.Writes
 
 /-!
 # Finite scheduling fairness
 
 LIVE/fair. `QueueKeeps` proves that a synchronous command cannot overtake an
-already armed owner. `FiredWithin` records callbacks actually entered by the
-flush recursion. `flush_fair` discharges every initially armed owner when the
-queue has no duplicates, the round bound covers it, and those rounds have valid
+already armed owner. A command arms through its evaluation (`ArmsOwn`) or through one write
+(`Write.arm`), so the proof is one case for each. `FiredWithin` records callbacks
+actually entered by the flush recursion. `flush_fair` discharges every initially armed owner
+when the queue has no duplicates, the round bound covers it, and those rounds have valid
 owners and sufficient command fuel (`FlushReady`).
 
 `LIVE-FB-FUEL` refuses the unconditional bound: a fuel frontier stops before
@@ -49,309 +51,188 @@ theorem queue_refl (m : RunMachine ν σ β ε δ ι α χ St κ φ η) : QueueK
 theorem queue_trans {a b c : RunMachine ν σ β ε δ ι α χ St κ φ η}
     (h : QueueKeeps a b) (h' : QueueKeeps b c) : QueueKeeps a c := h.trans h'
 
-theorem modify_armed (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (id : FiberId)
-    (f : RunFiber ν σ β ε δ ι α χ κ φ → RunFiber ν σ β ε δ ι α χ κ φ) :
-    (m.modify id f).armed = m.armed := by
-  unfold RunMachine.modify
-  split <;> rfl
-
-macro "queue_leaf" : tactic => `(tactic| (
-  try simp only [QueueKeeps, RunMachine.emit, RunMachine.update, modify_armed,
-    RunMachine.halt, RunMachine.updateRace, RunMachine.arm]
-  (repeat' split) <;> first
-    | exact List.prefix_rfl
-    | exact List.prefix_append _ _
-    | refine List.IsPrefix.trans ?_ (List.prefix_append _ _)
-    | skip))
-
-syntax "queue_chain" " with " tactic : tactic
-macro_rules
-  | `(tactic| queue_chain with $hop) => `(tactic| (
-      queue_leaf
-      all_goals first
-        | done
-        | exact queue_refl _
-        | (apply queue_trans
-           rotate_left 1
-           $hop:tactic
-           queue_chain with $hop)))
-
-variable [core : FiberCore ν β ε δ ι α κ φ]
-
-theorem spawn_queue {interp : RunInterp ν σ β ε δ ι α χ St} {m : RunMachine ν σ β ε δ ι α χ St}
-    {f : RunFiber ν σ β ε δ ι α χ} {p : Prim ν σ β ε δ ι α} {o : Supervision.ForkOptions} :
-    QueueKeeps m (spawn interp m f p o).1 := by
-  unfold spawn
-  queue_leaf
-
-theorem start_queue {_interp : RunInterp ν σ β ε δ ι α χ St}
-    {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ}
-    {id : FiberId} {now : Bool} : QueueKeeps m (start m f id now).1 := by
-  unfold start
-  split <;> queue_leaf
-
-theorem interrupts_queue {interp : RunInterp ν σ β ε δ ι α χ St κ} {who : FiberId}
-    {extra : ReasonAnnotations α} {targets : List FiberId}
-    {acc : RunMachine ν σ β ε δ ι α χ St κ φ η × List (Cmd ν σ β ε δ ι α κ)} :
-    QueueKeeps acc.1 (interruptEach interp who extra targets acc).1 := by
-  induction targets generalizing acc with
-  | nil => exact queue_refl _
-  | cons t ts ih =>
-    unfold interruptEach
-    rw [List.foldl_cons]
-    refine queue_trans ?_ ih
-    dsimp only
-    split <;> queue_leaf
-
-/-- The shared message footprint keeps the already armed queue unchanged. -/
-theorem fiberEdit_queue (edit : FiberEdit ε δ ι α) (m : RunMachine ν σ β ε δ ι α χ St κ φ η) :
-    QueueKeeps m (applyFiberEdit edit m).1 := by
-  have same := congrArg (fun held : RunMachine ν σ β ε δ ι α χ St κ φ η => held.armed)
-    (RunMachine.applyFiberEdit_shape edit m).1
-  change m.armed <+: _
-  rw [same]
-  exact List.prefix_rfl
-
-theorem fiberEdits_queue (edits : List (FiberEdit ε δ ι α))
-    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) :
-    QueueKeeps m (applyFiberEdits edits m).1 := by
-  have same := congrArg (fun held : RunMachine ν σ β ε δ ι α χ St κ φ η => held.armed)
-    (RunMachine.applyFiberEdits_shape edits m).1
-  change m.armed <+: _
-  rw [same]
-  exact List.prefix_rfl
-
-theorem countdownEdits_queue {interp : RunInterp ν σ β ε δ ι α χ St κ}
-    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ}
-    {targets : List FiberId}
-    {resume : Resume ν} {failFast : Bool} :
-    QueueKeeps m (countdownParkEdits interp m f targets resume failFast).1 := by
-  unfold countdownParkEdits
-  dsimp only
-  (repeat' split) <;> queue_leaf
-
-theorem linkEdits_queue {interp : RunInterp ν σ β ε δ ι α χ St κ}
-    {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
-    {mode : Supervision.ScopeMode} {scope : Nat} {target : FiberId}
-    {interruptor : Option FiberId} {extra : ReasonAnnotations α} :
-    QueueKeeps m (linkScopeEdits interp m mode scope target interruptor extra).1 := by
-  unfold linkScopeEdits
-  dsimp only
-  (repeat' split) <;> queue_leaf
-
-theorem countdown_queue {interp : RunInterp ν σ β ε δ ι α χ St κ}
-    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ}
-    {targets : List FiberId}
-    {resume : Resume ν} {failFast : Bool} :
-    QueueKeeps m (countdownPark interp m f targets resume failFast).1 := by
-  exact queue_trans (countdownEdits_queue (interp := interp)) (fiberEdits_queue _ _)
-
-theorem link_queue {interp : RunInterp ν σ β ε δ ι α χ St κ}
-    {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
-    {mode : Supervision.ScopeMode} {scope : Nat} {target : FiberId}
-    {interruptor : Option FiberId} {extra : ReasonAnnotations α} :
-    QueueKeeps m (linkScope interp m mode scope target interruptor extra).1 := by
-  exact queue_trans (linkEdits_queue (interp := interp)) (fiberEdits_queue _ _)
-
-/-- The parallel close's forks (§20) only append fibers. -/
-theorem forkFinalizers_queue {interp : RunInterp ν σ β ε δ ι α χ St}
-    {host : RunFiber ν σ β ε δ ι α χ} :
-    ∀ {m : RunMachine ν σ β ε δ ι α χ St} {programs : List (Prim ν σ β ε δ ι α)},
-      QueueKeeps m (forkFinalizers interp m host programs).1
-  | m, [] => queue_refl m
-  | m, program :: rest => by
-    unfold forkFinalizers
-    try dsimp only
-    exact queue_trans
-      (spawn_queue (interp := interp) (m := m) (f := host) (p := program)
-        (o := ⟨true, true, Supervision.MaskMode.inherit⟩))
-      (forkFinalizers_queue (interp := interp) (host := host) (programs := rest))
-
-macro "queue_hops" i:term : tactic => `(tactic| first
-  | exact spawn_queue (interp := $i)
-  | exact start_queue (_interp := $i)
-  | exact interrupts_queue (interp := $i)
-  | exact countdownEdits_queue (interp := $i)
-  | exact countdown_queue (interp := $i)
-  | exact linkEdits_queue (interp := $i)
-  | exact link_queue (interp := $i)
-  | exact fiberEdit_queue _ _
-  | exact fiberEdits_queue _ _
-  | exact forkFinalizers_queue (interp := $i))
-
-theorem launch_queue {interp : RunInterp ν σ β ε δ ι α χ St κ} {race : Nat}
-    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ} {p : κ} :
-    QueueKeeps m (launchEntrant interp race m f p).1 := by
-  unfold launchEntrant
-  dsimp only
-  queue_leaf
-
-theorem inject_queue {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ}
-    {yielding : Bool} {it : Iter ν σ β ε δ ι α χ St κ φ η}
-    (h : injectYield m f yielding = some it) :
-    QueueKeeps m it.machine := by
-  unfold injectYield at h
-  split at h
-  · cases h
-    queue_leaf
-  · cases h
-
-theorem observer_queue {interp : RunInterp ν σ β ε δ ι α χ St κ} {id : FiberId}
-    {exit : Exit β ε δ ι α} {acc : RunMachine ν σ β ε δ ι α χ St κ φ η × List (Cmd ν σ β ε δ ι α κ)}
-    {observer : Observer} : QueueKeeps acc.1 (fireObserver interp id exit acc observer).1 := by
-  unfold fireObserver
-  dsimp only
-  (repeat' split) <;> queue_chain with queue_hops interp
-
-theorem exit_queue {interp : RunInterp ν σ β ε δ ι α χ St κ}
-    {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
-    {f : RunFiber ν σ β ε δ ι α χ κ φ} {exit : Exit β ε δ ι α} :
-    QueueKeeps m (exitFiber interp m f exit).1 := by
-  unfold exitFiber exitFiber.exitInterruptChildren exitFiber.exitStore
-  dsimp only
-  (repeat' split) <;> queue_leaf
-
-theorem finishFrame_queue {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ}
-    {yielding : Bool} {next : FrameStep ν σ β ε δ ι α} {events : List (FrameEvent ν σ β ε δ ι α)}
-    {nested : List (Cmd ν σ β ε δ ι α)} :
-    QueueKeeps m (evaluatePrim.finishFrame m f yielding next events nested).machine := by
-  unfold evaluatePrim.finishFrame
-  dsimp only
-  split <;> queue_leaf
-
-theorem stepFrame_queue {interp : RunInterp ν σ β ε δ ι α χ St} {m : RunMachine ν σ β ε δ ι α χ St}
-    {f : RunFiber ν σ β ε δ ι α χ} {yielding : Bool} :
-    QueueKeeps m (evaluatePrim.stepFrame interp m f yielding).machine := by
-  unfold evaluatePrim.stepFrame
-  dsimp only
-  exact finishFrame_queue
-
-theorem finalizer_queue {interp : RunInterp ν σ β ε δ ι α χ St}
-    {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ} {yielding : Bool}
-    {exit : Exit β ε δ ι α} :
-    QueueKeeps m (evaluatePrim.finalizerOr interp m f yielding exit).machine := by
-  unfold evaluatePrim.finalizerOr
-  dsimp only
-  (repeat' split) <;> first | queue_leaf; done | exact stepFrame_queue (interp := interp)
-
-/-- `fiberInterruptAs` only records (D6b); the target's run and the return are commands. -/
-theorem interruptAs_queue {interp : RunInterp ν σ β ε δ ι α χ St}
-    {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ} {yielding : Bool}
-    {target who : FiberId} :
-    QueueKeeps m (evaluatePrim.interruptAs interp m f yielding target who).machine := by
-  unfold evaluatePrim.interruptAs
-  dsimp only
-  (repeat' split) <;> queue_leaf
-
-theorem withFiber_queue {interp : RunInterp ν σ β ε δ ι α χ St}
-    {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ} {yielding : Bool}
-    {action : WithFiberAction ν σ β ε δ ι α χ} :
-    QueueKeeps m (evaluatePrim.withFiber interp m f yielding action).machine := by
-  unfold evaluatePrim.withFiber
-  dsimp only
-  (repeat' split) <;> first
-    | exact interruptAs_queue (interp := interp)
-    | queue_chain with queue_hops interp
-
-/-- A race's registration only marks the race (D6a). -/
-theorem registerRace_queue {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ}
-    {yielding : Bool} {raceId : Nat} :
-    QueueKeeps m (registerRace m f yielding raceId).machine := by
-  unfold registerRace
-  try dsimp only
-  split <;> queue_leaf
-
-theorem evaluate_queue {interp : RunInterp ν σ β ε δ ι α χ St}
-    {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ} {yielding : Bool} :
-    QueueKeeps m (evaluatePrim interp m f yielding).machine := by
-  unfold evaluatePrim
-  dsimp only
-  (repeat' split) <;> first
-    | exact withFiber_queue (interp := interp)
-    | exact stepFrame_queue (interp := interp)
-    | exact finalizer_queue (interp := interp)
-    | exact registerRace_queue
-    | queue_leaf; done
-    | queue_chain with queue_hops interp
-
-/-- The bare primitive evaluator keeps the queue: it arms behind the queued owners. -/
-instance frameEvaluator_keepsQueue :
-    (frameEvaluator : FiberEvaluator ν σ β ε δ ι α χ St _ _ _).KeepsQueue :=
-  ⟨fun _ _ _ _ => evaluate_queue⟩
-
-variable [evaluator : FiberEvaluator ν σ β ε δ ι α χ St κ φ η]
-
-theorem iteration_queue [evaluator.KeepsQueue]
-    {interp : RunInterp ν σ β ε δ ι α χ St κ}
-    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ} {yielding : Bool} :
-    QueueKeeps m (iteration interp m f yielding).machine := by
-  unfold iteration
-  dsimp only
-  split
-  · next it h =>
-    exact queue_trans (inject_queue h) (FiberEvaluator.KeepsQueue.evaluate_queue _ _ _ _)
-  · exact FiberEvaluator.KeepsQueue.evaluate_queue _ _ _ _
-
-theorem settleOutcome_queue {id : FiberId} {rest : List (Cmd ν σ β ε δ ι α κ)}
-    {it : Iter ν σ β ε δ ι α χ St κ φ η} :
-    QueueKeeps it.machine (settleOutcome id rest it).1 := by
-  unfold settleOutcome
-  (repeat' split) <;> queue_leaf
-
-theorem settle_queue {id : FiberId} {rest : List (Cmd ν σ β ε δ ι α κ)}
-    {it : Iter ν σ β ε δ ι α χ St κ φ η} :
-    QueueKeeps it.machine (settle id rest it).1 := by
-  unfold settle
-  split
-  · exact settleOutcome_queue
-  · have changed := fiberEdits_queue it.edits (it.machine.update it.fiber)
-    dsimp only
-    split
-    · exact changed
-    · next owner found =>
-      exact queue_trans changed (settleOutcome_queue (it := { it with
-        machine := (applyFiberEdits it.edits (it.machine.update it.fiber)).1
-        fiber := owner
-        nested := (applyFiberEdits it.edits (it.machine.update it.fiber)).2 ++ it.nested
-        edits := [] }))
-
 /-- Arming appends behind the queue, or keeps it. -/
 theorem arm_queue {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {owner : FiberId} :
     QueueKeeps m (m.arm owner) := by
   unfold QueueKeeps RunMachine.arm
   dsimp only
-  by_cases hc : m.armed.contains owner = true
-  · rw [ite_eq_left hc]; exact List.prefix_rfl
-  · rw [ite_eq_right hc]; exact List.prefix_append _ _
-
-/-- A post keeps the armed queue's prefix: a halt, or an arm behind the existing queue. -/
-theorem postTask_queue {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {owner : FiberId} {priority : Nat}
-    {task : Task ν σ β ε δ ι α κ} : QueueKeeps m (m.postTask owner priority task) := by
-  unfold RunMachine.postTask
   split
   · exact List.prefix_rfl
-  · exact (arm_queue (m := m.update _) (owner := owner) : QueueKeeps (m.update _) _)
+  · exact List.prefix_append _ _
 
-/-- The drain of owed resumes keeps the queue: every scheduled entry is a post. -/
-theorem drainOwed_queue {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
-    {due : List (Owed κ)} : QueueKeeps m (drainOwed m due).1 := by
-  induction due generalizing m with
-  | nil => exact queue_refl _
-  | cons d rest ih =>
-    unfold drainOwed
+/-- An event arms no fiber. -/
+theorem emit_armed (m : RunMachine ν σ β ε δ ι α χ St κ φ η)
+    (events : List (RunEvent ν σ β ε δ ι α χ κ η)) : (m.emit events).armed = m.armed := by
+  cases events <;> rfl
+
+/-! ## One evaluation arms its own fiber alone -/
+
+/-- The queue is the same, or the fiber `id` is armed: behind the queue, and only when the queue
+does not hold it yet (`RunMachine.arm`). -/
+def ArmsOwn (id : FiberId) (m m' : RunMachine ν σ β ε δ ι α χ St κ φ η) : Prop :=
+  m'.armed = m.armed ∨ m'.armed = (m.arm id).armed
+
+theorem ArmsOwn.keeps {id : FiberId} {m m' : RunMachine ν σ β ε δ ι α χ St κ φ η}
+    (arms : ArmsOwn id m m') : QueueKeeps m m' := by
+  unfold QueueKeeps
+  rcases arms with same | armed
+  · exact same ▸ List.prefix_rfl
+  · exact armed ▸ arm_queue
+
+variable [core : FiberCore ν β ε δ ι α κ φ]
+
+theorem countdown_armed {interp : RunInterp ν σ β ε δ ι α χ St κ}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ}
+    {targets : List FiberId} {resume : Resume ν} {failFast : Bool} :
+    (countdownParkEdits interp m f targets resume failFast).1.armed = m.armed := by
+  unfold countdownParkEdits
+  dsimp only
+  split <;> rfl
+
+theorem link_armed {interp : RunInterp ν σ β ε δ ι α χ St κ}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
+    {mode : Supervision.ScopeMode} {scope : Nat} {target : FiberId}
+    {interruptor : Option FiberId} {extra : ReasonAnnotations α} :
+    (linkScopeEdits interp m mode scope target interruptor extra).1.armed = m.armed := by
+  unfold linkScopeEdits
+  dsimp only
+  (repeat' split) <;> rfl
+
+theorem forkFinalizers_armed {interp : RunInterp ν σ β ε δ ι α χ St κ}
+    {host : RunFiber ν σ β ε δ ι α χ κ φ} :
+    ∀ {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {programs : List κ},
+      (forkFinalizers interp m host programs).1.armed = m.armed
+  | _, [] => rfl
+  | m, program :: rest => by
+    unfold forkFinalizers
+    exact forkFinalizers_armed (m := (spawn interp m host program _ []).1) (programs := rest)
+
+/-- A deferred start arms the parent, whose dispatcher holds the start. -/
+theorem start_arms {m n : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ}
+    {child : FiberId} {now : Bool} (same : n.armed = m.armed) :
+    ArmsOwn f.id m (start n f child now).1 := by
+  unfold start ArmsOwn RunMachine.arm
+  cases now
+  · exact .inr (by simp only [RunMachine.emit, same]; rfl)
+  · exact .inl same
+
+theorem stepFrame_arms {interp : RunInterp ν σ β ε δ ι α χ St} {m : RunMachine ν σ β ε δ ι α χ St}
+    {f : RunFiber ν σ β ε δ ι α χ} {yielding : Bool} :
+    ArmsOwn f.id m (evaluatePrim.stepFrame interp m f yielding).machine := by
+  unfold evaluatePrim.stepFrame evaluatePrim.finishFrame
+  dsimp only
+  split <;> exact .inl (emit_armed m _)
+
+theorem finalizer_arms {interp : RunInterp ν σ β ε δ ι α χ St}
+    {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ} {yielding : Bool}
+    {exit : Exit β ε δ ι α} :
+    ArmsOwn f.id m (evaluatePrim.finalizerOr interp m f yielding exit).machine := by
+  unfold evaluatePrim.finalizerOr
+  dsimp only
+  split
+  · split
+    · exact .inl (emit_armed m _)
+    · exact stepFrame_arms
+  · exact stepFrame_arms
+
+theorem withFiber_arms {interp : RunInterp ν σ β ε δ ι α χ St}
+    {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ} {yielding : Bool}
+    {action : WithFiberAction ν σ β ε δ ι α χ} :
+    ArmsOwn f.id m (evaluatePrim.withFiber interp m f yielding action).machine := by
+  cases action with
+  | fork program options site =>
+    refine start_arms ?_
+    change (if options.daemon then m else {m with middlewareInstalled := true}).armed = m.armed
+    split <;> rfl
+  | forkIn => exact start_arms rfl
+  | forkScoped =>
+    simp only [evaluatePrim.withFiber]
     split
-    · exact ih
-    · exact queue_trans postTask_queue ih
+    · exact start_arms rfl
+    · exact .inl rfl
+  | runIn => exact .inl link_armed
+  | awaitAll | awaitAllFailFast | awaitNewChildren => exact .inl countdown_armed
+  | closePar => exact .inl forkFinalizers_armed
+  | ambientScope | interruptAs | interruptScoped | closeScope | cancelRace =>
+    simp only [evaluatePrim.withFiber, evaluatePrim.interruptAs]
+    (repeat' split) <;> exact .inl rfl
+  | setInterruptible body flag => cases flag <;> exact .inl rfl
+  | _ => exact .inl rfl
 
-set_option maxHeartbeats 1600000 in
+/-- **One evaluation arms at most its own fiber**: on a yield, and on a fork that it defers. -/
+theorem evaluate_arms {interp : RunInterp ν σ β ε δ ι α χ St}
+    {m : RunMachine ν σ β ε δ ι α χ St} {f : RunFiber ν σ β ε δ ι α χ} {yielding : Bool} :
+    ArmsOwn f.id m (evaluatePrim interp m f yielding).machine := by
+  fun_cases evaluatePrim interp m f yielding
+  case case1 => exact .inr rfl
+  case case5 => exact .inl (by unfold registerRace; split <;> rfl)
+  case case6 targets park next returned parked edits counted noYield noAsync =>
+    exact .inl ((congrArg (fun plan => plan.1.armed) counted).symm.trans countdown_armed)
+  case case10 => exact withFiber_arms
+  case case11 | case16 => exact stepFrame_arms
+  case case14 | case15 => exact finalizer_arms
+  all_goals exact .inl rfl
+
+/-- The bare primitive evaluator keeps the queue: it arms behind the queued owners. -/
+instance frameEvaluator_keepsQueue :
+    (frameEvaluator : FiberEvaluator ν σ β ε δ ι α χ St _ _ _).KeepsQueue :=
+  ⟨fun _ _ _ _ => evaluate_arms.keeps⟩
+
+/-! ## One command -/
+
+variable [evaluator : FiberEvaluator ν σ β ε δ ι α χ St κ φ η]
+
+/-- An iteration is one evaluation of the same fiber, perhaps after an injected yield. -/
+theorem iteration_once {interp : RunInterp ν σ β ε δ ι α χ St κ}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ} {yielding : Bool} :
+    ∃ n g y, n.armed = m.armed ∧ g.id = f.id ∧
+      iteration interp m f yielding = evaluator.evaluate interp n g y := by
+  have key : (countOp (runloopTop f)).id = f.id := by
+    unfold countOp runloopTop
+    split <;> rfl
+  unfold iteration injectYield
+  dsimp only
+  split
+  · rename_i it fired
+    split at fired
+    · cases fired
+      refine ⟨_, _, _, ?_, ?_, rfl⟩
+      · rfl
+      · exact key
+    · cases fired
+  · exact ⟨m, _, _, rfl, key, rfl⟩
+
+theorem iteration_queue [evaluator.KeepsQueue]
+    {interp : RunInterp ν σ β ε δ ι α χ St κ}
+    {m : RunMachine ν σ β ε δ ι α χ St κ φ η} {f : RunFiber ν σ β ε δ ι α χ κ φ} {yielding : Bool} :
+    QueueKeeps m (iteration interp m f yielding).machine := by
+  obtain ⟨n, g, y, same, _, ran⟩ := iteration_once (interp := interp) (m := m) (f := f)
+    (yielding := yielding)
+  have kept := FiberEvaluator.KeepsQueue.evaluate_queue (evaluator := evaluator) interp n g y
+  unfold QueueKeeps at kept ⊢
+  rw [ran, ← same]
+  exact kept
+
+/-- A write of a command keeps the queue, or arms a fiber behind it. -/
+theorem write_queue {interp : RunInterp ν σ β ε δ ι α χ St κ}
+    {x y : StepPlace ν σ β ε δ ι α χ St κ φ η} (write : Write interp x y) :
+    QueueKeeps x.1 y.1 := by
+  cases write with
+  | arm => exact arm_queue
+  | @emit m _ events => exact ArmsOwn.keeps (id := ⟨0⟩) (.inl (emit_armed m events))
+  | _ => exact List.prefix_rfl
+
 theorem driveStep_queue [evaluator.KeepsQueue]
     {interp : RunInterp ν σ β ε δ ι α χ St κ} {m : RunMachine ν σ β ε δ ι α χ St κ φ η}
     {cmd : Cmd ν σ β ε δ ι α κ} {rest : List (Cmd ν σ β ε δ ι α κ)} :
     QueueKeeps m (driveStep interp m cmd rest).1 := by
-  cases cmd <;> simp only [driveStep] <;> (repeat' split) <;> first
-    | exact queue_trans (iteration_queue (interp := interp)) settle_queue
-    | exact queue_trans (FiberEvaluator.KeepsQueue.evaluate_queue _ _ _ _) settle_queue
-    | queue_chain with (first | exact drainOwed_queue | queue_hops interp | exact launch_queue (interp := interp) | exact exit_queue (interp := interp) | exact observer_queue (interp := interp) | exact settle_queue)
+  obtain ⟨_, _, _, first, run⟩ := driveStep_writes interp m cmd rest
+  refine run.keeps (I := fun x => QueueKeeps m x.1)
+    (fun _ _ write kept => kept.trans (write_queue write)) ?_
+  cases first with
+  | loop _ ran => exact ran ▸ iteration_queue
+  | deliver _ ran => exact ran ▸ FiberEvaluator.KeepsQueue.evaluate_queue _ _ _ _
+  | _ => exact List.prefix_rfl
 
 theorem drive_queue [evaluator.KeepsQueue]
     {interp : RunInterp ν σ β ε δ ι α χ St κ} {fuel : Nat}
@@ -405,6 +286,37 @@ def FlushReady (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat) :
       !m.stuck.isSome && (m.fiber? owner).isSome &&
         (fireState interp fuel m owner).2 &&
         FlushReady interp fuel rounds (fireState interp fuel m owner).1
+
+/-- The first `rounds` callbacks do not start at a halted machine, and each has sufficient command
+fuel. It is `FlushReady` without the test that the owner is a fiber. -/
+def FlushRuns (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat) :
+    Nat → RunMachine ν σ β ε δ ι α χ St κ φ η → Bool
+  | 0, _ => true
+  | rounds + 1, m =>
+    match m.armed with
+    | [] => true
+    | owner :: _ =>
+      !m.stuck.isSome && (fireState interp fuel m owner).2 &&
+        FlushRuns interp fuel rounds (fireState interp fuel m owner).1
+
+/-- Where a fact of the machine makes each queued owner a fiber, and a callback keeps the fact, the
+two conditions on a flush are one. -/
+theorem flushReady_of_runs (interp : RunInterp ν σ β ε δ ι α χ St κ) (fuel : Nat)
+    (P : RunMachine ν σ β ε δ ι α χ St κ φ η → Prop)
+    (owned : ∀ m, P m → ∀ owner ∈ m.armed, (m.fiber? owner).isSome = true)
+    (fired : ∀ m owner, P m → P (fireState interp fuel m owner).1) (rounds : Nat)
+    (m : RunMachine ν σ β ε δ ι α χ St κ φ η) (held : P m)
+    (runs : FlushRuns interp fuel rounds m = true) : FlushReady interp fuel rounds m = true := by
+  induction rounds generalizing m with
+  | zero => rfl
+  | succ rounds ih =>
+    cases queue : m.armed with
+    | nil => simp only [FlushReady, queue]
+    | cons owner rest =>
+      simp only [FlushRuns, queue, Bool.and_eq_true] at runs
+      simp only [FlushReady, queue, Bool.and_eq_true]
+      exact ⟨⟨⟨runs.1.1, owned m held owner (queue ▸ List.mem_cons_self)⟩, runs.1.2⟩,
+        ih _ (fired m owner held) runs.2⟩
 
 /-- Whether the flush enters this owner's callback before its stopping point.
 Even an empty dispatch snapshot counts as an entered callback. -/

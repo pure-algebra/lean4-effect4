@@ -207,10 +207,22 @@ def childReadsAdmitted : AdmittedProgram childReads (.ofTable []) where
   signature := by decide +kernel
   columnsType := by decide +kernel
 
-/-- The theorem at that program: no fiber of its run dies of the missing key, at any budget. -/
-example (fuel : Nat) {id : FiberId} {cause : CauseV}
+/-- One family of worlds types that run after its load, after its evaluation and after a flush, and
+each world extends the ones before it. The two budgets are free. -/
+example (fuel compileFuel : Nat) : ∃ worlds : Nat → Typed.World,
+    (∀ i j, i ≤ j → hostOrder.le (worlds i) (worlds j)) ∧
+      ∀ i, TypedAt childReadsAdmitted fuel compileFuel (worlds i)
+        ([.evaluate Api.root, .flush].take i) :=
+  m7_admitted childReadsAdmitted rfl fuel compileFuel [.evaluate Api.root, .flush]
+    fun _ member => by
+      rcases List.mem_cons.mp member with rfl | member
+      · trivial
+      · cases List.mem_singleton.mp member; trivial
+
+/-- The theorem at that program: no fiber of its run dies of the missing key, at any two budgets. -/
+example (fuel compileFuel : Nat) {id : FiberId} {cause : CauseV}
     (recorded : (id, some (.failure cause)) ∈
-      (obs (Api.replay childReads fuel [.evaluate Api.root]).machine).exits) :
+      (obs (Api.replay childReads fuel [.evaluate Api.root] [] compileFuel).machine).exits) :
     .die (.missingService tag) .empty ∉ cause.reasons :=
   m7_no_missingService childReadsAdmitted rfl fuel _
     (fun _ member => by cases List.mem_singleton.mp member; trivial) recorded tag .empty

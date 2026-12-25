@@ -16,9 +16,11 @@ API:
 
 * `Minted (m : Api.Machine)`: every handle in the declared positions exists (decidable);
 * `AnswersValid program fuel tape`: every `answerAsync` of the tape names handles
-  that exist in the machine it answers (decidable, the C15 `TapeAddressed` reading);
+  that exist in the machine it answers (decidable, the C15 `TapeAddressed` reading). A row table
+  and a compile budget are optional arguments;
 * `load_minted`: a freshly loaded program holds no handle, so it is `Minted`;
-* `handles_minted`: `Minted (Api.load …) ∧ AnswersValid … → Minted (Api.replay …).machine`.
+* `handles_minted`: `Minted (Api.load …) ∧ AnswersValid … → Minted (Api.replay …).machine`, at
+  every row table and every pair of budgets.
 
 What is proved about the compile: the code a point compiles to names only the handles in
 the point's captured exits and environment (`compileEff_keys`, `resolve_keys`), the generator

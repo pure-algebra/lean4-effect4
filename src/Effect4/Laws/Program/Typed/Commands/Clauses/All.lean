@@ -196,24 +196,27 @@ checked closed program, with row 117's empty requirement row at the load. M5
 theorem reachable_typed (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
     (checked : Program.typeOfProgram root.sig.signature root.program = some rootTy)
     (closedRow : rootTy.requires = Env.Requirement.empty)
-    (tape : List Api.Decision) (admitted : AdmittedTape root rootTy fuel tape) :
-    ∃ w, MachineTyped root rootTy w (replayR root.program fuel tape).machine :=
-  admitted_typed root rootTy fuel (load_typed root rootTy fuel fuel checked closedRow)
+    (tape : List Api.Decision) {compileFuel : Nat}
+    (admitted : AdmittedTape root rootTy fuel tape compileFuel) :
+    ∃ w, MachineTyped root rootTy w (replayR root.program fuel tape compileFuel).machine :=
+  admitted_typed root rootTy fuel (load_typed root rootTy fuel compileFuel checked closedRow)
     (decision_preserves root rootTy fuel) tape admitted
 
 /-- **The frame machine's observation on every admitted tape is typed** and its run has not
 halted: `reachable_typed` across `run_eq_ref`'s relation (`obsTyped_admitted`). M7a–c without the
 fragment's lawful and answer-free premises; row 117's closed row remains; the frame machine at its empty row table
-only. -/
+only, at every pair of budgets. -/
 theorem obs_typed (root : ProgramSource) (rootTy : EffTy) (fuel : Nat) (tape : List Api.Decision)
+    {compileFuel : Nat}
     (checked : Program.typeOfProgram root.sig.signature root.program = some rootTy)
     (closedRow : rootTy.requires = Env.Requirement.empty)
-    (admitted : AdmittedTape root rootTy fuel tape) :
-    ∃ w, MachineTyped root rootTy w (replayR root.program fuel tape).machine ∧
-      ExitsFit rootTy w (obs (Api.replay root.program fuel tape).machine) ∧
-      StoresFit root w (obs (Api.replay root.program fuel tape).machine).stores ∧
-      (Api.replay root.program fuel tape).machine.stuck = none :=
-  obsTyped_admitted root rootTy fuel tape (load_typed root rootTy fuel fuel checked closedRow)
+    (admitted : AdmittedTape root rootTy fuel tape compileFuel) :
+    ∃ w, MachineTyped root rootTy w (replayR root.program fuel tape compileFuel).machine ∧
+      ExitsFit rootTy w (obs (Api.replay root.program fuel tape [] compileFuel).machine) ∧
+      StoresFit root w (obs (Api.replay root.program fuel tape [] compileFuel).machine).stores ∧
+      (Api.replay root.program fuel tape [] compileFuel).machine.stuck = none :=
+  obsTyped_admitted root rootTy fuel tape
+    (load_typed root rootTy fuel compileFuel checked closedRow)
     (decision_preserves root rootTy fuel) admitted
 
 /-- **Recorded successes name only live handles** (`exitHandles_valid`, organization M4, row

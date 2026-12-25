@@ -4,18 +4,21 @@ import Effect4.Laws.Program.Sched
 /-!
 # The control tree: a meaning for every constructor of `Eff`
 
-A **control tree** is the meaning of a program as a finite tree. A call node answers a value. A
-control node (a guard, a mask, a scope, a fork, a race, a loop, a definition block, a call of a
-definition) holds the meanings of its own bodies and continues with an exit. A program outside a
-fragment is a node of its own and never an exit. So the meaning is one fold (`treeAlg`) over all
-29 constructors, and equal parts give equal wholes
+A **control tree** is the meaning of a program as a tree in which each path ends. The tree is not
+finite: a call node has a child for each answer, and a loop node has one for each cursor. A call
+node answers a value. A control node (a guard, a mask, a scope, a fork, a race, a loop, a definition
+block, a call of a definition) holds the meanings of its own bodies and continues with an exit. A
+program outside a fragment is a node of its own and never an exit. So the meaning is one fold
+(`treeAlg`) over all 29 constructors, and equal parts give equal wholes
 (`src/Effect4/Laws/Program/ControlTree/Equal.lean`).
 
 This is the one meaning of a program (owner, 2026-12-25). An older meaning is a reading of the tree
 on a fragment, and it goes when its last caller moves. The block meaning is the reading at one fiber.
 
-The budgets stay out of the meaning. A loop node holds its header, its cursor and its body, and a
-call node holds the definition's index, the request and the arguments. The reading at one fiber
+The budgets stay out of the meaning. A loop node holds its header, its cursor and its body. The
+header's test, step and result are terms, so two loops whose tests always agree can have different
+trees (`loop_text_apart`, `Test/Program/ControlTreeContract.lean`). A call node holds the
+definition's index, the request and the arguments. The reading at one fiber
 (`src/Effect4/Laws/Program/ControlTree/OneFiber.lean`) spends the budget.
 
 Placement (`AGENTS.md`, five points), shared by the declarations below:

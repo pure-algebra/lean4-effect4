@@ -14,10 +14,25 @@ each compiled program. The public forms are `Api.flush_fair` and `Api.fairTape_u
 (`src/Effect4/Laws/Api/Fairness.lean`). The battery proves that the premise is needed: an evaluator
 that empties the queue meets `FlushReady`, and its second owner gets no turn (`dropsQueue`).
 
-`QueueKeeps` says the old armed queue is a prefix of the new one. Every helper
-reached by the concrete frame evaluator keeps that prefix. So do `driveState` and a dispatcher
-snapshot's tasks, for each evaluator with `KeepsQueue`. Only entering a callback disarms its owner;
-newly armed owners join behind the existing queue.
+Amendment of 2026-12-25, the reached machine. `Api.flush_fair` asked that the queue holds no owner
+twice, and that each queued owner is a fiber (inside `FlushReady`). Both facts hold at each machine
+that decisions reach from a loaded program (`Program.Guard.readyOk_reachable`,
+`src/Effect4/Laws/Program/Guard/ReadyQueue.lean`). So the public law now asks for a reached machine
+(`Guard.Reachable`) and for `FlushRuns`. `FlushRuns` is `FlushReady` without the test of the owner:
+no round starts at a halted machine, and each round has enough command fuel. The public law no
+longer speaks of a machine that no history reaches. The general law `flush_fair` does not change,
+and it covers those machines. `Api.replay_reachable` gives the premise at each public run, and
+`Run.HistoryOf.reachable` gives it at each host session. The battery holds the control: at
+`unknownHead` the predicate `FlushRuns` holds, and no real owner gets a turn.
+
+Amendment of 2026-12-25, the words. The queue (`RunMachine.armed`) holds the owners whose dispatcher
+has a scheduled callback. An owner need not be a ready fiber, and it can have exited. A turn runs the
+tasks posted on that dispatcher. No statement changes.
+
+`QueueKeeps` says the old armed queue is a prefix of the new one. An evaluation arms at most its own
+fiber (`ArmsOwn`), so the concrete frame evaluator keeps that prefix. So do `driveState` and a
+dispatcher snapshot's tasks, for each evaluator with `KeepsQueue`. Only entering a callback disarms
+its owner; newly armed owners join behind the existing queue.
 
 `FiredWithin` follows the actual `flushAllState` control path, using its shared
 `fireState` and receipts. It counts callbacks entered, including empty dispatch
@@ -44,7 +59,7 @@ seven cannot advance to its real owners. These premises are necessary, not
 implicit host assumptions. No host fairness or infinite-run theorem is asserted.
 
 `E4-LIVE-CE-003` / `LIVE-FB-ROUNDS`: a flush decision makes at most as many rounds as its command
-fuel (`stepDecisionState`). A program with seven ready fibers runs at command fuel five.
-`FlushReady` holds for the seven rounds, and the decision leaves two owners armed. So the public
+fuel (`stepDecisionState`). A program with seven armed owners runs at command fuel five.
+`FlushRuns` holds for the seven rounds, and the decision leaves two owners armed. So the public
 law `Api.flush_fair` asks for `m.armed.length ≤ fuel`. It concludes at the decision itself
 (`Services`), and at as many rounds as the queue is long. The battery is `Test/Api/RunLaws.lean`.

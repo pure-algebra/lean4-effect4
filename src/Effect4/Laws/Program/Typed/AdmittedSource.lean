@@ -17,9 +17,10 @@ lawful source, with no premise.
 * `AdmittedProgram.source` and `reachable_typed_admitted` (proved): the source an admitted
   program denotes, its rows, its declared services and its named types, and M6's consequence for
   it, at every declaration table (the audit's D3).
-* `m7_admitted` (proved): at an empty row table, a program the API admits, with a closed
-  requirement row and an answer-free tape, never goes wrong: M7a–c on its replay. Its named types
-  may be declared.
+* `m7_admitted` (proved): at the empty row table, a program the API admits, with a closed
+  requirement row and an answer-free tape, never goes wrong. One family of worlds types the whole
+  run, a world after each decision (`TypedAt`), and a later world extends an earlier one. Its named
+  types may be declared.
 
 Placement (`AGENTS.md`). Concepts: `translation-simulation` (M7) and `residual-program-typing`
 (admission). Claims: `m7-admitted` and `admitted-source-lawful`, in R9 and R1. Reach: any
@@ -57,32 +58,55 @@ is typed when its requirement row is closed at the load (decisions row 117). -/
 theorem reachable_typed_admitted {program : NativeEff} {app : SigApp}
     (a : AdmittedProgram program app) (fuel : Nat)
     (tape : List Api.Decision) (closedRow : a.ty.requires = Env.Requirement.empty)
-    (admitted : AdmittedTape a.source a.ty fuel tape) :
-    ∃ w, MachineTyped a.source a.ty w (replayR program fuel tape).machine :=
+    {compileFuel : Nat} (admitted : AdmittedTape a.source a.ty fuel tape compileFuel) :
+    ∃ w, MachineTyped a.source a.ty w (replayR program fuel tape compileFuel).machine :=
   reachable_typed a.source a.ty fuel a.typed closedRow tape admitted
 
-/-- **M7 for a program the API admits** at an empty row table (R9 at the API's admission, within
-`M7Fragment`): with a closed requirement row and an answer-free tape, its replay's exits fit, its
-stores fit, and the frame machine has not halted. The services may be declared. -/
+/-- **One world types a run at one tape**: at the empty row table, `w` types the reference
+machine (`J`), the exits and the stores that the frame machine records, and the frame machine has
+not halted. The reference machine and the frame machine take one tape in step (`run_eq_ref`). -/
+structure TypedAt {program : NativeEff} {app : SigApp} (a : AdmittedProgram program app)
+    (fuel compileFuel : Nat) (w : World) (tape : List Api.Decision) : Prop where
+  /-- the code that each fiber still has to run, and each frame of its stack -/
+  code : MachineTyped a.source a.ty w (replayR program fuel tape compileFuel).machine
+  /-- the root's exit has the program's type, and each other exit its fiber's -/
+  exits : ExitsFit a.ty w (obs (Api.replay program fuel tape [] compileFuel).machine)
+  /-- each cell and each promise holds a member of its type -/
+  stores : StoresFit a.source w (obs (Api.replay program fuel tape [] compileFuel).machine).stores
+  running : (Api.replay program fuel tape [] compileFuel).machine.stuck = none
+
+/-- **M7 for a program the API admits** at the empty row table (R9 at the API's admission): with a
+closed requirement row and no host answer, one family of worlds types the run, one world after each
+decision (`TypedAt`). A later world extends an earlier one, so each fiber, promise and cell has one
+type for the whole run. The command budget and the compile budget are free. M7a–c at one tape
+(`M7Exits`, `M7Stores`, `M7NoHalt`) are the three fields at the tape's length. It does not say that
+a type in a world is the one that the checker gave a fork or an allocation. -/
 theorem m7_admitted {program : NativeEff} {app : SigApp} (a : AdmittedProgram program app)
-    (emptyTable : app.rows = []) (fuel : Nat) (tape : List Api.Decision)
-    (closedRow : a.ty.requires = Env.Requirement.empty)
-    (answerFree : ∀ d ∈ tape, NoHostAnswer d) :
-    M7Exits a.source a.ty fuel tape ∧ M7Stores a.source a.ty fuel tape ∧
-      M7NoHalt a.source a.ty fuel tape :=
-  have _fragment : M7Fragment a.source a.ty tape :=
-    ⟨lawfulSig_of_admitted a, emptyTable, a.typed, closedRow, answerFree⟩
-  m7_proved a.source a.ty fuel tape
+    (closedRow : a.ty.requires = Env.Requirement.empty) (fuel compileFuel : Nat)
+    (tape : List Api.Decision) (answerFree : ∀ d ∈ tape, NoHostAnswer d) :
+    ∃ worlds : Nat → World, (∀ i j, i ≤ j → hostOrder.le (worlds i) (worlds j)) ∧
+      ∀ i, TypedAt a fuel compileFuel (worlds i) (tape.take i) := by
+  obtain ⟨w, loaded⟩ := load_typed a.source a.ty fuel compileFuel a.typed closedRow
+  obtain ⟨worlds, _, grows, held⟩ := noHostAnswer_typed_along a.source a.ty fuel
+    (decision_preserves a.source a.ty fuel) tape [] w answerFree loaded
+  refine ⟨worlds, grows, fun i => ⟨held i, ?_, ?_, ?_⟩⟩
+  · rw [replay_obs_eq program fuel (tape.take i) compileFuel]
+    exact (obsTyped_of_machineTyped (held i)).1
+  · rw [replay_obs_eq program fuel (tape.take i) compileFuel]
+    exact (obsTyped_of_machineTyped (held i)).2
+  · rw [replay_stuck_eq program fuel (tape.take i) compileFuel]
+    exact (held i).live.running
 
 /-- **An admitted closed program never dies of a missing service** (R9; decisions row 117, part
 two). Its requirement row is empty, so no fiber of its run records a failure that names a service
-the context lacks, at any budget and on any answer-free tape. A program whose row is not empty can
-(`Test/Program/H2PartOne.lean`, `openRead`). -/
+the context lacks, at any command and compile budget and on any answer-free tape. A program whose row
+is not empty can (`Test/Program/H2PartOne.lean`, `openRead`). -/
 @[semantics "context-requirements" (requirement := R9)]
 theorem m7_no_missingService {program : NativeEff} {app : SigApp} (a : AdmittedProgram program app)
     (closedRow : a.ty.requires = Env.Requirement.empty) (fuel : Nat) (tape : List Api.Decision)
-    (answerFree : ∀ d ∈ tape, NoHostAnswer d) {id : FiberId} {cause : CauseV}
-    (recorded : (id, some (.failure cause)) ∈ (obs (Api.replay program fuel tape).machine).exits)
+    (answerFree : ∀ d ∈ tape, NoHostAnswer d) {compileFuel : Nat} {id : FiberId} {cause : CauseV}
+    (recorded : (id, some (.failure cause)) ∈
+      (obs (Api.replay program fuel tape [] compileFuel).machine).exits)
     (key : ServiceKey) (ann : ReasonAnnotations Ann) :
     .die (.missingService key) ann ∉ cause.reasons := fun member =>
   nomatch exits_no_machineDie a.source a.ty fuel tape a.typed closedRow
