@@ -70,7 +70,7 @@ identifies `suspend e` with `e` gives the run's exit at each budget
 | --- | --- | --- | --- |
 | 1 | The control tree, its congruence, and `EffEquiv` with its fragment. **This landing.** | — | section 6 |
 | 2 | The tools' call tree is the meaning, and a larger budget extends it. Both are Lean theorems. **This landing.** The control tree is the one meaning (decision 3), and `DenoteCtl.lean` is gone. The callers of the older readings move, each for its own reason. | 1 | the two statements rest on no goal |
-| 3 | Headline claims, about programs, types, values and library modules, are the only roots. Each other claim names the headline that it serves. The report prints what nothing reaches. Then cuts in batches. | — | each surviving module is reached from a headline, a test, a tool, a contract, a search bank or a command |
+| 3 | Headline claims, about programs, types, values and library modules, are the only roots. **The places and the list landed** (section 11). The cuts wait for decision 2. Each other claim names the headline that it serves. The report prints what nothing reaches. Then cuts in batches. | — | each surviving module is reached from a headline, a test, a tool, a contract, a search bank or a command |
 | 4 | A test of the step relation. It passed, and the relation landed (section 8). The driver chain of `Handles` went onto `Lift` first. Two families of the release custody wait for decision 2. | — | each family that moves gets shorter |
 | 5 | One membership judgment, then one theorem per atom for its result type. **Landed** (section 8). | — | the four spellings are instances of one definition (`MemberAt`) |
 | 6 | Safety reads the requirement row. **Landed** (section 8). | — | an admitted program with an empty row never records a missing service (`m7_no_missingService`) |
@@ -189,8 +189,22 @@ Step 7 does, one operation at a time.
 - **Row 132, note.** A person writes a case on `Ty` in two modules now:
   `Laws/Program/Member.lean` and `Laws/Program/Typed/Membership.lean`. The judgment is `MemberAt`.
 
+- **New.** Each registry claim has a place: a headline, a step, or beside a headline with a reason.
+  The report checks a step and a claim beside a headline in the compiled proofs. A sentence, a reason
+  and the choice of a headline are the author's judgement. A headline sentence says no more than its
+  theorem, so it names the premises that limit it.
+- **Row 344 (3), note.** `localRunC_compile` is gone. The two session theorems with no loop follow from
+  the ones on loops, through `hostRunB_of_straightRows`.
+- **Row 445 (1) and row 361, note.** `handler-fold-root` and `random-descent` keep their rows, beside
+  `module-check` and `flush-fair`.
+- **The tool.** The compiled `semantics-report` stops on `String.hash`. It needs
+  `supportInterpreter = true` in `lakefile.toml`.
+
 Questions for the owner, from the same reviews:
 
+- May a law module go when `make unneeded` puts it in its first list? Recommended: yes, in batches,
+  each with a build of the batteries. `Program/Typed/Frames.lean` is on the list and runs a check
+  under a guard, so that check moves first.
 - May `ledger-run` go, now that it has no instance? May
   `answer-flow-history` go? Both have no user but their claim.
 - May the close walk carry its keys, with an event for each start? It
@@ -467,3 +481,139 @@ names in the two compiled environments finds no other deleted name outside `deci
 
 `#axiom_audit` over the 38 changed or new law modules and `ReleaseCustody.Execution`: 2402 declarations within `[propext,
 Quot.sound]`, 0 modulo planned goals.
+
+## 11. Step 3: headline claims
+
+**Step 3, the first part: headline claims.** The registry says where each claim stands (`Place`,
+`tools/ProofGraph/Registry.lean`). A headline states a main result in a plain sentence. A step is
+used by the proof of a headline, or by the proof of a claim beside one. A claim beside a headline is
+used by no such proof, and it gives a reason.
+
+`placeClaims` (`tools/Tools/Semantics.lean`) reads the compiled proofs. It refuses a step that
+nothing uses, and a claim beside a headline that a proof uses. It cannot check a sentence, a reason
+or the choice of a headline. The report says so.
+
+| Place | Claims |
+| --- | --- |
+| headline | 53 |
+| beside a headline | 172 |
+| step of a headline | 92 |
+| step of claims beside a headline alone | 25 |
+| no theorem of its own | 6 |
+
+Three claims that the brief asks to put beside a headline are steps: `denote-typed-layer-free`,
+`on-failure-typed` and `all-guard-typed`. The proofs of `load-typed-layer-free` and `on-exit-typed` use
+them, so the check refuses the other place. Both of those stand beside a headline.
+
+The session theorems with no loop are now instances of the ones on loops. So a run that a host drives
+has one chain of theorems: blocks, then loops, then no loop. They stand in one file.
+
+| Theorem | Concept and requirement | Claim or consumer | Reach | What it does not establish |
+| --- | --- | --- | --- | --- |
+| `denoteRows_eq_session` (new proof) | `translation-simulation`, R6 | the claim `rows-denotation-session`; `get_session` | `StraightRows`, a funded run at rest that a host drives | a run with an interruption, a clock step or a handle row |
+| `denoteRows_eq_session_host` (new proof) | `translation-simulation`, R6 | the claim `rows-denotation-host`; the driver law and the validated runs | as above, for a run that exited | that a run finishes |
+| `h8_loopedRows`, `denoteRowsB_eq_session_host` (moved) | `translation-simulation`, R6 | the claims `rows-loop-session` and `rows-loop-host` | unchanged | unchanged |
+
+`make unneeded` prints three lists of law modules:
+
+- the modules that nothing needs;
+- the modules that only a claim beside a headline needs;
+- the modules that stay only because a battery, a tool or an example imports them.
+
+The command's answer at `808df1b`:
+
+```text
+Law modules that nothing needs: 31 modules, 4605 lines
+79  Effect4.Laws.Library.Semaphore.Reading
+15  Effect4.Laws.Program.Typed.Frames
+176  Effect4.Laws.Program.NativeScopeFields
+112  Effect4.Laws.Program.ReleaseCustody.FrameSequencing
+394  Effect4.Laws.Program.ReleaseCustody.NativeSequencing
+38  Effect4.Laws.Program.ReleaseCustody.NativeDebit
+67  Effect4.Laws.Program.ReleaseCustody.IterationDebit
+160  Effect4.Laws.Program.ReleaseCustody.NativeAccounting
+555  Effect4.Laws.Program.ReleaseCustody.NativeActionDebit
+242  Effect4.Laws.Program.ReleaseCustody.NativePrimitiveDebit
+29  Effect4.Laws.Program.ReleaseCustody.ReplySequencing
+148  Effect4.Laws.Program.ReleaseCustody.NativeParkDebit
+188  Effect4.Laws.Program.ReleaseCustody.NativeScopeDebit
+86  Effect4.Laws.Program.ReleaseCustody.NativeIterationDebit
+76  Effect4.Laws.Program.ReleaseCustody.NativeMachineShape
+281  Effect4.Laws.Program.ReleaseCustody.CommandSequencing
+148  Effect4.Laws.Program.ReleaseCustody.LoopCommand
+268  Effect4.Laws.Program.ReleaseCustody.AdministrativeKept
+225  Effect4.Laws.Program.ReleaseCustody.AdministrativeQueue
+147  Effect4.Laws.Program.ReleaseCustody.CommandClosure
+97  Effect4.Laws.Program.ReleaseCustody.OuterFrames
+281  Effect4.Laws.Program.ReleaseCustody.HistoryLift
+65  Effect4.Laws.Program.ReleaseCustody.Execution
+123  Effect4.Laws.Program.ApplicationService
+83  Effect4.Laws.Api.AuthorBuild
+28  Effect4.Laws.Api.Fuel
+72  Effect4.Laws.Library.Queue.Reading
+157  Effect4.Laws.Library.Queue.Conservation
+155  Effect4.Laws.Library.Queue.Execution
+56  Effect4.Laws.Program.ValidatedBlocks
+54  Effect4.Laws.Library.Stream.Model
+
+Law modules that only claims beside a headline need: 17 modules, 5291 lines
+173  Effect4.Laws.Machine.ContextualMessages  [answer-flow-history]
+68  Effect4.Laws.Machine.ForkLedger  [fork-ledger-static-sites]
+837  Effect4.Laws.Machine.AnswerFlowRun  [answer-flow-history]
+247  Effect4.Laws.Program.PlaceFunding.Flow  [answer-flow-history]
+307  Effect4.Laws.Program.TyDeclsInhabited  [recursive-types-inhabited]
+141  Effect4.Laws.Program.FinalizerRun  [finalizer-starts-bounded]
+796  Effect4.Laws.Api.Supervision  [fork-ledger-static-sites]
+193  Effect4.Laws.Machine.Descent  [random-descent]
+782  Effect4.Laws.Store.JsonText  [json-text-round-trip]
+366  Effect4.Laws.Tool.Wire  [tool-method-descriptor, tool-serve-answers]
+61  Effect4.Laws.Program.Guard.MemoIds  [memo-ids-distinct]
+336  Effect4.Laws.Program.Handler  [handler-fold-root, layer-provide-assoc-conditional, layer-provide-tensor-interchange, handler-fit-protocol, handler-fit-imposed, imposed-wrap-tensor]
+52  Effect4.Laws.Program.HeapSites  [performed-rows]
+57  Effect4.Laws.Run.CallMap  [performed-rows]
+538  Effect4.Laws.Run.Tree  [run-tree-meaning, run-tree-extends]
+150  Effect4.Laws.Library.Channel.Protocol  [channel-batch-transform, channel-completion-transform]
+187  Effect4.Laws.Program.ProfileSupport  [profile-support-located]
+
+Law modules that stay only because of an import by a battery, tool or example: 14 modules, 2961 lines
+58  Effect4.Laws.Machine.ContextValue
+40  Effect4.Laws.Program.ReleaseCustody.RuntimeShape
+64  Effect4.Laws.Program.ReleaseCustody.Outside
+225  Effect4.Laws.Program.ReleaseCustody.CommandRaceDebit
+188  Effect4.Laws.Program.ReleaseCustody.ObserverDebit
+60  Effect4.Laws.Program.ReleaseCustody.CommandFunding
+85  Effect4.Laws.Machine.RaceFirst
+31  Effect4.Laws.Program.Guard.Handshake
+80  Effect4.Laws.Api.RunnerBytes
+25  Effect4.Laws.Program.HostBoundary
+212  Effect4.Laws.Api.Preview
+125  Effect4.Laws.Program.TypedRun
+1058  Effect4.Laws.Program.FillSet  [pending-fill-construction, pending-fill-publication]
+710  Effect4.Laws.Program.SourceDocument  [source-document-replay, source-document-atomic, source-document-local-keep, source-document-single-transport, source-document-revert]
+```
+
+How to read them:
+
+- The roots are the headlines, the top nodes of the requirements, the planned goals, and what the
+  batteries, tools, examples and frozen contracts name.
+- An import by one of those files also keeps a module, when the file names nothing of it. So does
+  a command or a tactic, in the module or in a module that imports it.
+- The third list is the modules that such an import alone keeps. An import can be there for a bank,
+  for a command or for nothing. The command does not tell which, so each import needs a reading.
+- The first group can go together. Four modules outside it import one in it: `Library/Queue/Steps`,
+  `Library/Semaphore/Steps`, `Program/Handler` and `ReleaseCustody/RuntimeShape`. Each compiles with that
+  import replaced by the imports behind it. I did not build the graph or the batteries without the
+  group.
+- `Program/Typed/Frames.lean` runs a command under a guard. Nothing uses what it declares, but the
+  guard is a check of the command.
+- The lists are of modules. A module that stays can hold theorems that nothing uses.
+
+The review compared every sentence with the statement of its theorem. Sixteen sentences left out a premise
+or named too wide a fragment, and they are corrected. No check does that comparison, so a new
+headline needs a reader.
+
+What stays open in step 3:
+
+- the ruling on the lists, then the deletions;
+- the six claims with no theorem have no checked place;
+- the lists are of modules, so a module that stays can hold unused theorems.
