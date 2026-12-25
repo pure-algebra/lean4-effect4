@@ -66,6 +66,9 @@ theorem dropsQueue_not_keepsQueue : ¬ dropsQueue.KeepsQueue := fun keeps =>
 -- E4-LIVE-CE-002: an unknown queue head cannot drain or move out of the way.
 def unknownHead : M := { twoOwners with armed := [⟨7⟩, ⟨0⟩, ⟨1⟩] }
 #guard !(FlushReady stores 40 3 unknownHead)
+-- `FlushRuns` does not test the owners. So the public law asks for a reached machine, where each
+-- queued owner is a fiber, and `unknownHead` is not one.
+#guard FlushRuns stores 40 3 unknownHead
 #guard (flushAllState stores 40 3 unknownHead).1.armed = unknownHead.armed
 #guard !(FiredWithin stores 40 3 unknownHead ⟨0⟩)
 #guard !(FiredWithin stores 40 3 unknownHead ⟨7⟩)
