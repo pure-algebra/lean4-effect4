@@ -164,6 +164,10 @@ structure Registry where
   /-- the acceptance programs (decisions row 206): each battery's namespace, which declares the
   literal `stage` it reaches and the requirements it `waitsOn`; each module is a root -/
   acceptance : List Name := []
+  /-- the stand-ins: a definition that a run does not use, with the words that say so. A claim or a
+  requirement whose theorem speaks of one, also behind a definition, holds these words in its
+  title (`speakingOf`, `tools/Tools/Semantics.lean`) -/
+  standIns : List (Name × String) := []
 deriving Repr, Inhabited
 
 def registry : Registry where
@@ -180,6 +184,8 @@ def registry : Registry where
     `Tools.View.LayerGraph]
   acceptance := [`Test.Dogfood.P1HttpCache, `Test.Dogfood.P2HandlerLayers,
     `Test.Dogfood.P3WorkerQueue, `Test.Dogfood.P4RateLimiter, `Test.Dogfood.P5LedgerService]
+  -- a program runs on `Program.evaluatorFor`, never on the bare primitive evaluator
+  standIns := [(`Effect4.Machine.frameEvaluator, "bare evaluator")]
   concepts := [
     { id := "store-typing"
       title := "Store Typing: World-indexed semantic value membership (Fits) and store typings"
@@ -717,12 +723,12 @@ def registry : Registry where
         { work := "PFPL", locator := "ch. 28, §28.2, p. 263", relation := "adaptedResult" }
       ] },
     { id := "flush-fair", concept := "reactive-scheduling", role := .fundamentalProperty
-      place := .headline "When the machine runs its queue of ready fibers, each of them gets a \
-        turn within as many turns as the queue is long. The queue must hold no fiber twice, and \
-        each queued fiber must exist. The machine must not halt during these turns, and the budget \
-        must suffice for each."
-      title := "Where FlushReady holds for the initial queue (enough command fuel, no halt, each owner present), every initially armed owner of a duplicate-free queue is entered within that queue's length in rounds"
-      pointer := .witness `Effect4.Machine.Scheduling.flush_fair
+      place := .headline "When a program's machine runs its queue of ready fibers, each of them \
+        gets a turn within as many turns as the queue is long. The queue must hold no fiber twice, \
+        and each queued fiber must exist. The machine must not halt during these turns, and the \
+        command budget must suffice for each."
+      title := "At every program, row table and machine: where FlushReady holds for the initial queue (enough command fuel, no halt, each owner present), every initially armed owner of a duplicate-free queue is entered within that queue's length in rounds (the general law, Machine.Scheduling.flush_fair, holds for each evaluator that keeps the queue; no end of a callback, and no host fairness)"
+      pointer := .witness `Effect4.Api.flush_fair
       literature := [
         { work := "LynchVaandrager1995", locator := "audit C4", relation := "proofTechnique" }
       ] },
@@ -785,9 +791,10 @@ def registry : Registry where
       pointer := .absent "Operational progress is an open obligation; machineTyped_not_halted provides an invariant consequence (stuck = none) without successor existence" },
     { id := "fair-tape-drains-armed", concept := "reactive-scheduling", role := .adequacy
       place := .beside "flush-fair"
-        "It says that a fair and sufficient tape leaves no fiber waiting for a turn."
-      title := "A fair finite tape that suffices leaves no armed owner when its replay ends without being stuck; not general fairness, nor infinite tapes"
-      pointer := .witness `Effect4.Machine.Scheduling.fairTape_unarmed },
+        "It says that a fair tape leaves no fiber of a program waiting for a turn, when the \
+        command budget did not run out and the run is not halted."
+      title := "A fair finite tape of a program leaves no armed owner when its public replay is not stuck and does not name the command budget; not general fairness, nor infinite tapes"
+      pointer := .witness `Effect4.Api.fairTape_unarmed },
     { id := "frontier-names-work", concept := "reactive-scheduling", role := .inversion
       place := .headline "Take an unfinished machine that has not halted and has no decision \
         left. The list of what it waits for is empty exactly when it is deadlocked."
@@ -838,10 +845,13 @@ def registry : Registry where
       title := "One selection of Pool's model takes the first waiters of the state that it finds, at most its count, and it changes the waiters alone (a helper of pool-wake-selection; one selection, no run and no liveness)"
       pointer := .witness `Effect4.Pool.Model.select_takes_first },
     { id := "replay-fuel-refines", concept := "reactive-scheduling", role := .monotonicity
-      place := .headline "With the same decisions, a larger budget keeps a finished or halted \
-        result, and it only extends the trace of an unfinished one."
-      title := "More command fuel refines a replay on every tape from one machine: a frontier's trace is a prefix, and a finished or stuck result is unchanged; no progress"
-      pointer := .witness `Effect4.Machine.replay_obs_mono },
+      place := .headline "Run one program twice with the same table of host calls and the same \
+        decisions, the second time with a larger command budget. The budget for compiling the \
+        program stays the same. Where the first command budget did not run out, the whole result \
+        is the same. So a finished or halted result stays. Where it ran out, the second trace \
+        begins with the first."
+      title := "More command fuel refines Api.replay at every program, row table, tape and compile fuel: with no commandFuel reason the whole result is unchanged (a finished or stuck result has none, replay_commandFuel), and otherwise the trace is a prefix (the general law, Machine.replay_obs_mono, holds from every machine for each evaluator that keeps the trace; no progress, and nothing of the compile fuel)"
+      pointer := .witness `Effect4.Api.replay_mono_fuel },
     { id := "evaluation-moves", concept := "reactive-scheduling", role := .inversion
       title := "One iteration of the native loop moves the evaluated fiber's frame by a word of the frame moves of FrameMove (every program, row table, interpreter, machine, fiber and latch; the frame only: nothing of which word, the fiber's other fields, other fibers, any invariant or progress)"
       pointer := .witness `Effect4.Program.Moves.iteration_moves },
@@ -2215,7 +2225,7 @@ def registry : Registry where
         .proposed "semaphore-protected-permit (proposed claim; scope-lifetime-finalization): across every prefix of a run a committed activation of Semaphore's protected form releases at most once; an activation whose exit has completed through its cleanup has released exactly once, with enough work for the cleanup or a retained frontier; while the cleanup has not completed, the release obligation stays in the observation, and a frontier is no completed exit; the form is one mask over the take's loop, the hook and the body at the restore site (protectedBy), scoped and typed (protectedBy_has, withPermits_types); no goal states a clause, and each waits for the carrying fact of a region; finite controls: a take in its own mask loses its permit under an interruption, a wait inside a mask of the form's making cannot be interrupted, and the stand-in for the mask fails under a masked caller (Test/Program/SemaphoreTraces.lean, traces 4, 5 and 8); Pool's lease is the second user (decisions rows 222, 259, 276)",
         .proposed "waiting-request-obligation-preserved (proposed claim; reactive-scheduling, serving R10 to R12): a selected request's notification stays in store debt, queued commands, dispatcher work or the receiver's accepted continuation until it is discharged; when cancellation wins and withdraws the request before consumption, the operation consumes nothing; a completed commit stays committed, even when the caller is interrupted before its continuation; an interruption that is only requested, and stays pending under a mask, withdraws nothing; an old token is inert after rearming (decisions rows 221, 222); the Queue model's half of its first clause is proved on the first profile (queue-first-step-invariant), and the wrapper's run stays open"] },
     { id := "R12", title := "Frontiers name what they await"
-      top := [`Effect4.Machine.Scheduling.fairTape_unarmed, `Effect4.Api.frontier_empty_iff_deadlocked,
+      top := [`Effect4.Api.fairTape_unarmed, `Effect4.Api.frontier_empty_iff_deadlocked,
         `Effect4.Run.rows_loop_frontier, `Effect4.Run.rows_loop_frontier_host]
       openParts := [.proposed "pool-wake-selection (proposed claim; reactive-scheduling): the helper selects the first count waiters of the state that it finds, and it notifies exactly those, in order; the model's fact is select_takes_first, and one selection is one store step (select_attempt); the helper is a library program, one selection step and then each selected hint in order; the selection is by count, so the law takes the withdrawal as a premise: every entry of the waiters belongs to a request that still waits; finite controls: a selection at the post serves a waiter that left, and with no withdrawal the wake is lost (Test/Program/PoolPublic.lean, PP4; Test/Program/PoolTraces.lean, trace 2) (decisions rows 221, 267)",
         .ruling "a ruling on infinite tapes" "R12-c: liveness on infinite tapes under FairTape (waits on a ruling on infinite tapes)",

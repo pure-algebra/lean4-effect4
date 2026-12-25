@@ -3,9 +3,20 @@
 LIVE/fair. Implementation: `Machine/Scheduling.lean`. Battery:
 `Test/Machine/Runtime/SchedulingContract.lean`.
 
+Amendment of 2026-12-25, the evaluator. The laws and the predicates `FlushReady`, `FiredWithin`,
+`Services` and `FairTape` were stated at the bare frame evaluator alone, and a program runs on
+`Program.evaluatorFor`. They now take each code alphabet and each evaluator. `flush_fair` and
+the laws under it take one more premise, `FiberEvaluator.KeepsQueue`. It says that the queue that
+one evaluation read is a prefix of the queue that it answers. `fairTape_unarmed` takes no premise on
+the evaluator. No statement is weaker: `frameEvaluator_keepsQueue` gives the premise at the frame
+evaluator, so each earlier statement is an instance. `Program.evaluatorFor_keepsQueue` gives it at
+each compiled program. The public forms are `Api.flush_fair` and `Api.fairTape_unarmed`
+(`src/Effect4/Laws/Api/Fairness.lean`). The battery proves that the premise is needed: an evaluator
+that empties the queue meets `FlushReady`, and its second owner gets no turn (`dropsQueue`).
+
 `QueueKeeps` says the old armed queue is a prefix of the new one. Every helper
-reached by the concrete frame evaluator, and then `driveState` and a dispatcher
-snapshot's tasks, keeps that prefix. Only entering a callback disarms its owner;
+reached by the concrete frame evaluator keeps that prefix. So do `driveState` and a dispatcher
+snapshot's tasks, for each evaluator with `KeepsQueue`. Only entering a callback disarms its owner;
 newly armed owners join behind the existing queue.
 
 `FiredWithin` follows the actual `flushAllState` control path, using its shared

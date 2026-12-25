@@ -4,6 +4,24 @@ Status: first-slice amendment, 2026-09-06. The original packet landed on 2026-09
 The command loop stays resumable; tasks, flush rounds and replay decisions now stop
 at the first unfinished unit. Rows 002–004 are repaired, with their regression guards.
 
+Amendment of 2026-12-25, the evaluator. The trace laws were stated at the bare frame evaluator
+alone, and a program runs on `Program.evaluatorFor`. They now hold at each code alphabet and for
+each evaluator with the premise `FiberEvaluator.KeepsTrace`. It says that the machine that one
+evaluation answers extends the machine that it read. These statements took that one instance premise, and wider
+types:
+
+- `iteration_extends` and `driveStep_grows` of item 8;
+- the trace laws of items 9, 10, 21 and 23;
+- `stepDecision_trace_mono` and `replay_frontier_mono_single` of item 19.
+
+The other laws of items 7, 8, 19 and 20 took wider types alone, or they did not change. No statement
+is weaker. `frameEvaluator_keepsTrace` gives the premise at the frame evaluator, so each earlier
+statement is an instance of its present form. `Program.evaluatorFor_keepsTrace` gives it at each
+compiled program.
+
+New: `Suffices_of_not_fuel`, `replay_live` and `ReplayResult.le.machine_extends`. The
+public form is `Api.replay_mono_fuel` (`src/Effect4/Laws/Api/Fuel.lean`).
+
 Amendment fence: `Machine/{Fibers,Clauses,Approximation}.lean`, the affected
 `Program/Agreement/Machine.lean` proofs, their batteries and receipts, and the
 runtime-coverage statement ascriptions. The public `run_eq_meaning` is unchanged.
@@ -31,8 +49,8 @@ This packet states four facts about the Lean loop; the two original refusals are
 2. The trace of a machine only grows through every helper `drive` reaches, through `drive`,
    through each decision and through `replayEval`. No interp hook returns a machine, so no
    choice of the concrete frame instance's `RunInterp` can shrink a trace.
-   D1's arbitrary `FiberEvaluator` instead needs the explicit command-step
-   premise of `drive_extends_of_step` and `drive_trace_mono_of_step`.
+   D1's arbitrary `FiberEvaluator` instead needs the premise `KeepsTrace`, or the explicit
+   command-step premise of `drive_extends_of_step` and `drive_trace_mono_of_step`.
 3. Fuel is monotone on loops, tasks, flushes and whole replay tapes: more fuel extends
    the trace of a frontier. A terminal replay result stays exactly the same.
 4. A preorder on replay results (`frontier m` below whatever extends `m.trace`; `finished`
@@ -115,7 +133,7 @@ The laws over `replayEval`:
 21. `fireTasks_stopped`, `fireTasks_trace_mono`, `fire_trace_mono`,
     `flushAll_trace_mono`, `stepDecision_trace_mono_all`.
 22. `Suffices_of_replay_terminal : (replayEval interp n tape m).terminal = true → Suffices interp n tape m = true`.
-23. `replay_obs_mono : n ≤ n' → le (replayEval interp n tape m) (replayEval interp n' tape m)`.
+23. `replay_obs_mono : [evaluator.KeepsTrace] → n ≤ n' → le (replayEval interp n tape m) (replayEval interp n' tape m)`.
 
 ## Algebra and dependency spine
 

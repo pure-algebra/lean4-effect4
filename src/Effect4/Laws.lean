@@ -124,6 +124,7 @@ import Effect4.Laws.Auto.Exhaustive
 import Effect4.Laws.Auto.KernelRfl
 import Effect4.Laws.Machine.Clock
 import Effect4.Laws.Library.Stream.Model
+import Effect4.Laws.Api.Fairness
 
 /-!
 # Effect4 proof graph

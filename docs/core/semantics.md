@@ -725,7 +725,12 @@ in the typed world is governed by `ScopeLive w sc` (World.lean (`src/Effect4/Law
   `stuck = none`. It does **not** establish operational progress (producing a successor transition).
   Calling it "progress" would conflate an invariant consequence with transition existence. Operational
   progress additionally requires classifying configurations into finished, stepping, or live frontier states.
-- **Finite Fairness**: `flush_fair` guarantees actual callback entry within a round bound for armed owners
+- **The evaluator of a law (2026-12-25)**: The command loop takes its evaluator as a parameter (`FiberEvaluator`).
+  A program runs on `evaluatorFor`, which has the host calls and the scoped regions. `frameEvaluator` is the bare evaluator, and no program runs on it.
+  So a law about runs holds for each evaluator that meets a named premise, or at `evaluatorFor`.
+  The premises are `FiberEvaluator.KeepsTrace` and `FiberEvaluator.KeepsQueue`. Both evaluators meet both (`src/Effect4/Laws/Program/EvaluatorKeeps.lean`).
+  The semantics report refuses a claim that speaks of the bare evaluator when its title does not say so (`standIns`, `tools/ProofGraph/Registry.lean`).
+- **Finite Fairness**: `Api.flush_fair` guarantees actual callback entry within a round bound for armed owners
   in a duplicate-free queue (`FlushReady`). It does not promise eventual callback termination or external host response.
 - **Exclusions (Rows 106, 107, 134, 188, 189)**: Unbounded tokens are excluded by `GuardState.keysBelow` in `QueueOk` (Row 106).
   Defect-bearing exits are excluded by `NoShapeDefect` (Row 107). Timer and race columns are separated in configuration typing;
@@ -750,9 +755,11 @@ inductive RunDecision ...
 #### 4. Required Properties and Obligations
 - **Invariant non-halted consequence (`machine-typed-not-halted`)**: A halted machine cannot satisfy `MachineTyped`.
   (`machineTyped_not_halted` (`src/Effect4/Laws/Program/Typed/Assembly.lean`)).
-- **Finite queue fairness (`flush-fair`)**: Callback entry within rounds bound.
+- **Finite queue fairness (`flush-fair`)**: Callback entry within rounds bound, at every program, row table and machine.
   `m.armed.Nodup → FlushReady interp fuel m.armed.length m = true → m.armed.length ≤ rounds → ∀ owner ∈ m.armed, FiredWithin interp fuel rounds m owner = true`
-  (`flush_fair` (`src/Effect4/Laws/Machine/Scheduling.lean`)).
+  (`Api.flush_fair` (`src/Effect4/Laws/Api/Fairness.lean`), at `interpOf p table` and `evaluatorFor p table`).
+  The general law is `Scheduling.flush_fair` in `src/Effect4/Laws/Machine/Scheduling.lean`. It holds for each evaluator with `KeepsQueue`:
+  one evaluation keeps the queue that it read as a prefix.
 - **Random descent (`random-descent`)**: Take a step labelled by decisions, and an equivalence `R`
   that is a bisimulation of it. Under the local diamond up to `R`, every tape to a terminal state
   has one length and an `R`-equal end. One such tape bounds every tape (`Descent.bounded`).
@@ -760,15 +767,20 @@ inductive RunDecision ...
   (`complete_unique` (`src/Effect4/Laws/Machine/Descent.lean`)). It states nothing of the machine.
   The machine's raw decisions are no instance, since some are always enabled; its use is the
   checked fragment of decisions row 361.
-- **Finite fair-tape endpoint (`fair-tape-drains-armed`)**: A fair finite tape that suffices leaves
-  no armed owner at its live end.
-  `FairTape interp fuel m tape → Suffices interp fuel tape m = true → (replayEval interp fuel tape m).machine.stuck = none → (replayEval interp fuel tape m).machine.armed = []`
-  (`fairTape_unarmed` (`src/Effect4/Laws/Machine/Scheduling.lean`)). It is the finite half of R12.
+- **Finite fair-tape endpoint (`fair-tape-drains-armed`)**: A fair finite tape of a program leaves
+  no armed owner at the end of its public run. The run does not name the command budget, and it is not halted.
+  `FairTape (interpOf p table) fuel (load p cf) tape → .commandFuel ∉ (replay p fuel tape table cf).reasons → (∀ why, (replay p fuel tape table cf).outcome ≠ .stuck why) → (replay p fuel tape table cf).machine.armed = []`
+  (`Api.fairTape_unarmed` (`src/Effect4/Laws/Api/Fairness.lean`)). The general law is `Scheduling.fairTape_unarmed`,
+  with no premise on the evaluator. It is the finite half of R12.
   It says nothing about infinite tapes, termination or host progress. `flush_fair` permits
   rearming, so it is not general scheduler fairness.
-- **More command fuel refines a replay (`replay-fuel-refines`)**: Fix one machine and one tape, and let `n ≤ n'`.
-  A frontier's trace at fuel `n` is a prefix of the trace at `n'`. A finished or stuck result is the same at `n'`.
-  `replay_obs_mono` states it through `ReplayResult.le` in `src/Effect4/Laws/Machine/Approximation.lean`. Its role is monotonicity.
+- **More command fuel refines a replay (`replay-fuel-refines`)**: Two runs have one program, row table, tape and compile fuel. Their command budgets are `f ≤ f'`.
+  Where the run at `f` does not name the command budget, the whole public result at `f'` is the same.
+  A finished or stuck run never names it (`replay_commandFuel`). In each case the trace at `f` is a prefix of the trace at `f'`.
+  `Api.replay_mono_fuel` states it in `src/Effect4/Laws/Api/Fuel.lean`. Its role is monotonicity.
+  The compile fuel is a premise: `Api.replay` takes it equal to the command budget when a caller names none, and the law then says nothing.
+  The general law is `replay_obs_mono` in `src/Effect4/Laws/Machine/Approximation.lean`, through `ReplayResult.le` and from every machine.
+  It holds for each evaluator with `KeepsTrace`: one evaluation extends the trace.
   It does not show that more fuel reaches a finished result.
 - **Frontier names work (`frontier-names-work`)**: At a live, unfinished machine whose tape ran out, the frontier is empty exactly at a deadlock.
   Deadlock means no runnable fiber, armed owner, host request, timer or compile budget.

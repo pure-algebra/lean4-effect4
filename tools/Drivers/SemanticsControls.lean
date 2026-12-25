@@ -86,6 +86,9 @@ private def refused {α : Type} (label : String) (result : Except (Array String)
       unless refusals.any (fun reason => fragments.all (fun fragment => reason.contains fragment)) do
         throwError "semantics controls: {label}: missing located refusal {fragments}; received {refusals}"
 
+/-- The fixture's stand-in, with the words that a title must hold. -/
+private def standIn : List (Name × String) := [(fixtureName `standIn, "bare fixture")]
+
 private structure ReportCase where
   label : String
   registry : Registry
@@ -169,6 +172,17 @@ private def negativeCases : Array ReportCase := #[
     registry := { base with claims :=
       [claim "empty" (.absent "No fixture witness") (.headline "A result.")] }
     expected := #[#["empty", "a place needs a theorem"]] },
+  { label := "statement that hides a stand-in behind a definition"
+    registry := { withPointer (.witness (fixtureName `standInWitness)) with standIns := standIn }
+    expected := #[#["fixture-claim", "standInWitness", "speaks of", "\"bare fixture\""]] },
+  { label := "requirement top that hides a stand-in"
+    registry := { base with
+      standIns := standIn
+      requirements := [{ id := "R0", title := "A", top := [fixtureName `standInWitness] }] }
+    expected := #[#["requirement R0", "standInWitness", "speaks of"]] },
+  { label := "unknown stand-in"
+    registry := { base with standIns := [(fixtureName `missingStandIn, "bare fixture")] }
+    expected := #[#["stand-in", "missingStandIn", "unknown constant"]] },
   { label := "missing decision", registry := { base with cuts := [cut "fixture-one" 999] }
     expected := #[#["999", "unknown decision row"]] },
   { label := "requirement without evidence or open part"
@@ -239,6 +253,13 @@ private def checkPositive : MetaM Unit := do
   for suffix in [`placedGoal, `placedSketch, `placedSketch.part1] do
     unless placement suffix == some { concept := "fixture-two", requirement := some "R2" } do
       throwError "semantics controls: {suffix} is not placed at R2"
+  -- a title that names the stand-in is accepted, and so is a proof that alone uses it
+  discard <| accepted "stand-ins" { base with
+    standIns := standIn
+    requirements := [{ id := "R2", title := "Placed fixture requirement", top := [] }]
+    claims := [{ (claim "named" (.witness (fixtureName `standInWitness))) with
+                 title := "Fixture claim of the bare fixture" },
+               claim "proof" (.witness (fixtureName `standInProof))] }
   let report ← accepted "all statuses" { base with
     claims := [claim "plain" (.witness (fixtureName `firstWitness)),
                claim "resting" (.witness (fixtureName `restingWitness)),
