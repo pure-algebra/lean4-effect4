@@ -21,7 +21,7 @@ theorem test_fits_bool (w : World) : Fits w (Val.bool true) .bool := .leaf rfl r
 /-- A pure boolean exit uses the same value membership. -/
 theorem test_fitsExit_bool (w : World) :
     FitsExit w (EffTy.pure .bool) (.success (Val.bool true)) :=
-  Member.leaf (t := .bool) rfl rfl
+  MemberAt.leaf (t := .bool) rfl rfl
 
 /-! ## Negative Controls / Falsifiers -/
 

@@ -99,7 +99,7 @@ theorem scoped_code_typed :
     TypedProg (rootProgram : ProgramSource) world unitTy scopedCode :=
   scopedGuardBind_typed (rootProgram : ProgramSource) (mid := unitTy) (j := Effects.Program.pure)
     (TypedProg.pure (ty := unitTy) (ex := .success .unit)
-      ⟨Member.leaf (t := .unit) rfl rfl, trivial⟩) live
+      ⟨MemberAt.leaf (t := .unit) rfl rfl, trivial⟩) live
     (empty_services world) (fun _ _ _ hex => hex)
 
 /-- The guard's saved slot is the `scopedResume` arrow from the body's type to the guard's. -/

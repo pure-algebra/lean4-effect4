@@ -430,4 +430,4 @@ This amendment changes items 2 and 37. Every other item keeps its statement.
   proof.
 
 The reason is one proof for each law. The shape check, the declared names and the typed world read one
-judgment, `Member` (`src/Effect4/Laws/Program/Member.lean`).
+judgment, `MemberAt` (`src/Effect4/Laws/Program/Member.lean`).

@@ -26,15 +26,15 @@ open Effect4 Effect4.Machine Effect4.Program.Typed
 
 /-- A field's membership predicate. -/
 abbrev fieldMember (r : Reading) (c : Bool × Ty) : Bool × (Val → Prop) :=
-    (c.1, fun x => Member r x c.2)
+    (c.1, fun x => MemberAt r x c.2)
 
 /-- Fitting argument lists stay paired with their supplied names. -/
 theorem zipNames_fits {r : Reading} {values : List Val} {types : List Ty}
-    (hfit : FitsWith (Member r) values types) :
+    (hfit : FitsWith (MemberAt r) values types) :
     ∀ (names : List String) (arguments : List (String × Ty)),
       Record.zipNames names types = some arguments →
       ∃ es, Record.zipNames names values = some es ∧
-        ListRel (fun e a => e.1 = a.1 ∧ Member r e.2 a.2) es arguments := by
+        ListRel (fun e a => e.1 = a.1 ∧ MemberAt r e.2 a.2) es arguments := by
   induction hfit with
   | nil =>
     intro names arguments h
@@ -53,10 +53,10 @@ theorem zipNames_fits {r : Reading} {values : List Val} {types : List Ty}
 
 /-- Paired fitting values and argument types give matching named lookups. -/
 theorem firstOf_fits {r : Reading} {es : List (String × Val)} {arguments : List (String × Ty)}
-    (hrel : ListRel (fun e a => e.1 = a.1 ∧ Member r e.2 a.2) es arguments) (name : String) :
+    (hrel : ListRel (fun e a => e.1 = a.1 ∧ MemberAt r e.2 a.2) es arguments) (name : String) :
     match Field.firstOf name es, Field.firstOf name arguments with
     | none, none => True
-    | some value, some type => Member r value type
+    | some value, some type => MemberAt r value type
     | _, _ => False := by
   induction hrel with
   | nil => trivial
@@ -72,8 +72,8 @@ theorem record_buildIn_fits {r : Reading} (law : r.Lawful) {decls : TyDecls}
     {fields : List (String × Bool × Ty)} {names : List String} {types : List Ty}
     {values : List Val} {answer : Ty}
     (hcheck : Program.Record.checkIn decls fields names types = some answer)
-    (hfit : FitsWith (Member r) values types) :
-    ∃ value, Record.build names values = some value ∧ Member r value answer := by
+    (hfit : FitsWith (MemberAt r) values types) :
+    ∃ value, Record.build names values = some value ∧ MemberAt r value answer := by
   cases hargs : Record.zipNames names types with
   | none =>
     simp only [Program.Record.checkIn, hargs, Option.bind_eq_bind, Option.bind_none] at hcheck
@@ -141,7 +141,7 @@ theorem record_buildIn_fits {r : Reading} (law : r.Lawful) {decls : TyDecls}
 /-- Membership supplies an actual well-shaped, uniquely named frame to lookup.
 The result concerns the existing value, not a replacement witness. -/
 theorem record_entries_of_fits {r : Reading} {v : Val} {fields : List (String × Bool × Ty)}
-    (hfit : Member r v (.record fields)) :
+    (hfit : MemberAt r v (.record fields)) :
     ∃ es, Record.entries v = some es ∧
       NamedFit ((Ty.canon fields).map (fun q => (q.1, fieldMember r q.2)))
         (es.map (fun e => .str e.1)) (es.map Prod.snd) := by
@@ -159,18 +159,18 @@ theorem record_entries_of_fits {r : Reading} {v : Val} {fields : List (String ×
 The term evaluator consumes this bridge for both field-read modes. -/
 theorem record_lookup_fits {r : Reading} {v : Val} {fields : List (String × Bool × Ty)}
     {name : String} {optional : Bool} {type : Ty}
-    (hfit : Member r v (.record fields))
+    (hfit : MemberAt r v (.record fields))
     (hfield : Field.firstOf name (Ty.canon fields) = some (optional, type)) :
     ∃ result, Record.lookup v name = some result ∧
       match result with
       | none => optional = true
-      | some value => Member r value type := by
+      | some value => MemberAt r value type := by
   obtain ⟨es, hentries, hnamed⟩ := record_entries_of_fits hfit
   have hnd : (((Ty.canon fields).map (fun q => (q.1, fieldMember r q.2))).map Prod.fst).Nodup := by
     simpa only [List.map_map, Function.comp_def] using
       Field.canonBy_names_nodup (key := Field.bytesKey) fields
   have hmem := Field.firstOf_mem hfield
-  have hq : (name, optional, fun x => Member r x type) ∈
+  have hq : (name, optional, fun x => MemberAt r x type) ∈
       (Ty.canon fields).map (fun q => (q.1, fieldMember r q.2)) :=
     List.mem_map.mpr ⟨(name, optional, type), hmem, rfl⟩
   refine ⟨Field.firstOf name es, ?_, namedFit_lookup _ es hnd hnamed _ hq⟩
@@ -180,9 +180,9 @@ theorem record_lookup_fits {r : Reading} {v : Val} {fields : List (String × Boo
 This is a value-operation premise for `evalTerm_progress`, not whole-program progress. -/
 theorem record_lookup_required {r : Reading} {v : Val} {fields : List (String × Bool × Ty)}
     {name : String} {type : Ty}
-    (hfit : Member r v (.record fields))
+    (hfit : MemberAt r v (.record fields))
     (hfield : Field.firstOf name (Ty.canon fields) = some (false, type)) :
-    ∃ value, Record.lookup v name = some (some value) ∧ Member r value type := by
+    ∃ value, Record.lookup v name = some (some value) ∧ MemberAt r value type := by
   obtain ⟨result, hlookup, hresult⟩ := record_lookup_fits hfit hfield
   cases result with
   | none => exact Bool.noConfusion hresult
@@ -191,9 +191,9 @@ theorem record_lookup_required {r : Reading} {v : Val} {fields : List (String ×
 /-- Optional lookup wraps presence, including present `undefined` or an inner empty option. -/
 theorem record_lookup_optional {r : Reading} {v : Val} {fields : List (String × Bool × Ty)}
     {name : String} {optional : Bool} {type : Ty}
-    (hfit : Member r v (.record fields))
+    (hfit : MemberAt r v (.record fields))
     (hfield : Field.firstOf name (Ty.canon fields) = some (optional, type)) :
-    ∃ result, Record.lookup v name = some result ∧ Member r (result.elim .none .some)
+    ∃ result, Record.lookup v name = some result ∧ MemberAt r (result.elim .none .some)
         (.option type) := by
   obtain ⟨result, hlookup, hresult⟩ := record_lookup_fits hfit hfield
   refine ⟨result, hlookup, ?_⟩
@@ -205,8 +205,8 @@ theorem record_lookup_optional {r : Reading} {v : Val} {fields : List (String ×
 theorem record_fieldOf_fits {r : Reading} {value : Val} {target answer : Ty}
     {optional : Bool} {name : String}
     (htype : Program.Record.fieldOf optional name target = some answer)
-    (hfit : Member r value target) :
-    ∃ out, Record.read optional value name = some out ∧ Member r out answer := by
+    (hfit : MemberAt r value target) :
+    ∃ out, Record.read optional value name = some out ∧ MemberAt r out answer := by
   cases target with
   | record fields =>
     cases hf : Field.firstOf name fields with
@@ -250,7 +250,7 @@ theorem record_frame_fits {r : Reading} {fields : List (String × Bool × Ty)}
     (hsubset : es.map Prod.fst ⊆ (Ty.canon fields).map Prod.fst)
     (hlookup : ∀ q ∈ Ty.canon fields, match Field.firstOf q.1 es with
       | none => q.2.1 = true
-      | some value => Member r value q.2.2) : Member r (Record.frame es) (.record fields) := by
+      | some value => MemberAt r value q.2.2) : MemberAt r (Record.frame es) (.record fields) := by
   apply (fun h => member_record.mpr ⟨_, _, rfl, h⟩)
   let predicates := (Ty.canon fields).map (fun q => (q.1, fieldMember r q.2))
   have hps : Field.Ascending Field.bytesKey predicates :=
@@ -266,9 +266,10 @@ theorem record_frame_fits {r : Reading} {fields : List (String × Bool × Ty)}
 No subtype relation to the input record is asserted. -/
 theorem record_set_fits {r : Reading} (law : r.Lawful) {value replacement : Val}
     {fields : List (String × Bool × Ty)} {name : String} {replacementType : Ty}
-    (hfit : Member r value (.record fields)) (hreplacement : Member r replacement replacementType) :
+    (hfit : MemberAt r value (.record fields))
+    (hreplacement : MemberAt r replacement replacementType) :
     ∃ out, Record.set value name replacement = some out ∧
-      Member r out (Ty.record ((name, false, replacementType) ::
+      MemberAt r out (Ty.record ((name, false, replacementType) ::
         fields.filter (fun q => decide (q.1 ≠ name)))).normalize := by
   obtain ⟨es, hentries, hnamed⟩ := record_entries_of_fits hfit
   let outputFields := (name, false, replacementType) :: fields.filter (fun q => decide (q.1 ≠ name))
@@ -301,7 +302,7 @@ theorem record_set_fits {r : Reading} (law : r.Lawful) {value replacement : Val}
         fields.filter (fun q => decide (q.1 ≠ name))) = some q.2 at hqlookup
       change match Field.firstOf q.1 (Field.canonBy Field.bytesKey ((name, replacement) :: es)) with
         | none => q.2.1 = true
-        | some value => Member r value q.2.2
+        | some value => MemberAt r value q.2.2
       rw [Field.firstOf_canonBy Field.bytesKey_injective]
       by_cases hn : name = q.1
       · simp only [Field.firstOf, ite_eq_left hn, Option.some.injEq] at hqlookup
@@ -321,8 +322,8 @@ theorem record_setOf_fits {r : Reading} (law : r.Lawful) {value replacement : Va
     {target answer replacementType : Ty}
     {name : String}
     (htype : Program.Record.setOf name replacementType target = some answer)
-    (hfit : Member r value target) (hreplacement : Member r replacement replacementType) :
-    ∃ out, Record.set value name replacement = some out ∧ Member r out answer := by
+    (hfit : MemberAt r value target) (hreplacement : MemberAt r replacement replacementType) :
+    ∃ out, Record.set value name replacement = some out ∧ MemberAt r out answer := by
   cases target with
   | record fields =>
     cases htype
@@ -333,7 +334,7 @@ theorem record_setOf_fits {r : Reading} (law : r.Lawful) {value replacement : Va
 theorem record_fieldTypeIn_answers {r : Reading} (law : r.Lawful) {decls : TyDecls}
     (hw : decls.Within r.types) {value : Val} {target answer : Ty} {optional : Bool} {name : String}
     (htype : Program.Record.fieldTypeIn decls optional target name = some answer)
-    (hfit : Member r value target) : Answers r (Record.read optional value name) answer :=
+    (hfit : MemberAt r value target) : Answers r (Record.read optional value name) answer :=
   member_liftIn_transfer law hw (P := fun v a => Answers r (Record.read optional v name) a)
     (fun a b => .mono fun _ => .join_left law a b) (fun a b => .mono fun _ => .join_right law a b)
     (fun _ typed fit => record_fieldOf_fits typed fit) htype hfit
@@ -343,7 +344,7 @@ theorem record_setTypeIn_answers {r : Reading} (law : r.Lawful) {decls : TyDecls
     (hw : decls.Within r.types) {value replacement : Val} {target answer replacementType : Ty}
     {name : String}
         (htype : Program.Record.setTypeIn decls target name replacementType = some answer)
-    (hfit : Member r value target) (hreplacement : Member r replacement replacementType) :
+    (hfit : MemberAt r value target) (hreplacement : MemberAt r replacement replacementType) :
     Answers r (Record.set value name replacement) answer :=
   member_liftIn_transfer law hw (P := fun v a => Answers r (Record.set v name replacement) a)
     (fun a b => .mono fun _ => .join_left law a b) (fun a b => .mono fun _ => .join_right law a b)

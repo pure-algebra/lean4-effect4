@@ -223,9 +223,9 @@ asks at a capability head. -/
 abbrev World.reading (w : World) : Reading :=
   ⟨w.types, w.state.externals.allocated, Capability w⟩
 
-/-- **Membership in a typed world** (the audit's D3): the one judgment (`Member`) at the world's
+/-- **Membership in a typed world** (the audit's D3): the one judgment (`MemberAt`) at the world's
 reading. A value fits a declared name only through a finite derivation. -/
-abbrev Fits (w : World) (v : Val) (t : Ty) : Prop := Member w.reading v t
+abbrev Fits (w : World) (v : Val) (t : Ty) : Prop := MemberAt w.reading v t
 
 /-- The cause judgment, at an error column. -/
 abbrev FitsCause (w : World) (errTy : Ty) (c : CauseV) : Prop :=
@@ -435,7 +435,7 @@ theorem causeFits_admits {member : Val → Prop} {m : Val → Ty → Bool} {e : 
 
 /-- **Membership implies the shape judgment under the world's table**, at the world's allocation
 table. Placement: concept `store-typing`, R3, the agreement of `Fits` with `MemberIn` (the audit's
-D3): both are the one judgment, and the shape reading asks nothing (`Member.map`). Consumer: the
+D3): both are the one judgment, and the shape reading asks nothing (`MemberAt.map`). Consumer: the
 stored-cell typing (`ValueOk`, `heapTable_of_fits`) and every law that reads a value's shape off its
 membership. -/
 @[semantics "store-typing" (requirement := R3)]
@@ -1053,7 +1053,7 @@ theorem fits_scopeHandle (w : World) (sc : Nat) (h : ScopeLive w sc) :
 
 /-! ## The order and normalization
 
-The laws are `Member`'s at a lawful reading (`World.lawful`). -/
+The laws are `MemberAt`'s at a lawful reading (`World.lawful`). -/
 
 /-- **Fits is closed under `Ty.sub`.** -/
 theorem fits_sub (w : World) {a b : Ty} (hsub : Ty.sub a b = true) (v : Val) (h : Fits w v a) :
@@ -1307,7 +1307,7 @@ theorem fits_maskRestore_iff (w : World) (v : Val) :
 /-! ### Values fitting an argument list -/
 
 /-- Values fitting a list of types, position by position: an atom's arguments. -/
-abbrev FitsAll (w : World) : List Val → List Ty → Prop := FitsWith (Member w.reading)
+abbrev FitsAll (w : World) : List Val → List Ty → Prop := FitsWith (MemberAt w.reading)
 
 /-- An environment judged pointwise is an argument-list judgment (the bridge from `EnvTyped`). -/
 theorem fitsAll_of_pointwise {w : World} :

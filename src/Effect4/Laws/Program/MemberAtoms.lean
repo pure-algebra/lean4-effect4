@@ -98,10 +98,10 @@ namespace FitsWith
 variable {vs : List Val} {ts : List Ty}
 
 /-- Pointwise subsumption: the fixed-signature guard (`NativeAtom.monoApply`). -/
-theorem sub {r : Reading} (law : r.Lawful) (h : FitsWith (Member r) vs ts) {params : List Ty}
+theorem sub {r : Reading} (law : r.Lawful) (h : FitsWith (MemberAt r) vs ts) {params : List Ty}
     (hlen : ts.length = params.length)
     (hall : (ts.zip params).all (fun (a, e) => a.sub e) = true) :
-    FitsWith (Member r) vs params := by
+    FitsWith (MemberAt r) vs params := by
   induction h generalizing params with
   | nil =>
     cases params with
@@ -115,8 +115,8 @@ theorem sub {r : Reading} (law : r.Lawful) (h : FitsWith (Member r) vs ts) {para
       exact .cons (hv.sub law h1) (ih (Nat.succ.inj hlen) h2)
 
 /-- Values each below one type: the variadic guard. -/
-theorem all_sub {r : Reading} (law : r.Lawful) (h : FitsWith (Member r) vs ts) {t : Ty}
-    (hall : ts.all (·.sub t) = true) : ∀ v ∈ vs, Member r v t := by
+theorem all_sub {r : Reading} (law : r.Lawful) (h : FitsWith (MemberAt r) vs ts) {t : Ty}
+    (hall : ts.all (·.sub t) = true) : ∀ v ∈ vs, MemberAt r v t := by
   induction h with
   | nil => exact fun _ hv => absurd hv List.not_mem_nil
   | cons hv _ ih =>
@@ -125,8 +125,8 @@ theorem all_sub {r : Reading} (law : r.Lawful) (h : FitsWith (Member r) vs ts) {
 
 /-- The arguments a template's binding admits fit its instantiated parameters. -/
 theorem instantiateB {r : Reading} (law : r.Lawful) {σ : Ty.Subst} {ps rs : List Ty}
-    (hmatch : Bounds.matchArgsB ps rs = some σ) (h : FitsWith (Member r) vs rs) :
-    FitsWith (Member r) vs (ps.map (Ty.instantiate σ)) := by
+    (hmatch : Bounds.matchArgsB ps rs = some σ) (h : FitsWith (MemberAt r) vs rs) :
+    FitsWith (MemberAt r) vs (ps.map (Ty.instantiate σ)) := by
   obtain ⟨hlen, hadm⟩ := Bounds.matchArgsB_sound hmatch
   clear hmatch
   induction ps generalizing rs vs with
@@ -146,36 +146,36 @@ end FitsWith
 /-! ## The operations an atom reads its argument with -/
 
 /-- An operation's answer is there, and it is a member. -/
-def Answers (r : Reading) (o : Option Val) (t : Ty) : Prop := ∃ v, o = some v ∧ Member r v t
+def Answers (r : Reading) (o : Option Val) (t : Ty) : Prop := ∃ v, o = some v ∧ MemberAt r v t
 
 variable {r : Reading}
 
-theorem Answers.mono {o : Option Val} {t u : Ty} (h : ∀ v, Member r v t → Member r v u) :
+theorem Answers.mono {o : Option Val} {t u : Ty} (h : ∀ v, MemberAt r v t → MemberAt r v u) :
     Answers r o t → Answers r o u := fun ⟨v, ho, hv⟩ => ⟨v, ho, h v hv⟩
 
-theorem Member.join_left (law : r.Lawful) (a b : Ty) {v : Val} (h : Member r v a) :
-    Member r v (Ty.join a b) := h.subN law (Ty.subN_join_left a b)
+theorem MemberAt.join_left (law : r.Lawful) (a b : Ty) {v : Val} (h : MemberAt r v a) :
+    MemberAt r v (Ty.join a b) := h.subN law (Ty.subN_join_left a b)
 
-theorem Member.join_right (law : r.Lawful) (a b : Ty) {v : Val} (h : Member r v b) :
-    Member r v (Ty.join a b) := h.subN law (Ty.subN_join_right a b)
+theorem MemberAt.join_right (law : r.Lawful) (a b : Ty) {v : Val} (h : MemberAt r v b) :
+    MemberAt r v (Ty.join a b) := h.subN law (Ty.subN_join_right a b)
 
 /-- A reader that answers at each side of a union answers at the join. -/
 theorem Answers.union (law : r.Lawful) {o : Option Val} {v : Val} {a b left right : Ty}
-    (h : Member r v (.union a b)) (ha : Member r v a → Answers r o left)
-    (hb : Member r v b → Answers r o right) : Answers r o (Ty.join left right) :=
+    (h : MemberAt r v (.union a b)) (ha : MemberAt r v a → Answers r o left)
+    (hb : MemberAt r v b → Answers r o right) : Answers r o (Ty.join left right) :=
   (member_union.mp h).elim (fun h => (ha h).mono fun _ => .join_left law _ _)
     (fun h => (hb h).mono fun _ => .join_right law _ _)
 
 /-- Fitting arguments are a member of their tuple. -/
-theorem FitsWith.tuple {vs : List Val} {ts : List Ty} (h : FitsWith (Member r) vs ts) :
-    Member r (.list vs) (.tuple ts) := by
+theorem FitsWith.tuple {vs : List Val} {ts : List Ty} (h : FitsWith (MemberAt r) vs ts) :
+    MemberAt r (.list vs) (.tuple ts) := by
   refine member_tuple.mpr ⟨vs, rfl, ?_⟩
   induction h with
   | nil => trivial
   | cons hx _ ih => exact ⟨hx, ih⟩
 
 theorem itemsFit_getElem? {xs : List Val} {ts : List Ty}
-    (h : Typed.ItemsFit (ts.map fun t x => Member r x t) xs) {i : Nat} {t : Ty}
+    (h : Typed.ItemsFit (ts.map fun t x => MemberAt r x t) xs) {i : Nat} {t : Ty}
     (ht : ts[i]? = some t) : Answers r xs[i]? t := by
   induction ts generalizing xs i with
   | nil => cases ht
@@ -189,9 +189,9 @@ theorem itemsFit_getElem? {xs : List Val} {ts : List Ty}
 
 /-- Every admitted tuple alternative supplies the selected member. -/
 theorem Tuple.project_answers (law : r.Lawful) {index : Nat} {input output : Ty} {v : Val}
-    (hp : Tuple.project index input = some output) (hv : Member r v input) :
+    (hp : Tuple.project index input = some output) (hv : MemberAt r v input) :
     Answers r (Val.tupleAt? v index) output := by
-  have item : ∀ {ts : List Ty} {out : Ty}, ts[index]? = some out → Member r v (.tuple ts) →
+  have item : ∀ {ts : List Ty} {out : Ty}, ts[index]? = some out → MemberAt r v (.tuple ts) →
       Answers r (Val.tupleAt? v index) out := by
     intro ts out hi h
     obtain ⟨xs, rfl, hxs⟩ := member_tuple.mp h
@@ -208,17 +208,17 @@ theorem Tuple.project_answers (law : r.Lawful) {index : Nat} {input output : Ty}
   | _ => simp only [Tuple.project, reduceCtorEq] at hp
 
 theorem Tuple.typeAt_answers (law : r.Lawful) {index : Nat} {input output : Ty} {v : Val}
-    (hp : Tuple.typeAt input index = some output) (hv : Member r v input) :
+    (hp : Tuple.typeAt input index = some output) (hv : MemberAt r v input) :
     Answers r (Val.tupleAt? v index) output :=
   project_answers law hp ((member_normalize law input v).mpr hv)
 
 /-- The reasons a cause-query input carries, each `Fail` with a payload in the error column. -/
 theorem queryReasons_of_member (law : r.Lawful) {v : Val} {input error : Ty}
-    (hinput : causeInputError? input = some error) (hv : Member r v input) :
+    (hinput : causeInputError? input = some error) (hv : MemberAt r v input) :
     ∃ reasons, queryReasons? v = some reasons ∧
-      Typed.CauseFits (fun x => Member r x error) ⟨reasons⟩ := by
+      Typed.CauseFits (fun x => MemberAt r x error) ⟨reasons⟩ := by
   rcases member_union.mp (hv.subN law (causeInputError_upper hinput) :
-    Member r v (causeUpper error)) with h | h
+    MemberAt r v (causeUpper error)) with h | h
   · obtain ⟨c, hc, hcause⟩ := member_causeOf.mp h
     cases Val.cause?_exact hc
     refine ⟨c.reasons, ?_, hcause⟩
@@ -234,8 +234,8 @@ theorem queryReasons_of_member (law : r.Lawful) {v : Val} {input error : Ty}
 
 /-- The first `Fail` payload of reasons whose failures fit the error column fits it. -/
 theorem firstErrorValue_member {error : Ty} {reasons : List (Reason Err Defect FiberId Ann)}
-    (hc : Typed.CauseFits (fun x => Member r x error) ⟨reasons⟩) {x : Val}
-    (hx : (reasons.findSome? Reason.error?).bind valOfErr = some x) : Member r x error := by
+    (hc : Typed.CauseFits (fun x => MemberAt r x error) ⟨reasons⟩) {x : Val}
+    (hx : (reasons.findSome? Reason.error?).bind valOfErr = some x) : MemberAt r x error := by
   obtain ⟨selected, hselected, hvalue⟩ := Option.bind_eq_some_iff.mp hx
   obtain ⟨reason, hmem, hreason⟩ := List.exists_of_findSome?_eq_some hselected
   have hr := hc reason hmem
@@ -250,7 +250,7 @@ theorem firstErrorValue_member {error : Ty} {reasons : List (Reason Err Defect F
 
 /-- The error query answers an option of the input's error column. -/
 theorem queryError_answers (law : r.Lawful) {v : Val} {input error : Ty}
-    (hinput : causeInputError? input = some error) (hv : Member r v input) :
+    (hinput : causeInputError? input = some error) (hv : MemberAt r v input) :
     Answers r (queryError v) (.option error) := by
   obtain ⟨reasons, hq, hc⟩ := queryReasons_of_member law hinput hv
   unfold queryError
@@ -262,7 +262,7 @@ theorem queryError_answers (law : r.Lawful) {v : Val} {input error : Ty}
 
 /-- A tag query answers a Boolean. -/
 theorem queryTag_answers (law : r.Lawful) {tag : ReasonTag} {v : Val} {input error : Ty}
-    (hinput : causeInputError? input = some error) (hv : Member r v input) :
+    (hinput : causeInputError? input = some error) (hv : MemberAt r v input) :
     Answers r (queryTag tag v) .bool := by
   obtain ⟨reasons, hq, _⟩ := queryReasons_of_member law hinput hv
   unfold queryTag
@@ -270,7 +270,8 @@ theorem queryTag_answers (law : r.Lawful) {tag : ReasonTag} {v : Val} {input err
   exact ⟨_, rfl, member_bool.mpr ⟨_, rfl⟩⟩
 
 /-- A member of a cell type is a cell. -/
-theorem member_refOf_cell {v : Val} {a : Ty} (h : Member r v (.refOf a)) : ∃ k, v = Val.cell k := by
+theorem member_refOf_cell {v : Val} {a : Ty} (h : MemberAt r v (.refOf a)) :
+    ∃ k, v = Val.cell k := by
   replace h := ((member_capability rfl).mp h).1
   simp only [Val.hasTy] at h
   split at h
@@ -280,7 +281,7 @@ theorem member_refOf_cell {v : Val} {a : Ty} (h : Member r v (.refOf a)) : ∃ k
   · cases h
 
 /-- A member of a deferred type is a promise. -/
-theorem member_deferredOf_promise {v : Val} {a e : Ty} (h : Member r v (.deferredOf a e)) :
+theorem member_deferredOf_promise {v : Val} {a e : Ty} (h : MemberAt r v (.deferredOf a e)) :
     ∃ k, v = Val.promise k := by
   replace h := ((member_capability rfl).mp h).1
   simp only [Val.hasTy] at h
@@ -295,10 +296,10 @@ theorem member_deferredOf_promise {v : Val} {a e : Ty} (h : Member r v (.deferre
 namespace MapValues
 open Typed.MapValues
 
-theorem map_inv {v : Val} {t : Ty} (h : Member r v (.map .string t)) :
-    ∃ entries, v = Machine.Map.write entries ∧ ∀ e ∈ entries, Member r e.2 t := by
+theorem map_inv {v : Val} {t : Ty} (h : MemberAt r v (.map .string t)) :
+    ∃ entries, v = Machine.Map.write entries ∧ ∀ e ∈ entries, MemberAt r e.2 t := by
   obtain ⟨es, rfl, _, h⟩ := member_map.mp h
-  have hw : ∀ e ∈ es, ∃ p : String × Val, e = .pair (.str p.1) p.2 ∧ Member r p.2 t := by
+  have hw : ∀ e ∈ es, ∃ p : String × Val, e = .pair (.str p.1) p.2 ∧ MemberAt r p.2 t := by
     intro e he
     have hp := h e he
     cases e with
@@ -309,13 +310,13 @@ theorem map_inv {v : Val} {t : Ty} (h : Member r v (.map .string t)) :
   obtain ⟨entries, rfl, hentries⟩ := encoded_of_all _ _ es hw
   exact ⟨entries, rfl, hentries⟩
 
-theorem write_canon {entries : List (String × Val)} {t : Ty} (h : ∀ e ∈ entries, Member r e.2 t) :
-    Member r (Machine.Map.write (Field.canonBy Field.bytesKey entries)) (.map .string t) := by
+theorem write_canon {entries : List (String × Val)} {t : Ty} (h : ∀ e ∈ entries, MemberAt r e.2 t) :
+    MemberAt r (Machine.Map.write (Field.canonBy Field.bytesKey entries)) (.map .string t) := by
   refine member_map.mpr ⟨_, rfl, sorted_pairs (Field.canonBy_ascending entries), fun e he => ?_⟩
   obtain ⟨entry, hentry, rfl⟩ := List.mem_map.mp he
-  exact ⟨member_string.mpr ⟨_, rfl⟩, canon_all (P := fun x => Member r x t) h entry hentry⟩
+  exact ⟨member_string.mpr ⟨_, rfl⟩, canon_all (P := fun x => MemberAt r x t) h entry hentry⟩
 
-theorem get_answers {v : Val} {t : Ty} (h : Member r v (.map .string t)) (key : String) :
+theorem get_answers {v : Val} {t : Ty} (h : MemberAt r v (.map .string t)) (key : String) :
     Answers r (Machine.Map.get v key) (.option t) := by
   obtain ⟨entries, rfl, hall⟩ := map_inv h
   simp only [Machine.Map.get, Machine.Map.read_write, Option.map_some]
@@ -324,14 +325,14 @@ theorem get_answers {v : Val} {t : Ty} (h : Member r v (.map .string t)) (key : 
   | none => exact .inl rfl
   | some found => exact .inr ⟨found, rfl, hall (key, found) (Field.firstOf_mem hf)⟩
 
-theorem set_answers {v x : Val} {a b : Ty} (h : Member r v (.map .string a)) (key : String)
-    (hx : Member r x b) : Answers r (Machine.Map.set v key x) (.map .string (.union a b)) := by
+theorem set_answers {v x : Val} {a b : Ty} (h : MemberAt r v (.map .string a)) (key : String)
+    (hx : MemberAt r x b) : Answers r (Machine.Map.set v key x) (.map .string (.union a b)) := by
   obtain ⟨entries, rfl, hall⟩ := map_inv h
   simp only [Machine.Map.set, Machine.Map.read_write, Option.map_some]
   exact ⟨_, rfl, write_canon (List.forall_mem_cons.mpr
     ⟨.right hx, fun e he => .left (hall e he)⟩)⟩
 
-theorem keys_answers {v : Val} {t : Ty} (h : Member r v (.map .string t)) :
+theorem keys_answers {v : Val} {t : Ty} (h : MemberAt r v (.map .string t)) :
     Answers r (Machine.Map.keys v) (.list .string) := by
   obtain ⟨entries, rfl, _⟩ := map_inv h
   simp only [Machine.Map.keys, Machine.Map.read_write, Option.map_some]
@@ -339,19 +340,19 @@ theorem keys_answers {v : Val} {t : Ty} (h : Member r v (.map .string t)) :
   obtain ⟨e, _, rfl⟩ := List.mem_map.mp hx
   exact member_string.mpr ⟨_, rfl⟩
 
-theorem entries_answers {v : Val} {t : Ty} (h : Member r v (.map .string t)) :
+theorem entries_answers {v : Val} {t : Ty} (h : MemberAt r v (.map .string t)) :
     Answers r (Machine.Map.entries v) (.list (.prod .string t)) := by
   obtain ⟨entries, rfl, hall⟩ := map_inv h
   simp only [Machine.Map.entries, Machine.Map.read_write, Option.map_some]
   refine ⟨_, rfl, member_list.mpr ⟨_, rfl, fun x hx => ?_⟩⟩
   obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
   exact member_prod.mpr ⟨_, _, rfl, member_string.mpr ⟨_, rfl⟩,
-    canon_all (P := fun x => Member r x t) hall e he⟩
+    canon_all (P := fun x => MemberAt r x t) hall e he⟩
 
-theorem fromEntries_answers {v : Val} {t : Ty} (h : Member r v (.list (.prod .string t))) :
+theorem fromEntries_answers {v : Val} {t : Ty} (h : MemberAt r v (.list (.prod .string t))) :
     Answers r (Machine.Map.fromEntries v) (.map .string t) := by
   obtain ⟨values, hv, hall⟩ := member_list.mp h
-  have hw : ∀ x ∈ values, ∃ e : String × Val, x = .list [.str e.1, e.2] ∧ Member r e.2 t := by
+  have hw : ∀ x ∈ values, ∃ e : String × Val, x = .list [.str e.1, e.2] ∧ MemberAt r e.2 t := by
     intro x hx
     obtain ⟨key, payload, rfl, hk, hp⟩ := member_prod.mp (hall x hx)
     obtain ⟨name, rfl⟩ := member_string.mp hk
@@ -378,24 +379,24 @@ theorem findSome?_monoApply {alts : List (List Ty × Ty)} {tys : List Ty} {ty : 
 answers a member of the scheme's own answer. A rule owes its own statement. -/
 def Owes (r : Reading) (a : NativeAtom) : Scheme → Prop
   | .mono params answer =>
-    ∀ {vs}, FitsWith (Member r) vs params → Answers r (eval a vs) answer
+    ∀ {vs}, FitsWith (MemberAt r) vs params → Answers r (eval a vs) answer
   | .variadic param answer =>
-    ∀ {vs : List Val}, (∀ x ∈ vs, Member r x param) → Answers r (eval a vs) answer
+    ∀ {vs : List Val}, (∀ x ∈ vs, MemberAt r x param) → Answers r (eval a vs) answer
   | .poly params answer => ∀ (σ : Ty.Subst) {vs},
-    FitsWith (Member r) vs (params.map (Ty.instantiate σ)) →
+    FitsWith (MemberAt r) vs (params.map (Ty.instantiate σ)) →
       Answers r (eval a vs) (Ty.instantiate σ answer)
   | .alts cases => ∀ c ∈ cases, ∀ {vs},
-    FitsWith (Member r) vs c.1 → Answers r (eval a vs) c.2
+    FitsWith (MemberAt r) vs c.1 → Answers r (eval a vs) c.2
   | .custom tag => ∀ {tys ty vs}, tag.apply tys = some ty →
-    FitsWith (Member r) vs tys → Answers r (eval a vs) ty
+    FitsWith (MemberAt r) vs tys → Answers r (eval a vs) ty
 
 /-- **The scheme discharges the subsumption**: an atom that pays what it owes answers a member at
 every argument list its typing accepts. -/
 theorem answers_of_owes (law : r.Lawful) {a : NativeAtom} (h : Owes r a (spec a).scheme)
     {tys : List Ty} {ty : Ty} {vs : List Val} (hty : a.typeOf tys = some ty)
-    (hfit : FitsWith (Member r) vs tys) : Answers r (eval a vs) ty := by
+    (hfit : FitsWith (MemberAt r) vs tys) : Answers r (eval a vs) ty := by
   have mono : ∀ {params answer}, monoApply params answer tys = some ty →
-      (∀ {vs}, FitsWith (Member r) vs params → Answers r (eval a vs) answer) →
+      (∀ {vs}, FitsWith (MemberAt r) vs params → Answers r (eval a vs) answer) →
       Answers r (eval a vs) ty := by
     intro params answer hty h
     simp only [monoApply] at hty
@@ -431,7 +432,7 @@ theorem answers_of_owes (law : r.Lawful) {a : NativeAtom} (h : Owes r a (spec a)
 
 /-- A projection answers at a member of a product, or of a union of products. -/
 theorem projectProduct_answers (law : r.Lawful) (second : Bool) {input output : Ty} {v : Val}
-    (hp : projectProduct second input = some output) (hv : Member r v input) :
+    (hp : projectProduct second input = some output) (hv : MemberAt r v input) :
     Answers r (eval (if second then .snd else .fst) [v]) output := by
   induction input generalizing output with
   | never => exact absurd hv member_never
@@ -450,8 +451,8 @@ theorem projectProduct_answers (law : r.Lawful) (second : Bool) {input output : 
 
 /-- **Every atom pays what its scheme asks**: the table's one walk. -/
 theorem owes (law : r.Lawful) (a : NativeAtom) : Owes r a (spec a).scheme := by
-  have nat : ∀ n, Member r (.nat n) .nat := fun n => member_nat.mpr ⟨n, rfl⟩
-  have bool : ∀ b, Member r (.bool b) .bool := fun b => member_bool.mpr ⟨b, rfl⟩
+  have nat : ∀ n, MemberAt r (.nat n) .nat := fun n => member_nat.mpr ⟨n, rfl⟩
+  have bool : ∀ b, MemberAt r (.bool b) .bool := fun b => member_bool.mpr ⟨b, rfl⟩
   cases a with
   | succ | pred =>
     intro vs h
@@ -682,7 +683,7 @@ theorem owes (law : r.Lawful) (a : NativeAtom) : Owes r a (spec a).scheme := by
 argument list the atom's typing accepts. -/
 @[semantics "store-typing" (requirement := R4)]
 theorem answers (law : r.Lawful) {a : NativeAtom} {tys : List Ty} {ty : Ty} {vs : List Val}
-    (hty : a.typeOf tys = some ty) (hfit : FitsWith (Member r) vs tys) :
+    (hty : a.typeOf tys = some ty) (hfit : FitsWith (MemberAt r) vs tys) :
     Answers r (eval a vs) ty :=
   answers_of_owes law (owes law a) hty hfit
 
