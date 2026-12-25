@@ -6,8 +6,8 @@
  "body":
  [{"rows":
    [{"line": [{"text": "363"}], "label": "entries"},
-    {"line": [{"text": "511"}], "label": "anchors"},
-    {"line": [{"text": "483"}], "label": "declaration"},
+    {"line": [{"text": "512"}], "label": "anchors"},
+    {"line": [{"text": "484"}], "label": "declaration"},
     {"line": [{"text": "9"}], "label": "word"},
     {"line": [{"text": "19"}], "label": "file"},
     {"line": [{"text": "0"}], "label": "missing"},
@@ -614,6 +614,10 @@
        [{"code": "src/Effect4/Laws/Program/Agreement/Segment.lean"}],
        [{"text": "declaration"}]],
       [[{"code": "denotation (denote, meaning)"}],
+       [{"code": "treeOf"}],
+       [{"code": "src/Effect4/Laws/Program/ControlTree.lean"}],
+       [{"text": "declaration"}]],
+      [[],
        [{"code": "denote"}],
        [{"code": "src/Effect4/Laws/Program/Denote.lean"}],
        [{"text": "declaration"}]],

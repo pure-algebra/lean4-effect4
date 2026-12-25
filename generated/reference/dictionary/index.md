@@ -3,7 +3,7 @@ inputs: docs/core/controlled-english.md, the files its anchors name
 -->
 # dictionary
 
-entries: 363 · anchors: 511 · declaration: 483 · word: 9 · file: 19 · missing: 0 · no file: 0
+entries: 363 · anchors: 512 · declaration: 484 · word: 9 · file: 19 · missing: 0 · no file: 0
 
 ## 3.1 Compilers and intermediate representations
 
@@ -163,7 +163,8 @@ entries: 363 · anchors: 511 · declaration: 483 · word: 9 · file: 19 · missi
 |  | `Looped` | `src/Effect4/Laws/Program/FragmentLooped.lean` | declaration |
 |  | `M7Fragment` | `src/Effect4/Laws/Program/Typed/Assembly.lean` | declaration |
 | `adequacy` | `run_eq_meaning` | `src/Effect4/Laws/Program/Agreement/Segment.lean` | declaration |
-| `denotation (denote, meaning)` | `denote` | `src/Effect4/Laws/Program/Denote.lean` | declaration |
+| `denotation (denote, meaning)` | `treeOf` | `src/Effect4/Laws/Program/ControlTree.lean` | declaration |
+|  | `denote` | `src/Effect4/Laws/Program/Denote.lean` | declaration |
 |  | `meaning` | `src/Effect4/Laws/Program/Denote.lean` | declaration |
 |  | `denoteR` | `src/Effect4/Laws/Program/DenoteR.lean` | declaration |
 | `reference machine` | `run_eq_ref` | `src/Effect4/Laws/Program/RuntimeR.lean` | declaration |
