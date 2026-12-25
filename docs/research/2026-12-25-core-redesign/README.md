@@ -104,6 +104,8 @@ build time and explain none of the six problems.
    price is that such a theorem speaks of the set of a program's runs.
 2. **In step 3: may a law go when nothing reaches it, and may the source-address finalizer claim go?**
    Recommended: yes to both, with the wider roots. This amends rows 453 (3) and 394 (7).
+   **The second part is ruled, 2026-12-25.** The claim and the proof that serves it go when a count by
+   registration is proved in their place. The first part is open.
 3. **In step 2: is the control tree the one meaning, with the block meaning as its reading at one
    fiber?** **Ruled yes by the owner, 2026-12-25.** This amends rows 344, 389 (1) and 394 (3).
 4. **Does the Rocq copy of the call tree stay?** No declared fact cites it now. Recommended: retire
