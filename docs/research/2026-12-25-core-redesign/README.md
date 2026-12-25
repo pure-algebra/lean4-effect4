@@ -197,6 +197,10 @@ Step 7 does, one operation at a time.
   the ones on loops, through `hostRunB_of_straightRows`.
 - **Row 445 (1) and row 361, note.** `handler-fold-root` and `random-descent` keep their rows, beside
   `module-check` and `flush-fair`.
+- **New.** A law about runs is stated for each evaluator with a named premise, and its claim points at
+  the public form. The registry names the stand-ins, and the title of a claim about one says so.
+- **New.** The claims `run-conforms-postcondition` and `run-agrees-model` are about `BlockRows`. The
+  forms on `StraightRows` stay as corollaries.
 - **The tool.** The compiled `semantics-report` stops on `String.hash`. It needs
   `supportInterpreter = true` in `lakefile.toml`.
 
@@ -611,6 +615,34 @@ How to read them:
 The review compared every sentence with the statement of its theorem. Sixteen sentences left out a premise
 or named too wide a fragment, and they are corrected. No check does that comparison, so a new
 headline needs a reader.
+
+**The claims about the bare evaluator.** The scheduler loop takes its evaluator as a parameter. A
+program runs on `evaluatorFor`, which adds the host calls and the entry and exit of a scope. Three
+claims were proved for `frameEvaluator` alone, the bare primitive evaluator. Two of them are
+headlines, and the first form of this step put them in plain words about runs. The definitions
+`FlushReady`, `FiredWithin` and `FairTape` hid the evaluator, so the review did not see it.
+
+The three laws hold for a real run. They are generalized in place, and each takes at most one premise
+on the evaluator (`src/Effect4/Laws/Machine/Approximation.lean`, `Scheduling.lean` beside it).
+`FiberEvaluator.KeepsTrace` says that one evaluation extends the trace. `FiberEvaluator.KeepsQueue`
+says that one evaluation keeps the queue as a prefix. Both are proved at each program and row table
+(`src/Effect4/Laws/Program/EvaluatorKeeps.lean`).
+
+| Theorem | Concept and requirement | Claim | Reach | What it does not establish |
+| --- | --- | --- | --- | --- |
+| `Api.replay_mono_fuel` | `reactive-scheduling`, R12 | `replay-fuel-refines` | each program, row table and tape, at one compile budget | a law on the compile budget; progress |
+| `Api.flush_fair` | `reactive-scheduling`, R12 | `flush-fair` | each machine whose queue meets `FlushReady`, with a command budget of at least the queue's length | that a reached queue has no duplicate; a budget that suffices |
+| `Api.fairTape_unarmed` | `reactive-scheduling`, R12 | `fair-tape-drains-armed` | one finite tape | liveness on infinite tapes |
+
+A flush decision makes at most as many rounds as its command budget. A real program with seven ready
+fibers refuted the first sentence of `flush-fair`, which left that out (`E4-LIVE-CE-003`).
+
+The registry now names its stand-ins (`standIns`). The report reads each claim's statement through
+its definitions. It refuses one that speaks of `frameEvaluator` when the title does not say so.
+
+`run-conforms-postcondition` and `run-agrees-model` now point at the forms on `BlockRows`. The forms
+on `StraightRows` are corollaries, and nothing uses them. `ValidatedBlocks.lean` is merged into
+`Validated.lean`, so the list above has one module less.
 
 What stays open in step 3:
 
