@@ -725,9 +725,10 @@ def registry : Registry where
     { id := "flush-fair", concept := "reactive-scheduling", role := .fundamentalProperty
       place := .headline "When a program's machine runs its queue of ready fibers, each of them \
         gets a turn within as many turns as the queue is long. The queue must hold no fiber twice, \
-        and each queued fiber must exist. The machine must not halt during these turns, and the \
-        command budget must suffice for each."
-      title := "At every program, row table and machine: where FlushReady holds for the initial queue (enough command fuel, no halt, each owner present), every initially armed owner of a duplicate-free queue is entered within that queue's length in rounds (the general law, Machine.Scheduling.flush_fair, holds for each evaluator that keeps the queue; no end of a callback, and no host fairness)"
+        and each queued fiber must exist. The machine must not halt during these turns. The \
+        command budget must suffice for each turn, and it must be at least the length of the \
+        queue."
+      title := "At every program, row table and machine: where FlushReady holds for the initial queue (enough command fuel, no halt, each owner present), every initially armed owner of a duplicate-free queue is entered within that queue's length in rounds, and the flush decision serves it when the command budget, which is also the decision's count of rounds, is at least that length (the general law, Machine.Scheduling.flush_fair, holds for each evaluator that keeps the queue; no end of a callback, and no host fairness)"
       pointer := .witness `Effect4.Api.flush_fair
       literature := [
         { work := "LynchVaandrager1995", locator := "audit C4", relation := "proofTechnique" }

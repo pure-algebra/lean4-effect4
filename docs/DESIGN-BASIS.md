@@ -400,8 +400,8 @@ No decisions row rules them (the model probe's D7 is open); where they stand is 
   `Test/Machine/Runtime/TapeAction.lean` and
   `Test/Api/RunnerFinality.lean`.
 - **Refusals.** `E4-SCHED-CE-015` (row 95's repair: the capstone counts only tapes with no host
-  answer), `E4-BEH-CE-001`, `E4-BEH-CE-002`, `E4-LIVE-CE-001`, `E4-LIVE-CE-002`; DI-23, DI-57,
-  DI-58, DI-68. Decisions row 95 (ruled, landed) and row 146 (recorded); status: those rows.
+  answer), `E4-BEH-CE-001`, `E4-BEH-CE-002`, `E4-LIVE-CE-001`, `E4-LIVE-CE-002`,
+  `E4-LIVE-CE-003`; DI-23, DI-57, DI-58, DI-68. Decisions row 95 (ruled, landed) and row 146 (recorded); status: those rows.
 - **Sources.** `git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-09-05-runtime-semantics-core-math.md` §2, §4, §9 (tracked);
   `git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-09-07-lit-papers.md` Q7, Q10, §0, §A (tracked);
   `git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-09-05-effects-papers-review.md` §1.4, §7 (tracked);

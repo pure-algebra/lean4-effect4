@@ -731,7 +731,8 @@ in the typed world is governed by `ScopeLive w sc` (World.lean (`src/Effect4/Law
   The premises are `FiberEvaluator.KeepsTrace` and `FiberEvaluator.KeepsQueue`. Both evaluators meet both (`src/Effect4/Laws/Program/EvaluatorKeeps.lean`).
   The semantics report refuses a claim that speaks of the bare evaluator when its title does not say so (`standIns`, `tools/ProofGraph/Registry.lean`).
 - **Finite Fairness**: `Api.flush_fair` guarantees actual callback entry within a round bound for armed owners
-  in a duplicate-free queue (`FlushReady`). It does not promise eventual callback termination or external host response.
+  in a duplicate-free queue (`FlushReady`). A flush decision has as many rounds as its command budget.
+  So the law also asks for a budget of at least the length of the queue (`E4-LIVE-CE-003`). It does not promise eventual callback termination or external host response.
 - **Exclusions (Rows 106, 107, 134, 188, 189)**: Unbounded tokens are excluded by `GuardState.keysBelow` in `QueueOk` (Row 106).
   Defect-bearing exits are excluded by `NoShapeDefect` (Row 107). Timer and race columns are separated in configuration typing;
   queued enrollment children are bounded below `nextId` (`EnrollRaceOk`, row 134 (e), `E4-TYPED-CE-032`).
@@ -755,10 +756,11 @@ inductive RunDecision ...
 #### 4. Required Properties and Obligations
 - **Invariant non-halted consequence (`machine-typed-not-halted`)**: A halted machine cannot satisfy `MachineTyped`.
   (`machineTyped_not_halted` (`src/Effect4/Laws/Program/Typed/Assembly.lean`)).
-- **Finite queue fairness (`flush-fair`)**: Callback entry within rounds bound, at every program, row table and machine.
-  `m.armed.Nodup → FlushReady interp fuel m.armed.length m = true → m.armed.length ≤ rounds → ∀ owner ∈ m.armed, FiredWithin interp fuel rounds m owner = true`
+- **Finite queue fairness (`flush-fair`)**: Callback entry within as many rounds as the queue is long, at every program, row table and machine.
+  The flush decision itself serves each owner (`Services`).
+  `m.armed.Nodup → FlushReady interp fuel m.armed.length m = true → m.armed.length ≤ fuel → ∀ owner ∈ m.armed, FiredWithin interp fuel m.armed.length m owner = true ∧ Services interp fuel m owner .flush = true`
   (`Api.flush_fair` (`src/Effect4/Laws/Api/Fairness.lean`), at `interpOf p table` and `evaluatorFor p table`).
-  The general law is `Scheduling.flush_fair` in `src/Effect4/Laws/Machine/Scheduling.lean`. It holds for each evaluator with `KeepsQueue`:
+  The general law is `Scheduling.flush_fair` in `src/Effect4/Laws/Machine/Scheduling.lean`, at each count of rounds. It holds for each evaluator with `KeepsQueue`:
   one evaluation keeps the queue that it read as a prefix.
 - **Random descent (`random-descent`)**: Take a step labelled by decisions, and an equivalence `R`
   that is a bisimulation of it. Under the local diamond up to `R`, every tape to a terminal state

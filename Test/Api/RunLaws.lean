@@ -57,14 +57,64 @@ def armed : Api.Machine := (Api.replay twoChildren 100 [Api.evaluate] [] 100).ma
 
 #guard armed.armed = [Api.root]
 
-/-- The flush serves the queued owner of a program with a scoped region. -/
-theorem armed_served : ∀ owner ∈ armed.armed,
-    FiredWithin (evaluator := evaluatorFor twoChildren []) (interpOf twoChildren []) 100 1 armed
-      owner = true :=
-  Api.flush_fair twoChildren [] 100 1 armed (by decide) (by decide) (by decide)
-
--- Control: with too little command budget the premise fails.
+-- Control: with too little command budget for its turn the premise `FlushReady` fails.
 #guard !(FlushReady (evaluator := evaluatorFor twoChildren []) (interpOf twoChildren []) 1 1 armed)
+
+/-! ### A queue of more than one fiber -/
+
+def daemon : Supervision.ForkOptions := ⟨false, true, .inherit⟩
+
+/-- A child that waits on its host in a scoped region, and then forks a fiber of its own. -/
+def child : Api.Program :=
+  .scoped (.bind waiting (.withFiber (.fork (.succeed (.lit (.nat 9))) daemon)))
+
+def forks : Nat → Api.Program
+  | 0 => .succeed (.lit (.nat 0))
+  | n + 1 => .bind (.withFiber (.fork child daemon)) (forks n)
+
+/-- The root forks `n` children. -/
+def parent (n : Nat) : Api.Program := .scoped (forks n)
+
+/-- Each child runs to its host call, and the host answers each call. -/
+def answered (n : Nat) : List Api.Decision :=
+  [Api.evaluate, Api.flush] ++ (List.range n).map fun i =>
+    .answerAsync ⟨i + 1⟩ i (.ofExit (.success (.nat 7)))
+
+/-- The machine at which each of the `n` children waits for a turn. -/
+def queued (n : Nat) : Api.Machine := (Api.replay (parent n) 60 (answered n) waitTable 60).machine
+
+/-- `FlushReady` at the queue of `n` children. -/
+def ready (n fuel : Nat) : Bool :=
+  FlushReady (evaluator := evaluatorFor (parent n) waitTable) (interpOf (parent n) waitTable) fuel
+    (queued n).armed.length (queued n)
+
+/-- Whether the flush decision serves an owner. -/
+def served (n fuel : Nat) (owner : FiberId) : Bool :=
+  Services (evaluator := evaluatorFor (parent n) waitTable) (interpOf (parent n) waitTable) fuel
+    (queued n) owner .flush
+
+#guard (queued 2).armed = [⟨1⟩, ⟨2⟩]
+
+/-- The flush serves both children. -/
+theorem both_served : ∀ owner ∈ (queued 2).armed, served 2 60 owner = true := fun owner member =>
+  (Api.flush_fair (parent 2) waitTable 60 (queued 2) (by decide +kernel)
+    (by decide +kernel : ready 2 60 = true) (by decide +kernel) owner member).2
+
+-- Control: one round does not reach the second child, so the bound on the rounds is exact here.
+#guard !(FiredWithin (evaluator := evaluatorFor (parent 2) waitTable)
+  (interpOf (parent 2) waitTable) 60 1 (queued 2) ⟨2⟩)
+
+-- `E4-LIVE-CE-003`: the command budget suffices for each turn, and it is less than the length of
+-- the queue. A flush decision has as many rounds as its command budget, so it leaves two owners.
+#guard (queued 7).armed.length = 7
+#guard ready 7 5
+#guard (List.range 7).map (fun i => served 7 5 ⟨i + 1⟩) =
+  [true, true, true, true, true, false, false]
+#guard (stepDecision (evaluator := evaluatorFor (parent 7) waitTable)
+  (interpOf (parent 7) waitTable) 5 (queued 7) .flush).armed = [⟨6⟩, ⟨7⟩]
+#guard ready 7 7 && (queued 7).armed.all (served 7 7)
+
+/-! ### A fair tape -/
 
 /-- The tape `[evaluate, flush]` is fair for `twoChildren`: the flush serves the one owner that the
 evaluation armed, and nothing is armed before it or after it. -/

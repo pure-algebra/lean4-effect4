@@ -18,22 +18,28 @@ namespace Effect4.Api
 
 open Effect4 Effect4.Machine Effect4.Machine.Scheduling Effect4.Program
 
-/-- **One flush of a program's machine serves each queued owner.** The queue has no owner twice. The
-rounds are as many as the queue is long, and `FlushReady` holds for them. It says that the command
-fuel suffices for each round, that its owner is a fiber, and that no round starts at a halted
-machine. Then the flush enters the callback of each queued owner within these rounds, also when
-callbacks arm owners again. -/
+/-- **One flush of a program's machine serves each queued owner.** The queue has no owner twice.
+`FlushReady` holds for as many rounds as the queue is long: the command budget suffices for each
+round, its owner is a fiber, and no round starts at a halted machine. Then the callback of each
+queued owner is entered within these rounds, also when callbacks arm owners again.
+
+A flush decision makes at most as many rounds as its command budget (`stepDecisionState`). So the
+budget is at least the length of the queue (`bound`), and then the flush decision itself serves
+each owner (`Services`). `FlushReady` does not give `bound` (`E4-LIVE-CE-003`). -/
 @[semantics "reactive-scheduling"]
-theorem flush_fair (p : Api.Program) (table : RowTable) (fuel rounds : Nat) (m : Api.Machine)
+theorem flush_fair (p : Api.Program) (table : RowTable) (fuel : Nat) (m : Api.Machine)
     (distinct : m.armed.Nodup)
     (ready : FlushReady (evaluator := evaluatorFor p table) (interpOf p table) fuel
       m.armed.length m = true)
-    (bound : m.armed.length ≤ rounds) :
+    (bound : m.armed.length ≤ fuel) :
     ∀ owner ∈ m.armed,
-      FiredWithin (evaluator := evaluatorFor p table) (interpOf p table) fuel rounds m owner =
-        true :=
+      FiredWithin (evaluator := evaluatorFor p table) (interpOf p table) fuel m.armed.length m
+        owner = true ∧
+      Services (evaluator := evaluatorFor p table) (interpOf p table) fuel m owner .flush = true :=
   letI := evaluatorFor p table
-  Scheduling.flush_fair (interpOf p table) fuel rounds m distinct ready bound
+  fun owner queued =>
+    ⟨Scheduling.flush_fair (interpOf p table) fuel _ m distinct ready (Nat.le_refl _) owner queued,
+      Scheduling.flush_fair (interpOf p table) fuel fuel m distinct ready bound owner queued⟩
 
 /-- **A fair tape leaves no owner armed at the end of a public run.** The command budget did not run
 out, and the run is not halted. -/

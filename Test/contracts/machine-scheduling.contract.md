@@ -42,3 +42,9 @@ unconditional round-bound claim. At fuel forty both owners are serviced.
 `E4-LIVE-CE-002` / `LIVE-FB-UNKNOWN-OWNER`: a queue headed by nonexistent owner
 seven cannot advance to its real owners. These premises are necessary, not
 implicit host assumptions. No host fairness or infinite-run theorem is asserted.
+
+`E4-LIVE-CE-003` / `LIVE-FB-ROUNDS`: a flush decision makes at most as many rounds as its command
+fuel (`stepDecisionState`). A program with seven ready fibers runs at command fuel five.
+`FlushReady` holds for the seven rounds, and the decision leaves two owners armed. So the public
+law `Api.flush_fair` asks for `m.armed.length ≤ fuel`. It concludes at the decision itself
+(`Services`), and at as many rounds as the queue is long. The battery is `Test/Api/RunLaws.lean`.
