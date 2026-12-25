@@ -1333,7 +1333,7 @@ def registry : Registry where
       title := "A session's reading is the reference machine's replay of the run's own tape: for a recorded, funded run, the same class and the same observation (proved by session_eq_ref_of_raw from run_eq_ref_table; nothing about a run with a stopped row, the session's ledger or reply admission; DI-57, decisions rows 310 and 314)"
       pointer := .witness `Effect4.Run.session_eq_ref },
     { id := "rows-denotation-session", concept := "translation-simulation", role := .simulation
-      title := "The meaning of a StraightRows program under a run's reply tape is the root's exit with the stores, or the frontier: for a recorded run that is funded, at rest and driven by a host (one fiber; nothing about an interruption, a clock step, a delayed cell read or a handle row; DI-69, decisions row 310)"
+      title := "The meaning of a StraightRows program under a run's reply tape is the root's exit with the stores, or the frontier: for a recorded run that is funded, at rest and driven by a host (one fiber; nothing about an interruption, a clock step or a handle row; DI-69, decisions row 310)"
       pointer := .witness `Effect4.Run.denoteRows_eq_session },
     { id := "rows-denotation-host", concept := "translation-simulation", role := .simulation
       title := "For a funded, at-rest, host-driven, finished StraightRows run, any host answering as the run did runs the call tree to the root's exit and stores, ending where the answers left it; one fiber; no progress claim; nothing of pending calls, interruptions, clock steps or handle rows"
@@ -1363,7 +1363,7 @@ def registry : Registry where
       title := "Two programs equivalent at a row table (EffEquiv, at every environment) finish alike under every row host: one reaches an exit, stores and host state at some budget exactly when the other does; nothing of equal budgets, of waits (Chain.Equiv.waits_iff states them) or of the machine"
       pointer := .witness `Effect4.Program.EffEquiv.hostRunB_iff },
     { id := "rows-denotation-driver", concept := "translation-simulation", role := .simulation
-      title := "If an enveloping, exits-only reactor drives a StraightRows program to a funded, at-rest exit, the reactor read as a host runs the call tree to that exit and stores, ending at the drive's state; one fiber; no claim that the drive finishes, suffices or is funded"
+      title := "If a reactor inside the envelope drives a StraightRows program to a funded, at-rest exit, the reactor read as a host runs the call tree to that exit and stores, ending at the drive's state; one fiber; no claim that the drive finishes, suffices or is funded"
       pointer := .witness `Effect4.Run.runWith_denotes },
     { id := "m7-route", concept := "translation-simulation", role := .fundamentalProperty
       title := "From the hypotheses M5 (the typed load) and M6 (every decision keeps typing), runs on M7Fragment (lawful, checked, closed requirement row, empty row table, answer-free tape) have typed exits and typed stores and never halt"

@@ -121,7 +121,7 @@ The holes found on 2026-09-30, 2026-10-03 and 2026-12-24, by their state at HEAD
 | --- | --- | --- |
 | The historical certificate-first `Typed.replay` runs unchecked answers. The current `LiveRecord.restore` checks full admission and replays the journal at each call's instance. | `origin-plan-review/RemediationProbe.lean` | 98 |
 | `replayChecked` uses the execution budget for compilation (`load`, `src/Effect4/Api.lean`); swapping it in changes an unfinished run into a finished one. | `RemediationProbe.lean` | 98 |
-| An allocation reply is tied to the allocation count when it is applied; two replies checked against one snapshot need not both apply. | the contract's `Probe.lean` | 100 |
+| An allocation reply is tied to the allocation count when it is applied; two replies checked against one snapshot need not both apply. The refused one keeps its slot, so no later reply enters at its key. | the contract's `Probe.lean`; `Test/Counterexamples/Machine/Runtime/DriveRefusal.lean` | 100 |
 
 The others are closed:
 
@@ -132,7 +132,7 @@ The others are closed:
 | M6's statement counted every decision tape: a `sleep` answered with `42` finished with `42`. | Row 95 landed on 2026-09-30 (`eca77d6a1`): M6 and M7 count only tapes with no host answer (`NoHostAnswer`, `src/Effect4/Laws/Program/Typed/Assembly.lean`). | `E4-SCHED-CE-015`, REPAIRED for host answers, then RETIRED with its battery (`Test/Counterexamples/Archive/REGISTER.md`) |
 | The runtime check accepted a host failure carrying `badName` or `notImplemented`, the machine's own markers for malformed code, which the typed exit judgment refuses (`NoShapeDefect`, row 152); so `admit = none` did not imply `AnswerOk` on failures. | Row 191, on 2026-10-03: admission refuses them on both paths (`Refusal.reservedDefect`). | `git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-10-03-session-work/t4-audit.lean` (Codex); `Test/Counterexamples/Machine/Runtime/HostReservedDefect.lean` (`E4-HOST-CE-008`) |
 | A row's answer could name a declared type whose body holds a handle of the machine, because the table's scan follows no name. | The declaration's body is scanned (`declChecks`, `src/Effect4/Program/SigApp.lean`), 2026-12-24. | `E4-HOST-CE-015`, REPAIRED (`Test/Counterexamples/Machine/Runtime/HostHandleForgery.lean`) |
-| A delayed cell read was checked by what the cell held, and the fiber read the cell later. A sibling's write in between gave the fiber a value outside the row's answer type. A program checked at `number` finished with a string. | By refusal: the interim rule (§5), ruled by the owner on 2026-12-25. Every admitted answer holds an exit (`admitted_exit`, `src/Effect4/Laws/Program/Admit.lean`). | `E4-HOST-CE-016`, REPAIRED (`Test/Counterexamples/Machine/Runtime/DelayedRead.lean`) |
+| A delayed cell read was checked by what the cell held, and the fiber read the cell later. A sibling's write in between gave the fiber a value outside the row's answer type. A program checked at `number` finished with a string. | By refusal: the interim rule (§5), ruled by the owner on 2026-12-25. Every answer that a session accepts holds an exit (`SourceScope.accepted_exit`, `src/Effect4/Laws/Program/HostReplyTape.lean`). | `E4-HOST-CE-016`, REPAIRED (`Test/Counterexamples/Machine/Runtime/DelayedRead.lean`) |
 
 ## 4. The contract (proposed; rows 96–100)
 

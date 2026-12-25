@@ -19,7 +19,8 @@
        library refuses at the arithmetic crossing). Red control: the real instance finishes
        with 9007199254740992.                                               tested
    S2  A reply admission refuses (a string to a natural row): the stop is `Refused`, with the
-       same four facts as S1. Premise: `admits` refuses it.                 tested
+       same four facts as S1. Premise: `admits` refuses it. A delayed read of a live cell that
+       holds a natural is refused in the same way (E4-HOST-CE-016).         tested
    S3  The positive control, the program of S1 answered 41: the stop is `Finished`, the root's
        exit is 42, one call is recorded, and the host's state is the one after it.  tested
    S4  A machine short of fuel stops with `Delay`, never `Finished`: at `evaluate 0` (a chain of
@@ -93,6 +94,13 @@ let call_add1 : NativeOp.t Eff.t =
   Eff.Bind
     ( Eff.Perform (NativeOp.External (Z.of_int 0), Term.Lit Lit.Unit)
     , Eff.Succeed (add (Term.Var (Z.of_int 0)) (nat 1)) )
+;;
+
+(* A cell that holds 7, and then the call. *)
+let cell_then_call : NativeOp.t Eff.t =
+  Eff.Bind
+    ( Eff.Perform (NativeOp.RefMake, nat 7)
+    , Eff.Perform (NativeOp.External (Z.of_int 0), Term.Lit Lit.Unit) )
 ;;
 
 let rec chain n : NativeOp.t Eff.t =
@@ -225,10 +233,10 @@ module Checks (E : E4_engine.ENGINE) = struct
   ;;
 
   (* S1, S2: a refused reply stops the drive at once, leaving everything as before the call. *)
-  let refused_reply label answer expected =
+  let refused_reply ?(program = call_add1) label answer expected =
     let count = ref 0 in
-    let before = evaluated ~fuel:1000 call_add1 in
-    match serve ~rounds:2 ~fuel:1000 call_add1 (counting count answer) with
+    let before = evaluated ~fuel:1000 program in
+    match serve ~rounds:2 ~fuel:1000 program (counting count answer) with
     | Error _ -> check (name (label ^ ": the program loads")) false
     | Ok s ->
       check (name (label ^ ": the stop names the refusal")) (expected s.stop);
@@ -268,6 +276,13 @@ module Checks (E : E4_engine.ENGINE) = struct
          (not (E.admits t (E.answer_async fiber token text)))
      | [] -> check (name "S2 premise: the program calls its row") false);
     refused_reply "S2 a reply admission refuses" text (function
+      | H.Host H.Refused -> true
+      | _ -> false);
+    refused_reply
+      ~program:cell_then_call
+      "S2 a delayed read of a live, fitting cell"
+      (Completion.OfRefGet Z.zero)
+      (function
       | H.Host H.Refused -> true
       | _ -> false);
     (* S3 *)

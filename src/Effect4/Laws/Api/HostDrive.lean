@@ -245,8 +245,8 @@ theorem reactorHost_answer (table : RowTable) {σ : Type} (r : Reactor σ) {i : 
   dsimp only
   rw [h]
 
-/-- **The drive's answers are its reactor's.** From any run, a reactor inside the envelope that
-answers with exits drives rows whose tape, when it reads every row, the reactor read as a host
+/-- **The drive's answers are its reactor's.** From any run, a reactor inside the envelope
+drives rows whose tape, when it reads every row, the reactor read as a host
 answered: at each answer, the host gives the machine's request the answer's exit, and its state
 moves as the reactor's did. Every decision of the tape is a host's (`hostDecision`). Reach: any
 run of the table, any rounds. Not established: that the drive finishes or reads every row. -/

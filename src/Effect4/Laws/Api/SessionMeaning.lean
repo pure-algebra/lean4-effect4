@@ -35,7 +35,7 @@ open Effect4.Api.Runner (Command)
 
 /-- A decision that a host hands a one-fiber run: the root's evaluation, a flush, or an answer
 that holds an exit. An interruption and a clock step are not. The session applies no other answer
-(`admitted_exit`). -/
+(`SourceScope.accepted_exit`, at the row's columns and at the call's instance). -/
 def hostDecision : Api.Decision → Bool
   | .answerAsync _ _ (.ofExit _) => true
   | decision => decision == Api.evaluate || decision == Api.flush

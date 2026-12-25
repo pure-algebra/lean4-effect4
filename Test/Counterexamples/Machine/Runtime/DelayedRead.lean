@@ -78,18 +78,22 @@ def tape (answer : Answer) : List Api.Decision :=
   | .inr (.decision _ _ why _) => why = .delayedRead Api.root 1 ⟨0⟩
   | _ => false
 
-/-- The host offers the read to the session, and then the writer runs. -/
+/-- The host offers the read to the session while the cell fits the row, and then the writer
+runs. -/
 def offered : Option Run := (atWait answered).map fun r =>
   (r.receive wait (.ofRefGet ⟨0⟩)).control Api.flush
 
--- The session refuses it, with a write in between and with none. The call waits.
+-- The session refuses it, before the write and after it. The call waits.
 #guard refusals offered = [.envelope]
 #guard exitOf offered = none
-#guard refusals ((atWait answered).map fun r => r.receive wait (.ofRefGet ⟨0⟩)) = [.envelope]
+#guard refusals ((atWait answered).map fun r =>
+  (r.control Api.flush).receive wait (.ofRefGet ⟨0⟩)) = [.envelope]
 -- The refused read fills no slot, so a value answers the same bound call, by its number 1.
--- (`Run.answer` claims a new call each time, so it does not answer a bound one: `E4-HOST-CE-014`.)
+-- `Run.answer` binds the call again, so it does not answer a bound one (the second guard).
 #guard exitOf (offered.map fun r => (r.play [.submit ⟨version, "delayed", 1, wait, number 7⟩,
   .apply wait]).control Api.flush) = some (.success (.nat 7))
+#guard refusals (offered.map fun r => r.answer wait (number 7)) =
+  [.envelope, .duplicateCall, .callOrder, .noCall]
 -- Control: the race with the number as a value.
 #guard exitOf (raced added (number 7)) = some (.success (.nat 8))
 

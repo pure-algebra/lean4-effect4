@@ -128,7 +128,9 @@ type reply_refusal =
 type stop =
   | Finished of exit (** the program ended with this exit *)
   | Waiting of Z.t * Eff_types.Val.t
-  (** the host has no reply for a call of this row with this request *)
+  (** the host has no reply for a call of this row with this request. A delayed cell read
+          ([Completion.OfRefGet]) is no reply: admission refuses it, the machine keeps its
+          state, and the call waits *)
   | Refused of Z.t * Eff_types.Val.t * exit * reply_refusal
   (** the host's reply to this call is not applied, and why *)
   | Unsupported of Effect4_engine.E4_engine.profile_refusal

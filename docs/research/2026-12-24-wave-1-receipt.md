@@ -70,7 +70,7 @@ These claims did not hold at the base, or not as written.
 Ruling 1 is given and landed. Nothing of rulings 2 to 7 is in this landing.
 
 1. **A delayed cell read as a host answer** (`E4-HOST-CE-016`). **Ruled by the owner on 2026-12-25: refuse.** Admission refuses each one until a cell has a declaration, as row 97 does for a handle. The positive control of `docs/core/host-boundary.md` §4.7 waits for that declaration.
-2. **The host's own number for an external handle** (the first clause of row 100, parked). Recommended: it stays parked, and `Kit.replyFault` is repaired alone. No host in the tree holds two unapplied handle replies, so none reaches the wedge. The Kit route has a smaller fault, and a serial host meets it. `replyFault` (`src/Effect4/Run/Kit.lean`) checks against an empty allocation table, so a second acquisition is never answered. The Lean half is a finite probe at the base. The OCaml half (`ocaml/engine/kit/kit.ml`) is by reading. The full change needs a new version of the host protocol and of the live record. It also needs a way for a `Reactor` to read the map, because a reactor does not receive the run.
+2. **The host's own number for an external handle** (the first clause of row 100, parked). Recommended: it stays parked, and `Kit.replyFault` is repaired alone. No host in the tree holds two unapplied handle replies, so none reaches the wedge (`stored`, `Test/Counterexamples/Machine/Runtime/DriveRefusal.lean`). The Kit route has a smaller fault, and a serial host meets it. `replyFault` (`src/Effect4/Run/Kit.lean`) checks against an empty allocation table, so a second acquisition is never answered. The Lean half is a finite probe at the base. The OCaml half (`ocaml/engine/kit/kit.ml`) is by reading. The full change needs a new version of the host protocol and of the live record. It also needs a way for a `Reactor` to read the map, because a reactor does not receive the run.
 3. **A reserved defect inside a reified exit** (row 152 (a) against ruling R5). Recommended: the refusal stands at the host's reply, and the codec stays total.
 4. **The drive after a refused reply** (D4, parked; `E4-HOST-CE-014`). Recommended text: a refused reply moves neither the machine nor the state of the host. The bind stays recorded. A later drive does not ask the host again.
 5. **The clock** (step 2). Recommended: a last parameter of the drive, `manual` by default, with the four conditions above.
@@ -81,7 +81,7 @@ Ruling 1 is given and landed. Nothing of rulings 2 to 7 is in this landing.
 
 An agent does not edit `docs/core/decisions.md`. These are for the coordinator.
 
-- **New, ruled by the owner on 2026-12-25.** Admission refuses a delayed cell read as a host answer until a cell has a declaration (`E4-HOST-CE-016`). The rule holds at the row's columns and at the call's instance. Every admitted answer holds an exit (`admitted_exit`). It narrows the first clause of row 100 and point (5) of row 310: a delayed cell read is no open case of DI-69 now.
+- **New, ruled by the owner on 2026-12-25.** Admission refuses a delayed cell read as a host answer until a cell has a declaration (`E4-HOST-CE-016`). The rule holds at the row's columns and at the call's instance. Every answer that a session accepts holds an exit (`accepted_exit`). It stands beside row 97's rule for a handle. It amends point (5) of row 310: a delayed cell read is no open case of DI-69 now.
 - **Row 450 (2), amended.** The list host is `Reactor.tape` in the core. `ofHost` and `tapeHost` stay in the law graph, and `runWith_tape` ties the two.
 - **Rows 17 and 332, amended.** A carrier with no `Repr` or `ToString` of its own gets one from its canonical JSON, by one import (`Effect4.Format`). A derived instance stays, and many carriers have one (`SigRefusal`, `Row`). So `#eval` shows such a carrier as Lean constructors, and a string shows it as JSON.
 - **Rows 401 (2) and 402 (5), amended** (both decided by the coordinator). A declaration's body holds no handle of the machine. The clause also refuses a table whose name no host row reaches. No authored type can name such a handle (`src/Effect4/Schema/Modeled.lean`).
@@ -97,7 +97,9 @@ An agent does not edit `docs/core/decisions.md`. These are for the coordinator.
 
 ## Checks
 
-The commits after `fb5467a` change generated files and this receipt alone.
+This table covers the landing up to `41a25f7`. The commits from `fb5467a` to there change generated
+files and this receipt alone. The delayed-read refusal (`241565b`, `c9df840`, `62dc2ac`) came
+later, and the next table gives its checks.
 
 | Check | Result |
 | --- | --- |

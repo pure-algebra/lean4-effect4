@@ -213,7 +213,7 @@ structure RecordedReply where
 against *this* table; the machine really holds that parked call, at that token, on that row and
 that evaluated request (`requestOf`); and the answer this runner would be handed is admissible
 (`admit`, whose `Refusal` alphabet covers the answer type, the error type, dead handles and
-unknown cells). -/
+delayed cell reads). -/
 def Envelope (app : SigApp) (m : NativeMachine) (r : RecordedReply) : Prop :=
   r.table = app.rows ∧ requestOf m r.fiber r.token = some (r.op, r.request) ∧
     admit app m (.answerAsync r.fiber r.token r.completion) = none

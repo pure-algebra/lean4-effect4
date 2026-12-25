@@ -8,7 +8,9 @@ Consumer: the ruling on the drive after a refused reply (decisions rows 418 (5) 
 `Run.driveFrom` takes the reactor's next state when it takes the reactor's answer. The session may
 then refuse the answer. The refused call keeps its token, and the drive never offers it again. So
 the host's state at the end counts a reply that no fiber received.
-The lines below are finite evaluations on two programs and one reactor.
+The last section holds a second fact of a refused reply (decisions row 100): a stored reply that
+the application refuses keeps its slot, so no later reply enters at its key.
+The lines below are finite evaluations on three programs and two reactors.
 -/
 
 set_option autoImplicit false
@@ -68,5 +70,38 @@ def driven (p : NativeEff) (host : Run.Reactor Nat) : Option (Nat × Nat × Nat)
 -- Control: a host whose answers all fit counts what the session applied, and no call waits.
 #guard driven twice echo == some (2, 2, 0)
 #guard driven pair echo == some (2, 2, 0)
+
+/-! ## A reply that is stored, and refused when it is applied -/
+
+section Stored
+open Effect4.Api.HostSession (Key Answer)
+
+def makers : RowTable := Authoring.RowDef.table [Authoring.Row.host "K.make" .unit NativeOp.kvTy]
+
+/-- Two acquisitions that wait at the same time. -/
+def acquisitions : NativeEff :=
+  .bind (.withFiber (.fork (.perform (.external 0) (.lit .unit)) child))
+    (.perform (.external 0) (.lit .unit))
+
+def handle (n : Nat) : Answer := .ofExit (.success (.nat n))
+def keys (r : Run) : List Key := r.outstanding.map fun call => ⟨call.fiber, call.token⟩
+def refused (r : Run) : List Api.HostSession.Refusal :=
+  r.phases.filterMap fun | .refused why => some why | _ => none
+
+/-- Both replies are stored against one allocation count, and then both are applied. -/
+def stored : Option Run := (Api.Built.ofProgram (.ofTable makers) acquisitions).toOption.map fun b =>
+  let waiting := (Run.open b "stored").control Api.evaluate
+  let held := (keys waiting).foldl (fun r key => r.receive key (handle 0)) waiting
+  held.play ((keys waiting).reverse.map .apply)
+
+-- Both pass at receipt. The first application allocates, so the second one is refused.
+#guard stored.map refused == some [.envelope]
+-- Its slot stays filled, and its call still waits.
+#guard stored.map (fun r => (r.outstanding.length, r.session.pending.length)) == some (1, 1)
+-- So the reply that would fit now does not enter at that key.
+#guard stored.map (fun r => refused ((keys r).foldl (fun r key => r.receive key (handle 1)) r)) ==
+  some [.envelope, .duplicateCall, .pendingReply]
+
+end Stored
 
 end Test.Counterexamples.DriveRefusal
