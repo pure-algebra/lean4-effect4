@@ -108,8 +108,7 @@ theorem conforms_sat_blocks (protocols : RowProtocols) (s : Run) (hreach : Run.R
     (rowsHost_meets (keptTapeHost_meets s.built.table protocols)) _ (hsat lower)
     (Stores.empty, appliedExits s) (some ex) (s.machine.state, st') (hlow lower (Nat.le_refl _))
 
-/-- A program of `StraightRows` is a program of `BlockRows`. A step of `conforms_sat` and
-`agrees_hostRun`. -/
+/-- A program of `StraightRows` is a program of `BlockRows`. A step of `conforms_sat`. -/
 theorem blockRows_of_straightRows {table : RowTable} {e : NativeEff}
     (h : StraightRows table e = true) : BlockRows table e = true :=
   blockRows_of_bodyRows (bodyRows_of_loopedDataRows e (loopedDataRows_of_straightRows e h))
@@ -145,10 +144,10 @@ model give the run's answers from `start` to `finish`. Past a budget bound, the 
 under the model then has the root's exit and the run's stores, and the model ends at `finish`.
 
 Placement: concept `translation-simulation`, role simulation; question: the registry claim
-`run-agrees-model`; consumers: the claim and `agrees_hostRun`. Reach: H9's on blocks (`h9_blocks`),
-with its premise `HostAnswered` decided by `agrees` (`hostAnsweredCheck_sound`). Does not establish:
-that a host agrees with the model on another run; progress. Unlocks: a claim under the laws of the
-rows, read on a real run by a decided premise (R6). -/
+`run-agrees-model`; consumer: the claim. Reach: H9's on blocks (`h9_blocks`), with its premise
+`HostAnswered` decided by `agrees` (`hostAnsweredCheck_sound`). Does not establish: that a host
+agrees with the model on another run; progress. Unlocks: a claim under the laws of the rows, read
+on a real run by a decided premise (R6). -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem agrees_hostRun_blocks {σ : Type} (model : Reactor σ) (s : Run)
     (hreach : Run.Reached s) (hfund : funded s = true) (hrest : atRest s = true)
@@ -162,26 +161,16 @@ theorem agrees_hostRun_blocks {σ : Type} (model : Reactor σ) (s : Run)
   h9_blocks s hreach hfund hrest hhost hfrag _ start finish
     (hostAnsweredCheck_sound _ _ _ _ _ _ _ _ hagree) ex hex
 
-/-- `agrees_hostRun_blocks` at a program of `StraightRows`, which no budget cuts
-(`hostRunB_of_straightRows`). R6. -/
+/-- `agrees_hostRun_blocks` at a program of `StraightRows`, which no budget cuts. The proof reads
+H9's form there (`denoteRows_eq_session_host`), which is itself read off H9 on blocks. R6. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem agrees_hostRun {σ : Type} (model : Reactor σ) (s : Run) (hreach : Run.Reached s)
     (hfund : funded s = true) (hrest : atRest s = true) (hhost : hostDriven s = true)
     (hfrag : StraightRows s.built.table s.built.program = true) (start finish : σ)
     (hagree : agrees model s start = some finish) (ex : ExitV) (hex : s.exit = some ex) :
     hostRun (reactorHost s.built.table model) s.built.program [] Stores.empty start =
-      some (ex, (s.machine.state, finish)) := by
-  obtain ⟨k, runs⟩ := agrees_hostRun_blocks model s hreach hfund hrest hhost
-    (blockRows_of_straightRows hfrag) start finish hagree ex hex
-  have finished := runs k (Nat.le_refl k)
-  unfold hostRunBlockB at finished
-  rw [denoteBlockB_loopedDataRows _ _ k [] _ .root [] (loopedDataRows_of_straightRows _ hfrag)]
-    at finished
-  change hostRunB (reactorHost s.built.table model) k s.built.program [] Stores.empty start = _
-    at finished
-  rw [hostRunB_of_straightRows _ k _ _ _ _ hfrag] at finished
-  rcases ended : hostRun (reactorHost s.built.table model) s.built.program [] Stores.empty start
-    with _ | ⟨x, s', st''⟩ <;> rw [ended] at finished <;> cases finished
-  rfl
+      some (ex, (s.machine.state, finish)) :=
+  denoteRows_eq_session_host s hreach hfund hrest hhost hfrag _ start finish
+    (hostAnsweredCheck_sound _ _ _ _ _ _ _ _ hagree) ex hex
 
 end Effect4.Run
