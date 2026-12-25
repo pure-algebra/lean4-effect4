@@ -157,7 +157,8 @@ uses it in this sense. The report refuses a term that no headline uses, and a te
 is no constant (`termErrors`, `tools/Tools/Semantics.lean`). The author checks the definition
 against the bodies of these constants. -/
 structure Term where
-  /-- the word or the phrase, as a sentence writes it; the sentence can write its plural -/
+  /-- the word or the phrase, as a sentence writes it; the sentence can write its plural or its
+  possessive -/
   word : String
   definition : String
   /-- the Lean definitions that the word stands for -/
@@ -207,8 +208,9 @@ def registry : Registry where
         scope, a memo map or a host resource."
       stands := [`Effect4.Machine.Handle] },
     { word := "accepted program"
-      definition := "A program that program admission accepts. It is well formed, the checker \
-        gives it a type, and its host calls and services have a lawful signature."
+      definition := "A program that program admission accepts. It is well formed, and the \
+        checker gives it a type. Its host calls and services have a lawful signature. Its answer \
+        type and its error type each have a value or are the type never."
       stands := [`Effect4.Program.AdmittedProgram] },
     { word := "reached machine"
       definition := "A machine that a run of a program can hold: some list of decisions leads \
@@ -218,8 +220,9 @@ def registry : Registry where
       definition := "A program built only from pure steps, failures, sequencing, branches, \
         loops, error handlers, onExit, masks, services, store operations that do not wait and \
         host calls. It can define functions at its root and call them. Each host call is in the \
-        table of host calls, and its answer type is no host resource type. So it has no fork, \
-        scope, layer, timer or generator."
+        table of host calls, and its answer type is no host resource type. It can also make a \
+        scope, and it can read the clock, the context and the mask flag. It cannot add a cleanup \
+        to a scope or close one. It has no fork, scoped region, layer, sleep or generator."
       stands := [`Effect4.Program.Denote.BlockRows] },
     { word := "host-driven run"
       definition := "A run in which the host only starts the program, flushes its queue and \
@@ -228,15 +231,19 @@ def registry : Registry where
       stands := [`Effect4.Run.Reached, `Effect4.Run.hostDriven, `Effect4.Run.funded,
         `Effect4.Run.atRest] },
     { word := "meaning"
-      definition := "What the text of a program computes with no machine, from empty stores: an \
-        exit, the stores and, under a host, the last state of the host. It can also wait at a \
-        call. With a loop, it is the result at every loop budget past some bound."
+      definition := "What the text of a program computes with no machine, from given stores and \
+        given values of its variables: an exit, the stores and, under a host, the last state of \
+        the host. It can also wait at a host call. A whole program starts from empty stores. A \
+        budget limits the rounds of each loop and the depth of the calls. The meaning is the \
+        result at every budget past some bound, and a program that never ends has none."
       stands := [`Effect4.Program.Denote.meaning, `Effect4.Program.Denote.meaningB,
-        `Effect4.Program.Denote.denoteBlockB] },
+        `Effect4.Program.Denote.meaningRows, `Effect4.Program.Denote.denoteBlockB] },
     { word := "control tree"
-      definition := "The finite tree that the text of a program stands for: its operations, \
-        handlers, masks, loops, forks and calls, with the values of its terms at each \
-        environment."
+      definition := "The tree that the text of a program stands for: its operations, handlers, \
+        masks, loops, forks and calls, with the values of its terms at each environment. It has \
+        a branch for each possible answer or loop value, and each path ends. The test, step and \
+        result of a loop, a layer and the statements of a generator stand in it as text. So two \
+        loops whose tests always agree can have different trees."
       stands := [`Effect4.Program.Control.treeOf, `Effect4.Program.Control.SameTree] },
     { word := "project's model"
       definition := "A description in Lean of one Effect module, written by hand from the \
@@ -244,8 +251,9 @@ def registry : Registry where
       stands := [`Effect4.Pool.Model.State, `Effect4.Queue.Model.State,
         `Effect4.Semaphore.Model.State, `Effect4.Ref.Model.Result, `Effect4.Ref.Cache.Model.read] },
     { word := "well-formed stored value"
-      definition := "A stored value in which the encoding of each part is shorter than 2^64 \
-        bytes."
+      definition := "A stored value in which the content of each part is shorter than 2^64 \
+        bytes, and no whole number is stored as a floating-point number. Negative zero is the \
+        one exception."
       stands := [`Effect4.Store.Val.WF] }]
   concepts := [
     { id := "store-typing"
@@ -1123,9 +1131,9 @@ def registry : Registry where
       title := "A node answers a designated query exactly when it is a version-0 result envelope of that query at the common specification, by its query field, never a reference inside the output; no result truth, host determinism or hash injectivity claim"
       pointer := .witness `Effect4.Store.Node.resultQuery?_eq_some_iff },
     { id := "cas-store-sound", concept := "exact-codecs", role := .preservation
-      place := .headline "Take a store that accepted commits, interrupted commits and checked \
-        restores built from the empty store. Each node lies at the hash of its bytes, and each \
-        checked reference names a node of the right kind in the store. A query has at most one \
+      place := .headline "Take a store that is built from the empty store by accepted commits, \
+        interrupted commits and checked restores. Each node lies at the hash of its bytes, and \
+        each checked reference names a node of the right kind in the store. A query has at most one \
         result, and nothing says that the result is right."
       title := "A store that the canonical event interpreter reaches from the empty one, through accepted commits, interrupted commits and checked restores, is sound (Store.Sound): version, well-formed payloads, well-formed references, no handle in a node, each node at the hash of its bytes, each checked reference resolved at its kind, one result for a query; no result truth, host persistence, progress or hash injectivity claim"
       pointer := .witness `Effect4.Store.Cas.sound },
@@ -1355,15 +1363,16 @@ def registry : Registry where
     { id := "module-check", concept := "initial-algebras-folds", role := .compatibility
       place := .headline "The checker gives a whole program a type exactly when the typing \
         rules do, its definitions included. A layer reference counts as the layer that it names. \
-        Each reference must be well formed: it names an earlier layer in its scope that is no \
-        reference itself."
+        Each reference must be well formed: it names an earlier layer in its scope, which is \
+        no reference and does not contain this one."
       title := "The whole module's check and the module judgment agree at the root (checkModule_sound, checkModule_complete), and the whole-program check gives a type exactly when the layer references are well formed and the judgment derives it on the expansion (decisions row 328, G2)"
       pointer := .witness `Effect4.Program.wholeProgram_typed_iff },
     { id := "module-replacement", concept := "initial-algebras-folds", role := .substitution
       place := .headline "Any program of the same type in the same environment can replace a \
-        part of a typed program, and the whole keeps its type. This is for programs with no \
-        layer reference, because a reference can lose the layer that it names."
-      title := "In a typed whole program, definition blocks included, a program below the root has an environment and a type at the signature of its part, and every program of that type in that environment stands in its place with the whole program keeping its type; the environment and the type are existential; nothing of a program with a layer reference, for which the judgment has no rule"
+        part of a typed program, and the whole keeps its type. The new part can use host \
+        operations that are added to the table. This is for programs with no layer reference, \
+        because a reference can lose the layer that it names."
+      title := "In a typed whole program, definition blocks included, a program below the root has an environment and a type at the signature of its part, and every program of that type in that environment stands in its place with the whole program keeping its type, under every extension of the typing signature; the environment and the type are existential; nothing of a program with a layer reference, for which the judgment has no rule"
       pointer := .witness `Effect4.Program.moduleHasTy_replace },
     { id := "typed-replacement", concept := "initial-algebras-folds", role := .substitution
       place := .beside "module-replacement"
@@ -1873,7 +1882,7 @@ def registry : Registry where
       place := .headline "Take two basic programs with one control tree, and a host-driven run \
         of each that ends at an exit. If one host answers both runs from one state, they have \
         the same exit, the same stores and the same last state of the host."
-      title := "Two programs with one control tree have equal completed runs: on BlockRows (a definition block at the root, or a plain program), at one row table, for reached, funded, at-rest, host-driven runs that one host answers from one state, the exits, the final stores and the final host states are equal; the budgets and the host-driven tapes are free; nothing of an interruption or a clock step (E4-DEN-CE-008), no claim that a run completes, and nothing of a scope, a layer or a second fiber; BlockRows admits masks (a mask is transparent around a program that reads no flag (denoteBlockB_mask), and transparency can fail around one that reads it, E4-DEN-CE-010)"
+      title := "Two programs with one control tree have equal completed runs: on BlockRows (a definition block at the root, or a plain program), at one row table, for reached, funded, at-rest, host-driven runs that one host answers from one state, the exits, the final stores and the final host states are equal; the budgets and the host-driven tapes are free; nothing of an interruption or a clock step (E4-DEN-CE-008), no claim that a run completes, and nothing of a scoped region, a layer or a second fiber; BlockRows admits masks (a mask is transparent around a program that reads no flag (denoteBlockB_mask), and transparency can fail around one that reads it, E4-DEN-CE-010)"
       pointer := .witness `Effect4.Program.Control.SameTree.completed_blocks },
     { id := "run-tree-meaning", concept := "translation-simulation", role := .simulation
       place := .beside "rows-block-host"
@@ -1908,11 +1917,10 @@ def registry : Registry where
     { id := "m7-admitted", concept := "translation-simulation", role := .fundamentalProperty
       place := .headline "Take an accepted program that requires no service, and a run of it \
         with no host table and no host answer. The machine never halts at an unknown fiber, \
-        scope or race. If the program exits, its exit has the program's type. From any point of \
-        the run to any later one, each fiber, cell and deferred keeps one type. The exits, the \
-        stores and the code that is left on the project's reference machine fit these types. It \
-        does not say that they are the types that the checker gave."
-      title := "For a program the API admits, with a closed requirement row, at the empty row table and on an answer-free tape: one world types the reference machine, the exits and the stores (TypedAt), the frame machine has not halted, and where the tape goes on a later world extends the first; every command budget and compile budget; M7a–c at one tape are its fields; the world's types are existential"
+        scope or race. An exit of the program has the program's type. Each fiber, cell and \
+        deferred has one type for the whole run. The exits, the stores and the remaining code \
+        of the project's reference machine fit these types, which need not be the checker's."
+      title := "For a program the API admits, with a closed requirement row, at the empty row table and on an answer-free tape: one family of worlds types the run, a world after each decision that types the reference machine, the exits and the stores (TypedAt), where the frame machine has not halted, and a later world extends an earlier one; every command budget and compile budget; M7a–c at one tape are its fields; the worlds' types are existential"
       pointer := .witness `Effect4.Program.Typed.m7_admitted },
     { id := "closed-row-no-missing-service", concept := "context-requirements", role := .preservation
       place := .headline "No fiber of an accepted program that requires no service exits with \

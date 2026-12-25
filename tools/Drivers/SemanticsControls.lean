@@ -274,8 +274,9 @@ private def checkPositive : MetaM Unit := do
     claims := [{ (claim "named" (.witness (fixtureName `standInWitness))) with
                  title := "Fixture claim of the bare fixture" },
                claim "proof" (.witness (fixtureName `standInProof))] }
-  -- a term is found as words, a plural included, and never inside another word
+  -- a term is found as words, a plural and a possessive included, and never inside another word
   for (sentence, used) in [("Take two fixture words.", true), ("A Fixture word, so.", true),
+      ("The fixture word's end.", true), ("Two fixture words' ends.", true),
       ("A fixture wording.", false), ("A word of the fixture.", false)] do
     unless usesTerm sentence { word := "fixture word", definition := "", stands := [] } == used do
       throwError "semantics controls: the use of a term in \"{sentence}\" is not {used}"

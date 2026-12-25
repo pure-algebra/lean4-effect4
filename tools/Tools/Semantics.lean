@@ -533,14 +533,15 @@ private def wordsOf (s : String) : List String :=
   (plain.splitOn " ").filter (!·.isEmpty)
 
 /-- Whether a sentence uses a term: its words stand in the sentence in order, and each can be a
-plural in `s`. -/
+plural in `s` or a possessive. -/
 def usesTerm (sentence : String) (term : Term) : Bool :=
   let parts := wordsOf term.word
   let words := wordsOf sentence
   (List.range words.length).any fun start =>
     let rest := words.drop start
     parts.length ≤ rest.length &&
-      (rest.zip parts).all fun (word, part) => word == part || word == part ++ "s"
+      (rest.zip parts).all fun (word, part) =>
+        ["", "s", "'s", "s'"].any fun ending => word == part ++ ending
 
 /-- What is wrong with the shared terms: a blank or repeated word, a blank definition, a term with
 no Lean name or with a name that is no constant, and a term that no headline uses. -/
