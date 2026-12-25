@@ -522,6 +522,15 @@ def registry : Registry where
     { id := "finalizer-starts-bounded", concept := "scope-lifetime-finalization", role := .preservation
       title := "On every reachable native machine, for any program, table and budget, a source's onExit finalizer starts no more often than its finalizer frame is pushed; no progress, source uniqueness or cleanup-log claim"
       pointer := .witness `Effect4.Program.FinalizerRun.starts_le_pushes },
+    { id := "finalizer-registration-once", concept := "scope-lifetime-finalization", role := .preservation
+      title := "On every reachable native machine, for any program, table and budget, each fiber's part of the trace has a reading, a fold in which a start spends the onExit frame that the fiber's last pop removed: every start spends one earlier registration of its fiber and finalizer, no registration starts twice, and none starts while its frame waits on the stack; a registration is the place of its push in the trace; no completion of a finalizer, no progress, and nothing about a finalizer that a scope holds"
+      pointer := .witness `Effect4.Program.Registration.reading_accounts },
+    { id := "finalizer-exit-settles", concept := "scope-lifetime-finalization", role := .preservation
+      title := "On every reachable native machine, a fiber that has exited has started exactly once each onExit registration, except a scoped region's own frame, also where its scope holds finalizers, and a frame whose finalizer an interrupt may skip (its flag is true); both exceptions start at most once; no completion and no progress"
+      pointer := .witness `Effect4.Program.Registration.exited_starts_all },
+    { id := "scope-registration-once", concept := "scope-lifetime-finalization", role := .preservation
+      title := "A finalizer's key leaves its scope once: when a reachable native machine holds the key in its scope and a later machine has lost it, no still later machine holds it there, at every program, table, budget and history; a close takes the scope's registrations last first and leaves none (close_takes); it says nothing of the close walk, which carries no keys: not that it starts each finalizer, nor that it starts one once"
+      pointer := .witness `Effect4.Program.ScopeKeys.leaves_for_good },
     { id := "once-placed-finalizer", concept := "scope-lifetime-finalization", role := .preservation
       title := "A once-placed source has its finalizer frame pushed at most once across all fibers of every reachable native machine; no progress or log-writer claim"
       pointer := .witness `Effect4.Program.FinalizerRun.once_placed_pushes_once },
@@ -1716,9 +1725,13 @@ def registry : Registry where
       top := [`Effect4.ScopeMachine.runState_complete, `Effect4.ScopeMachine.runState_restore,
         `Effect4.ScopeMachine.runState_prefix, `Effect4.Scope.close_twice,
         `Effect4.Scope.close_reentrant_add, `Effect4.Scope.closeOrder_eq,
+        `Effect4.Program.Registration.reading_accounts,
+        `Effect4.Program.Registration.exited_starts_all,
+        `Effect4.Program.ScopeKeys.leaves_for_good,
         `Effect4.Program.Typed.saved_mask_restoration]
       openParts := [.proposed "pool-lease-return and pool-close-waits (proposed claims; scope-lifetime-finalization): a committed lease returns its item at most once, and exactly once where its exit ended; a lease that is refused at a closing pool commits nothing; the close ends only after every lease returned, and each item is then finalized once; the model's facts are giveBack_front, giveBack_once, close_refuses and drain_waits; the forms are stated, scoped and typed: use is the protected form over the lease's loop and the return, and the close is the wrapper over the closer's step, registered by make after the acquisitions (use_types, close_answers, make_types); their steps are return_attempt, close_attempt and drain_attempt; no goal states a clause, and each waits for the carrying fact of a region and for a finalizer's law of a run; finite controls: a lease in its own mask is lost under an interruption, a wait inside a mask of the form's making cannot be interrupted, the stand-in for the mask fails under a masked caller, and a close that does not wait finalizes an item that a borrower still holds (Test/Program/PoolTraces.lean, traces 4, 5 and 8; Test/Program/PoolPublic.lean, PP7) (decisions rows 222, 267, 268, 276, 279)",
-        "the whole run open: release at most once per registration, counted by identity (DB-07); its planned goals are three, one program each: Workers.releases_once, cleans_once and QueueWorkers.releases_once",
+        "the close walk open: a close starts each scope finalizer that it was handed at most once (DB-07); a key leaves its scope once and a close takes every key (scope-registration-once), but Scope.closeOrder and the walk's code carry finalizers without keys, and no event names the start; frames have this in full (finalizer-registration-once); the repair carries keys through the walk, and it changes the machine; no goal states it",
+        "the scoped region's own frame open: finalizer-exit-settles excepts it always, but it starts nothing only when its scope held no finalizer at that step; the machine's step shows this (exitScoped), and the trace does not record the scope; no goal states it",
         "the whole run open: exactly once in close order over closed scopes and structured regions, with a completed-cleanup receipt (DB-07, DI-65)",
         "state retained at a frontier, open scopes closed only by an explicit abandon (the owner's ruling of 2026-09-07)",
         .ruling "the model probe's D8, not ruled (DB-07)" "a scope a finished run leaves open is an observation, as in rc.112 (the model probe's D8, unruled per DB-07)",

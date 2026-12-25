@@ -249,6 +249,7 @@ import Test.Program.ScopeMarkers
 import Test.Program.ReleaseCustodyScope
 import Test.Program.CommandStacks
 import Test.Program.CommandDebit
+import Test.Program.RegistrationControls
 import Test.Program.CommandFrames
 import Test.Program.StackRegion
 import Test.Program.RuntimeRContract

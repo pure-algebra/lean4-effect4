@@ -598,6 +598,26 @@ in the typed world is governed by `ScopeLive w sc` (World.lean (`src/Effect4/Law
   The program, row table and compile budget remain arbitrary.
   The proof counts retained finalizer frames through every command and decision edit.
   It establishes no source uniqueness, cleanup-log provenance, progress or host behavior.
+- **A finalizer frame starts once for each registration (`finalizer-registration-once`)**: A registration is the place in the trace where a fiber pushes an `onExit` frame.
+  `readBook` folds the trace at one fiber: a start spends the frame that the fiber's last pop removed.
+  `Program.Registration.reading_accounts` states it in `src/Effect4/Laws/Program/Registration/Run.lean` (R11).
+  At every reachable machine the fold has an answer.
+  Every start spends one earlier registration of its own fiber and finalizer.
+  No registration starts twice, and none starts while its frame waits on the stack.
+  The program, row table, compile budget and history are arbitrary, so loops, helpers and races are inside.
+  It establishes no end of a finalizer, no progress and nothing about a scope's finalizers.
+- **An exited fiber has settled its registrations (`finalizer-exit-settles`)**: A fiber that has exited has started each registration exactly once, with two exceptions.
+  The first is the own frame of a `scoped` region, also when its scope holds finalizers.
+  The second is a frame whose finalizer an interrupt may skip.
+  Both start at most once.
+  `Program.Registration.exited_starts_all` states it in the same file.
+- **A scope registration leaves its scope once (`scope-registration-once`)**: A scope finalizer's registration is its key, which the store's supply allocates.
+  A reachable machine holds the key in its scope, and a later machine has lost it.
+  Then no still later machine holds it there again.
+  `Program.ScopeKeys.leaves_for_good` states it in `src/Effect4/Laws/Program/ScopeKeys.lean`.
+  A close takes every key of its scope, last first (`close_takes`).
+  The close walk carries finalizers without their keys.
+  So no theorem says that the walk starts each of them, or starts it once.
 - **Each fork records its site (`fork-ledger-static-sites`)**: `fork`, `forkIn`, `forkScoped` with an ambient scope and a race's entrant each append one ledger record.
   The record holds the new fiber, its parent, its daemon flag and the site that the program names.
   `supervision_static_origins` states it in `src/Effect4/Laws/Api/Supervision.lean`.

@@ -24,6 +24,7 @@ import Effect4.Laws.Program.Typing.Check
 import Effect4.Laws.Api.MaskRuns
 import Effect4.Laws.Machine.ScopeRestoration
 import Effect4.Laws.Program.FinalizerSourceHistory
+import Effect4.Laws.Program.Registration.Run
 import Effect4.Laws.Program.ReleaseCustody.Execution
 import Effect4.Laws.Program.StackRegionRun
 

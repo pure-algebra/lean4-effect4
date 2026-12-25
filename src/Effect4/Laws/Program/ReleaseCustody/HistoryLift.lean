@@ -178,7 +178,7 @@ theorem resume_first (q : List Nat) (root : NativeEff) (table : RowTable) (m : N
     ⟨True.intro, True.intro⟩
   have ready : Execution.Ready q (driveStep (interpOf root table) m (.resume id token answer) [.drainDue]).1 :=
     ⟨ForkLedger.Invariant.Native.driveStep_ok root table m _ _ held.1.fibers,
-      ScopeRows.command root table m _ _ held.1.scopes, pending root _ source.1,
+      ScopeKeys.rows_law.command root table m _ _ held.1.scopes, pending root _ source.1,
       dispatcher q root _ source.1, funded_nil q _ _ debit⟩
   refine ⟨⟨ready, frames, source.1, guard⟩, owners, registration, ?_, source.2, debit⟩
   apply AdministrativeQueue.assemble (before := [.drainDue])
