@@ -21,7 +21,8 @@ and the local run with calls moves the same way, reading one reply for each answ
 position join on exact stopped observations, with no host reply read. The three hosted decisions
 (`holds_evaluate`, `holds_flush`, `holds_answer`) preserve this relation when their actual receipt
 is true. An answer reads exactly one host reply. At rest, the form fixes the meaning
-(`meaning_settled`). These laws serve `denoteRows_eq_session` through the tape induction.
+(`meaning_settledB_tape`, `Agreement/HostedLoop.lean`).
+These laws serve `denoteRows_eq_session` through the tape induction.
 Concept: `translation-simulation`; requirement R6. Contexts and scheduler budgets remain arbitrary.
 The receipt supplies completion; these laws assert no progress bound. They establish no second
 fiber, scope, interruption, clock step or refused reply.
@@ -598,7 +599,7 @@ theorem Holds.tapeAnswer {root : NativeEff} {cf : Nat} {m : Api.Machine} {p : Po
   rw [hH.hostAnswer_eq hreq (lt_of_externalRow hrow)]
   rfl
 
-/-! ## What a settled machine says of the meaning -/
+/-! ## What the closing steps read -/
 
 /-- An exit's fiber over the empty stack finishes in one step. -/
 theorem localRunC_ofExit_nil {σ : Type} {host : Effects.Comodel (RowSig table) σ} {root : NativeEff}
@@ -629,102 +630,6 @@ theorem localRunC_frontier {σ : Type} {host : Effects.Comodel (RowSig table) σ
     rw [contextStep_fallback root _ s ctx (by intro t ht; cases ht), localStep_frontier root hq K i s]
     exact localRunC_frontier n s r ⟨{ q with completed := [] }, K, i, hq, rfl⟩
 
-/-- The fragment of the meaning lies in the fragment with host calls. -/
-theorem LoopedRows.of_straightRows : ∀ (e : NativeEff), StraightRows table e = true →
-    LoopedRows e = true
-  | .succeed _, _ | .fail _, _ | .failCause _, _ | .sync _, _ => rfl
-  | .perform op _, h => by
-    cases op with
-    | external _ => rfl
-    | _ => exact h
-  | .suspend b, h => LoopedRows.of_straightRows b h
-  | .exit b, h => LoopedRows.of_straightRows b h
-  | .bind a b, h => by
-    obtain ⟨ha, hb⟩ : StraightRows table a = true ∧ StraightRows table b = true := by
-      simpa only [StraightRows, Bool.and_eq_true] using h
-    simp only [LoopedRows, LoopedRows.of_straightRows a ha, LoopedRows.of_straightRows b hb,
-      Bool.and_self]
-  | .select _ _ a b, h => by
-    obtain ⟨ha, hb⟩ : StraightRows table a = true ∧ StraightRows table b = true := by
-      simpa only [StraightRows, Bool.and_eq_true] using h
-    simp only [LoopedRows, LoopedRows.of_straightRows a ha, LoopedRows.of_straightRows b hb,
-      Bool.and_self]
-  | .catchCause a b, h => by
-    obtain ⟨ha, hb⟩ : StraightRows table a = true ∧ StraightRows table b = true := by
-      simpa only [StraightRows, Bool.and_eq_true] using h
-    simp only [LoopedRows, LoopedRows.of_straightRows a ha, LoopedRows.of_straightRows b hb,
-      Bool.and_self]
-  | .catchIf _ a b, h => by
-    obtain ⟨ha, hb⟩ : StraightRows table a = true ∧ StraightRows table b = true := by
-      simpa only [StraightRows, Bool.and_eq_true] using h
-    simp only [LoopedRows, LoopedRows.of_straightRows a ha, LoopedRows.of_straightRows b hb,
-      Bool.and_self]
-  | .onExit a b, h => by
-    obtain ⟨ha, hb⟩ : StraightRows table a = true ∧ StraightRows table b = true := by
-      simpa only [StraightRows, Bool.and_eq_true] using h
-    simp only [LoopedRows, LoopedRows.of_straightRows a ha, LoopedRows.of_straightRows b hb,
-      Bool.and_self]
-  | .matchCause a b c, h => by
-    obtain ⟨ha, hb, hc⟩ :
-        StraightRows table a = true ∧ StraightRows table b = true ∧ StraightRows table c = true := by
-      simpa only [StraightRows, Bool.and_eq_true, and_assoc] using h
-    simp only [LoopedRows, LoopedRows.of_straightRows a ha, LoopedRows.of_straightRows b hb,
-      LoopedRows.of_straightRows c hc, Bool.and_self]
-  | .gen _, h | .uninterruptible _, h | .interruptible _, h | .yieldNow _, h | .awaitFiber _ _, h
-  | .withFiber _, h | .scoped _, h | .acquireRelease _ _, h | .provideLayer _ _ _, h | .service _, h
-  | .provideService _ _ _, h | .iterate _ _ _ _ _ _, h | .restore _ _, h | .defs _ _ _ _, h => by
-    simp only [StraightRows, Bool.false_eq_true] at h
-
-/-- **The meaning at a settled machine with nothing armed** (H8, the closing step), under a host.
-The local run with calls from the root's start leads, with the host's state going from `R` to
-`st`, to the machine's position; at `st` the host answers the position's call with nothing. If
-the root has exited, the meaning is its exit over the stores, with the host at `st`; if it waits
-on a host call, the meaning is the frontier. A compile budget out of reach makes the run diverge
-at the compile's frontier, which a settled machine excludes. -/
-theorem meaning_settled {σ : Type} (host : Effects.Comodel (RowSig table) σ) (root : NativeEff)
-    (hfrag : StraightRows table root = true) (cf : Nat) (R st : σ) {m : Api.Machine} {p : Pos}
-    (hS : Settled root m p) (harmed : m.armed = [])
-    (hL : Leads host root (.live (fiberOf (compile root cf) []) Stores.empty) R p st)
-    (hstop : p.hostAnswer host st = none) :
-    hostRun host root [] Stores.empty R =
-      ((m.fiber? Api.root).bind RunFiber.exit).map fun ex => (ex, (m.state, st)) := by
-  have hR : RunsToD host root [] true (fiberOf (compile root cf) []) Stores.empty R
-      (hostRun host root [] Stores.empty R) :=
-    localRunC_compile host root root (rootPoint cf) [] true Stores.empty R emptyCtx hfrag rfl
-  rcases hS with ⟨cur, K, i, s, k, tr, t, ctx, rfl, rfl, -⟩ |
-    ⟨cur, K, i, s, k, tr, t, ctx, rfl, rfl, hc, -⟩ | ⟨ex, fr, s, k, tr, nt, ctx, rfl, rfl, -⟩
-  · cases harmed
-  · -- the root waits on a host call the host does not answer: the meaning is the frontier
-    obtain ⟨c, hw⟩ := RunJoinC.terminal hL (localRunC_waits hc hstop s 0 ctx)
-    show _ = none
-    rcases hR with hR | ⟨d, fr', s', r', reachedCtx, hd, hfront⟩
-    · rcases hm : hostRun host root [] Stores.empty R with _ | ⟨ex₂, s₂, r₂⟩
-      · rfl
-      · rw [hm] at hR
-        obtain ⟨d, hd⟩ := hR
-        have he := (hd 1).trans (localRunC_ofExit_nil ex₂ true s₂ r₂ 0)
-        cases localRunC_agree hw he
-    · have h₁ := localRunC_mono c d _ _ _ hw
-      rw [hd c, localRunC_frontier _ s' r' hfront] at h₁
-      cases h₁
-  · -- the root has exited: the meaning is its exit over the stores, with the host at `st`
-    obtain ⟨c, hrun⟩ := hL
-    show _ = some (ex, (s, st))
-    rcases hR with hR | ⟨d, fr', s', r', reachedCtx, hd, hfront⟩
-    · rcases hm : hostRun host root [] Stores.empty R with _ | ⟨ex₂, s₂, r₂⟩
-      · rw [hm] at hR
-        obtain ⟨d, fr', s', r', reachedCtx, hd, hc, ha⟩ := hR
-        have hw := (hd 1).trans (localRunC_waits hc ha s' 0 reachedCtx)
-        cases localRunC_agree hrun hw
-      · rw [hm] at hR
-        obtain ⟨d, hd⟩ := hR
-        have he := (hd 1).trans (localRunC_ofExit_nil ex₂ true s₂ r₂ 0)
-        cases localRunC_agree hrun he
-        rfl
-    · have h₁ := localRunC_mono c d _ _ _ hrun
-      rw [hd c, localRunC_frontier _ s' r' hfront] at h₁
-      cases h₁
-
 /-- The reply host, its tape read to the end, answers no call. -/
 theorem hostAnswer_tape_nil (code : NCode) : hostAnswer (tapeHost table) code [] = none := by
   unfold hostAnswer
@@ -732,18 +637,5 @@ theorem hostAnswer_tape_nil (code : NCode) : hostAnswer (tapeHost table) code []
   · show (if _ : _ < table.length then (none : Option (ExitV × ReplyTape)) else none) = none
     split <;> rfl
   · rfl
-
-/-- **H8's closing step**: `meaning_settled` at the reply host, its tape read to the end. -/
-theorem meaning_settled_tape (root : NativeEff) (hfrag : StraightRows table root = true) (cf : Nat)
-    (R : ReplyTape) {m : Api.Machine} {p : Pos} (hS : Settled root m p) (harmed : m.armed = [])
-    (hL : Leads (tapeHost table) root (.live (fiberOf (compile root cf) []) Stores.empty) R p []) :
-    meaningRows table root [] Stores.empty R =
-      ((m.fiber? Api.root).bind RunFiber.exit).map fun ex => ((ex, m.state), []) := by
-  have hstop : p.hostAnswer (tapeHost table) [] = none := by
-    cases p with
-    | live fr _ _ => exact hostAnswer_tape_nil fr.current
-    | done _ _ => rfl
-  rw [meaningRows_eq_hostRun, meaning_settled (tapeHost table) root hfrag cf R [] hS harmed hL hstop]
-  cases (m.fiber? Api.root).bind RunFiber.exit <;> rfl
 
 end Effect4.Program.Agreement

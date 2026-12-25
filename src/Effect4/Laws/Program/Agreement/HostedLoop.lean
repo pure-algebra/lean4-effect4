@@ -4,9 +4,8 @@ import Effect4.Laws.Program.Agreement.HostedBlocks
 # Program.Agreement.HostedLoop — the local run with calls against the budgeted meaning
 
 Slice L1 of `git:9455bff50:docs/research/2026-10-10-host-meaning-widening/README.md` (§1.5, §5.1 Q5 and Q6a):
-the machine half of H8 and H9 on loops. `Agreement/Hosted.lean` closes the straight H8 with
-`meaning_settled`, whose one straight step is the forward agreement `localRunC_compile`.
-The loop closing step needs two facts about the budgeted meaning (`denoteRowsB`):
+the machine half of H8 and H9 on loops. The closing step at a settled machine
+(`Agreement/Hosted.lean`) needs two facts about the budgeted meaning (`denoteRowsB`):
 
 * **forward** (Q5, `localRunC_compileB`, `Agreement/Blocks.lean`): at every budget, the local
   run with calls goes where the budgeted meaning goes, or diverges at the compile's frontier; at
@@ -18,9 +17,10 @@ The loop closing step needs two facts about the budgeted meaning (`denoteRowsB`)
 From them: a waiting root has no finished approximant (`hostRunB_waits`), an exited root has its
 exit at every budget past a bound (`hostRunB_exits`), and H8's closing step follows at the reply
 host (`meaning_settledB_tape`). Concept `translation-simulation`, requirement R6. No global
-compile-depth premise enters: a visited compile frontier is excluded by the settled machine, as
-in `meaning_settled`. It says nothing of a waiting position's stores or request (Q4, Q6b), a
-scope, a fork or an interruption.
+compile-depth premise enters: a visited compile frontier is excluded by the settled machine.
+A program with no loop is an instance, so it has no closing step of its own.
+It says nothing of a waiting position's stores or request (Q4, Q6b), a scope, a fork or an
+interruption.
 -/
 
 set_option autoImplicit false
@@ -131,7 +131,7 @@ theorem localWaitC_to_rowsB {σ : Type} (host : Effects.Comodel (RowSig table) �
 
 /-- **H8's closing step on loops**: at the reply host read to its end, past a budget bound, the
 coarse observation of the budgeted meaning is the settled machine's exit over its stores, and the
-frontier when the root waits. `meaning_settled_tape` is its straight instance. -/
+frontier when the root waits. Consumer: `h8_loopedRows`. -/
 theorem meaning_settledB_tape (root : NativeEff) (hfrag : LoopedDataRows table root = true)
     (cf : Nat) (R : ReplyTape) {m : Api.Machine} {p : Pos} (hS : Settled root m p)
     (harmed : m.armed = [])

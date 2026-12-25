@@ -500,7 +500,7 @@ private theorem loopedRows_action {root : NativeEff} (hroot : LoopedRows root = 
     | _ => rfl
 
 /-- Every hook of a looped row program answers plain code.
-Placement: translation-simulation, rows-block-host/R6; consumer: the hosted session laws.
+Placement: translation-simulation, rows-block-host/R6; consumer: `replay_Mexit_of_localRun`.
 Reach: the context-free fragment, with no progress or host-reply claim. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem ContextFreeHooks.of_loopedRows {root : NativeEff} (hroot : LoopedRows root = true) :
@@ -557,11 +557,6 @@ theorem PlainHooksIn.toPlain {root : NativeEff} (h : PlainHooksIn context root) 
   suspend q := PlainCodeIn.toPlain (h.suspend q)
   action p := (h.action p).toPlain
   noScoped := h.noScoped
-
-/-- Step of rows-block-host/R6; consumer: existing looped-row sessions in the new lane. -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem PlainHooks.of_loopedRows {root : NativeEff} (h : LoopedRows root = true) : PlainHooks root :=
-  (ContextFreeHooks.of_loopedRows h).toPlain
 
 /-! ### The local step, by the shape of the current primitive -/
 

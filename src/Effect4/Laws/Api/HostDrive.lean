@@ -1,4 +1,5 @@
 import Effect4.Laws.Program.RowProtocol
+import Effect4.Laws.Api.SessionMeaningBlocks
 import Effect4.Laws.Run.Frame
 import Effect4.Laws.Program.TyDecls
 import Effect4.Run.Runner

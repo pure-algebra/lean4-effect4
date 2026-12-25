@@ -11,8 +11,7 @@ import Effect4.Laws.Auto.Semantics
 
 Concept: translation-simulation. Claim: rows-block-host, a simulation serving R6.
 Each composite arm is proved once, for any relation on the parameter stack (`CompilesAt`). The
-programs with no block (`localRunC_compileB`, `localRunC_compile`) and a block's bodies
-(`compilesBlk`) are its two uses.
+programs with no block (`localRunC_compileB`) and a block's bodies (`compilesBlk`) are its two uses.
 The local run follows the block meaning at every invocation context under every host.
 Compile exhaustion remains a live frontier. These proofs establish no scheduler progress.
 -/
@@ -634,8 +633,7 @@ theorem localRunC_compileBO {σ : Type} (host : Effects.Comodel (RowSig table) �
 an address of the root, runs with calls where its budgeted meaning goes at any budget, from any
 outer stack, or diverges at the compile's frontier; at a budget cut the run is still going after
 the budget's count of steps. The detailed agreement's projection (`RunsToDO.project`).
-`localRunC_compile` is its straight instance, `localRun_compileB` its host-free one. A step of
-`hostRunB_waits` and `localRunC_compile`. -/
+`localRun_compileB` is its host-free instance. A step of `hostRunB_waits`. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem localRunC_compileB {σ : Type} (host : Effects.Comodel (RowSig table) σ)
     (root : NativeEff) (k : Nat) (e : NativeEff) (p : Point) (K : List NCode) (i : Bool)
@@ -645,29 +643,6 @@ theorem localRunC_compileB {σ : Type} (host : Effects.Comodel (RowSig table) σ
   have h := (localRunC_compileBO host root k e p K i s r hfrag hat ctx).project
   rw [← runRowsH_eq_project] at h
   exact h
-
-/-- **A program of the fragment, compiled at an address of the root, runs with calls where its
-meaning under the reply tape goes** (slice H8): from any outer stack `K` and mask `i`, to its
-exit's fiber over its stores with the replies left; or, when the meaning is the frontier, to a
-host call with no reply left. Where the compile budget does not reach, the run may instead
-diverge at the compile's frontier (`RunsToD`). The loop agreement (`localRunC_compileB`) at any
-budget, read through the conservative connector (`hostRunB_of_straightRows`): a straight program
-is never cut. A step of `denoteRows_eq_session` (concept `translation-simulation`, R6); its
-consumer is `meaning_settled` (`Agreement/Hosted.lean`). Reach: `StraightRows`, every compile
-budget, every root, every reply tape. It does not establish a run of the machine, nor anything
-of a fiber, a scope or a loop. -/
-theorem localRunC_compile {σ : Type} (host : Effects.Comodel (RowSig table) σ) (root : NativeEff) :
-    ∀ (e : NativeEff) (p : Point) (K : List NCode) (i : Bool) (s : Stores) (r : σ) (ctx : Ctx),
-      StraightRows table e = true → Node.at_ (Node.eff root) p.path = some (Node.eff e) →
-      RunsToD host root K i (fiberOf (compileEff e p) K i) s r (hostRun host e p.env s r) ctx ctx := by
-  intro e p K i s r ctx hst hat
-  have h := localRunC_compileB host root 0 e p K i s r (loopedDataRows_of_straightRows e hst) hat ctx
-  rw [hostRunB_of_straightRows host 0 e p.env s r hst] at h
-  rcases hx : hostRun host e p.env s r with _ | ⟨ex, st⟩
-  · rw [hx] at h
-    exact h
-  · rw [hx] at h
-    exact h
 
 /-! ## Definition blocks -/
 /-- Step of rows-block-host/R6; consumer: `compilesBlk` at a program parameter.

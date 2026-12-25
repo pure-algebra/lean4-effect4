@@ -1,4 +1,3 @@
-import Effect4.Laws.Api.SessionMeaningBlocks
 import Effect4.Laws.Program.Validated
 import Effect4.Laws.Auto.Semantics
 

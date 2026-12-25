@@ -2102,7 +2102,8 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   H9: if the run is also finished, take any host whose answers are the run's.
   The host's run of the call tree is then the root's exit with the stores, and the host ends
   where the answers left it (`Run.denoteRows_eq_session_host`).
-  Both laws are in `src/Effect4/Laws/Api/SessionMeaning.lean`.
+  Both laws are in `src/Effect4/Laws/Api/SessionMeaningBlocks.lean`.
+  Each is the law on loops at a program that no budget cuts.
   At the driver, `Run.runWith` opens a `StraightRows` program, evaluates its root and drives it
   with a reactor.
   The reactor stays inside the envelope, so each of its answers holds an exit (`admitted_exit`).
@@ -2138,7 +2139,8 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   the stores.
   That holds past a budget bound (`Run.runWith_denotesB`).
   Its premises are the straight driver's: a funded run at rest whose root exited.
-  The three laws are in `src/Effect4/Laws/Api/SessionMeaningLoop.lean`.
+  The session laws are in `src/Effect4/Laws/Api/SessionMeaningBlocks.lean`.
+  The driver law is in `src/Effect4/Laws/Api/SessionMeaningLoop.lean`.
   No law takes a global compile-depth premise, and a budget cut is no failure and no divergence.
   Each claims no progress.
   None says anything of a waiting position's stores or request, a scope, a handle allocation, a

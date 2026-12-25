@@ -3,7 +3,7 @@ import Effect4.Library.Ref.CacheModel
 import Effect4.Laws.Library.Ref.Operations
 import Effect4.Laws.Program.ParamRows
 import Effect4.Laws.Program.HostRuns
-import Effect4.Laws.Api.SessionMeaning
+import Effect4.Laws.Api.SessionMeaningBlocks
 
 /-!
 # The banked Ref cache refines its model on every tape (decisions row 378 (3) and (5))
@@ -22,7 +22,7 @@ tape. A cache has no waiter, so its wake order is empty.
 * **A run** (`get_session`): every recorded run of a fresh cache read once, which is funded, at
   rest and driven by a host, observes the model's read at the run's applied replies. It is
   `get_agrees` through H8 (`Run.denoteRows_eq_session`,
-  `src/Effect4/Laws/Api/SessionMeaning.lean`).
+  `src/Effect4/Laws/Api/SessionMeaningBlocks.lean`).
 * `cache_agrees` assembles the four. The store steps are Ref's operation laws
   (`ref_steps_agree`, `src/Effect4/Laws/Library/Ref/Operations.lean`). No proof here compares two
   folds.

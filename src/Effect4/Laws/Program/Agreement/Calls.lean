@@ -17,9 +17,9 @@ step is the local step.
 to its exit's fiber, to a host call with no reply left, or, at an address the compile budget does
 not reach, to a divergence at the compile's frontier (`Diverges`). The five atoms reach it
 (`compilesD_succeed`, `compilesD_fail`, `compilesD_failCause`, `compilesD_sync`,
-`compilesD_perform`). The law on the whole fragment, `localRunC_compile`, is the loop
-agreement's straight instance (`Agreement/Blocks.lean`): the composite arms are proved once,
-at a budget. Concept `translation-simulation`, requirement R6. It says nothing of the command
+`compilesD_perform`). The law on whole programs is the loop agreement (`localRunC_compileB`,
+`Agreement/Blocks.lean`), which reads them: the composite arms are proved once, at a budget.
+Concept `translation-simulation`, requirement R6. It says nothing of the command
 loop, which `Agreement/Hosted.lean` relates to this run, nor of a second fiber or a scope.
 -/
 set_option autoImplicit false
@@ -48,7 +48,7 @@ theorem externalValue_data {decls : TyDecls} {ty : Ty} (hty : ∀ t, ty ≠ .han
 
 /-- **The answer at a data row is the reply's exit**, over the stores as they were: what the
 machine's answer decision prepares (`prepareExternalAnswer`) for a host call of a row whose
-answer is no handle. A step of `localRunC_compile`. -/
+answer is no handle. A step of `compilesD_perform`. -/
 theorem prepareExternalAnswer_data {j : Nat} (hrow : dataRow table j = true) (v : Val)
     (w : List Nat) (ex : ExitV) (s : Stores) :
     prepareExternalAnswer table (some (Prim.async (EffName.external (.external j) v w) false none))
@@ -207,7 +207,7 @@ theorem straight_of_performRows {table : RowTable} {op : NativeOp} {r : Term}
 
 /-- **A program compiled at an address of the root runs where its meaning under the reply tape
 goes**, from any outer stack, mask, stores and host state, or diverges at the compile's frontier
-(`RunsToD`). `localRunC_compile` says it of every `StraightRows` program. -/
+(`RunsToD`). The five atoms below meet it. -/
 def CompilesD {σ : Type} (host : Effects.Comodel (RowSig table) σ) (root : NativeEff)
     (e : NativeEff) : Prop :=
   ∀ (p : Point) (K : List NCode) (i : Bool) (s : Stores) (r : σ) (ctx : Ctx),

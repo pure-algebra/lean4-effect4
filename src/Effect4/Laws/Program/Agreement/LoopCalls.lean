@@ -300,7 +300,7 @@ theorem compilesBO_perform {σ : Type} (host : Effects.Comodel (RowSig table) σ
 /-! ## The straight instance -/
 
 /-- **`StraightRows` lies inside the row fragment with loops**: the two algebras differ only in
-the loop clause, which `StraightRows` refuses. A step of `localRunC_compile`. -/
+the loop clause, which `StraightRows` refuses. A step of `denoteRows_eq_session`. -/
 theorem loopedDataRows_of_straightRows :
     ∀ (e : NativeEff), StraightRows table e = true → LoopedDataRows table e = true
   | .succeed _, h | .fail _, h | .failCause _, h | .sync _, h | .perform _ _, h => h
