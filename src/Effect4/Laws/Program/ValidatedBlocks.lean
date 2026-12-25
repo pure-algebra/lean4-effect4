@@ -26,7 +26,7 @@ theorem conforms_sat_blocks (protocols : RowProtocols) (s : Run) (hreach : Run.R
     (hsat : ∀ k, Effects.Program.Sat (rowsProtocol s.built.table protocols)
       (fun result => match result with | none => True | some ex => Q ex)
       (denoteBlockB s.built.table (bodiesOf s.built.program) k []
-        s.built.program emptyCtx []))
+        s.built.program .root []))
     (ex : ExitV) (hex : s.exit = some ex) : Q ex := by
   obtain ⟨-, hcheck⟩ := Bool.and_eq_true_iff.mp hconf
   obtain ⟨st', hst'⟩ := Option.isSome_iff_exists.mp hcheck
@@ -50,7 +50,8 @@ theorem agrees_hostRun_blocks {σ : Type} (model : Reactor σ) (s : Run)
     (ex : ExitV) (hex : s.exit = some ex) :
     ∃ lower, ∀ k, lower ≤ k →
       hostRunBlockB (reactorHost s.built.table model) (bodiesOf s.built.program) k []
-        s.built.program emptyCtx [] Stores.empty start = some (some ex, (s.machine.state, finish)) := by
+        s.built.program .root [] Stores.empty start =
+          some (some ex, (s.machine.state, finish)) := by
   exact h9_blocks s hreach hfund hrest hhost hfrag _ start finish
     (hostAnsweredCheck_sound _ _ _ _ _ _ _ _ hagree) ex hex
 end Effect4.Run

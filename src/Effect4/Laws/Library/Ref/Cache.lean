@@ -388,9 +388,10 @@ The loader agrees with a host row at the current context and unit request.
 Consumer: `hostRunBlockB_invoke_get`; this tree equation establishes no machine agreement. -/
 @[semantics "translation-simulation" (requirement := R10)]
 theorem denoteBlockB_getBody (table : RowTable) (bodies : List NativeEff) (fuel : Nat) (n : Nat)
-    (param : ParamTreeB table) (env : List Val) (ctx : Ctx)
-    (hparam : param ctx Val.unit = some <$> denoteRows table (.perform (.external n) (.lit .unit)) []) :
-    denoteBlockB table bodies fuel [param] getBody ctx env =
+    (param : ParamTreeB table) (env : List Val) (here : Ambient)
+    (hparam : param here Val.unit =
+      some <$> denoteRows table (.perform (.external n) (.lit .unit)) []) :
+    denoteBlockB table bodies fuel [param] getBody here env =
       some <$> denoteRows table (paramsAsRows n getBody) env := by
   change _ = some <$> (denoteRows table (.perform .refGet (.var 0)) env).bind
     (seqRows fun v => match (evalTerm (env ++ [v]) (.var 1)).bind Decision.option.decide with
@@ -400,8 +401,9 @@ theorem denoteBlockB_getBody (table : RowTable) (bodies : List NativeEff) (fuel 
       | none => pure badShapeExit)
   refine (denoteBlockB_bind table bodies fuel [param] (.perform .refGet (.var 0))
     (.select (.var 1) .option (.bind (.perform (.param 0) (.lit .unit)) missRest)
-      (.succeed (.var 2))) ctx env).trans ?_
-  rw [denoteBlockB_perform table bodies fuel [param] ctx env rfl, thenOpt_map_some, map_programBind]
+      (.succeed (.var 2))) here env).trans ?_
+  rw [denoteBlockB_perform table bodies fuel [param] here env rfl, thenOpt_map_some,
+    map_programBind]
   congr 1; funext ex
   cases ex with
   | failure cause => rfl
@@ -410,15 +412,15 @@ theorem denoteBlockB_getBody (table : RowTable) (bodies : List NativeEff) (fuel 
     rw [denoteBlockB_select]
     rcases (evalTerm (env ++ [v]) (.var 1)).bind Decision.option.decide with _ | ⟨_ | _, bound⟩
     · rfl
-    · exact denoteBlockB_straight table bodies fuel [param] _ ctx _ rfl rfl
+    · exact denoteBlockB_straight table bodies fuel [param] _ here _ rfl rfl
     · dsimp only
       rw [denoteBlockB_bind, denoteBlockB_param]
-      change thenOpt (param ctx Val.unit) _ = _
+      change thenOpt (param here Val.unit) _ = _
       rw [hparam, thenOpt_map_some, map_programBind]
       congr 1; funext ex
       cases ex with
       | failure cause => rfl
-      | success w => exact denoteBlockB_straight table bodies fuel [param] missRest ctx _ rfl rfl
+      | success w => exact denoteBlockB_straight table bodies fuel [param] missRest here _ rfl rfl
 
 /-- Step of ref-cache-invalidated-reads-through, translation-simulation, R10.
 A present cache body runs its supplied loader at the invocation context.
@@ -427,17 +429,17 @@ Consumer: the cached application reader; the host and loader equality remain pre
 theorem hostRunBlockB_invoke_get {σ : Type} {table : RowTable}
     (host : Effects.Comodel (RowSig table) σ) (bodies : List NativeEff) (fuel : Nat)
     (params : List (ParamTreeB table)) (k n : Nat) (r : Term) (loader : NativeEff)
-    (ctx : Ctx) (env : List Val) (q : RefKey) (s : Stores) (st : σ)
+    (here : Ambient) (env : List Val) (q : RefKey) (s : Stores) (st : σ)
     (hk : bodies[k]? = some getBody) (hr : evalTerm env r = some (Val.cell q))
-    (hloader : denoteBlockB table bodies (fuel + 1) params loader ctx (env ++ [Val.unit]) =
+    (hloader : denoteBlockB table bodies (fuel + 1) params loader here (env ++ [Val.unit]) =
       some <$> denoteRows table (.perform (.external n) (.lit .unit)) []) :
-    hostRunBlockB host bodies (fuel + 1) params (.invoke k r (.cons loader .nil)) ctx env s st =
+    hostRunBlockB host bodies (fuel + 1) params (.invoke k r (.cons loader .nil)) here env s st =
       (hostRun host (paramsAsRows n getBody) [Val.cell q] s st).map fun out => (some out.1, out.2) := by
   unfold hostRunBlockB
-  rw [denoteBlockB_invoke table bodies fuel params k r (.cons loader .nil) getBody ctx env
+  rw [denoteBlockB_invoke table bodies fuel params k r (.cons loader .nil) getBody here env
     (Val.cell q) hk hr]
   rw [show (.cons loader .nil : Effs NativeOp).toList = [loader] from rfl, List.map_cons, List.map_nil]
-  rw [denoteBlockB_getBody table bodies fuel n _ [Val.cell q] ctx hloader]
+  rw [denoteBlockB_getBody table bodies fuel n _ [Val.cell q] here hloader]
   change runRowsH host ((denoteRows table (paramsAsRows n getBody) [Val.cell q]).bind
       (fun ex => pure (some ex))) s st = _
   rw [runRowsH_bind]
@@ -450,14 +452,14 @@ Consumer: the cached application reader; this supplies no scheduler progress. -/
 @[semantics "translation-simulation" (requirement := R10)]
 theorem hostRunBlockB_call_invalidate {σ : Type} {table : RowTable}
     (host : Effects.Comodel (RowSig table) σ) (bodies : List NativeEff) (fuel : Nat)
-    (params : List (ParamTreeB table)) (k : Nat) (r : Term) (ctx : Ctx) (env : List Val)
+    (params : List (ParamTreeB table)) (k : Nat) (r : Term) (here : Ambient) (env : List Val)
     (q : RefKey) (s : Stores) (st : σ)
     (hk : bodies[k]? = some invalidateBody) (hr : evalTerm env r = some (Val.cell q)) :
-    hostRunBlockB host bodies (fuel + 1) params (.perform (.call k) r) ctx env s st =
+    hostRunBlockB host bodies (fuel + 1) params (.perform (.call k) r) here env s st =
       (hostRun host invalidateBody [Val.cell q] s st).map fun out => (some out.1, out.2) := by
   unfold hostRunBlockB
-  rw [denoteBlockB_call table bodies fuel params k r invalidateBody ctx env (Val.cell q) hk hr,
-    denoteBlockB_straight table bodies fuel [] invalidateBody ctx [Val.cell q] rfl rfl]
+  rw [denoteBlockB_call table bodies fuel params k r invalidateBody here env (Val.cell q) hk hr,
+    denoteBlockB_straight table bodies fuel [] invalidateBody here [Val.cell q] rfl rfl]
   change runRowsH host ((denoteRows table invalidateBody [Val.cell q]).bind
       (fun ex => pure (some ex))) s st = _
   rw [runRowsH_bind]

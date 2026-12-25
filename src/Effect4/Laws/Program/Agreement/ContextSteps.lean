@@ -29,8 +29,8 @@ def contextBodyStack (u : Env.ContextUpdate) (q : Point) (old : Ctx)
 theorem region_restored {table : RowTable} (root : NativeEff) (q : Point) (K : List NCode)
     (i : Bool) (ctx : Ctx) :
     Steps table root (fiberOf (.withFiber (.restoreRegion (.program q) i)) K false) ctx
-      (fiberOf (resolve root q)
-        ((if i then [Prim.setInterruptible false] else []) ++ K) i) ctx := by
+      (fiberOf (resolve root q) ((if i then [Prim.setInterruptible false] else []) ++ K) i)
+      ctx := by
   cases i
   · exact .context fun s => contextStep_restoreRegion_false root q K false s ctx
   · exact .context fun s => contextStep_restoreRegion_true root q K false s ctx
@@ -75,7 +75,7 @@ theorem contextBracket_leave {table : RowTable} (root : NativeEff) (u : Env.Cont
   | false =>
     refine .trans (fr' := fiberOf (finalizerCode (interpAt root []) ex (.withFiber (.setCtx old)))
       (maskStack i K) false) (.pop fun s => by cases i <;> cases ex <;> rfl)
-        (.trans ?_ (.unmask ex K i old))
+        (.trans ?_ (.finalized ex K i old))
     refine .trans (.step (step_push_onSuccess root _ _ _ _)) ?_
     cases ex with
     | success value =>

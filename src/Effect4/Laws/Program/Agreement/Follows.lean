@@ -1,4 +1,5 @@
 import Effect4.Laws.Program.Agreement.LoopCalls
+import Effect4.Laws.Program.ControlTree.OneFiber
 import Effect4.Laws.Auto.Semantics
 
 /-!
@@ -28,11 +29,10 @@ open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote
 
 variable {table : RowTable}
 
-/-- Where code runs on one fiber: the frames under it, its mask flag and its context. -/
-structure Spot where
+/-- Where code runs on one fiber: what a program can read there (`Ambient`: the context and the
+mask flag), and the frames under it. -/
+structure Spot extends Ambient where
   frames : List NCode
-  interruptible : Bool
-  ctx : Ctx
 
 /-- The fiber with this code at a spot. -/
 abbrev Spot.fiber (here : Spot) (code : NCode) : NFiber :=
@@ -79,12 +79,20 @@ theorem Steps.pass {root : NativeEff} (ex : ExitV) {K K' : List NCode} {i i' : B
     (by intro _ h; cases ex <;> cases h) (by intro _ h; cases ex <;> cases h)⟩
 
 /-- **The frame that a mask left**: an exit passes it, and the fiber takes the saved flag. -/
-theorem Steps.unmask {root : NativeEff} (ex : ExitV) (K : List NCode) (i : Bool) (ctx : Ctx) :
-    Steps table root (fiberOf (Prim.ofExit ex) (maskStack i K) false) ctx
+theorem Steps.unmask {root : NativeEff} (ex : ExitV) (K : List NCode) (flag i : Bool) (ctx : Ctx) :
+    Steps table root (fiberOf (Prim.ofExit ex) (maskFrames flag i K) flag) ctx
       (fiberOf (Prim.ofExit ex) K i) ctx := by
-  cases i
+  cases flag <;> cases i
   · exact .pass ex fun _ => rfl
   · exact .pass ex (step_ofExit_pass_setInterruptible root ex K false true)
+  · exact .pass ex (step_ofExit_pass_setInterruptible root ex K true false)
+  · exact .pass ex fun _ => rfl
+
+/-- `Steps.unmask`, of the mask over a finalizer. -/
+theorem Steps.finalized {root : NativeEff} (ex : ExitV) (K : List NCode) (i : Bool) (ctx : Ctx) :
+    Steps table root (fiberOf (Prim.ofExit ex) (maskStack i K) false) ctx
+      (fiberOf (Prim.ofExit ex) K i) ctx :=
+  maskFrames_false i K ▸ .unmask ex K false i ctx
 
 /-! ## The relation -/
 

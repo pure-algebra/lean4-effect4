@@ -33,7 +33,7 @@ def ParamsAgree {σ : Type} (host : Effects.Comodel (RowSig table) σ)
       ∀ (j : Nat) (f : ParamTreeB table) (site : ArgSite), params[j]? = some f →
         top[j]? = some site → ∀ (w : Val) (q : Point) (here : Spot),
           q.path = site.path → q.env = site.env ++ [w] → q.params = rest →
-          Follows host root k (here.fiber (resolve root q)) here.ctx (f here.ctx w) here
+          Follows host root k (here.fiber (resolve root q)) here.ctx (f here.toAmbient w) here
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk` at an invocation.
 A parameter's cut bound weakens without changing its tree or captured site. -/
@@ -56,7 +56,7 @@ def CompilesAt {σ : Type} (A : List (ParamTreeB table) → List (List ArgSite) 
   ∀ (p : Point) (here : Spot) (params : List (ParamTreeB table)),
     Node.at_ (Node.eff root) p.path = some (Node.eff e) → A params p.params →
     Follows host root k (here.fiber (compileEff e p)) here.ctx
-      (denoteBlockB table (bodiesOf root) k params e here.ctx p.env) here
+      (denoteBlockB table (bodiesOf root) k params e here.toAmbient p.env) here
 
 /-- A body's compile reaches its budgeted observation under related parameters.
 Consumer: `compilesBlk_root`. -/
@@ -70,7 +70,7 @@ theorem CompilesAt.enter {σ : Type} {A : List (ParamTreeB table) → List (List
     (h : CompilesAt A host root k e) {q : Point} (here : Spot) {params : List (ParamTreeB table)}
     (hat : Node.at_ (Node.eff root) q.path = some (Node.eff e)) (hagree : A params q.params) :
     Follows host root k (here.fiber (resolve root q)) here.ctx
-      (denoteBlockB table (bodiesOf root) k params e here.ctx q.env) here := by
+      (denoteBlockB table (bodiesOf root) k params e here.toAmbient q.env) here := by
   rw [resolve_of_at hat]
   exact h q here params hat hagree
 
@@ -193,9 +193,9 @@ theorem follows_region {update : Env.ContextUpdate} {q : Point} {body : NativeEf
     {params : List (ParamTreeB table)} (hbody : CompilesAt A host root k body)
     (hat : Node.at_ (.eff root) q.path = some (.eff body)) (hagree : A params q.params) :
     Follows host root k (here.fiber (updateContextAt update (.program q))) here.ctx
-      (denoteBlockB table (bodiesOf root) k params body (provided update here.ctx) q.env) here :=
+      (denoteBlockB table (bodiesOf root) k params body (here.provide update) q.env) here :=
   .pre (contextBracket_enter root update q here.ctx here.frames here.interruptible)
-    (.leave (hbody.enter ⟨_, _, _⟩ hat hagree)
+    (.leave (hbody.enter ⟨⟨_, _⟩, _⟩ hat hagree)
       (contextBracket_leave root update q here.ctx here.frames here.interruptible))
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk_body`.
@@ -232,6 +232,61 @@ theorem compilesBlk_provideContext (context : Term) {body : NativeEff}
       exact .exit ex
     | none => exact follows_region host root k hbody (at_child hat 0) hagree
 
+/-- Step of rows-block-host/R6; consumer: `compilesBlk_body`.
+A read of the mask flag answers the flag of the fiber, and leaves it as it was. -/
+theorem compilesBlk_getInterruptible : CompilesAt A host root k (.withFiber .getInterruptible) := by
+  intro p here params hat _
+  rcases hf : p.fuel with _ | _
+  · exact .of_zero hf
+  rw [compileEff_withFiber .getInterruptible hf (by intros; intro h; cases h),
+    denoteBlockB_getInterruptible]
+  exact .pre (.context fun s =>
+    contextStep_act_getMask root p _ _ s _ (by simp only [actionAt, hat]))
+    (.pre (.unmask (.success _) _ false _ _) (.exit _))
+
+/-- Step of rows-block-host/R6; consumer: the three mask arms.
+A mask runs its body under its flag, and each exit takes back the flag of the entry. -/
+theorem follows_mask {flag : Bool} {p : Point} {body : NativeEff} {here : Spot}
+    {params : List (ParamTreeB table)}
+    (hact : actionAt root p = some (.setInterruptible (resolve root (p.child 0)) flag))
+    (hbody : CompilesAt A host root k body)
+    (hat : Node.at_ (.eff root) (p.child 0).path = some (.eff body)) (hagree : A params p.params) :
+    Follows host root k (here.fiber (.withFiber (.act p))) here.ctx
+      (denoteBlockB table (bodiesOf root) k params body (here.withMask flag) p.env) here :=
+  .pre (.context fun s => contextStep_act_mask root p _ _ s _ hact)
+    (.leave (hbody.enter ⟨here.withMask flag, _⟩ hat hagree) fun ex => .unmask ex _ _ _ _)
+
+/-- Step of rows-block-host/R6; consumer: `compilesBlk_body`. -/
+theorem compilesBlk_uninterruptible {b : NativeEff} (hb : CompilesAt A host root k b) :
+    CompilesAt A host root k (.uninterruptible b) := by
+  intro p here params hat hagree
+  rcases hf : p.fuel with _ | _
+  · exact .of_zero hf
+  rw [compileEff_uninterruptible b hf, denoteBlockB_uninterruptible]
+  exact follows_mask host root k (by simp only [actionAt, hat]) hb (at_child hat 0) hagree
+
+/-- Step of rows-block-host/R6; consumer: `compilesBlk_body`. -/
+theorem compilesBlk_interruptible {b : NativeEff} (hb : CompilesAt A host root k b) :
+    CompilesAt A host root k (.interruptible b) := by
+  intro p here params hat hagree
+  rcases hf : p.fuel with _ | _
+  · exact .of_zero hf
+  rw [compileEff_interruptible b hf, denoteBlockB_interruptible]
+  exact follows_mask host root k (by simp only [actionAt, hat]) hb (at_child hat 0) hagree
+
+/-- Step of rows-block-host/R6; consumer: `compilesBlk_body`.
+A restore site is a mask at a saved `true`, and its body's own code at a saved `false`. -/
+theorem compilesBlk_restore (saved : Term) {b : NativeEff} (hb : CompilesAt A host root k b) :
+    CompilesAt A host root k (.restore saved b) := by
+  intro p here params hat hagree
+  rcases hf : p.fuel with _ | _
+  · exact .of_zero hf
+  rw [compileEff_restore saved b hf, denoteBlockB_restore]
+  rcases (evalTerm p.env saved).bind Val.savedMask? with _ | _ | _
+  · exact .exit badShapeExit
+  · exact hb (p.child 0) here params (at_child hat 0) hagree
+  · exact follows_mask host root k (by simp only [actionAt, hat]) hb (at_child hat 0) hagree
+
 /-- Step of rows-block-host/R6; consumer: `compilesBlk` at suspension. -/
 theorem compilesBlk_suspend {b : NativeEff} (hb : CompilesAt A host root k b) :
     CompilesAt A host root k (.suspend b) := by
@@ -250,7 +305,7 @@ theorem compilesBlk_bind {a b : NativeEff} (ha : CompilesAt A host root k a)
   · exact .of_zero hf
   rw [compileEff_bind a b hf, denoteBlockB_bind]
   refine .pre (.step (step_push_onSuccess root _ _ _ _))
-    (.frame (ha _ ⟨_, _, _⟩ _ (at_child hat 0) hagree) fun ex => ?_)
+    (.frame (ha _ ⟨⟨_, _⟩, _⟩ _ (at_child hat 0) hagree) fun ex => ?_)
   cases ex with
   | success v =>
     exact .pre (.step (step_success_onSuccess root v _ _ _ _))
@@ -285,7 +340,7 @@ theorem compilesBlk_catchCause {b h : NativeEff} (hb : CompilesAt A host root k 
   · exact .of_zero hf
   rw [compileEff_catchCause b h hf, denoteBlockB_catchCause]
   refine .pre (.step (step_push_onFailure root _ _ _ _))
-    (.frame (hb _ ⟨_, _, _⟩ _ (at_child hat 0) hagree) fun ex => ?_)
+    (.frame (hb _ ⟨⟨_, _⟩, _⟩ _ (at_child hat 0) hagree) fun ex => ?_)
   cases ex with
   | success v =>
     exact .pre (.pass (.success v) (step_success_pass_onFailure root v _ _ _ _)) (.exit _)
@@ -301,7 +356,7 @@ theorem compilesBlk_catchIf {test : Term} {b h : NativeEff} (hb : CompilesAt A h
   · exact .of_zero hf
   rw [compileEff_catchIf test b h hf, denoteBlockB_catchIf]
   refine .pre (.step (step_push_onFailure root _ _ _ _))
-    (.frame (hb _ ⟨_, _, _⟩ _ (at_child hat 0) hagree) fun ex => ?_)
+    (.frame (hb _ ⟨⟨_, _⟩, _⟩ _ (at_child hat 0) hagree) fun ex => ?_)
   cases ex with
   | success v =>
     exact .pre (.pass (.success v) (step_success_pass_onFailure root v _ _ _ _)) (.exit _)
@@ -327,7 +382,7 @@ theorem compilesBlk_matchCause {b v c : NativeEff} (hb : CompilesAt A host root 
   · exact .of_zero hf
   rw [compileEff_matchCause b v c hf, denoteBlockB_matchCause]
   refine .pre (.step (step_push_onSuccessAndFailure root _ _ _ _ _))
-    (.frame (hb _ ⟨_, _, _⟩ _ (at_child hat 0) hagree) fun ex => ?_)
+    (.frame (hb _ ⟨⟨_, _⟩, _⟩ _ (at_child hat 0) hagree) fun ex => ?_)
   cases ex with
   | success x =>
     exact .pre (.step (step_success_onSuccessAndFailure root x _ _ _ _ _))
@@ -374,12 +429,12 @@ theorem compilesBlk_onExit {b f : NativeEff} (hb : CompilesAt A host root k b)
   · exact .of_zero hf
   rw [compileEff_onExit b f hf, denoteBlockB_onExit]
   refine .pre (.step (step_push_onExit root _ _ false _ _))
-    (.frame (hb _ ⟨_, _, _⟩ _ (at_child hat 0) hagree) fun ex => ?_)
+    (.frame (hb _ ⟨⟨_, _⟩, _⟩ _ (at_child hat 0) hagree) fun ex => ?_)
   refine .pre (.pop (step_ofExit_onExit root ex _ p _ _))
-    (.leave (mid := ⟨maskStack here.interruptible here.frames, false, here.ctx⟩) ?_
-      fun x => .unmask x _ _ _)
+    (.leave (mid := ⟨here.withMask false, maskStack here.interruptible here.frames⟩) ?_
+      fun x => .finalized x _ _ _)
   exact follows_finalizer host root k ex fun K =>
-    hfin.enter ⟨K, false, here.ctx⟩ (at_childWith hat 1 (reifyExitVal ex)) hagree
+    hfin.enter ⟨here.withMask false, K⟩ (at_childWith hat 1 (reifyExitVal ex)) hagree
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk_iterate`.
 Each round retains the supplied parameter frame. The loop's own step pays for the next round. -/
@@ -391,7 +446,7 @@ theorem loop_reachesBlk {params : List (ParamTreeB table)} {q : Point} (hq : loo
     ∀ (j : Nat), j ≤ k → ∀ (c : Val),
       Follows host root j (enter q here.frames here.interruptible (loopNextAt root q c)) here.ctx
         (turns ⟨q.env, test, step, result⟩ (fun c =>
-          denoteBlockB table (bodiesOf root) k params body here.ctx (q.env ++ [c])) j c) here
+          denoteBlockB table (bodiesOf root) k params body here.toAmbient (q.env ++ [c])) j c) here
   | 0, _, _ => .cut
   | j + 1, hj, c => by
     unfold turns loopNextAt
@@ -410,7 +465,7 @@ theorem loop_reachesBlk {params : List (ParamTreeB table)} {q : Point} (hq : loo
         | none => exact .exit badShapeExit
         | some v => exact .exit (.success v)
       | true =>
-        refine .frame ((hbody.enter ⟨_, _, _⟩ (at_childWith h 0 c) hagree).mono hj) fun ex => ?_
+        refine .frame ((hbody.enter ⟨⟨_, _⟩, _⟩ (at_childWith h 0 c) hagree).mono hj) fun ex => ?_
         cases ex with
         | failure e =>
           exact .pre (.pass (.failure e) (step_failure_pass_whileLoop root q c e _ _)) (.exit _)
@@ -452,7 +507,7 @@ theorem compilesBlk_exit {b : NativeEff} (hfrag : BodyRows table b = true)
   rcases hx : (compileEff b (p.child 0)).asExit? with _ | ex
   · rw [compileEff_exit_frame b hf hx]
     exact .pre (.step (step_push_exitFrame root _ _ _))
-      (.frame (hb _ ⟨_, _, _⟩ _ (at_child hat 0) hagree) fun ex =>
+      (.frame (hb _ ⟨⟨_, _⟩, _⟩ _ (at_child hat 0) hagree) fun ex =>
         .pre (.pop (step_ofExit_exitFrame root ex _ _ _)) (.exit (.success (reifyExitVal ex))))
   · rw [compileEff_exit_fold b hf hx, show p.env = (p.child 0).env from rfl,
       denoteBlockB_of_asExit _ _ b _ ex hfrag hx]
@@ -470,7 +525,7 @@ theorem compilesAt_of_compilesBO {σ : Type}
     (he : LoopedDataRows table e = true) (h : CompilesBO host root k e) :
     CompilesAt A host root k e := by
   intro p here params hat _ s r
-  rw [denoteBlockB_loopedDataRows table (bodiesOf root) k params e here.ctx p.env he]
+  rw [denoteBlockB_loopedDataRows table (bodiesOf root) k params e here.toAmbient p.env he]
   exact h p here.frames here.interruptible s r here.ctx hat
 
 /-- A program of the row fragment with loops is a body, and compiles to its budgeted run whatever
@@ -557,8 +612,8 @@ theorem compilesBO {σ : Type} (host : Effects.Comodel (RowSig table) σ) (root 
     (k : Nat) (e : NativeEff) (he : LoopedDataRows table e = true) : CompilesBO host root k e := by
   intro p K i s r ctx hat
   have h := (compilesAt_loopedDataRows (A := fun _ _ => True) host root k e he).2
-    p ⟨K, i, ctx⟩ [] hat trivial s r
-  rwa [denoteBlockB_loopedDataRows table (bodiesOf root) k [] e ctx p.env he] at h
+    p ⟨⟨ctx, i⟩, K⟩ [] hat trivial s r
+  rwa [denoteBlockB_loopedDataRows table (bodiesOf root) k [] e ⟨ctx, i⟩ p.env he] at h
 
 /-- **The forward agreement on loops, detailed** (the core of Q6b): a program of the row fragment
 with loops, compiled at an address of the root, runs with calls where its detailed budgeted run
@@ -680,7 +735,7 @@ theorem follows_entry {σ : Type} {host : Effects.Comodel (RowSig table) σ} {ro
     Follows host root (k + 1) (here.fiber (Prim.suspend (EffThunk.body p))) here.ctx
       (match evalTerm p.env request with
         | some v => match (bodiesOf root)[index]? with
-          | some body => denoteBlockB table (bodiesOf root) k args body here.ctx [v]
+          | some body => denoteBlockB table (bodiesOf root) k args body here.toAmbient [v]
           | none => pure (some badShapeExit)
         | none => pure (some badShapeExit)) here := by
   refine .turn (step_suspended root p code _ _) ?_
@@ -744,8 +799,8 @@ private theorem invocationParams {σ : Type} (host : Effects.Comodel (RowSig tab
     (hagree : ParamsAgree host root (k + 1) params p.params)
     (hargs : ∀ arg ∈ args.toList, CompilesBlk host root (k + 1) arg) :
     ParamsAgree host root k
-      (args.toList.map fun arg ctx w =>
-        denoteBlockB table (bodiesOf root) (k + 1) params arg ctx (p.env ++ [w]))
+      (args.toList.map fun arg here w =>
+        denoteBlockB table (bodiesOf root) (k + 1) params arg here (p.env ++ [w]))
       (argSitesAt (p.path ++ [0]) p.env args :: p.params) := by
   refine ⟨by rw [List.length_map, argSites_length], ?_⟩
   intro j f site hf hsite w q here hpath henv hstack
@@ -839,15 +894,21 @@ private theorem compilesBlk_body {σ : Type} (host : Effects.Comodel (RowSig tab
   | .withFiber action, he => by
     cases action
     case context keys => exact compilesBlk_context host root k keys
+    case getInterruptible => exact compilesBlk_getInterruptible host root k
     all_goals cases he
   | .service key, _ => compilesBlk_service host root k key
   | .provideService key value body, he => compilesBlk_provideService host root k key value
       (compilesBlk_body host root k hcall hinvoke body he)
   | .provideContext context body, he => compilesBlk_provideContext host root k context he
       (compilesBlk_body host root k hcall hinvoke body he)
-  | .gen _, he | .uninterruptible _, he | .interruptible _, he | .yieldNow _, he
-  | .awaitFiber _ _, he | .scoped _, he | .acquireRelease _ _, he
-  | .provideLayer _ _ _, he | .restore _ _, he
+  | .uninterruptible b, he => compilesBlk_uninterruptible host root k
+      (compilesBlk_body host root k hcall hinvoke b he)
+  | .interruptible b, he => compilesBlk_interruptible host root k
+      (compilesBlk_body host root k hcall hinvoke b he)
+  | .restore saved b, he => compilesBlk_restore host root k saved
+      (compilesBlk_body host root k hcall hinvoke b he)
+  | .gen _, he | .yieldNow _, he | .awaitFiber _ _, he | .scoped _, he | .acquireRelease _ _, he
+  | .provideLayer _ _ _, he
   | .defs _ _ _ _, he => absurd (he : false = true) Bool.false_ne_true
 
 /-- Step of rows-block-host/R6; consumer: `compilesBlk_body` at invocation.
@@ -903,7 +964,7 @@ theorem compilesBlk_root {σ : Type} (host : Effects.Comodel (RowSig table) σ)
     (K : List NCode) (i : Bool) (s : Stores) (r : σ) (ctx : Ctx)
     (hp : p.path = []) (hpar : p.params = []) :
     RunsToDO (ctx := ctx) (postCtx := ctx) host root K i k (fiberOf (compileEff root p) K i) s r
-      (runRowsO host (denoteBlockB table (bodiesOf root) k [] root ctx p.env) s r) := by
+      (runRowsO host (denoteBlockB table (bodiesOf root) k [] root ⟨ctx, i⟩ p.env) s r) := by
   cases root <;> simp only [BlockRows, Bool.false_eq_true] at hroot
   rename_i declarations bodies main layers
   cases layers <;> simp only [Bool.false_eq_true] at hroot
@@ -913,7 +974,7 @@ theorem compilesBlk_root {σ : Type} (host : Effects.Comodel (RowSig table) σ)
   | succ fuel =>
     rw [compileEff_defs declarations bodies main .nil hf, denoteBlockB_defs]
     refine compilesBlk host (.defs declarations bodies main .nil) hroot k main hmain (p.child 1)
-      ⟨K, i, ctx⟩ [] ?_ ?_ s r
+      ⟨⟨ctx, i⟩, K⟩ [] ?_ ?_ s r
     · simp only [Point.child, hp, List.nil_append, Node.at_, Node.child, Option.bind_some]
     · change ParamsAgree host _ k [] p.params
       rw [hpar]

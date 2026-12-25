@@ -1294,10 +1294,10 @@ def registry : Registry where
       title := "Every program in the loop-bearing fragment Looped satisfies loop agreement"
       pointer := .witness `Effect4.Program.Agreement.loopAgreement },
     { id := "block-handler-monotone", concept := "translation-simulation", role := .monotonicity
-      title := "A block's meaning refines when the call budget grows by one and the parameters approximate pointwise at every context and request"
+      title := "A block's meaning refines when the call budget grows by one and the parameters approximate pointwise at every context, mask flag and request"
       pointer := .witness `Effect4.Program.Denote.denoteBlockB_approx },
     { id := "block-handler-unfolds", concept := "translation-simulation", role := .compatibility
-      title := "At a fixed host, context, request and stores, an invocation converges to an exit exactly when its body, given the argument trees at the caller's budget, converges to that exit"
+      title := "At a fixed host, context, mask flag, request and stores, an invocation converges to an exit exactly when its body, given the argument trees at the caller's budget, converges to that exit"
       pointer := .witness `Effect4.Program.Denote.invoke_unfolds_at_limitB
       literature := [
         { work := "XiaEtAl2020", locator := "audit P37, section 4.2", relation := "analogy" }
@@ -1345,7 +1345,7 @@ def registry : Registry where
       title := "For a funded, at-rest, host-driven, finished recorded run of a LoopedRows and LoopedDataRows program, any host whose answers are the run's gives, past a budget bound, the root's exit with the stores and ends where the answers left it; no progress claim; nothing of a run stopped at a call"
       pointer := .witness `Effect4.Run.denoteRowsB_eq_session_host },
     { id := "rows-block-host", concept := "translation-simulation", role := .simulation
-      title := "H9 on definition blocks: a reached, funded, at-rest, host-driven BlockRows run already has a root exit. Under matching host answers, its budgeted meaning eventually has that exit, stores and host state. One fiber; empty initial context; no progress claim. Context admission and scheduler generalization remain planned (decisions row 379)."
+      title := "H9 on definition blocks: a reached, funded, at-rest, host-driven BlockRows run already has a root exit. Under matching host answers, its budgeted meaning eventually has that exit, stores and host state. BlockRows admits the masks, a restore site and the read of the mask flag. One fiber, with an empty initial context and not masked; nothing of an interruption; no progress claim. Context admission and scheduler generalization remain planned (decisions row 379)."
       pointer := .witness `Effect4.Run.h9_blocks },
     { id := "rows-loop-driver", concept := "translation-simulation", role := .simulation
       title := "H9 at the driver on loops: open a LoopedRows program the row fragment with loops admits, evaluate its root and drive it with a reactor inside the envelope (Run.runWith); when the run is funded, at rest and its root exited, past a budget bound the reactor read as a host runs the budgeted call tree to the root's exit with the stores and ends at the drive's state (no progress claim; the host-meaning widening, Q9)"
@@ -1363,10 +1363,10 @@ def registry : Registry where
       title := "Two programs of the row fragment with loops that are equivalent at a row table (EffEquiv, which holds its fragment, at every environment) finish alike under every row host: one reaches an exit, stores and host state at some budget exactly when the other does; nothing of a program outside the fragment (E4-DEN-CE-006), of equal budgets, of waits (Chain.Equiv.waits_iff states them) or of the machine"
       pointer := .witness `Effect4.Program.EffEquiv.hostRunB_iff },
     { id := "control-tree-blocks", concept := "translation-simulation", role := .simulation
-      title := "The control tree of a definition block, read at one fiber with the definitions at its head, is its block meaning on BlockRows: at every row table, budget, context and environment; the block meaning of each part is that reading by definition (denoteBlockB, over flat), so the claim is about where the definitions come from; a scope, a mask, a layer, a generator and a second fiber read as a cut there, never as an exit; nothing of a machine by itself"
+      title := "The control tree of a definition block, read at one fiber with the definitions at its head, is its block meaning on BlockRows: at every row table, budget, context, mask flag and environment; the block meaning of each part is that reading by definition (denoteBlockB, over flat), so the claim is about where the definitions come from; a mask runs its body at its flag, a finalizer runs masked and the getter answers the flag; a scope, a layer, a generator and a second fiber read as a cut there, never as an exit; nothing of a machine by itself"
       pointer := .witness `Effect4.Program.Control.flatProgram_treeOf },
     { id := "control-tree-runs", concept := "translation-simulation", role := .simulation
-      title := "Two definition blocks with one control tree have equal completed runs: on BlockRows, at one row table, for reached, funded, at-rest, host-driven runs that one host answers from one state, the exits, the final stores and the final host states are equal; the budgets and the host-driven tapes are free; nothing of an interruption or a clock step (E4-DEN-CE-008), no claim that a run completes, and nothing of a scope, a mask, a layer or a second fiber"
+      title := "Two definition blocks with one control tree have equal completed runs: on BlockRows, at one row table, for reached, funded, at-rest, host-driven runs that one host answers from one state, the exits, the final stores and the final host states are equal; the budgets and the host-driven tapes are free; nothing of an interruption or a clock step (E4-DEN-CE-008), no claim that a run completes, and nothing of a scope, a layer or a second fiber; BlockRows admits masks (a mask is transparent only around a program that reads no flag, E4-DEN-CE-010)"
       pointer := .witness `Effect4.Program.Control.SameTree.completed_blocks },
     { id := "run-tree-meaning", concept := "translation-simulation", role := .simulation
       title := "The call tree ofProgram, which the tools run and whose lowering the native kit runs, is the budgeted meaning's: on the row fragment with loops (LoopedRows) it is denoteRowsB node for node, at every row table and budget; nothing of a generator, a definition block, a call, a service or a context region, of the lowering, or of the machine"

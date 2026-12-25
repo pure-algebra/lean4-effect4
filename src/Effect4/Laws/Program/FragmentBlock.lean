@@ -5,7 +5,8 @@ import Effect4.Laws.Program.Folds.DenoteRowsB
 
 Concept: translation-simulation. Claim: rows-block-host, a simulation serving R6 and R10.
 The fragment admits one root block and bodies with loops, host rows, calls and program parameters.
-It admits context reads, services and supplied contexts; it excludes nested blocks, layers, scopes, forks and interruption.
+It admits context reads, services, supplied contexts, masks and the read of the mask flag. It
+excludes nested blocks, layers, scopes, forks and interruption.
 The goals serve `compilesBlk` and `PlainHooks.of_blockRows`; they establish no progress.
 -/
 
@@ -47,8 +48,8 @@ def bodyRowsAlg (table : RowTable) : EffAlgebra NativeOp BodyRowsCarrier where
   eff_matchCause a b c := a && b && c
   eff_onExit a b := a && b
   eff_exit body := body
-  eff_uninterruptible _ := false
-  eff_interruptible _ := false
+  eff_uninterruptible body := body
+  eff_interruptible body := body
   eff_yieldNow _ := false
   eff_awaitFiber _ _ := false
   eff_withFiber action := action
@@ -60,7 +61,7 @@ def bodyRowsAlg (table : RowTable) : EffAlgebra NativeOp BodyRowsCarrier where
   eff_catchIf _ a b := a && b
   eff_select _ _ a b := a && b
   eff_iterate _ _ _ _ _ body := body
-  eff_restore _ _ := false
+  eff_restore _ body := body
   eff_defs _ _ _ _ := false
   eff_invoke _ _ args := args
   eff_provideContext _ body := body
@@ -88,7 +89,7 @@ def bodyRowsAlg (table : RowTable) : EffAlgebra NativeOp BodyRowsCarrier where
   action_raceAll _ := false
   action_getId := false
   action_closeScope _ _ := false
-  action_getInterruptible := false
+  action_getInterruptible := true
   action_raceAllFirst _ := false
   action_context _ := true
   layer_succeed _ _ := ()

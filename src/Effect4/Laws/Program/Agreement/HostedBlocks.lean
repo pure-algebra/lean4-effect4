@@ -16,26 +16,26 @@ open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote
 variable {table : RowTable}
 
 /-- Step of block-handler-monotone (R10), consumed by `hostRunBlockB_exits`.
-An empty parameter list yields a monotone budget chain at every context.
+An empty parameter list yields a monotone budget chain at every context and mask flag.
 A finished host observation persists; no cut implies progress. -/
 @[semantics "translation-simulation" (requirement := R10)]
 theorem hostRunBlockB_stable {σ : Type} (host : Effects.Comodel (RowSig table) σ)
     (bodies : List NativeEff) {k k' : Nat} (hk : k ≤ k') (e : NativeEff)
-    (ctx : Ctx) (env : List Val) (s : Stores) (st : σ) (ex : ExitV) (out : Stores × σ)
-    (h : hostRunBlockB host bodies k [] e ctx env s st = some (some ex, out)) :
-    hostRunBlockB host bodies k' [] e ctx env s st = some (some ex, out) := by
+    (here : Ambient) (env : List Val) (s : Stores) (st : σ) (ex : ExitV) (out : Stores × σ)
+    (h : hostRunBlockB host bodies k [] e here env s st = some (some ex, out)) :
+    hostRunBlockB host bodies k' [] e here env s st = some (some ex, out) := by
   induction hk with
   | refl => exact h
   | @step j hj ih =>
     have hparams : ([] : List (ParamTreeB table)).length = ([] : List (ParamTreeB table)).length ∧
         ∀ (n : Nat) (f g : ParamTreeB table), ([] : List (ParamTreeB table))[n]? = some f →
-          ([] : List (ParamTreeB table))[n]? = some g → ∀ ctx w,
-            Effects.Program.Approx (f ctx w) (g ctx w) := by
+          ([] : List (ParamTreeB table))[n]? = some g → ∀ here w,
+            Effects.Program.Approx (f here w) (g here w) := by
       refine ⟨rfl, ?_⟩
       intro n f g hf
       cases hf
     exact Effects.Comodel.run_approx (rowsHost host)
-      (denoteBlockB_approx table bodies j [] [] hparams e ctx env) ih
+      (denoteBlockB_approx table bodies j [] [] hparams e here env) ih
 
 /-- Step of `rows-block-host`, R6. Consumer: `hostRunBlockB_exits`.
 Reach: a local run from the block root that already exits.
@@ -46,11 +46,11 @@ theorem localRunC_to_blockB {σ : Type} (host : Effects.Comodel (RowSig table) �
     {c : Nat} {ex : ExitV} {s' : Stores} {r' : σ}
     (h : localRunC host root c (fiberOf (compile root cf) []) Stores.empty R =
       some (.exit ex s' r')) :
-    ∃ k, hostRunBlockB host (bodiesOf root) k [] root emptyCtx [] Stores.empty R =
+    ∃ k, hostRunBlockB host (bodiesOf root) k [] root .root [] Stores.empty R =
       some (some ex, (s', r')) := by
   refine ⟨c, ?_⟩
   have hR : RunsToDO host root [] true c (fiberOf (compile root cf) []) Stores.empty R
-      (runRowsO host (denoteBlockB table (bodiesOf root) c [] root emptyCtx []) Stores.empty R) :=
+      (runRowsO host (denoteBlockB table (bodiesOf root) c [] root .root []) Stores.empty R) :=
     compilesBlk_root host root hfrag c (rootPoint cf) [] true Stores.empty R emptyCtx rfl rfl
   have hnodiv : ¬ Diverges host root (fiberOf (compile root cf) []) Stores.empty R := by
     rintro ⟨d, fr', s₁, r₁, ctx₁, hd, hfront⟩
@@ -59,7 +59,7 @@ theorem localRunC_to_blockB {σ : Type} (host : Effects.Comodel (RowSig table) �
     cases h₁
   unfold hostRunBlockB
   rw [runRowsH_eq_project]
-  rcases hm : runRowsO host (denoteBlockB table (bodiesOf root) c [] root emptyCtx [])
+  rcases hm : runRowsO host (denoteBlockB table (bodiesOf root) c [] root .root [])
       Stores.empty R with ⟨_ | ex₂, s₂, r₂⟩ | ⟨row, request, s₂, r₂⟩
   · rw [hm] at hR
     rcases hR with ⟨d, fr', s₁, r₁, ctx₁, hcd, hd⟩ | hdiv
@@ -88,10 +88,10 @@ theorem hostRunBlockB_exits {σ : Type} (host : Effects.Comodel (RowSig table) �
     {ex : ExitV} {s : Stores}
     (hL : Leads host root (.live (fiberOf (compile root cf) []) Stores.empty) R (.done ex s) st) :
     ∃ lower, ∀ k, lower ≤ k →
-      hostRunBlockB host (bodiesOf root) k [] root emptyCtx [] Stores.empty R =
+      hostRunBlockB host (bodiesOf root) k [] root .root [] Stores.empty R =
         some (some ex, (s, st)) := by
   obtain ⟨c, hrun⟩ := hL
   obtain ⟨k₀, hk₀⟩ := localRunC_to_blockB host root hfrag cf R hrun
-  exact ⟨k₀, fun k hk => hostRunBlockB_stable host (bodiesOf root) hk root emptyCtx []
+  exact ⟨k₀, fun k hk => hostRunBlockB_stable host (bodiesOf root) hk root .root []
     Stores.empty R ex (s, st) hk₀⟩
 end Effect4.Program.Agreement

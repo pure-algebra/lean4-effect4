@@ -26,8 +26,9 @@ Placement (`AGENTS.md`, five points), shared by the declarations below:
    `control-tree-runs` (R10).
 3. Reach: every row table, program and environment, for the definition.
 4. Does not establish: anything of a machine. Completed runs of a definition block agree with the
-   tree on the block fragment (`flatProgram_treeOf`, `SameTree.completed_blocks`). For a scope, a
-   mask, a race, a fork, an await or a layer, no theorem connects the tree to a run yet. Two sorts
+   tree on the block fragment (`flatProgram_treeOf`, `SameTree.completed_blocks`), masks included.
+   For a scope, a race, a fork, an await or a layer, no theorem connects the tree to a run yet, and
+   none does for a run with an interruption. Two sorts
    have no meaning of their own here and are held as data: the layers, and the statements of `gen`.
    A layer reference in that data is an absolute path into the program, so what it names is not a
    part of the tree. The types of a program are not a part of it either, so a session can admit a
@@ -35,8 +36,8 @@ Placement (`AGENTS.md`, five points), shared by the declarations below:
    environment says less than equality at every environment: `bind X (succeed answer)` and `X` have
    one tree there, and an interruption can separate them (`one_tree_here`,
    `Test/Program/ControlTreeContract.lean`).
-5. Unlocks: program equality that is a congruence (R10), and the meaning of scopes, masks and
-   forks outside a machine (R11).
+5. Unlocks: program equality that is a congruence (R10), and the meaning of scopes and forks
+   outside a machine (R11).
 -/
 
 set_option autoImplicit false

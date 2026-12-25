@@ -19,7 +19,8 @@ Placement (`AGENTS.md`, five points):
 3. Reach: reached, funded, settled, host-driven and completed runs of `BlockRows` programs, at one
    row table, with matching host answers.
 4. Does not establish: that a run completes; anything of a run with a clock step or an interruption;
-   or a statement for a scope, a mask, a layer or a second fiber, which are outside `BlockRows`.
+   or a statement for a scope, a layer or a second fiber, which are outside `BlockRows`. A mask is
+   inside it: with no interruption a mask changes only what `getInterruptible` answers.
 5. Unlocks: a rewrite of a module's body, by `SameTree.replaceAt`, that keeps what its completed
    runs show.
 -/
@@ -51,10 +52,31 @@ theorem Completed.meaning {table : RowTable} {σ : Type} {host : Effects.Comodel
     {program : NativeEff} {start finish : σ} {run : Run} {exit : ExitV}
     (h : Completed host program start run exit finish) (block : BlockRows table program = true) :
     ∃ lower, ∀ k, lower ≤ k →
-      runRowsH host (denoteBlockB table (bodiesOf program) k [] program emptyCtx []) Stores.empty
+      runRowsH host (denoteBlockB table (bodiesOf program) k [] program .root []) Stores.empty
         start = some (some exit, (run.machine.state, finish)) := by
   obtain ⟨rfl, rfl, reached, funded, atRest, driven, answered, exitOf⟩ := h
   exact h9_blocks run reached funded atRest driven block host start finish answered exit exitOf
+
+/-- **Two definition blocks with one block meaning have equal completed runs**, when one host alone
+drives and answers both from one state: the exit, the final stores and the final host state are
+equal. Consumers: `SameTree.completed_blocks`, and the readers of a mask. -/
+@[semantics "translation-simulation" (requirement := R10)]
+theorem Completed.agree {table : RowTable} {a b : NativeEff} {σ : Type}
+    {host : Effects.Comodel (RowSig table) σ} {start : σ} {s t : Run} {exitA exitB : ExitV}
+    {finishA finishB : σ} (runA : Completed host a start s exitA finishA)
+    (runB : Completed host b start t exitB finishB) (ha : BlockRows table a = true)
+    (hb : BlockRows table b = true)
+    (same : ∀ k, denoteBlockB table (bodiesOf a) k [] a .root [] =
+      denoteBlockB table (bodiesOf b) k [] b .root []) :
+    exitA = exitB ∧ s.machine.state = t.machine.state ∧ finishA = finishB := by
+  obtain ⟨i, meaningA⟩ := runA.meaning ha
+  obtain ⟨j, meaningB⟩ := runB.meaning hb
+  have atA := meaningA (max i j) (Nat.le_max_left i j)
+  have atB := meaningB (max i j) (Nat.le_max_right i j)
+  rw [same] at atA
+  obtain ⟨exits, rest⟩ := Prod.mk.inj (Option.some.inj (atA.symm.trans atB))
+  obtain ⟨stores, finish⟩ := Prod.mk.inj rest
+  exact ⟨Option.some.inj exits, stores, finish⟩
 
 end Effect4.Run
 
@@ -71,14 +93,7 @@ theorem completed_blocks {table : RowTable} {a b : NativeEff} (same : SameTree t
     {host : Effects.Comodel (RowSig table) σ} {start : σ} {s t : Run} {exitA exitB : ExitV}
     {finishA finishB : σ} (runA : Completed host a start s exitA finishA)
     (runB : Completed host b start t exitB finishB) :
-    exitA = exitB ∧ s.machine.state = t.machine.state ∧ finishA = finishB := by
-  obtain ⟨i, meaningA⟩ := runA.meaning ha
-  obtain ⟨j, meaningB⟩ := runB.meaning hb
-  have atA := meaningA (max i j) (Nat.le_max_left i j)
-  have atB := meaningB (max i j) (Nat.le_max_right i j)
-  rw [same.wholeBlock ha hb] at atA
-  obtain ⟨exits, rest⟩ := Prod.mk.inj (Option.some.inj (atA.symm.trans atB))
-  obtain ⟨stores, finish⟩ := Prod.mk.inj rest
-  exact ⟨Option.some.inj exits, stores, finish⟩
+    exitA = exitB ∧ s.machine.state = t.machine.state ∧ finishA = finishB :=
+  runA.agree runB ha hb fun k => same.wholeBlock ha hb k .root []
 
 end Effect4.Program.Control.SameTree
