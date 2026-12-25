@@ -54,7 +54,7 @@ and refusal =
   | Refusal_errorType of fiber_id * Z.t * Eff_types.Ty.t
   | Refusal_deadHandle of fiber_id * Z.t
   | Refusal_reservedDefect of fiber_id * Z.t
-  | Refusal_unknownCell of Eff_types.RefKey.t
+  | Refusal_delayedRead of fiber_id * Z.t * Eff_types.RefKey.t
 and ('nu, 's, 'b, 'e, 'd, 'i, 'a, 'ch, 'k, 'f) run_fiber =
   ('nu, 's, 'b, 'e, 'd, 'i, 'a, 'ch, 'k, 'f) Closure_gen.run_fiber = {
   id : fiber_id;

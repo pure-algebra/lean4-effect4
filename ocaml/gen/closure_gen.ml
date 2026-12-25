@@ -29,7 +29,7 @@ and refusal =
   | Refusal_errorType of fiber_id * Z.t * Ty.t
   | Refusal_deadHandle of fiber_id * Z.t
   | Refusal_reservedDefect of fiber_id * Z.t
-  | Refusal_unknownCell of RefKey.t
+  | Refusal_delayedRead of fiber_id * Z.t * RefKey.t
 and ('nu, 's, 'b, 'e, 'd, 'i, 'a, 'ch, 'k, 'f) run_fiber = {
   id : fiber_id;
   frame : 'f;
@@ -16364,8 +16364,8 @@ let supervision_race_complete_with (mode : race_mode) (s : (_, _, _, _, _) race_
 
 let fire_observer_at_drive_step_at_drive_state_at_step_decision_state_at_program_prepared_step_spec_0_spec_2_spec_5_spec_12 (interp : (eff_name, _, Val.t, Err.t, Defect.t, Z.t, unit, _, _, (eff_name, eff_thunk, Val.t, Err.t, Defect.t, Z.t, unit) prim) run_interp) (id : Z.t) (exit_ : (Val.t, Err.t, Defect.t, Z.t, unit) Exit.t) (acc : (eff_name, _, Val.t, Err.t, Defect.t, Z.t, unit, _, _, (eff_name, eff_thunk, Val.t, Err.t, Defect.t, Z.t, unit) prim, (eff_name, eff_thunk, Val.t, Err.t, Defect.t, Z.t, unit) frame_fiber, _) run_machine * (eff_name, _, Val.t, Err.t, Defect.t, Z.t, unit, (eff_name, eff_thunk, Val.t, Err.t, Defect.t, Z.t, unit) prim) cmd list) (observer : observer) =
   match acc with
-    | fst_1, snd_1 -> (let[@local always] _jp_1 = fun _y_2 _y_3 -> let _x_4 = snd_1 @ _y_2 in
-      _y_3, _x_4 in
+    | fst_1, snd_1 -> (let[@local always] _jp_1 = fun _y_2 _y_3 -> let _x_4 = snd_1 @ _y_3 in
+      _y_2, _x_4 in
       let[@local always] _jp_6 = fun _y_7 _y_8 -> let _x_9 = snd_1 @ _y_8 in
       _y_7, _x_9 in
       let _x_11 = RunEvent_observerFired (id, observer) in
@@ -16406,11 +16406,11 @@ let fire_observer_at_drive_step_at_drive_state_at_step_decision_state_at_program
                             let collected_1 = collected @ _x_47 in
                             let[@local always] _jp_48 = fun fst_49 snd_50 -> let _x_51 = run_machine_fiber_opt fst_49 waiter_35 in
                             match _x_51 with
-                              | None -> _jp_1 snd_50 fst_49
+                              | None -> _jp_1 fst_49 snd_50
                               | Some val__52 -> (match (val__52 : (_, _, _, _, _, _, _, _, _, _) run_fiber) with
                                   | { id = id_1; frame = frame; running = running; parked = parked; pending = pending_1; finalizing = finalizing; exit_ = exit__1; current_op_count = current_op_count; max_ops_before_yield = max_ops_before_yield; prevent_yield = prevent_yield; yield_override = yield_override; observers = observers; children = children; dispatcher = dispatcher; context = context } -> (let _x_53 = list_find_opt_at_fire_observer_at_drive_step_at_drive_state_at_step_decision_state_at_program_prepared_step_spec_0_spec_2_spec_5_spec_12_spec_22 token_36 pending_1 in
                                     match _x_53 with
-                                      | None -> _jp_1 snd_50 fst_49
+                                      | None -> _jp_1 fst_49 snd_50
                                       | Some _ -> (let _x_55 = countdown_walk fst_49 remaining collected_1 in
                                         match _x_55 with
                                           | fst_56, snd_57 -> (match snd_57 with
@@ -16648,13 +16648,13 @@ let drive_step_at_drive_state_at_step_decision_state_at_program_replay_checked_f
             | { id = id_3; host = host; token = token; state = state; settled = settled; programs = programs; registering = registering; next_site = next_site; mode = mode; selected = selected } -> (match programs with
                 | [] -> m, x_3
                 | head_75 :: tail_76 -> (let[@local always] _jp_77 = fun _y_78 _y_79 _y_80 -> let _x_81 = ({ id = id_3; host = host; token = token; state = state; settled = settled; programs = tail_76; registering = registering; next_site = _y_80; mode = mode; selected = selected } : (_, _, _, _, _, _, _, _) race) in
-                  let m_1 = run_machine_update_race _y_79 _x_81 in
-                  let _x_82 = RunEvent_raceLaunched (race_70, _y_78) in
+                  let m_1 = run_machine_update_race _y_78 _x_81 in
+                  let _x_82 = RunEvent_raceLaunched (race_70, _y_79) in
                   let _x_83 = [] in
                   let _x_84 = _x_82 :: _x_83 in
                   let _x_85 = run_machine_emit m_1 _x_84 in
-                  let _x_86 = Cmd_evaluate _y_78 in
-                  let _x_87 = Cmd_enrollRace (race_70, _y_78) in
+                  let _x_86 = Cmd_evaluate _y_79 in
+                  let _x_87 = Cmd_enrollRace (race_70, _y_79) in
                   let _x_88 = x_2 :: x_3 in
                   let _x_89 = _x_87 :: _x_88 in
                   let _x_90 = _x_86 :: _x_89 in
@@ -16667,13 +16667,13 @@ let drive_step_at_drive_state_at_step_decision_state_at_program_replay_checked_f
                             | Some val__94 -> (let[@local always] _jp_95 = fun _y_96 -> let _x_97 = launch_entrant_at_drive_step_at_drive_state_at_step_decision_state_at_program_prepared_step_spec_0_spec_2_spec_5_spec_11 interp m val__94 head_75 _y_96 in
                               match _x_97 with
                                 | fst_98, snd_99 -> (match next_site with
-                                    | None -> _jp_77 snd_99 fst_98 next_site
+                                    | None -> _jp_77 fst_98 snd_99 next_site
                                     | Some val__100 -> (let _x_101 = Z.of_int 1 in
                                       let _x_102 = [] in
                                       let _x_103 = _x_101 :: _x_102 in
                                       let _x_104 = val__100 @ _x_103 in
                                       let _x_105 = Some _x_104 in
-                                      _jp_77 snd_99 fst_98 _x_105)) in
+                                      _jp_77 fst_98 snd_99 _x_105)) in
                               match next_site with
                                 | None -> (let _x_106 = [] in
                                   _jp_95 _x_106)
@@ -17498,18 +17498,8 @@ let program_admit_answer (decls : (string * Ty.t) list) (row : Row.t) (m : (eff_
               | { Row.error = error; _ } -> (let _x_14 = list_all_at_program_external_admits_spec_1 decls error cause_12 in
                 if _x_14 then None else (let _x_15 = Refusal_errorType (fiber, token, error) in
                   Some _x_15)))))
-    | Completion.OfRefGet cell_20 -> (match (m : (_, _, _, _, _, _, _, _, _, _, _, _) run_machine) with
-        | { state = state_1; _ } -> (match (state_1 : stores) with
-            | { refs = refs; externals = externals_1; _ } -> (let _x_21 = list_get_opt_internal refs cell_20 in
-              match _x_21 with
-                | None -> (let _x_22 = Refusal_unknownCell cell_20 in
-                  Some _x_22)
-                | Some val__24 -> (match (row : Row.t) with
-                    | { Row.answer = answer_1; _ } -> (let _x_25 = program_val__member_in decls val__24 answer_1 externals_1 in
-                      if _x_25 then (let _x_28 = program_minted_in m val__24 in
-                        if _x_28 then None else (let _x_29 = Refusal_deadHandle (fiber, token) in
-                          Some _x_29)) else (let _x_26 = Refusal_answerType (fiber, token, answer_1) in
-                        Some _x_26))))))
+    | Completion.OfRefGet cell_20 -> (let _x_21 = Refusal_delayedRead (fiber, token, cell_20) in
+      Some _x_21)
 
 
 
@@ -41962,9 +41952,8 @@ let program_admit_instance (decls : (string * Ty.t) list) (c : NativeOp.t call_i
               | { error = error; _ } -> (let _x_13 = list_all_at_program_external_admits_spec_1 decls error cause_11 in
                 if _x_13 then None else (let _x_14 = Refusal_errorType (fiber, token, error) in
                   Some _x_14)))))
-    | Completion.OfRefGet _ -> (match (c : _ call_instance) with
-        | { answer = answer_1; _ } -> (let _x_20 = Refusal_answerType (fiber, token, answer_1) in
-          Some _x_20))
+    | Completion.OfRefGet cell_19 -> (let _x_20 = Refusal_delayedRead (fiber, token, cell_19) in
+      Some _x_20)
 
 
 
