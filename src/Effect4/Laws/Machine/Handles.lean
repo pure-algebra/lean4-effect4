@@ -3,6 +3,7 @@ import Effect4.Laws.Auto.SubsetTac
 import Effect4.Laws.Machine.Clauses
 import Effect4.Laws.Machine.StoresLaws
 import Effect4.Laws.Machine.Approximation
+import Effect4.Laws.Machine.Lift
 
 /-!
 # Collected handles name allocated objects
@@ -4704,28 +4705,6 @@ theorem driveStep_minted_of_evaluator (hb : KeyBounded nk sk interp)
   | drainDue => exact driveStep_drainDue_minted nk sk hb m rest hm
   | wake key phase => exact driveStep_wake_minted nk sk hb m key phase rest hm
 
-/-- The command loop keeps every handle it holds and every handle its commands carry. -/
-theorem driveState_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) :
-    ∀ (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (cmds : List (Cmd ν σ Val Err Defect FiberId Ann)),
-      MintedIn m (m.keys nk sk ++ cmdsKeys nk sk cmds) →
-      m.world.le (driveState interp fuel m cmds).1.world ∧
-        MintedIn (driveState interp fuel m cmds).1
-          ((driveState interp fuel m cmds).1.keys nk sk ++ cmdsKeys nk sk (driveState interp fuel m cmds).2) := by
-  induction fuel with
-  | zero => intro m cmds hm; exact ⟨World.le_refl _, hm⟩
-  | succ fuel ih =>
-    intro m cmds hm
-    cases cmds with
-    | nil => rw [driveState_nil]; exact ⟨World.le_refl _, Ok_of_subset (by sub_tac) hm⟩
-    | cons cmd rest =>
-      rw [driveState_succ_cons]
-      split
-      · exact ⟨World.le_refl _, hm⟩
-      · obtain ⟨hle, hstep⟩ := driveStep_minted_of_evaluator nk sk hb hEval m cmd rest hm
-        obtain ⟨hle', hok⟩ := ih _ _ hstep
-        exact ⟨World.le_trans hle hle', hok⟩
-
 /-! ## The decisions
 
 A dispatcher task carries its handles into the loop; a decision answers with a completion
@@ -4755,231 +4734,6 @@ theorem flatten_tasks_keys :
   | b :: bs => by
     simp only [List.map_cons, List.flatten_cons, List.flatMap_append, List.flatMap_cons]
     rw [flatten_tasks_keys bs]
-
-theorem fireStep_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) (owner : FiberId)
-    (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × Bool) (task : Task ν σ Val Err Defect FiberId Ann)
-    (hm : MintedIn acc.1 (acc.1.keys nk sk ++ task.keys nk sk)) :
-    acc.1.world.le (fireStep interp fuel owner acc task).1.world ∧
-      MintedAt nk sk (fireStep interp fuel owner acc task).1 := by
-  unfold fireStep
-  split
-  · try dsimp only
-    obtain ⟨hle, hok⟩ := driveState_minted_of_evaluator nk sk hb hEval fuel (acc.1.emit [RunEvent.ranTask owner task]) (taskCmds task)
-      (by
-        simp only [MintedIn]
-        rw [world_emit]
-        refine Ok_of_subset ?_ hm
-        sub_tac using (cmdsKeys_taskCmds nk sk task))
-    rw [world_emit] at hle
-    exact ⟨hle, Ok_of_subset (List.subset_append_left _ _) hok⟩
-  · exact ⟨World.le_refl _, Ok_of_subset (List.subset_append_left _ _) hm⟩
-
-theorem fireTasks_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) (owner : FiberId) :
-    ∀ (tasks : List (Task ν σ Val Err Defect FiberId Ann))
-      (acc : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores × Bool),
-      MintedIn acc.1 (acc.1.keys nk sk ++ tasks.flatMap (Task.keys nk sk)) →
-      acc.1.world.le (tasks.foldl (fireStep interp fuel owner) acc).1.world ∧
-        MintedAt nk sk (tasks.foldl (fireStep interp fuel owner) acc).1
-  | [], acc, hm => ⟨World.le_refl _, Ok_of_subset (List.subset_append_left _ _) hm⟩
-  | task :: tasks, acc, hm => by
-    rw [List.foldl_cons]
-    obtain ⟨hle, hok⟩ := fireStep_minted_of_evaluator nk sk hb hEval fuel owner acc task (Ok_of_subset (by sub_tac) hm)
-    obtain ⟨hle', hok'⟩ := fireTasks_minted_of_evaluator hb hEval fuel owner tasks (fireStep interp fuel owner acc task)
-      (Ok_append.mpr ⟨hok, Ok_mono hle (Ok_of_subset (by sub_tac) hm)⟩)
-    exact ⟨World.le_trans hle hle', hok'⟩
-
-theorem fireState_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (owner : FiberId) (hm : MintedAt nk sk m) :
-    m.world.le (fireState interp fuel m owner).1.world ∧ MintedAt nk sk (fireState interp fuel m owner).1 := by
-  unfold fireState
-  split
-  · exact ⟨World.le_refl _, hm⟩
-  · next o ho =>
-    have hok : Ok m.world (o.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk ho) hm
-    have hin : MintedIn ((m.update { o with dispatcher := o.dispatcher.drain.2 }).disarm owner)
-        (((m.update { o with dispatcher := o.dispatcher.drain.2 }).disarm owner).keys nk sk ++
-          o.dispatcher.drain.1.flatMap (Task.keys nk sk)) := by
-      simp only [MintedIn]
-      rw [world_disarm, world_update]
-      refine Ok_of_subset ?_ (Ok_append.mpr ⟨hm, hok⟩)
-      refine List.append_subset.mpr ⟨?_, ?_⟩
-      · refine List.Subset.trans (keys_disarm_subset nk sk _) ?_
-        refine List.Subset.trans (keys_update_subset nk sk _) ?_
-        simp only [Dispatcher.drain]
-        sub_tac
-      · simp only [Dispatcher.drain, flatten_tasks_keys]
-        simp only [RunFiber.keys, Dispatcher.keys]
-        sub_tac
-    obtain ⟨hle, hok'⟩ := fireTasks_minted_of_evaluator nk sk hb hEval fuel owner o.dispatcher.drain.1
-      ((m.update { o with dispatcher := o.dispatcher.drain.2 }).disarm owner, true) hin
-    rw [world_disarm, world_update] at hle
-    exact ⟨hle, hok'⟩
-
-theorem flushAllState_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) :
-    ∀ (rounds : Nat) (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores), MintedAt nk sk m →
-      m.world.le (flushAllState interp fuel rounds m).1.world ∧ MintedAt nk sk (flushAllState interp fuel rounds m).1
-  | 0, m, hm => ⟨World.le_refl _, hm⟩
-  | rounds + 1, m, hm => by
-    unfold flushAllState
-    split
-    · exact ⟨World.le_refl _, hm⟩
-    · split
-      · exact ⟨World.le_refl _, hm⟩
-      · next owner _ _ _ =>
-        try dsimp only
-        obtain ⟨hle, hok⟩ := fireState_minted_of_evaluator nk sk hb hEval fuel m owner hm
-        split
-        · obtain ⟨hle', hok'⟩ := flushAllState_minted_of_evaluator hb hEval fuel rounds _ hok
-          exact ⟨World.le_trans hle hle', hok'⟩
-        · exact ⟨hle, hok⟩
-
-@[aesop safe -100 apply (rule_sets := [Effect4.Fibers])]
-theorem advanceState_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) (millis : ClockMillis) :
-    ∀ (rounds : Nat) (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores), MintedAt nk sk m →
-      m.world.le (advanceState interp fuel millis rounds m).1.world ∧
-        MintedAt nk sk (advanceState interp fuel millis rounds m).1
-  | 0, m, hm => ⟨World.le_refl _, hm⟩
-  | rounds + 1, m, hm => by
-    unfold advanceState
-    split
-    · exact ⟨World.le_refl _, hm⟩
-    · have hsk : Ok ⟨m.fibers.map RunFiber.id, m.state⟩ m.state.keys := Ok_of_subset (by sub_tac) hm
-      obtain ⟨hsle, hsok⟩ := hb.clockStep millis m.state _ hsk
-      rcases hc : interp.clockStep millis m.state with ⟨o, st⟩
-      rw [hc] at hsle hsok
-      have hle : m.world.le ({ m with state := st } : NM ν σ).world := ⟨fun _ h => h, hsle⟩
-      have hm' : MintedIn ({ m with state := st } : NM ν σ)
-          (({ m with state := st } : NM ν σ).keys nk sk ++
-            (o.map (Owed.keys (primKeys nk sk))).getD []) := by
-        simp only [MintedIn]
-        refine Ok_of_subset ?_ (Ok_append.mpr ⟨Ok_mono hle hm, hsok⟩)
-        simp only [RunMachine.keys]
-        sub_tac
-      cases o with
-      | none =>
-        exact ⟨hle, Ok_of_subset (by simp only [Option.map_none, Option.getD_none, List.append_nil]; exact fun _ h => h) hm'⟩
-      | some owed =>
-        dsimp only
-        obtain ⟨hw, hm2⟩ := drainOwed_minted nk sk { m with state := st } [] [owed]
-          (Ok_of_subset (by simp only [Option.map_some, Option.getD_some, List.flatMap_cons,
-            List.flatMap_nil, List.append_nil]; exact fun _ h => h) hm')
-        obtain ⟨hle2, hok2⟩ := driveState_minted_of_evaluator nk sk hb hEval fuel
-          (drainOwed { m with state := st } [owed]).1
-          ((drainOwed { m with state := st } [owed]).2 ++ [Cmd.drainDue])
-          (Ok_of_subset (by
-            simp only [cmdsKeys, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, Cmd.keys,
-              List.append_nil]
-            exact fun _ h => h) hm2)
-        rw [hw] at hle2
-        have hok2' : MintedAt nk sk (driveState interp fuel (drainOwed { m with state := st } [owed]).1
-            ((drainOwed { m with state := st } [owed]).2 ++ [Cmd.drainDue])).1 :=
-          Ok_of_subset (List.subset_append_left _ _) hok2
-        split
-        · obtain ⟨hle3, hok3⟩ := flushAllState_minted_of_evaluator nk sk hb hEval fuel fuel _ hok2'
-          split
-          · obtain ⟨hle4, hok4⟩ := advanceState_minted_of_evaluator hb hEval fuel millis rounds _ hok3
-            exact ⟨World.le_trans hle (World.le_trans hle2 (World.le_trans hle3 hle4)), hok4⟩
-          · exact ⟨World.le_trans hle (World.le_trans hle2 hle3), hok3⟩
-        · exact ⟨World.le_trans hle hle2, hok2'⟩
-
-/-- One decision keeps every handle, provided an external answer names handles that exist. -/
-theorem stepDecisionState_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat)
-    (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) (decision : RunDecision ν σ Val Err Defect FiberId Ann)
-    (hanswer : ∀ id token answer, decision = RunDecision.answerAsync id token answer →
-      MintedIn m answer.keys)
-    (hm : MintedAt nk sk m) :
-    m.world.le (stepDecisionState interp fuel m decision).1.world ∧
-      MintedAt nk sk (stepDecisionState interp fuel m decision).1 := by
-  cases decision with
-  | fire owner => exact fireState_minted_of_evaluator nk sk hb hEval fuel m owner hm
-  | flush => exact flushAllState_minted_of_evaluator nk sk hb hEval fuel fuel m hm
-  | evaluate id =>
-    simp only [stepDecisionState, stepDecisionState.loop]
-    obtain ⟨hle, hok⟩ := driveState_minted_of_evaluator nk sk hb hEval fuel m [Cmd.evaluate id, Cmd.drainDue]
-      (Ok_of_subset (by sub_tac) hm)
-    exact ⟨hle, Ok_of_subset (List.subset_append_left _ _) hok⟩
-  | yieldVerdict id verdict =>
-    simp only [stepDecisionState]
-    refine ⟨by rw [world_modify]; exact World.le_refl _, ?_⟩
-    simp only [MintedAt, MintedIn]
-    rw [world_modify]
-    refine Ok_of_subset (keys_modify_subset nk sk id _ [] fun g => by sub_tac) ?_
-    exact Ok_of_subset (by sub_tac) hm
-  | answerAsync id token answer =>
-    cases fuel with
-    | zero => exact ⟨World.le_refl _, hm⟩
-    | succ fuel =>
-      simp only [stepDecisionState, stepDecisionState.loop]
-      have ha : MintedIn m answer.keys := hanswer id token answer rfl
-      have hp : m.state.le (prepareAsyncAnswer interp m id token answer).1 ∧
-          Ok ⟨m.fibers.map RunFiber.id, (prepareAsyncAnswer interp m id token answer).1⟩
-            ((prepareAsyncAnswer interp m id token answer).1.keys ++
-              primKeys nk sk (prepareAsyncAnswer interp m id token answer).2) := by
-        unfold prepareAsyncAnswer
-        split
-        · exact ⟨Stores.le_refl _, Ok_append.mpr
-            ⟨Ok_of_subset (by sub_tac) hm, Ok_of_subset (hb.answerCode answer) ha⟩⟩
-        · apply hb.prepareAnswer
-          exact Ok_append.mpr ⟨ha, Ok_of_subset (by sub_tac) hm⟩
-      let next := prepareAsyncAnswer interp m id token answer
-      have hle : m.world.le ({ m with state := next.1 } : NM ν σ).world :=
-        ⟨fun _ h => h, hp.1⟩
-      have hm' : MintedIn ({ m with state := next.1 } : NM ν σ)
-          (({ m with state := next.1 } : NM ν σ).keys nk sk ++
-            cmdsKeys nk sk [Cmd.resume id token next.2, Cmd.drainDue]) := by
-        exact Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨Ok_mono hle hm, hp.2⟩)
-      obtain ⟨hle', hok⟩ := driveState_minted_of_evaluator nk sk hb hEval (fuel + 1)
-        { m with state := next.1 } [Cmd.resume id token next.2, Cmd.drainDue] hm'
-      exact ⟨World.le_trans hle hle', Ok_of_subset (List.subset_append_left _ _) hok⟩
-  | interruptFrom interruptor annotations target =>
-    simp only [stepDecisionState, stepDecisionState.loop]
-    split
-    · exact ⟨World.le_refl _, hm⟩
-    · next t ht =>
-      try dsimp only
-      have htk : Ok m.world (t.keys nk sk) := Ok_of_subset (fiber?_keys_subset nk sk ht) hm
-      have hir := interruptRecord_keys_subset nk sk interp interruptor annotations t
-      -- the machine with the record written back, under either trace
-      have hM : ∀ M : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores,
-          (M = (m.emit [RunEvent.interruptRecorded interruptor target]).emit [RunEvent.interruptDeferred target] ∨
-            M = m.emit [RunEvent.interruptRecorded interruptor target]) →
-          MintedAt nk sk (M.update (interruptRecord interp interruptor annotations t).1) ∧
-            m.world.le (M.update (interruptRecord interp interruptor annotations t).1).world := by
-        intro M hMdef
-        have hMw : M.world = m.world := by rcases hMdef with rfl | rfl <;> rfl
-        have hMk : M.keys nk sk = m.keys nk sk := by rcases hMdef with rfl | rfl <;> rfl
-        refine ⟨?_, by rw [world_update, hMw]; exact World.le_refl _⟩
-        simp only [MintedAt, MintedIn]
-        rw [world_update, hMw]
-        refine Ok_of_subset (keys_update_subset nk sk _) ?_
-        rw [hMk]
-        exact Ok_append.mpr ⟨hm, Ok_of_subset hir htk⟩
-      generalize hMdef : (if (interruptRecord interp interruptor annotations t).1.frame.deferredInterrupt
-          && (interruptRecord interp interruptor annotations t).1.running then
-            (m.emit [RunEvent.interruptRecorded interruptor target]).emit [RunEvent.interruptDeferred target]
-          else m.emit [RunEvent.interruptRecorded interruptor target]) = M
-      have hMcases : M = (m.emit [RunEvent.interruptRecorded interruptor target]).emit
-            [RunEvent.interruptDeferred target] ∨ M = m.emit [RunEvent.interruptRecorded interruptor target] := by
-        rw [← hMdef]
-        split
-        · exact Or.inl rfl
-        · exact Or.inr rfl
-      obtain ⟨hMok, hMle⟩ := hM M hMcases
-      split
-      · obtain ⟨hle, hok⟩ := driveState_minted_of_evaluator nk sk hb hEval fuel _ [Cmd.evaluate target, Cmd.drainDue]
-          (Ok_of_subset (by sub_tac) hMok)
-        exact ⟨World.le_trans hMle hle, Ok_of_subset (List.subset_append_left _ _) hok⟩
-      · exact ⟨hMle, hMok⟩
-  | installMiddleware =>
-    simp only [stepDecisionState]
-    exact ⟨⟨fun _ h => h, Stores.le_refl _⟩, hm⟩
-  | advance millis => exact advanceState_minted_of_evaluator nk sk hb hEval fuel millis fuel m hm
 
 /-! ## The tape premise and replay -/
 
@@ -5011,39 +4765,144 @@ instance (interp : RunInterp ν σ Val Err Defect FiberId Ann Ctx Stores) (fuel 
     (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores) : Decidable (AnswersValidAt interp fuel tape m) :=
   inferInstanceAs (Decidable (answersValid interp fuel tape m = true))
 
+/-- The world only grew from `base`, and every handle the machine holds exists. -/
+def Grown (base : World) (m : NM ν σ) : Prop := base.le m.world ∧ MintedAt nk sk m
+
+omit evaluator in
+/-- An edit that keeps the world and adds no handle keeps the fact. -/
+theorem Grown.edit {base : World} {m n : NM ν σ} (h : Grown nk sk base m)
+    (world : n.world = m.world)
+    (keys : n.keys nk sk ⊆ m.keys nk sk) : Grown nk sk base n := by
+  unfold Grown MintedAt MintedIn at h ⊢
+  rw [world]
+  exact ⟨h.1, Ok_of_subset keys h.2⟩
+
+/-- **The handles' decision lift.** The command proof supplies the loop; the rest is one line for
+each edit that a decision makes outside the loop. -/
+theorem minted_lift (hb : KeyBounded nk sk interp) (hEval : EvaluatorMinted nk sk interp)
+    (base : World) :
+    Lift.DecisionLift Lift.unitOrder interp (fun _ m => Grown nk sk base m)
+      (fun _ m cmds => MintedIn m (cmdsKeys nk sk cmds))
+      (fun _ m ts => MintedIn m (ts.flatMap (Task.keys nk sk)))
+      (fun _ m d => ∀ id token answer, d = .answerAsync id token answer → MintedIn m answer.keys) :=
+          by
+  have step (m : NM ν σ) c rest (h : Grown nk sk base m)
+      (queued : MintedIn m (cmdsKeys nk sk (c :: rest))) :
+      Grown nk sk base (driveStep interp m c rest).1 ∧
+        MintedIn (driveStep interp m c rest).1 (cmdsKeys nk sk (driveStep interp m c rest).2) ∧
+        m.world.le (driveStep interp m c rest).1.world := by
+    obtain ⟨grown, ok⟩ :=
+        driveStep_minted_of_evaluator nk sk hb hEval m c rest (Ok_append.mpr ⟨h.2, queued⟩)
+    exact ⟨⟨World.le_trans h.1 grown, (Ok_append.mp ok).1⟩, (Ok_append.mp ok).2, grown⟩
+  have clock (m : NM ν σ) millis (h : Grown nk sk base m) :=
+      hb.clockStep millis m.state (m.fibers.map RunFiber.id)
+    (Ok_of_subset (by sub_tac) h.2)
+  exact {
+    step := fun ts _ m c rest live h => by
+      obtain ⟨kept, queue, grown⟩ := step m c rest h.1 (h.2 live).1
+      exact ⟨(), trivial, kept, fun _ => ⟨queue, Ok_mono grown (h.2 live).2⟩⟩
+    nil := fun _ _ => Ok_nil _
+    evaluate := fun _ _ _ _ _ => Ok_nil _
+    drain := fun _ m owner f h found => by
+      have world : ((m.update {f with dispatcher := f.dispatcher.drain.2}).disarm owner).world
+          = m.world := by
+        rw [world_disarm, world_update]
+      have row := fiber?_keys_subset nk sk found
+      refine ⟨h.edit nk sk world ?_, ?_⟩
+      · refine List.Subset.trans (keys_disarm_subset nk sk _)
+          (List.Subset.trans (keys_update_subset nk sk _) ?_)
+        simp only [Dispatcher.drain]
+        sub_tac using row norm [Dispatcher.keys]
+      · unfold MintedIn
+        rw [world]
+        refine Ok_of_subset (List.Subset.trans ?_ row) h.2
+        simp only [Dispatcher.drain, flatten_tasks_keys]
+        sub_tac norm [Dispatcher.keys]
+    ran := fun _ m owner t h => h.edit nk sk (world_emit _) (List.Subset.refl _)
+    task := fun _ m owner t ts _ _ h =>
+      ⟨Ok_of_subset (List.Subset.trans (cmdsKeys_taskCmds nk sk t) (List.subset_append_left _ _)) h,
+        Ok_of_subset (List.subset_append_right _ _) h⟩
+    skip := fun _ m t ts h => Ok_of_subset (List.subset_append_right _ _) h
+    yield := fun _ m id v h => h.edit nk sk (world_modify id _)
+      (List.Subset.trans (keys_modify_subset nk sk id _ [] fun g => by sub_tac) (by sub_tac))
+    interrupt := fun _ m who extra target t h found => by
+      have record := interruptRecord_keys_subset nk sk interp who extra t
+      have row := fiber?_keys_subset nk sk found
+      have world : (Lift.interruptEdit interp m who extra target t).world = m.world := by
+        unfold Lift.interruptEdit
+        dsimp only
+        split <;> exact world_update _
+      refine h.edit nk sk world ?_
+      unfold Lift.interruptEdit
+      dsimp only
+      split <;> exact List.Subset.trans (keys_update_subset nk sk _)
+        (List.append_subset.mpr ⟨List.Subset.refl _, List.Subset.trans record row⟩)
+    middleware := fun _ m h => h
+    clockNone := fun _ m millis st h _ hc => by
+      have moved := clock m millis h
+      rw [hc] at moved
+      have grown : m.world.le ({m with state := st} : NM ν σ).world := ⟨fun _ h => h, moved.1⟩
+      exact ⟨(), trivial, World.le_trans h.1 grown,
+        Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨Ok_mono grown h.2, moved.2⟩)⟩
+    clockSome := fun _ m millis owed st h _ hc => by
+      have moved := clock m millis h
+      rw [hc] at moved
+      have grown : m.world.le ({m with state := st} : NM ν σ).world := ⟨fun _ h => h, moved.1⟩
+      obtain ⟨world, ok⟩ := drainOwed_minted nk sk {m with state := st} [] [owed]
+        (Ok_of_subset (by sub_tac) (Ok_append.mpr ⟨Ok_mono grown h.2, moved.2⟩))
+      refine ⟨(), trivial, ⟨world ▸ World.le_trans h.1 grown, Ok_of_subset (by sub_tac) ok⟩,
+          fun _ => ?_⟩
+      exact Ok_of_subset (by sub_tac) ok
+    answer := fun _ m id token answer h _ valid => by
+      have named := valid id token answer rfl
+      have moved : m.state.le (prepareAsyncAnswer interp m id token answer).1 ∧
+          Ok ⟨m.fibers.map RunFiber.id, (prepareAsyncAnswer interp m id token answer).1⟩
+            ((prepareAsyncAnswer interp m id token answer).1.keys ++
+              primKeys nk sk (prepareAsyncAnswer interp m id token answer).2) := by
+        unfold prepareAsyncAnswer
+        split
+        · exact ⟨Stores.le_refl _, Ok_append.mpr
+            ⟨Ok_of_subset (by sub_tac) h.2, Ok_of_subset (hb.answerCode answer) named⟩⟩
+        · exact hb.prepareAnswer _ _ _ _ (Ok_append.mpr ⟨named, Ok_of_subset (by sub_tac) h.2⟩)
+      have grown : m.world.le
+          ({m with state := (prepareAsyncAnswer interp m id token answer).1} : NM ν σ).world :=
+        ⟨fun _ h => h, moved.1⟩
+      have ready := Ok_append.mpr ⟨Ok_mono grown h.2, moved.2⟩
+      obtain ⟨kept, queue, _⟩ :=
+          step _ (.resume id token (prepareAsyncAnswer interp m id token answer).2) [.drainDue]
+        ⟨World.le_trans h.1 grown, Ok_of_subset (by sub_tac) ready⟩
+            (Ok_of_subset (by sub_tac) ready)
+      exact ⟨(), trivial, kept, fun _ => ⟨queue, Ok_nil _⟩⟩ }
+
+/-- The checked tape admits each decision that replay applies. -/
+theorem admitted_of_valid (fuel : Nat) (J : Unit → NM ν σ → Prop) :
+    ∀ (tape : List (RunDecision ν σ Val Err Defect FiberId Ann)) (m : NM ν σ),
+        AnswersValidAt interp fuel tape m →
+      Lift.AdmittedReplay J
+          (fun _ m d => ∀ id token answer, d = .answerAsync id token answer →
+            MintedIn m answer.keys)
+        interp fuel m tape
+  | [], _, _ => trivial
+  | d :: tape, m, valid => fun live => by
+    unfold AnswersValidAt answersValid at valid
+    simp only [live, Bool.and_eq_true] at valid
+    refine ⟨fun _ _ id token answer same => ?_, fun done => ?_⟩
+    · subst same
+      exact of_decide_eq_true valid.1
+    · exact admitted_of_valid fuel J tape _ ((ite_eq_left done).symm.trans valid.2)
+
 /-- Replay keeps every handle, over any tape whose external answers are valid. -/
 theorem replayEval_minted_of_evaluator (hb : KeyBounded nk sk interp)
-    (hEval : EvaluatorMinted nk sk interp) (fuel : Nat) :
-    ∀ (tape : List (RunDecision ν σ Val Err Defect FiberId Ann))
-      (m : RunMachine ν σ Val Err Defect FiberId Ann Ctx Stores),
-      AnswersValidAt interp fuel tape m → MintedAt nk sk m →
-      m.world.le (replayEval interp fuel tape m).machine.world ∧
-        MintedAt nk sk (replayEval interp fuel tape m).machine
-  | [], m, _, hm => by
-    unfold replayEval
-    (repeat' split) <;> exact ⟨World.le_refl _, hm⟩
-  | decision :: tape, m, hv, hm => by
-    unfold replayEval
-    split
-    · exact ⟨World.le_refl _, hm⟩
-    · next hstuck =>
-      try dsimp only
-      unfold AnswersValidAt answersValid at hv
-      rw [hstuck] at hv
-      simp only [Bool.and_eq_true] at hv
-      obtain ⟨hcheck, hrest⟩ := hv
-      have hanswer : ∀ id token answer, decision = RunDecision.answerAsync id token answer →
-          MintedIn m answer.keys := by
-        intro id token answer hdec
-        subst hdec
-        simpa using hcheck
-      obtain ⟨hle, hok⟩ := stepDecisionState_minted_of_evaluator nk sk hb hEval fuel m decision hanswer hm
-      split
-      · next hr =>
-        rw [ite_eq_left hr] at hrest
-        obtain ⟨hle', hok'⟩ := replayEval_minted_of_evaluator hb hEval fuel tape _ hrest hok
-        exact ⟨World.le_trans hle hle', hok'⟩
-      · exact ⟨hle, hok⟩
+    (hEval : EvaluatorMinted nk sk interp)
+    (fuel : Nat) (tape : List (RunDecision ν σ Val Err Defect FiberId Ann)) (m : NM ν σ)
+    (valid : AnswersValidAt interp fuel tape m) (minted : MintedAt nk sk m) :
+    m.world.le (replayEval interp fuel tape m).machine.world ∧
+      MintedAt nk sk (replayEval interp fuel tape m).machine := by
+  obtain ⟨_, _, h⟩ := Lift.replayEval_lift Lift.unitOrder _ _ interp fuel
+    (fun w m d _ held admitted => Lift.stepDecisionState_lift (minted_lift nk sk hb hEval _) fuel w
+        m d held admitted)
+    tape () m ⟨World.le_refl _, minted⟩ (admitted_of_valid fuel _ tape m valid)
+  exact h
 
 end EvaluatorTransport
 
