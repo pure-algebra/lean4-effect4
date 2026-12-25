@@ -231,10 +231,10 @@ def registry : Registry where
       stands := [`Effect4.Run.Reached, `Effect4.Run.hostDriven, `Effect4.Run.funded,
         `Effect4.Run.atRest] },
     { word := "meaning"
-      definition := "What the text of a program computes with no machine, from given stores and \
-        given values of its variables: an exit, the stores and, under a host, the last state of \
-        the host. It can also wait at a host call. A whole program starts from empty stores. A \
-        budget limits the rounds of each loop and the depth of the calls. The meaning is the \
+      definition := "What the text of a program computes with no machine: an exit, the stores \
+        and, under a host, the last state of the host. It starts from given stores, values of \
+        its variables, services and a mask flag. A whole program starts from empty stores, with \
+        no service and no mask. It can also wait at a host call. A budget limits the rounds of each loop and the depth of the calls. The meaning is the \
         result at every budget past some bound, and a program that never ends has none."
       stands := [`Effect4.Program.Denote.meaning, `Effect4.Program.Denote.meaningB,
         `Effect4.Program.Denote.meaningRows, `Effect4.Program.Denote.denoteBlockB] },
@@ -246,8 +246,10 @@ def registry : Registry where
         loops whose tests always agree can have different trees."
       stands := [`Effect4.Program.Control.treeOf, `Effect4.Program.Control.SameTree] },
     { word := "project's model"
-      definition := "A description in Lean of one Effect module, written by hand from the \
-        source of Effect. No theorem compares it with that source."
+      definition := "A description in Lean of what one module does, written by hand. The \
+        models of Pool, Queue, Semaphore and Ref describe modules of Effect, and they can differ \
+        from its source in stated points. The model of the Ref cache describes no module of \
+        Effect. No theorem compares a model with the source of Effect."
       stands := [`Effect4.Pool.Model.State, `Effect4.Queue.Model.State,
         `Effect4.Semaphore.Model.State, `Effect4.Ref.Model.Result, `Effect4.Ref.Cache.Model.read] },
     { word := "well-formed stored value"

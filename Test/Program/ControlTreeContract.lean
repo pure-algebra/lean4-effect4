@@ -34,7 +34,8 @@ private def testAtHead : ControlTree [] → Option Term
   | _ => none
 
 /-- Two loops whose tests both answer `false` have different control trees: a loop node holds the
-test as text. Both are in `BlockRows`, so `SameTree.completed_blocks` says nothing of this pair. -/
+test as text. Both are in `BlockRows`, but their trees differ, so `SameTree.completed_blocks` says
+nothing of this pair. -/
 theorem loop_text_apart : ¬ SameTree [] (neverRuns (.lit (.bool false)))
     (neverRuns (.app "not" (.cons (.lit (.bool true)) .nil))) := by
   intro same
