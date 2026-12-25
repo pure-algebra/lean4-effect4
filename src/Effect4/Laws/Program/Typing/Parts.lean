@@ -557,6 +557,25 @@ theorem moduleHasTy_replace_programFocusAt {s s' : Signature Op} {p q' : Eff Op}
     obtain ⟨p', hrep⟩ := Node.replaceAt_eff q' (focusAt_typed hfp).1
     exact ⟨p', hrep, .plain (hasTy_replace_focusAt h hfp hext hq' hrep)⟩
 
+/-- **Replacement in a typed whole program, definition blocks included**: a program below the root
+of a typed whole program has an environment and a type, at the signature of the part that holds it.
+Every program of that type in that environment can stand in its place, and the whole program keeps
+its type. The pointer of the claim `module-replacement` (R14), from `moduleHasTy_programFocusAt`
+and `moduleHasTy_replace_programFocusAt`. The judgment has no rule for a layer reference, so the
+law says nothing of a program with one: a reference can lose its target. -/
+@[semantics "initial-algebras-folds" (requirement := R14)]
+theorem moduleHasTy_replace {s : Signature Op} {p q : Eff Op} {T : EffTy} {i : Nat} {r : List Nat}
+    (hp : ModuleHasTy s p T) (hat : (Node.eff p).at_ (i :: r) = some (.eff q)) :
+    ∃ (part : Part Op) (rest : List Nat) (env : TyEnv) (t : EffTy),
+      p.partAt s [] (i :: r) = some (part, rest) ∧ HasTy part.sig env q t ∧
+        ∀ q', HasTy part.sig env q' t →
+          ∃ p', (Node.eff p).replaceAt (i :: r) (.eff q') = some (.eff p') ∧
+            ModuleHasTy s p' T := by
+  obtain ⟨env, t, focus⟩ := moduleHasTy_programFocusAt hp hat
+  obtain ⟨⟨part, rest⟩, held, inside⟩ := Option.bind_eq_some_iff.mp focus
+  exact ⟨part, rest, env, t, held, (focusAt_typed inside).2, fun _ typed =>
+    moduleHasTy_replace_programFocusAt hp focus (SigExtends.refl s) held typed⟩
+
 /-! ### At the module check -/
 
 /-- **The module check along an extension**: what it admits under a signature, it admits under

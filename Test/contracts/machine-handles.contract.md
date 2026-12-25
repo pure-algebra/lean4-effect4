@@ -53,6 +53,8 @@ compiled alphabet and the public statement). Battery:
    lands; replay admission is unchanged. `load_minted` says a loaded program holds no
    handle. `handles_minted`:
    `Minted (Api.load p fuel c) ∧ AnswersValid p fuel tape c → Minted (Api.replay p fuel tape c).machine`.
+   Amendment of 2026-12-25: the theorem holds at every row table and compile budget. Both are
+   optional arguments of `AnswersValid`, so the earlier form is its case at the empty table.
 
 ## Refusals, by name
 

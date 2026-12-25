@@ -92,8 +92,8 @@ theorem root_exit_hasTy (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
   exact hty
 
 /-- **No recorded failure of a checked closed program dies of a machine defect**: not of a missing
-service, not of a wrong shape, not of an unimplemented arm. It holds at every fiber, every command
-budget and every admitted tape, on the frame machine at its empty row table. The requirement row is
+service, not of a wrong shape, not of an unimplemented arm. It holds at every fiber, every pair of
+budgets and every admitted tape, on the frame machine at its empty row table. The requirement row is
 read twice: it is empty at the load, and each code position's row is within its fiber's context
 (`AmbientProg`). An admitted tape has only host answers that the exit judgment accepts, so none of
 them dies of a missing service. A host can give such an answer, and executable admission takes it
@@ -102,9 +102,10 @@ theorem exits_no_machineDie (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
     (tape : List Api.Decision)
     (checked : Program.typeOfProgram root.sig.signature root.program = some rootTy)
     (closedRow : rootTy.requires = Env.Requirement.empty)
-    (admitted : AdmittedTape root rootTy fuel tape) {id : FiberId} {cause : CauseV}
+    {compileFuel : Nat} (admitted : AdmittedTape root rootTy fuel tape compileFuel)
+    {id : FiberId} {cause : CauseV}
     (recorded : (id, some (.failure cause)) ∈
-      (obs (Api.replay root.program fuel tape).machine).exits) :
+      (obs (Api.replay root.program fuel tape [] compileFuel).machine).exits) :
     ∀ reason ∈ cause.reasons, machineDie reason = false := by
   obtain ⟨_, _, ⟨_, _, exits⟩, _, _⟩ :=
     obs_typed root rootTy fuel tape checked closedRow admitted

@@ -82,27 +82,30 @@ theorem waits_not_diverges {σ : Type} {host : Effects.Comodel (RowSig table) σ
 reaches, from the root's start, a host call the host does not answer, at stores `s` and host
 state `st`, has past a budget bound the detailed budgeted run waiting at that call's row and
 request, with those stores and that host state. Past the wait's step count the detailed forward
-agreement (`localRunC_compileBO`) leaves only a wait, and the local run's determinism fixes its
-data (`RunEnd.waits`, `localRunC_agree`). Concept `translation-simulation`, claim
-`rows-loop-frontier`, role adequacy; requirements R6 and R12. Consumer: `rows_loop_frontier`
-(`Laws/Api/SessionMeaningLoop.lean`). It says nothing of a host's answer after the wait, nor of
-any budget below the bound. -/
+agreement (`compilesBlk_root`) leaves only a wait, and the local run's determinism fixes its data
+(`RunEnd.waits`, `localRunC_agree`). Reach: `BlockRows`, a definition block at the root or a plain
+program. Concept `translation-simulation`, a step of the claim `rows-loop-frontier-host`, role
+adequacy; requirements R6 and R12. Consumers: `h9_frontier_blocks`
+(`Laws/Api/SessionMeaningLoop.lean`) and `localWaitC_to_rowsB`. It says nothing of a host's answer
+after the wait, nor of any budget below the bound. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem localWaitC_to_rowsB {σ : Type} (host : Effects.Comodel (RowSig table) σ)
-    (root : NativeEff) (hfrag : LoopedDataRows table root = true) (cf : Nat) (R st : σ)
+theorem localWaitC_to_blockB {σ : Type} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (hfrag : BlockRows table root = true) (cf : Nat) (R st : σ)
     {fr : NFiber} {s : Stores} {ctx : Ctx}
     (hL : Leads host root (.live (fiberOf (compile root cf) []) Stores.empty) R (.live fr s ctx) st)
     (hc : IsCall fr.current = true) (hstop : hostAnswer host fr.current st = none)
     {row : Nat} {request : Val} (hcall : callOf fr.current = some (row, request)) :
     ∃ lower, ∀ k, lower ≤ k →
-      runRowsO host (denoteRowsB table k root []) Stores.empty R = .waiting row request s st := by
+      runRowsO host (denoteBlockB table (bodiesOf root) k [] root .root []) Stores.empty R =
+        .waiting row request s st := by
   obtain ⟨c, hw⟩ := RunJoinC.terminal hL (localRunC_waits hc hstop s 0 ctx)
   have hnodiv := waits_not_diverges hw
   refine ⟨c, fun k hk => ?_⟩
   have hR : RunsToDO host root [] true k (fiberOf (compile root cf) []) Stores.empty R
-      (runRowsO host (denoteRowsB table k root []) Stores.empty R) :=
-    localRunC_compileBO host root k root (rootPoint cf) [] true Stores.empty R hfrag rfl
-  rcases hm : runRowsO host (denoteRowsB table k root []) Stores.empty R with
+      (runRowsO host (denoteBlockB table (bodiesOf root) k [] root .root []) Stores.empty R) :=
+    compilesBlk_root host root hfrag k (rootPoint cf) [] true Stores.empty R emptyCtx rfl rfl
+  rcases hm : runRowsO host (denoteBlockB table (bodiesOf root) k [] root .root [])
+    Stores.empty R with
     ⟨_ | ex, s', r'⟩ | ⟨row', request', s', r'⟩
   · -- a cut: the local run would still be going after `k` steps, past its wait
     rw [hm] at hR
@@ -128,6 +131,22 @@ theorem localWaitC_to_rowsB {σ : Type} (host : Effects.Comodel (RowSig table) �
       cases hcall'
       rfl
     · exact absurd hdiv hnodiv
+
+/-- The wait at a program of the row fragment with loops: `localWaitC_to_blockB` where there is no
+block. A step of the claim `rows-loop-frontier`. Consumer: `rows_loop_frontier`. -/
+@[semantics "translation-simulation" (requirement := R6)]
+theorem localWaitC_to_rowsB {σ : Type} (host : Effects.Comodel (RowSig table) σ)
+    (root : NativeEff) (hfrag : LoopedDataRows table root = true) (cf : Nat) (R st : σ)
+    {fr : NFiber} {s : Stores} {ctx : Ctx}
+    (hL : Leads host root (.live (fiberOf (compile root cf) []) Stores.empty) R (.live fr s ctx) st)
+    (hc : IsCall fr.current = true) (hstop : hostAnswer host fr.current st = none)
+    {row : Nat} {request : Val} (hcall : callOf fr.current = some (row, request)) :
+    ∃ lower, ∀ k, lower ≤ k →
+      runRowsO host (denoteRowsB table k root []) Stores.empty R = .waiting row request s st := by
+  obtain ⟨lower, waits⟩ := localWaitC_to_blockB host root
+    (blockRows_of_bodyRows (bodyRows_of_loopedDataRows root hfrag)) cf R st hL hc hstop hcall
+  refine ⟨lower, fun k hk => ?_⟩
+  rw [← waits k hk, denoteBlockB_loopedDataRows table _ k [] root .root [] hfrag]
 
 /-- **H8's closing step on loops**: at the reply host read to its end, past a budget bound, the
 coarse observation of the budgeted meaning is the settled machine's exit over its stores, and the

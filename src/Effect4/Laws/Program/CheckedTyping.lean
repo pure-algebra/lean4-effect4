@@ -3,6 +3,7 @@ import Effect4.Program.Admission
 import Effect4.Laws.Program.Typing.Sound
 import Effect4.Laws.Program.ReferenceTyping
 import Effect4.Laws.Program.Definitions
+import Effect4.Laws.Auto.Semantics
 
 /-!
 # Whole-program typing certificates retain exactly the existing checker
@@ -119,6 +120,23 @@ theorem checkTypedProgram_of_hasTy {ty : EffTy}
   apply checkTypedProgram_complete
   rw [typeOfProgram_eq_if_refsWF, ite_eq_left references, checkModule_complete sig _ ty typed]
   rfl
+
+/-- **The checker and the typing rules agree on whole programs.** The module check accepts a program
+at a type exactly when the module judgment derives it, definition blocks included. The whole-program
+check gives a type exactly when the layer references are well formed and the judgment derives that
+type for the program with each reference replaced by the layer that it names. The pointer of the
+claim `module-check` (R1), from `checkModule_sound` and `checkModule_complete`. It says nothing of
+a run. -/
+@[semantics "initial-algebras-folds" (requirement := R1)]
+theorem wholeProgram_typed_iff (sig : Signature Op) (program : Eff Op) (ty : EffTy) :
+    (Checker.checkModule sig program = .ok ty ↔ ModuleHasTy sig program ty) ∧
+      (typeOfProgram sig program = some ty ↔
+        program.layerRefsWF = true ∧ ModuleHasTy sig program.expandRefs ty) := by
+  refine ⟨⟨checkModule_sound sig program ty, checkModule_complete sig program ty⟩,
+    fun typed => ⟨TypedProgram.layerRefsWF ⟨ty, typed⟩, TypedProgram.hasTy ⟨ty, typed⟩⟩, ?_⟩
+  rintro ⟨references, typed⟩
+  obtain ⟨checked, _, rfl⟩ := checkTypedProgram_of_hasTy references typed
+  exact checked.typed
 
 /-- A completed runner certificate passes every retained admission check.
 Its typing component is the same shared certificate used by other boundaries. -/
