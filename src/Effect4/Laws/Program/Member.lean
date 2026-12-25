@@ -10,17 +10,19 @@ import Effect4.Laws.Auto.Semantics
 sees it. The shape is the checker's own step (`Val.obligations`,
 `src/Effect4/Program/TyDecls.lean`). A membership reading (`Reading`) holds the declaration table,
 the machine's allocation table, and one capability condition. The condition is asked at the seven
-capability heads alone. Both words are in the dictionary (`docs/core/controlled-english.md`). The two
-proof judgments are readings of it: `MemberIn` asks nothing there, and `Typed.Fits` asks what the
-world declares.
+capability heads alone. Both words are in the dictionary (`docs/core/controlled-english.md`).
+
+The two proof judgments are readings of it. `MemberIn` asks nothing there. `Typed.Fits` asks for
+declared handles and services, for live handles, and for an exit without a machine defect
+(`Typed.Capability`).
 
 `Effect4.Program.Member` is another name. It is the namespace of the rules on one union member
 (`Member.list`, `Member.fiber`, `src/Effect4/Program/Typing/Rules.lean`).
 
 So a law of membership has one proof. `MemberAt.map` is every change of what is read: a later world,
 a longer allocation table, a larger table of names. `MemberAt.congrOver` is every change of a type
-under its head: subtyping, normalization, a template's bindings. `Reading.Lawful` is what a condition
-owes for the order, the atoms and the terms.
+under its head: subtyping, normalization, a template's bindings. `Reading.Lawful` is what a
+condition owes for the order, the atoms and the terms.
 
 Placement (`AGENTS.md`, five points), shared by the declarations below:
 
@@ -68,8 +70,8 @@ theorem Val.obligations_mono {v : Val} {t : Ty} {a b : List String} (ext : Exten
 
 /-- **A membership reading**: what the membership judgment reads besides the value and the type. It
 holds the application's declaration table, the machine's allocation table, and the capability
-condition. The condition is asked at the capability heads, the types whose members are handles or
-hold them unseen. -/
+condition. The condition is asked at the seven capability heads. Six are the types whose members are
+handles, or can hold handles unseen. The seventh is the exit type, whose failure carries a cause. -/
 structure Reading where
   types : TyDecls
   allocated : List String
@@ -539,8 +541,10 @@ theorem member_capability {r : Reading} {v : Val} {t : Ty} (h : t.capabilityLeaf
 
 /-! ## Laws at a lawful reading -/
 
-/-- **What the order asks of a reading's condition**: a member is a member of the top, and the
-condition at a handle moves along the checker's order, both ways at an invariant column. -/
+/-- **What the order asks of a reading's condition.** Every member meets the condition at `unknown`.
+The condition at one exit type gives the condition at every exit type. At a fiber, a cell, a
+deferred and a context the condition moves along the checker's order. An invariant column asks for
+the order both ways. -/
 structure Reading.Lawful (r : Reading) : Prop where
   unknown : ∀ {v t}, MemberAt r v t → r.capability v .unknown
   exitOf : ∀ {v a e a' e'}, r.capability v (.exitOf a e) → r.capability v (.exitOf a' e')
