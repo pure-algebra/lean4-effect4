@@ -1256,8 +1256,8 @@ def registry : Registry where
       title := "On a program that the module check admits, the call instance answers at every call, with the call's operation: in a definition's body at the block's signature and its declared request, in a block's main program at the block's signature, and in a program with no block (programCallAt over Eff.partAt); the session's call table is its lookup, and HostSession.instanceAt_complete supplies an instance at each call of an admitted program; Run.reached_callInstance reads that table in a reached run; it does not say that the expansion of layer references keeps a call at its address, nor anything of a run (decisions rows 323, 328, 333)"
       pointer := .witness `Effect4.Program.checkModule_programCallAt },
     { id := "session-failure-shape-free", concept := "host-session-protocol", role := .preservation
-      title := "A failing reply that the session accepts carries no reserved defect, at any type"
-      pointer := .witness `Effect4.Api.HostSession.preflight_failure_noShapeDefect
+      title := "A failing reply that the session accepts carries no reserved defect (`badName`, `notImplemented`)"
+      pointer := .witness `Effect4.Api.HostSession.preflight_failure_reservedFree
       contestedBy := ["E4-HOST-CE-008"] },
     { id := "frontier-awaithost", concept := "host-session-protocol", role := .inversion
       title := "Machine awaitingAsync state matches frontier awaitHost reasons"
@@ -1392,6 +1392,10 @@ def registry : Registry where
     { id := "m7-admitted", concept := "translation-simulation", role := .fundamentalProperty
       title := "M7a–c for a program the API admits at the empty row table, with a closed requirement row and an answer-free tape"
       pointer := .witness `Effect4.Program.Typed.m7_admitted },
+    { id := "closed-row-no-missing-service", concept := "context-requirements", role := .preservation
+      title := "For a program the API admits whose requirement row is empty, no exit that the frame machine records at the empty row table on an answer-free tape dies of a missing service; every fiber, every budget; no claim that a run completes"
+      pointer := .witness `Effect4.Program.Typed.m7_no_missingService
+      contestedBy := ["E4-TYPED-CE-008"] },
     { id := "m7-exit-handles-valid", concept := "translation-simulation", role := .preservation
       title := "For a lawful, checked program with a closed requirement row, on every reference machine that an answer-free tape reaches, each recorded success value names only handles that the stores hold (row 139)"
       pointer := .witness `Effect4.Program.Typed.exitHandles_valid },
@@ -1520,7 +1524,7 @@ def registry : Registry where
       excluded := "closure or exit of absent scopes: ScopeLive required"
       reason := "machine halts on absent scope in prepareScopedExitR" },
     { concept := "scope-lifetime-finalization", decisionRow := 152
-      excluded := "badName and notImplemented defect transmission during close walk"
+      excluded := "the machine's defects (badName, notImplemented, missingService) in the close walk"
       reason := "ShapeFree exclusion on encoded causes in exit types (row 152)" },
 
     -- 4. reactive-scheduling
@@ -1529,7 +1533,7 @@ def registry : Registry where
       reason := "fresh token bounds protect scheduler invariants (decisions row 106)" },
     { concept := "reactive-scheduling", decisionRow := 107
       excluded := "defect-bearing exit boundaries: ExitOk requires NoShapeDefect"
-      reason := "badName and notImplemented defects excluded from typed exits" },
+      reason := "the machine's defects (badName, notImplemented, missingService) excluded from typed exits (decisions rows 107 and 117)" },
     { concept := "reactive-scheduling", decisionRow := 134
       excluded := "untyped timer and race columns in configuration typing"
       reason := "E4-TYPED-CE-024 through CE-029 separate timer, waiter, and race keys" },
@@ -1635,7 +1639,7 @@ def registry : Registry where
     { id := "R6", title := "The host: a lawful HostSpec, receipt and application, DI-57's table-aware reference"
       top := [`Effect4.Program.Typed.reachable_typed,
         `Effect4.Api.HostSession.preflight_success_prepared_fits,
-        `Effect4.Api.HostSession.preflight_failure_noShapeDefect,
+        `Effect4.Api.HostSession.preflight_failure_reservedFree,
         `Effect4.Program.instance_prepared_success,
         `Effect4.Run.origin_addresses_call,
         `Effect4.Run.reached_callInstance,
@@ -1649,6 +1653,7 @@ def registry : Registry where
       openParts := [.ruling "decisions row 97: the handle declarations, parked by the owner on 2026-09-30" "admit_sound's value half: executable admission implies the ghost AnswerOk on success values (waits on decisions row 97's handle declarations)",
         .definition "the host as a relation between the machine's calls and its answers (`HostSpec`), in place of a predicate on tapes" "H related to the machine: M6's premise is a predicate on tapes (decisions row 95), not a host relation",
         .ruling "decisions rows 98 to 100: the typed replay route, when the guarantee is claimed, host resources" "receipt and application on the keyed lifecycle, and their converse (host-boundary §4.5; decisions rows 98–100, parked by the owner, 2026-09-30)",
+        "admit_sound's failure half at one defect: admission takes a host failure that dies of a missing service, which rc.112's own Context.getUnsafe throws, and the typed exit judgment refuses it (decisions rows 117 and 191)",
         "a world extension meeting C5, a retirement edge, per-row cancellation, one root (DI-58, DI-65)",
         .work "the table-aware reference and the reply correspondence above; decisions row 99 says when it is claimed" "the public typed guarantee for programs using host services (decisions row 99)",
         .proposed "expansion-keeps-call (proposed claim; host-session-protocol): the expansion of a program's layer references keeps a call at its address, so the instance that the session reads on the expanded program is the checker's answer at the call that ran; origin_addresses_call proves the address on the program itself, and a finite evaluation reads the instance (Test/Api/TypedReplies.lean) (decisions row 323)",
@@ -1671,8 +1676,9 @@ def registry : Registry where
         "the TypeScript face against rc.112: finite checks only, by the truth harness and by the keyed lane's runs of the scenarios' scripts on their printed modules (DI-49; decisions row 254); the truth harness compares each entry's exit with the same entry's, the fork run's and the sync run's apart; two Semaphore programs settle on two exits under their two entries, and the two faces give one exit on each; three Pool programs settle on two exits too, and their sync runs are pinned apart from the allocation order on the Lean face (lateSightsSync, tools/Drivers/Truth.lean) (Test/contracts/faces.contract.md, the amendments of 2026-10-06; decisions row 279)",
         "the profile as data, named by each face's law (decisions row 79, R79.5)"] },
     { id := "R9", title := "Never goes wrong: M7a–c on M7Fragment (the empty host table, answer-free tapes)"
-      top := [`Effect4.Program.Typed.m7_proved, `Effect4.Program.Typed.m7_admitted]
-      openParts := [.ruling "decisions row 117: the frame contract, designed first" "part two: a saved frame transports missingService across a change in the requirement row (decisions row 117)"] },
+      top := [`Effect4.Program.Typed.m7_proved, `Effect4.Program.Typed.m7_admitted,
+        `Effect4.Program.Typed.m7_no_missingService]
+      openParts := [.work "R6: admission of a host's answer gives AnswerOk (decisions rows 97 and 99)" "runs with host answers, at the program's own row table: every result above is on answer-free tapes at the empty row table, and a host's answer can still die of a missing service"] },
     { id := "R10", title := "Library code inherits theorems: a composed module's law is Agrees profile module expansion"
       top := [`Effect4.Codegen.Forms.andThenEffect_typed,
         `Effect4.Codegen.Forms.andThenContinuation_typed,

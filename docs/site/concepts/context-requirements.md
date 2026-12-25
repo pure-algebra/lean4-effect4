@@ -22,7 +22,7 @@ Effect4 adapts flat coeffects where a requirement row is a flat collection of se
 
 Effect4 cuts comonadic adjunctions and complex grading semirings. Flat key inclusion models service availability directly.
 
-Top-level program execution requires an empty requirement row at load time (decisions row 117). Frames transporting a missing service defect across boundaries are excluded (`E4-TYPED-CE-008`).
+Top-level program execution requires an empty requirement row at load time (decisions row 117). Then no fiber of an admitted program records a missing service, on a tape with no host answer (`m7_no_missingService`, `src/Effect4/Laws/Program/Typed/AdmittedSource.lean`).
 
 Layer bodies build at closed lexical points (`Point.layerBuild`), and produced services must fit declared types (decisions rows 104 and 105).
 

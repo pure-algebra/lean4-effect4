@@ -44,7 +44,7 @@ theorem fail_shapeFree : NoShapeDefect ty failExit := by
   intro r hr
   simp only [Cause.fail, List.mem_singleton] at hr
   subst hr
-  trivial
+  rfl
 
 /-- **A decoded failure is admitted at its token.** -/
 theorem fail_admitted (w : W) (m : RState) (target : FiberId) (token : Nat)
@@ -67,6 +67,6 @@ theorem bad_decodes : ∃ j, Schema.decode [] exitTy j = some (reifyExitVal badE
 
 /-- **…and the typing refuses it**, at every world. -/
 theorem bad_refused (w : W) : ¬ ExitOk w ty badExit := fun h =>
-  (h.2 _ (List.mem_singleton_self _)).1 rfl
+  nomatch h.2 _ (List.mem_singleton_self _)
 
 end Test.Program.AnswerSchema

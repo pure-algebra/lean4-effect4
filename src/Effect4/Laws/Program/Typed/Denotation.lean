@@ -1178,13 +1178,6 @@ theorem unitAnswer_typed (root : ProgramSource) {w : World} {ans : Val} (h : ans
   subst h
   exact .pure (strongExit_success w _ _ trivial)
 
-/-- The ambient scope's read, typed at the scope type (`fiberPost`'s `ambientScope` arm). -/
-theorem ambientScope_typed (root : ProgramSource) (w : World) :
-    TypedProg root w (EffTy.pure Ty.scope) (fiberValR .ambientScope rfl) :=
-  TypedProg.fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-    (fun _ _ _ h => nomatch h) () trivial
-    (fun w' _ ans post => .pure (strongExit_success w' _ ans post))
-
 /-- A value at an exit type decodes as an exit (`exitOfVal`, the exit image read back). -/
 theorem exitOfVal_of_fits {w : World} {v : Val} {a e : Ty} (h : Fits w v (.exitOf a e)) :
     ∃ ex, exitOfVal v = some ex := by
@@ -1412,9 +1405,8 @@ theorem forkScoped_arm {available : Env.Requirement} {b : NativeEff} {options : 
   simp only [denoteFiberAction]
   rw [hat]
   simp only []
-  have scopeRead : AmbientProg root w available (EffTy.pure Ty.scope, available, available)
-      (fiberValR .ambientScope rfl) :=
-    ambient_fiber_leaf_of_typed root available .ambientScope _ (ambientScope_typed root w)
+  have scopeRead := ambient_readScope_typed root w (available := available) (coverage _
+    ((Row.mem_union _ _ _).mpr (.inr ((Row.mem_singleton _ _).mpr (scopeSig_scopeKey root _).symm))))
   refine ambient_guardBind root scopeRead (fun later ordered exit arm payload => ?_)
     (fun later ordered exit payload absent => ?_) (Row.subset_refl _)
   · cases exit with
@@ -2949,13 +2941,13 @@ section ServiceArms
 
 variable {root : ProgramSource} {w : World} {p : Point} {ty : EffTy} {f : Nat}
 
-/-- **`service`**: the context read, then the binding at the key, which fits the key's carrier
-(`ServicesFit`, the world's table being the source's), or the missing-service defect, which the
-part-one exclusion admits; the defect is not a successful service value. -/
+/-- **`service`**: the context read, then the binding at the key. The arm's row covers the key
+(`coverage`), so the captured context binds it and the missing-service arm is not reached. The
+binding fits the key's carrier (`ServicesFit`, the world's table being the source's). -/
 theorem service_arm {available : Env.Requirement} {key : ServiceKey} (hfuel : p.fuel ≠ 0)
     (htie : Tied root w)
     (hat : Node.at_ (.eff root.program) p.path = some (.eff (.service key)))
-    (hpt : PointTyped root w p ty) :
+    (hpt : PointTyped root w p ty) (coverage : Row.Subset ty.requires available) :
     AmbientProg root w available (ty, available, available)
       (denoteR root.program (.service key) p) := by
   obtain ⟨env, hcheck, -, -, -⟩ := hpt.at_node hat
@@ -2976,31 +2968,18 @@ theorem service_arm {available : Env.Requirement} {key : ServiceKey} (hfuel : p.
       have bound : Row.Subset available ctx.services.keysRow :=
         (Provision.satisfies_iff_subset_keysRow _ available).mp captured.2
       simp only [seqR, ambientInput, Val.context?_context]
+      obtain ⟨val, found⟩ := Option.isSome_iff_exists.mp
+        (captured.2 key (coverage key ((Row.mem_singleton key key).mpr rfl)))
+      change ctx.services.getV key = some val at found
+      have declared : later.serviceTy key = some sty := by
+        rw [(Tied.mono ordered htie).services]
+        exact hsty
       unfold serviceLookupR
       rw [Val.context?_context]
       dsimp only
-      cases found : ctx.services.getV key with
-      | some val =>
-        have declared : later.serviceTy key = some sty := by
-          rw [(Tied.mono ordered htie).services]
-          exact hsty
-        exact .pure ⟨strongExit_success later _ val
-          (flatFits_fits (members.1 key val sty found declared)), bound⟩ ⟨bound, Row.subset_refl _⟩
-      | none =>
-        refine .pure ⟨⟨?_, ?_⟩, bound⟩ ⟨bound, Row.subset_refl _⟩
-        · rw [fitsExit_failure_iff]
-          refine ⟨fun r hr => ?_, ?_⟩
-          · simp only [Cause.die, List.mem_singleton] at hr
-            subst hr
-            trivial
-          · intro r hr
-            simp only [Cause.die, List.mem_singleton] at hr
-            subst hr
-            exact ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
-        · intro r hr
-          simp only [Cause.die, List.mem_singleton] at hr
-          subst hr
-          exact ⟨(fun h => nomatch h), (fun h => nomatch h)⟩
+      rw [found]
+      exact .pure ⟨strongExit_success later _ val
+        (flatFits_fits (members.1 key val sty found declared)), bound⟩ ⟨bound, Row.subset_refl _⟩
   · cases exit with
     | success value => exact Bool.noConfusion absent
     | failure cause =>
@@ -3387,7 +3366,7 @@ theorem childDenotes_upto (root : ProgramSource) (hlayer : ProvideLayerArm root)
       | acquireRelease a r => exact acquireRelease_arm hq hat hqt coverage savedParams
       | provideContext context body => exact provideContext_arm hq hat hqt htie coverage savedParams
       | provideLayer l i b => exact hlayer hwf hmod f ih w htie q ty l i b hq hat hqt available coverage savedParams
-      | service key => exact service_arm hpos htie hat hqt
+      | service key => exact service_arm hpos htie hat hqt coverage
       | provideService key value b => exact provideService_arm hq hat hqt htie coverage savedParams
       | catchIf test b h => exact catchIf_arm hq hat hqt htie (hch b 0 rfl) (hch h 1 rfl) coverage savedParams
       | select s d a0 a1 => exact select_arm hq hat hqt htie (hch a0 0 rfl) (hch a1 1 rfl) coverage savedParams

@@ -32,7 +32,7 @@ M5's sequencing tool is therefore one compatibility lemma per guard shape. Every
   boundary); `finalizer_typed` and `onExit_typed` for `finalizerR` and `onExitR`;
 * `typedProg_widen`: a typed program is typed at every type above it in the checker's order.
 
-Exits are read through `ExitOk` (H2 part one), at every typed exit position. Decisions row 148:
+Exits are read through `ExitOk`, at every typed exit position. Decisions row 148:
 these are the compatibility lemmas M5's denotation lemma rests on
 (`Typed/Denotation.lean`).
 -/

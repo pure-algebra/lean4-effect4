@@ -1472,8 +1472,8 @@ order and join (`fits_normalize`, `fits_subN`, `fits_join_left`, `fits_join_righ
 the checker types evaluates to a member of its type (`evalTerm_fits`, TY-07). No step indexing
 is needed, because worlds hold syntactic types that the handle arms read as declarations, so the
 world is not defined through `Fits`. The exit judgment at every typed position is
-`ExitOk w ty ex := FitsExit w ty ex ∧ NoShapeDefect ty ex` (row 107); part two, the
-`missingService` clause, is row 117's presence (coeffect) contract.
+`ExitOk w ty ex := FitsExit w ty ex ∧ NoShapeDefect ty ex` (row 107). It refuses the machine's
+three defects, `missingService` included, at every requirement row (row 117).
 
 **The typed state, split on `running`** (row 134). The machine-level statements read `J`,
 `MachineTyped`: the generated typed state `TypedState` (world validity, every typed position, the
@@ -1541,7 +1541,7 @@ Each repair changed statements only, no runtime code.
   predicate, `ScopeLive` (the world's store holds the scope's entry), read by name by the scope
   arm of `HandleFits`, the five scope-handle posts, the scope arms of `storePre` and `fiberPre`,
   and `TypedProg`'s `scopeExit` constructor; it persists along the order, and a fiber's ambient
-  scope is live from `J` (`ambientScope_live`). Positive controls: `makeThenClose_typed` and
+  scope is live from `J` (`ambientScope_present`). Positive controls: `makeThenClose_typed` and
   `forkAfterMake_typed` at every world, and `forkAfterMake_denotes` (M5's `DenotesTyped`
   proposition at its point). The machine stores' three spellings of presence are owed one shared
   definition (row 156).
@@ -1634,7 +1634,7 @@ Each repair changed statements only, no runtime code.
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `MachineTyped`
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `ConfigTyped`
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `machineTyped_of_configTyped`
-  (`src/Effect4/Laws/Program/Typed/Assembly.lean:277`), `ambientScope_live`
+  (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `ambientScope_present`
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `evaluate_entry`
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `StepPreserves`
   (`src/Effect4/Laws/Program/Typed/Assembly.lean`), `guarded_stepKeeps_of_stepPreserves`
@@ -1781,9 +1781,11 @@ is included in the context's key row (`satisfies_iff_subset_keysRow`): satisfact
 into `keysRow`, a representability fact with one monotone map. The law that makes a grade mean
 something, effect
 soundness (a program at row `r`, run under a context that satisfies `r`, never dies with
-`missingService`), is row 117's: a presence clause per position, a requires-monotone side
-condition on frames that discharge nothing, and the restored context at `scopeExit` and
-`release` (proposed, amended 2026-10-01; `E4-TYPED-CE-008` is its red control).
+`missingService`), is row 117's. Each code position is typed at a row that its fiber's context
+covers (`AmbientProg`), so a scope read or a service read finds its key, and no typed exit carries
+the defect. `m7_no_missingService` (`src/Effect4/Laws/Program/Typed/AdmittedSource.lean`) states it
+for an admitted program with an empty row, on an answer-free tape at the empty row table.
+`E4-TYPED-CE-008` is repaired.
 
 **What was cut, and what is owed.** `build_total` (every well-typed layer builds under every
 context that satisfies its row, for any leaf semantics honest about its own leaves) and
@@ -1835,7 +1837,7 @@ capability question the calculus records and does not decide (`PROV-FB-KEY-FORGE
   `provide_not_assoc` (`Test/Program/ProvideRows.lean`).
 - **Refusals.** In `Test/Counterexamples/REGISTER.md`: `E4-PROV-CE-001`, `E4-PROV-CE-002`,
   `E4-PROV-CE-003`, `E4-PROV-CE-004`, `E4-PROV-CE-005` and `E4-PROV-CE-006` (repaired; the archive's
-  rows with those two ids are other statements), `E4-TYPED-CE-008` (row 117's red control); in
+  rows with those two ids are other statements), `E4-TYPED-CE-008` (row 117's red control, repaired); in
   `Test/Counterexamples/Archive/REGISTER.md`: `E4-PROV-CE-007` (a name table must skip the
   machine's four reserved keys);
   `PROV-FB-KEY-FORGERY`, `PROV-FB-STRING-VALUE` (fallback ids); DI-20, DI-24, DI-28, DI-63.

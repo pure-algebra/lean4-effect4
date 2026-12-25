@@ -27,7 +27,7 @@ Placement (AGENTS.md):
    tapes are, `admittedTape_of_noHostAnswer`), the frame machine `Api.replay` at its empty row table,
    observation `obs`.
 4. Not established: executable admission of host answers (`admit_sound`, rows 97–99); a table-aware
-   frame machine (DI-57); the absence of `missingService` on closed rows (row 117, part two); the
+   frame machine (DI-57); the
    OCaml engine or a TypeScript run; progress or termination (an exit is typed when it is recorded,
    nothing says one is).
 5. Unlocks: the end-to-end typed-result claim a codegen target or an agent can quote — "a checked
@@ -90,6 +90,26 @@ theorem root_exit_hasTy (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
   obtain ⟨ty, declared, hty⟩ := hexits _ ex recorded
   obtain rfl := Option.some.inj (hΓ.symm.trans declared)
   exact hty
+
+/-- **No recorded failure of a checked closed program dies of a machine defect**: not of a missing
+service, not of a wrong shape, not of an unimplemented arm. It holds at every fiber, every command
+budget and every admitted tape, on the frame machine at its empty row table. The requirement row is
+read twice: it is empty at the load, and each code position's row is within its fiber's context
+(`AmbientProg`). An admitted tape has only host answers that the exit judgment accepts, so none of
+them dies of a missing service. A host can give such an answer, and executable admission takes it
+(`Test/Counterexamples/Machine/Runtime/HostReservedDefect.lean`). Consumer: `m7_no_missingService`. -/
+theorem exits_no_machineDie (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
+    (tape : List Api.Decision)
+    (checked : Program.typeOfProgram root.sig.signature root.program = some rootTy)
+    (closedRow : rootTy.requires = Env.Requirement.empty)
+    (admitted : AdmittedTape root rootTy fuel tape) {id : FiberId} {cause : CauseV}
+    (recorded : (id, some (.failure cause)) ∈
+      (obs (Api.replay root.program fuel tape).machine).exits) :
+    ∀ reason ∈ cause.reasons, machineDie reason = false := by
+  obtain ⟨_, _, ⟨_, _, exits⟩, _, _⟩ :=
+    obs_typed root rootTy fuel tape checked closedRow admitted
+  obtain ⟨_, _, ok⟩ := exits id _ recorded
+  exact fitsExit_failure_shape ok.1
 
 /-! T1's ledger goal (concept 10, `m7-capstone-goals`). -/
 

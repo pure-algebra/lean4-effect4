@@ -298,8 +298,10 @@ external allocation.
   handle-free (`valOfErr_keys`, `causeImage_handleFree`).
 - **Reserved defects are refused (row 191).** A failure whose cause dies with `badName` or
   `notImplemented` is refused before its error column is read (`reservedDie`, `Program/Typed.lean`).
-  Both the decision path and `externalAdmits` apply this rule. Every other defect and interrupt stays admitted as an answer at every error column. An accepted failure therefore satisfies the typed judgment's
-  defect exclusion (`preflight_failure_noShapeDefect`, `Laws/Api/HostSession.lean`).
+  Both the decision path and `externalAdmits` apply this rule. Every other defect and interrupt stays admitted as an answer at every error column. An accepted
+  failure therefore holds neither defect (`preflight_failure_reservedFree`, `Laws/Api/HostSession.lean`).
+  The typed exit judgment refuses one defect more, `missingService` (`machineDie`,
+  `Laws/Program/Admit.lean`). A host's own `Context.getUnsafe` throws it too, so admission takes it.
 - **A delayed cell read is refused** (the owner, 2026-12-25; `E4-HOST-CE-016`). The value that a
   cell holds at the check is no evidence for the value that the fiber reads later. A host answers
   with a value instead. `Refusal.delayedRead` (`src/Effect4/Program/Admit.lean`) names the call and

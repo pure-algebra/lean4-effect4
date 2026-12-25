@@ -1,4 +1,4 @@
-import Effect4.Laws.Program.Typed.Commands.Clauses.All
+import Effect4.Laws.Program.Typed.Results
 import Effect4.Laws.Auto.Obligations
 import Effect4.Program.Admission
 
@@ -73,5 +73,19 @@ theorem m7_admitted {program : NativeEff} {app : SigApp} (a : AdmittedProgram pr
   have _fragment : M7Fragment a.source a.ty tape :=
     ⟨lawfulSig_of_admitted a, emptyTable, a.typed, closedRow, answerFree⟩
   m7_proved a.source a.ty fuel tape
+
+/-- **An admitted closed program never dies of a missing service** (R9; decisions row 117, part
+two). Its requirement row is empty, so no fiber of its run records a failure that names a service
+the context lacks, at any budget and on any answer-free tape. A program whose row is not empty can
+(`Test/Program/H2PartOne.lean`, `openRead`). -/
+@[semantics "context-requirements" (requirement := R9)]
+theorem m7_no_missingService {program : NativeEff} {app : SigApp} (a : AdmittedProgram program app)
+    (closedRow : a.ty.requires = Env.Requirement.empty) (fuel : Nat) (tape : List Api.Decision)
+    (answerFree : ∀ d ∈ tape, NoHostAnswer d) {id : FiberId} {cause : CauseV}
+    (recorded : (id, some (.failure cause)) ∈ (obs (Api.replay program fuel tape).machine).exits)
+    (key : ServiceKey) (ann : ReasonAnnotations Ann) :
+    .die (.missingService key) ann ∉ cause.reasons := fun member =>
+  nomatch exits_no_machineDie a.source a.ty fuel tape a.typed closedRow
+    (admittedTape_of_noHostAnswer a.source a.ty fuel tape answerFree) recorded _ member
 
 end Effect4.Program.Typed

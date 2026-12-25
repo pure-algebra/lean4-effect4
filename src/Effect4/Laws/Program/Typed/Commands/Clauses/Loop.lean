@@ -158,7 +158,7 @@ theorem loopFrameTyped_closed :
   obtain ⟨c1, hc1, hsub1⟩ := checked.hstep
   obtain ⟨d, _, htout⟩ := checked.hresult
   subst htout
-  refine ⟨rfl, id, fun w' o C view v hv => ?_⟩
+  refine ⟨rfl, fun w' o C view v hv => ?_⟩
   have henv' : EnvTyped w' (env ++ [ct, tin.answer]) (p.env ++ [cursor, v]) := by
     have two := envTyped_append (envTyped_append (envTyped_mono o henv) (fits_mono o hfit)) hv
     simp only [List.append_assoc, List.singleton_append] at two

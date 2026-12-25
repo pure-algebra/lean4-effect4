@@ -45,9 +45,11 @@ expansion with an equality theorem, and not a primitive.
    The tools' call tree agrees with it on the row fragment with loops
    (`src/Effect4/Laws/Run/Tree.lean`). An older reading goes when its last caller moves.
 3. **Results apart from scaffolding.** Headline claims become the only roots of the proof graph.
-4. **A test of one step relation** on a hard family of proofs.
+4. **One step relation.** Landed 2026-12-25 (`src/Effect4/Laws/Machine/Writes.lean`): five families of
+   proofs read what a command wrote, and no longer take the command apart. Two more wait for step 3.
 5. **One membership judgment** for a value in a type.
-6. **Safety reads the requirement row.**
+6. **Safety reads the requirement row.** Landed 2026-12-25: an admitted program with an empty
+   requirement row never records a missing service (`m7_no_missingService`).
 
 Steps 7 to 10 follow in the note. Its section 5 says which steps wait for a ruling, and when.
 

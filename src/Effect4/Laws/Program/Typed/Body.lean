@@ -207,9 +207,8 @@ theorem acquireIn_ambient (root : ProgramSource) {w : World} (hwf : SourceWF roo
   unfold acquireInR
   -- the `Scope` read
   refine ambient_seqGuard (mid := EffTy.pure Ty.scope)
-    (ambient_fiberAdmin rfl (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-      (fun _ _ _ h => nomatch h) () trivial (fun w1 _ ans post =>
-        .pure ⟨strongExit_success w1 _ _ post, Row.subset_refl _⟩ ⟨Row.subset_refl _, Row.subset_refl _⟩))
+    (ambient_readScope_typed root w (requires _ ((Row.mem_union _ _ _).mpr
+      (.inr ((Row.mem_singleton _ _).mpr (scopeSig_scopeKey root _).symm)))))
     (Bounds.subN_never _) (fun w1 o1 v hv => ?_)
   obtain ⟨s, rfl, hlive⟩ := fits_scope_inv hv
   simp only [seqR, Val.scope?_scopeHandle]

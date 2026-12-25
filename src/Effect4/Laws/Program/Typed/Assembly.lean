@@ -333,7 +333,7 @@ codes that name a race is `RegistrationState` (in `TypedState`): the only race h
 `registerRace` on a registration marker (`Machine/Fibers.lean:937-944`), and both code clauses
 leave the marker to it. A fiber handle's liveness is `Fits`'s fiber arm with
 `WorldValid.fibers`; a fiber context's ambient scope is present by membership (`forkScoped` links
-the child into it, `:1474-1489`, `linkScope` `:1005-1036`): `ambientScope_live`, from `J`'s typed
+the child into it, `:1474-1489`, `linkScope` `:1005-1036`): `ambientScope_present`, from `J`'s typed
 state, which replaced this structure's stand-in field `ambientScopes` at decisions row 156. -/
 structure MachineLive (m : RState) : Prop where
   /-- The machine has not halted (`E4-TYPED-CE-014`): every halting arm of a command is an
@@ -377,39 +377,27 @@ structure ConfigTyped (root : ProgramSource) (rootTy : EffTy) (w : World) (m : R
   code : ReadCode root w m commands
   queue : QueueOk root w m commands
 
-/-- **Every fiber's ambient scope is present** (decisions rows 139 and 156), from `J`: the
-fiber context's services fit their keys' carriers (`preds`' `ServiceOk`), the world's service
-table is the source's (row 112), which types the reserved `Scope` key at `Ty.scope`, and a scope
-handle's membership reads its scope's presence (row 156). With `WorldValid.state` it is the
-machine's store: `forkScoped`'s link never halts on the ambient scope (`Machine/Fibers.lean`
-`:1474-1489`, `linkScope` `:1005-1036`). It replaced `MachineLive`'s stand-in field. -/
-theorem ambientScope_live {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
-    (typed : MachineTyped root rootTy w m) {f : RFiber} (hf : f ∈ m.fibers) {scope : Nat}
-    (ambient : Ctx.ambientScope f.context = some scope) : ScopeLive w scope := by
+/-- **A covered scope key reads as a present scope**: a fiber whose context binds the scope key
+holds a scope handle there (`ServicesFit` at the key's one carrier, `Ty.scope`), and that scope is
+live. So a scope read whose row holds the key never answers `missingService`.
+Consumers: `clause_ambientScope` and `clause_forkScoped`. -/
+theorem ambientScope_present {root : ProgramSource} {rootTy : EffTy} {w : World} {m : RState}
+    (typed : MachineTyped root rootTy w m) {f : RFiber} (hf : f ∈ m.fibers)
+    {row : Env.Requirement} (covered : f.context.services.Satisfies row)
+    (keyed : Env.scopeKey ∈ row) :
+    ∃ scope, Ctx.ambientScope f.context = some scope ∧ ScopeLive w scope := by
+  obtain ⟨value, bound⟩ := Option.isSome_iff_exists.mp (covered _ keyed)
+  change f.context.services.getV Env.scopeKey = some value at bound
   obtain ⟨⟨_, ok, _, _, _, _⟩, services, _, _⟩ := typed
-  have fit : ServicesFit w f.context.services := (ok.c0 f hf).c5
-  have bound : f.context.services.getV Env.scopeKey = some (Val.scopeHandle scope) := by
-    change Env.scopeOfVal (f.context.services.getV Env.scopeKey) = some scope at ambient
-    unfold Env.scopeOfVal at ambient
-    split at ambient
-    · rename_i sc hsc
-      cases ambient
-      exact hsc
-    · cases ambient
   have carrier : w.serviceTy Env.scopeKey = some Ty.scope := by
     rw [services]
-    rfl
-  exact (fit.1 Env.scopeKey _ _ bound carrier).2
-
-/-- **The ambient-scope read answers inside its post at `J`** (decisions row 156): the machine
-answers `.ambientScope` with the fiber context's ambient scope (`FiberAction.ambientScope`,
-`Machine/Fibers.lean:1491-1498`), which `J` holds present (`ambientScope_live`), so the handle
-fits `Ty.scope` (`ambientScope_answers`). -/
-theorem ambientScope_answers_of_typed {root : ProgramSource} {rootTy : EffTy} {w : World}
-    {m : RState} (typed : MachineTyped root rootTy w m) {f : RFiber} (hf : f ∈ m.fibers)
-    {scope : Nat} (ambient : Ctx.ambientScope f.context = some scope) :
-    fiberPost w .ambientScope () ((interpR root.program).scopeValue scope) :=
-  ambientScope_answers root w scope (ambientScope_live typed hf ambient)
+    exact serviceTy_scopeKey _
+  have fit : ServicesFit w f.context.services := (ok.c0 f hf).c5
+  obtain ⟨scope, rfl, live⟩ := fits_scope_inv (flatFits_fits (fit.1 Env.scopeKey _ _ bound carrier))
+  refine ⟨scope, ?_, live⟩
+  change Env.scopeOfVal (f.context.services.getV Env.scopeKey) = some scope
+  rw [bound]
+  rfl
 
 /-- A halted machine is outside `J` (row 139; probe C's `typedState_halt`, read at `J`). -/
 theorem machineTyped_not_halted (root : ProgramSource) (rootTy : EffTy) (w : World) (m : RState)

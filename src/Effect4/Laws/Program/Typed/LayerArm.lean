@@ -567,9 +567,7 @@ theorem reasonsOfList_fit {w : World} {a e : Ty} : ∀ (xs : List Val),
       (match r with
         | .fail err _ => ∃ v, valOfErr err = some v ∧ Fits w v e
         | .die _ _ | .interrupt _ _ => True) ∧
-      (match r with
-        | .die defect _ => defect ≠ .badName ∧ defect ≠ .notImplemented
-        | _ => True)
+      machineDie r = false
   | [], _, r, hr => by
     simp only [reasonsOfList] at hr
     exact nomatch hr
@@ -1116,9 +1114,6 @@ theorem orDieCause_exitOk {w : World} {T T' : EffTy} {c : CauseV} (h : ExitOk w 
     | die _ _ => trivial
     | interrupt _ _ => trivial
 
-/-- The scope service's key is typed at the scope type (the one reserved service type). -/
-theorem serviceTy_scopeKey (app : SigApp) : app.serviceTy Env.scopeKey = some Ty.scope := rfl
-
 /-- A layer descendant's parameters are the layer's: its path below the layer's, its stack the
 layer's. -/
 theorem layerStack_below {w : World} {available : Env.Requirement} {q q' : Point}
@@ -1190,12 +1185,6 @@ theorem construction_typed {w : World} {available : Env.Requirement} {q : Point}
         ((Row.mem_singleton Env.scopeKey Env.scopeKey).mpr rfl)
     · exact Provision.satisfies_merge_left _ _ _ covered k
         (hreq k ((Row.mem_diff k _ _).mpr ⟨member, fun h => isScope ((Row.mem_singleton _ _).mp h)⟩))
-
-/-- Every scope's signature keeps the native scope key: the key a layer's own scope answers. -/
-theorem scopeSig_scopeKey (root : ProgramSource) (path : List Nat) :
-    (root.scopeSig path).scopeKey = Env.scopeKey := by
-  unfold ProgramSource.scopeSig
-  cases scopeParams root.program path <;> rfl
 
 /-- The recursion's motive: the build of a layer term is typed at every admitted point of it, at a
 world whose service table is the source's, into a present scope through a present memo map

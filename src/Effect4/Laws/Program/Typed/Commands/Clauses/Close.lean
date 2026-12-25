@@ -150,7 +150,7 @@ theorem closeSeqTyped_closed :
     ∀ s, CloseSeqTyped root s → AmbientIteratorStep root (CloseSeqTyped root) s := by
   rintro ⟨w, success, failure, tin, tout, name⟩ ⟨rfl, rfl, rfl, remaining, ex, captured, rfl, fins,
     hex, hcap⟩
-  refine ⟨rfl, fun _ => rfl, fun w' o C _ v hv => ?_⟩
+  refine ⟨rfl, fun w' o C _ v hv => ?_⟩
   have hcap' : ExitOk w' (EffTy.pure .unit) (.failure ⟨captured ++ reasonsOfVal v⟩) :=
     exitOk_failure_append (strongExit_mono w w' _ _ o hcap) (exitOk_reasons_of_fits hv)
   have hstep : ((interpRAt root.program C).iterNext (.store (.closeSeq remaining ex captured)) v).2 =
@@ -264,9 +264,7 @@ theorem exitOk_reasons_of_list {w : World} {v : Val} {a : Ty}
       (match r with
         | .fail err _ => ∃ u, valOfErr err = some u ∧ Fits w u .never
         | .die _ _ | .interrupt _ _ => True) ∧
-      (match r with
-        | .die defect _ => defect ≠ .badName ∧ defect ≠ .notImplemented
-        | _ => True) := by
+      machineDie r = false := by
     rcases Val.asList?_exact hxs with rfl | ⟨ids, rfl, -⟩
     · exact reasonsOfList_fit xs hall
     · intro r hr
@@ -293,7 +291,7 @@ def CloseParTyped : AmbientIterState → Prop
 captured failure; it never resumes. -/
 theorem closeParTyped_closed : ∀ s, CloseParTyped s → AmbientIteratorStep root CloseParTyped s := by
   rintro ⟨w, success, failure, tin, tout, name⟩ ⟨rfl, rfl, rfl, rfl⟩
-  refine ⟨rfl, fun _ => rfl, fun w' _ C _ v hv => ?_⟩
+  refine ⟨rfl, fun w' _ C _ v hv => ?_⟩
   have hstep : ((interpRAt root.program C).iterNext (.store .closeParDone) v).2 =
       closeDone (reasonsOfVal v) := rfl
   rw [hstep]

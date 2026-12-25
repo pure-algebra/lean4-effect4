@@ -57,7 +57,7 @@ theorem natErr_shape (ty : EffTy) (n : Nat) : NoShapeDefect ty (.failure (natErr
   intro reason member
   simp only [natErr, List.mem_singleton] at member
   subst member
-  trivial
+  rfl
 
 theorem natErr_exitOk (w : W) (ty : EffTy) (n : Nat) (error : ty.error = .nat) :
     ExitOk w ty (.failure (natErr n)) := ⟨natErr_fits w ty n error, natErr_shape ty n⟩

@@ -721,15 +721,24 @@ record payloads (decisions row 120), and the historical numeric and raw cases. -
 theorem orDieCause_fail (e : Err) : orDieCause (Cause.fail e) = Cause.die (Defect.ofError e) :=
   rfl
 
-/-- A represented error (one with an image) becomes neither shape defect: `Defect.ofError` sends
-only `boom` to `badName` and no error to `notImplemented`. Read off `valOfErr`, so no case of the
-error alphabet is named. Concept `store-typing` (H2 part one's exclusion, decisions row 107);
+/-- **The defects that the machine makes for a program that goes wrong**: a wrong shape, an
+unimplemented arm, or a service read that the context does not answer. No typed exit carries one
+(`Typed.ShapeFree`). The host's list `reservedDefect` holds the first two only: `missingService` is
+also the plain `Error` that a host's own `Context.getUnsafe` throws, so a reply may carry it
+(decisions row 191). -/
+def machineDie : Reason Err Defect FiberId Ann → Bool
+  | .die (.missingService _) _ => true
+  | reason => reservedDie reason
+
+/-- A represented error (one with an image) becomes no defect of the machine: `Defect.ofError` sends
+only `boom` to `badName`, and no error to `notImplemented` or `missingService`. Read off `valOfErr`,
+so no case of the error alphabet is named. Concept `store-typing` (decisions rows 107 and 117);
 consumers `ofError_errOf_ne_badName`, `shapeFree_die_of_fits` and the layer arm. -/
 theorem Defect.ofError_shapeFree {e : Err} {v : Val} (h : valOfErr e = some v) :
-    Defect.ofError e ≠ .badName ∧ Defect.ofError e ≠ .notImplemented := by
+    machineDie (.die (Defect.ofError e) .empty) = false := by
   cases e with
   | boom => cases h
-  | _ => exact ⟨nofun, nofun⟩
+  | _ => rfl
 
 /-- The production reason predicate is the shared fold at default-allocation membership. -/
 theorem errAdmits_eq_reasonAdmits (ty : Ty) (r : Reason Err Defect FiberId Ann) :
@@ -784,8 +793,9 @@ theorem external_error_typed (table : RowTable) (m : NativeMachine)
 
 /-- **An accepted failing completion carries no reserved defect** (decisions row 191,
 `E4-HOST-CE-008`): the decision check refuses `badName` and `notImplemented` before it reads the
-error column. The failure half of executable admission's agreement with the typed exit judgment
-(`preflight_failure_noShapeDefect`, `Laws/Api/HostSession.lean`); the value half is row 97's. -/
+error column. This is the failure half of executable admission's agreement with the typed exit
+judgment (`preflight_failure_reservedFree`, `Laws/Api/HostSession.lean`), for every defect but a
+missing service (`machineDie`); the value half is row 97's. -/
 theorem admit_failure_reservedFree (app : SigApp) (m : NativeMachine)
     (fiber : FiberId) (token : Nat) (c : CauseV)
     (h : admit app m (.answerAsync fiber token (.ofExit (.failure c))) = none) :
@@ -1001,7 +1011,8 @@ theorem causeOf_both (env : List Val) (left right : CauseTerm) :
 inverts (`valOfErr_errOf_supported`), so it is not `boom`. -/
 theorem ofError_errOf_ne_badName (ty : Ty) (v : Val) (hs : supportedErrTy ty = true)
     (hv : Val.hasTy v ty = true) : Defect.ofError (errOf v) ≠ Defect.badName :=
-  (Defect.ofError_shapeFree (valOfErr_errOf_supported ty v [] hs hv)).1
+  fun same => nomatch (Defect.ofError_shapeFree (valOfErr_errOf_supported ty v [] hs hv)).symm.trans
+    (congrArg (fun defect => machineDie (.die defect .empty)) same)
 
 /-- Under `Fits`, a cause term the checker admits evaluates (ENSURES 7 for cause terms). -/
 theorem causeOf_isSome_of_causeTy (tys : TyEnv) (env : List Val) (hfit : Fits env tys)
@@ -1123,7 +1134,7 @@ theorem causeOf_die_typed (tys : TyEnv) (env : List Val) (hfit : Fits env tys)
 
 Concept: host-answer admission (`docs/core/semantics.md`), meeting membership. The question:
 does the session admit a host reply at the type the checker chose at its call? Consumers:
-`HostSession.preflight_success_prepared_fits` and `preflight_failure_noShapeDefect`
+`HostSession.preflight_success_prepared_fits` and `preflight_failure_reservedFree`
 (`Laws/Api/HostSession.lean`). Requirement R6. Reach: one recorded reply and the machine that
 holds its call; `instanceAt` is any lookup by address, and the session's is `callAt` at its
 admitted program. These laws do not establish that the lookup's instance is the checker's

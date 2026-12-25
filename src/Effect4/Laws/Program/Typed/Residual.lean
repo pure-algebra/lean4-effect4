@@ -307,7 +307,7 @@ def fiberPost (w' : World) (op : FiberOp) (cert : FiberCert op) (ans : op.answer
   | .setContext _ | .yieldNow _ | .interrupt _ | .interruptAs _ _ | .interruptScoped _
   | .interruptAll _ _ | .runIn _ _ | .cancelRace _ | .dropObservers _
   | .foreignRelease _ _ | .closeWalk _ _ _ | .awaitNewChildren _ => ans = Val.unit
-  -- the context's ambient scope, present by `J` (`ambientScope_live`, decisions row 156)
+  -- the context's ambient scope, present by `J` (`ambientScope_present`, decisions row 156)
   | .ambientScope => Fits w' ans Ty.scope
   | .sync value => ans = value
   | .await target mode => match mode with
@@ -631,7 +631,8 @@ def ambientFiberPre (root : ProgramSource) (w : World) (available : Env.Requirem
       AmbientPointTyped root w available point cert ∧
         Row.Subset (bodyRequires root.signature cert) available
   | .forkScoped point _ _ =>
-      AmbientPointTyped root w available point cert ∧ Row.Subset cert.requires available
+      AmbientPointTyped root w available point cert ∧
+        Row.Subset (Row.union cert.requires (Env.Requirement.single Env.scopeKey)) available
   | .forkIn point _ scope _ =>
       (AmbientPointTyped root w available point cert ∧ ScopeLive w scope) ∧
         Row.Subset cert.requires available
@@ -644,6 +645,8 @@ def ambientFiberPre (root : ProgramSource) (w : World) (available : Env.Requirem
   | .raceAll entrants _ | .raceAllFirst entrants _ => ∀ point ∈ entrants, ∃ ty,
       AmbientPointTyped root w available point ty ∧ ty.answer.sub cert.answer = true ∧
       ty.error.sub cert.error = true ∧ Row.Subset ty.requires available
+  -- the read answers the scope service, so its key is in the row the context covers
+  | .ambientScope => Env.scopeKey ∈ available
   | other => fiberPre root w other cert
 
 /-- The context answer keeps the entry coverage alongside its strong value membership. -/
@@ -926,11 +929,9 @@ type. A safe loop that never finishes is admitted (`E4-TYPED-CE-036` refuted the
 and a step at a view no producer typed is not assumed (`E4-TYPED-CE-038`).
 
 An iterator or loop frame discharges no service, and the walk passes a failure through it by the
-error columns alone (`errors`, `Typed/Stack.lean`'s `popR_typed`), so a step also keeps the
-requirement row from emptying (`rows`, decisions row 117 and the formal pass's G5: the side
-condition of `exitOk2_transport`). Without it a loop frame at an answer no value fits carried
-`die missingService` from a row requiring the scope service to an empty one (`E4-TYPED-CE-008`,
-`Test/Program/H2PartOne.lean`, `MissingServiceTransport`). -/
+error columns alone (`errors`, `Typed/Stack.lean`'s `popR_typed`). No condition ties the two
+requirement rows: a missing service is refused at every type (`ShapeFree`), so a frame has none to
+carry (`E4-TYPED-CE-008`, repaired; `Test/Program/H2PartOne.lean`, `missingService_refused`). -/
 
 /-- The completed views typed at a world (row 175): each listed exit's fiber is declared and the
 exit fits its declaration, the `construction` post's clause. -/
@@ -949,7 +950,6 @@ abbrev LoopState := World × EffTy × EffTy × EffName × Val
 def IteratorStep (root : ProgramSource) (I : IterState → Prop) : IterState → Prop
   | (w, tin, tout, name) =>
     tin.error = tout.error ∧
-      (tout.requires = Env.Requirement.empty → tin.requires = Env.Requirement.empty) ∧
       ∀ w', w.leHost w' → ∀ completed, ViewTyped w' completed → ∀ v, Fits w' v tin.answer →
         match ((interpRAt root.program completed).iterNext name v).2 with
         | .done result => ExitOk w' tout (.success result)
@@ -960,7 +960,6 @@ def IteratorStep (root : ProgramSource) (I : IterState → Prop) : IterState →
 def LoopStep (root : ProgramSource) (I : LoopState → Prop) : LoopState → Prop
   | (w, tin, tout, name, cursor) =>
     tin.error = tout.error ∧
-      (tout.requires = Env.Requirement.empty → tin.requires = Env.Requirement.empty) ∧
       ∀ w', w.leHost w' → ∀ completed, ViewTyped w' completed → ∀ v, Fits w' v tin.answer →
         match (interpRAt root.program completed).loopResume name cursor v with
         | .continue cursor' body =>
@@ -981,8 +980,8 @@ variable {root : ProgramSource}
 
 @[aesop safe apply (rule_sets := [Effect4.Coind])]
 theorem iteratorStep_mono : StepMono (IteratorStep root) := by
-  rintro I J sub ⟨w, tin, tout, name⟩ ⟨errors, rows, next⟩
-  refine ⟨errors, rows, fun w' o completed view v hv => ?_⟩
+  rintro I J sub ⟨w, tin, tout, name⟩ ⟨errors, next⟩
+  refine ⟨errors, fun w' o completed view v hv => ?_⟩
   have step := next w' o completed view v hv
   revert step
   cases ((interpRAt root.program completed).iterNext name v).2 with
@@ -995,8 +994,8 @@ theorem iteratorStep_mono : StepMono (IteratorStep root) := by
 
 @[aesop safe apply (rule_sets := [Effect4.Coind])]
 theorem loopStep_mono : StepMono (LoopStep root) := by
-  rintro I J sub ⟨w, tin, tout, name, cursor⟩ ⟨errors, rows, next⟩
-  refine ⟨errors, rows, fun w' o completed view v hv => ?_⟩
+  rintro I J sub ⟨w, tin, tout, name, cursor⟩ ⟨errors, next⟩
+  refine ⟨errors, fun w' o completed view v hv => ?_⟩
   have step := next w' o completed view v hv
   revert step
   cases (interpRAt root.program completed).loopResume name cursor v with
@@ -1032,16 +1031,16 @@ already answers at every later world. -/
 theorem iteratorProtocol_mono {w w' : World} (ord : w.leHost w') {tin tout : EffTy}
     {name : EffName} (h : IteratorProtocol root w tin tout name) :
     IteratorProtocol root w' tin tout name := by
-  obtain ⟨errors, rows, next⟩ := h.unfold
-  exact IteratorProtocol.fold ⟨errors, rows, fun w'' o => next w'' (leHost_trans _ _ _ ord o)⟩
+  obtain ⟨errors, next⟩ := h.unfold
+  exact IteratorProtocol.fold ⟨errors, fun w'' o => next w'' (leHost_trans _ _ _ ord o)⟩
 
 /-- A loop protocol holds at every later world, with the same intermediate type. -/
 @[aesop safe forward (rule_sets := [Effect4.Coind])]
 theorem loopProtocol_mono {w w' : World} (ord : w.leHost w') {tin tout : EffTy} {name : EffName}
     {cursor : Val} (h : LoopProtocol root w tin tout name cursor) :
     LoopProtocol root w' tin tout name cursor := by
-  obtain ⟨errors, rows, next⟩ := h.unfold
-  exact LoopProtocol.fold ⟨errors, rows, fun w'' o => next w'' (leHost_trans _ _ _ ord o)⟩
+  obtain ⟨errors, next⟩ := h.unfold
+  exact LoopProtocol.fold ⟨errors, fun w'' o => next w'' (leHost_trans _ _ _ ord o)⟩
 
 end Protocols
 

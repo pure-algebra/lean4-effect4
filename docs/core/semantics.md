@@ -1627,7 +1627,8 @@ def inhabited (t : Ty) : Bool := cata_ty inhabitedAlg t
   `Row ServiceKey`. Context satisfaction is simple subset inclusion (`r.Subset ctx.keysRow`), avoiding comonadic
   adjunctions or complex semirings.
 - **Closed Root Rows (Row 117)**: Top-level program execution requires closed requirement rows (`rootTy.requires = empty`).
-  No theorem excludes `die missingService` from a typed exit, at any requirement row (`E4-TYPED-CE-008`).
+  The typed exit judgment refuses `die missingService` at every requirement row (`machineDie`, `src/Effect4/Laws/Program/Admit.lean`).
+  A saved frame then has nothing to carry between two rows (`E4-TYPED-CE-008`, repaired).
 - **Closed Layer Bodies (Rows 104, 105)**: Layer bodies are built at closed lexical points (`Point.layerBuild`),
   and layer values must fit declared service types (`E4-PROV-CE-005`, `-006`).
 
@@ -1655,6 +1656,13 @@ are in `src/Effect4/Program/Provision.lean`.
   It certifies generated syntax, not target type checking or execution.
 - **Service capability discharge (`provide-discharges`)**: Layer provision discharges output capabilities.
   (`provide_discharges` (`src/Effect4/Program/Provision.lean`)).
+- **A closed program never lacks a service (`closed-row-no-missing-service`)**: Assume an admitted program whose requirement row is empty.
+  Run it on a tape with no host answer, at the empty row table.
+  Then no fiber records an exit that dies of a missing service, at any budget.
+  `m7_no_missingService` states it in `src/Effect4/Laws/Program/Typed/AdmittedSource.lean` (R9); its role is preservation.
+  A program with a row that is not empty can die so (`openRead`, `Test/Program/H2PartOne.lean`).
+  A host's answer can carry the same failure, and admission takes it (row 191).
+  It does not say that a run completes.
 - **Closed layer composition (`provide-closed`)**: Composing closed layers yields closed requirements.
   (`provide_closed` (`src/Effect4/Program/Provision.lean`)).
 - **Provide associates under a condition (`layer-provide-assoc-conditional`)**: Take each key that the outer layer reads and the inner layer gives.
@@ -1782,7 +1790,7 @@ def allows (source : State) (label : Label) (target : State) : Bool :=
   The row's result is a member where the row's answer column is shape-decided.
   A failing reply that the session accepts carries no reserved defect: the failure half of the
   statement `admit_sound` (decisions row 191, register line `E4-HOST-CE-008`).
-  (`preflight_success_prepared_fits`, `preflight_failure_noShapeDefect`
+  (`preflight_success_prepared_fits`, `preflight_failure_reservedFree`
   (`src/Effect4/Laws/Api/HostSession.lean`)).
 - **A reply at its call's instance (`reply-at-call-instance`, `block-call-instance`)**: The premises are a machine
   that is not stuck and a successful reply.

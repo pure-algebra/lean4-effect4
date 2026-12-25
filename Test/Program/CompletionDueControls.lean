@@ -9,15 +9,14 @@ def bad : Completion Val Err Defect FiberId Ann := .ofExit (.failure (Cause.die 
 theorem coarse_bad (w : W) (ty : EffTy) : CompletionOk w (ty.answer, ty.error) bad := rfl
 theorem strong_bad_refused (w : W) (ty : EffTy) : ¬ CompletionStrong w ty bad := by
   intro typed
-  have excluded := typed.2 (.die .badName .empty) (List.mem_singleton_self _)
-  exact excluded.1 rfl
+  exact nomatch typed.2 _ (List.mem_singleton_self _)
 theorem ordinary_defect_admitted (w : W) (ty : EffTy) (payload : Nat) :
     CompletionStrong w ty (.ofExit (.failure (Cause.die (.user payload)))) := by
   apply strongExit_of_clean w ty _ rfl
   intro reason member
   simp only [Cause.die_reasons, List.mem_singleton] at member
   subst member
-  exact ⟨(by intro h; cases h), (by intro h; cases h)⟩
+  rfl
 theorem coarse_not_sufficient (w : W) (ty : EffTy) :
     ¬ (CompletionOk w (ty.answer, ty.error) bad → CompletionStrong w ty bad) :=
   fun h => strong_bad_refused w ty (h (coarse_bad w ty))

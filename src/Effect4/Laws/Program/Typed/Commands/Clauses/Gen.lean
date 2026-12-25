@@ -897,7 +897,6 @@ requirement rows within the row (what M5 reads at a yield). -/
 def GenSt (root : ProgramSource) : AmbientIterState → Prop
   | (w, s, f, tin, tout, name) =>
     SourceWF root ∧ Tied root w ∧ f = s ∧ tin.error = tout.error ∧
-      (tout.requires = Env.Requirement.empty → tin.requires = Env.Requirement.empty) ∧
       ∃ (q : Point) (pc : List Nat) (bind : Bool), name = .gen q pc bind ∧
         (∀ x, q.path <+: x → scopeParams root.program x = scopeParams root.program q.path) ∧
         AmbientStackTyped root w s (scopeParams root.program q.path) q.params ∧
@@ -911,9 +910,9 @@ resumed yield's code, typed at the row at the yield's type, widens to the frame'
 `⟨answer, tout.error, tout.requires⟩` (`ambientProg_widen`). -/
 theorem genSt_closed {root : ProgramSource} :
     ∀ st, GenSt root st → AmbientIteratorStep root (GenSt root) st := by
-  rintro ⟨w, s, f, tin, tout, name⟩ ⟨hwf, htie, hfs, herr, hreq, q, pc, bind, rfl, hscope, hstack, pos⟩
+  rintro ⟨w, s, f, tin, tout, name⟩ ⟨hwf, htie, hfs, herr, q, pc, bind, rfl, hscope, hstack, pos⟩
   subst hfs
-  refine ⟨herr, hreq, fun w' o C view v hv => ?_⟩
+  refine ⟨herr, fun w' o C view v hv => ?_⟩
   obtain ⟨ctx, k, rfl, hpos⟩ := pos w' o v hv
   have htie' : Tied root w' := Tied.mono o htie
   have hstep : ((interpRAt root.program C).iterNext (.gen q (ctx.block ++ List.replicate k 1) bind)
@@ -932,7 +931,7 @@ theorem genSt_closed {root : ProgramSource} :
     refine ⟨⟨ty.answer, tout.error, tout.requires⟩,
       ambientProg_widen root (before := (ty, f, f)) (after := (⟨ty.answer, tout.error, tout.requires⟩, f, f))
         (Ty.subN_refl _) herr' (Row.subset_refl _) (Row.subset_refl _) typed,
-      hwf, htie', rfl, rfl, fun h => h, q', pc', bind', rfl, ?_, ?_, fun w'' o' v' hv' => ?_⟩
+      hwf, htie', rfl, rfl, q', pc', bind', rfl, ?_, ?_, fun w'' o' v' hv' => ?_⟩
     · rw [hq']
       exact hscope
     · rw [hq']
@@ -953,7 +952,7 @@ theorem genProtocol (root : ProgramSource) : GenProtocol root := by
   cases hat'
   rw [expandIn_gen] at hcheck
   obtain ⟨gB, hgB, rfl⟩ := Checker.inv_gen _ _ _ _ _ hcheck
-  refine Greatest.coind genSt_closed ⟨hwf, htie, rfl, rfl, fun h => h, p, [], false, rfl,
+  refine Greatest.coind genSt_closed ⟨hwf, htie, rfl, rfl, p, [], false, rfl,
     fun x hx => scopeParams_prefix hat (fun _ _ _ _ h => nomatch h) hx, pstack,
     fun w' o _ _ => ⟨.top, 0, rfl, ?_⟩⟩
   have hbody : Node.at_ (.eff root.program) (p.path ++ [0] ++ GenCtx.top.block) =

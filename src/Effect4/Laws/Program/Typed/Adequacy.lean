@@ -942,15 +942,6 @@ theorem awaitAll_delivered {w : World} {targets : List FiberId} {a e : Ty} {exit
 
 /-! The rows answered at once, through the reference interpreter's value hooks. -/
 
-/-- The ambient-scope read answers the context's scope handle (`FiberAction.ambientScope`,
-`Machine/Fibers.lean:1491-1498`); it lies in the post when the scope is present, which `J`
-supplies for every fiber's context (`ambientScope_live`, `ambientScope_answers_of_typed` in
-`Assembly.lean`; decisions row 156). -/
-theorem ambientScope_answers (root : ProgramSource) (w : World) (scope : Nat)
-    (live : ScopeLive w scope) :
-    fiberPost w .ambientScope () ((interpR root.program).scopeValue scope) :=
-  fits_scopeHandle w scope live
-
 /-- The context read: the fiber's context, whose services the state types and whose handles
 are declared, fits the context handle. -/
 theorem getContext_answers (root : ProgramSource) (w : World) (ctx : Ctx)

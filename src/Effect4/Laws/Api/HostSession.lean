@@ -355,45 +355,23 @@ theorem preflight_success_prepared_fits {program : Api.Program} {app : SigApp}
     exact Typed.fits_of_hasTy_shapeDecides w row.answer decided result _
       (Typed.hasTy_of_memberIn_shapeDecides (Val.memberIn_iff.mp typed) decided)
 
-/-- A cause with no reserved defect satisfies the typed exit judgment's defect exclusion at
-every type (`NoShapeDefect` reads exactly `badName` and `notImplemented`). -/
-theorem noShapeDefect_of_reservedFree (ty : EffTy) (c : Machine.CauseV)
-    (free : c.reasons.any reservedDie = false) : Typed.NoShapeDefect ty (.failure c) := by
-  intro reason hmem
-  have notAny : ¬ c.reasons.any reservedDie = true := by
-    rw [free]
-    exact Bool.false_ne_true
-  cases reason with
-  | die defect _ =>
-    show defect ≠ .badName ∧ defect ≠ .notImplemented
-    refine ⟨fun h => notAny (List.any_eq_true.mpr ⟨_, hmem, ?_⟩),
-      fun h => notAny (List.any_eq_true.mpr ⟨_, hmem, ?_⟩)⟩
-    · subst h; rfl
-    · subst h; rfl
-  | fail _ _ => trivial
-  | interrupt _ _ => trivial
-
-/-- **An accepted failing reply has no shape defect** (decisions row 191, `E4-HOST-CE-008`):
-executable admission refuses the reserved defects (`admit_failure_reservedFree`), so a
-session-accepted failure satisfies `NoShapeDefect` at every type. This is the failure half of
-`admit_sound`, executable admission implying the ghost `AnswerOk`; the value half waits on
-row 97's handle declarations, and the cause's membership in the error column is
-`external_error_typed`. -/
-theorem preflight_failure_noShapeDefect {program : Api.Program} {app : SigApp}
+/-- **An accepted failing reply holds no reserved defect** (decisions row 191, `E4-HOST-CE-008`).
+A typed exit refuses one defect more, `missingService` (`machineDie`), which a host's own
+`Context.getUnsafe` also throws. So this is the failure half of `admit_sound` for every other
+defect. The value half waits on row 97's handle declarations, and the cause's membership in the
+error column is `external_error_typed`. -/
+theorem preflight_failure_reservedFree {program : Api.Program} {app : SigApp}
     (s : Session program app) (reply : Reply) (decision : NativeDecision) (c : Machine.CauseV)
     (failed : reply.completion = .ofExit (.failure c))
-    (accepted : preflight s reply = .ok decision) (ty : EffTy) :
-    Typed.NoShapeDefect ty (.failure c) := by
+    (accepted : preflight s reply = .ok decision) : c.reasons.any reservedDie = false := by
   obtain ⟨bound, _, _, envelope, _⟩ := preflight_envelope s reply decision accepted
   rcases envelope with envelope | envelope
   rotate_left
-  · exact noShapeDefect_of_reservedFree ty c
-      (instance_failure_reservedFree app _ s.machine (bound.record reply) c failed envelope)
+  · exact instance_failure_reservedFree app _ s.machine (bound.record reply) c failed envelope
   have admitted : admit app s.machine
       (.answerAsync bound.call.fiber bound.token (.ofExit (.failure c))) = none := by
     simpa only [BoundCall.record, failed] using envelope.2.2
-  exact noShapeDefect_of_reservedFree ty c
-    (admit_failure_reservedFree app s.machine _ _ c admitted)
+  exact admit_failure_reservedFree app s.machine _ _ c admitted
 
 /-- A received successful completion carries the same exact preparation witness as preflight.
 Receipt stores the reply; this theorem neither applies it nor proves the whole machine typed. -/

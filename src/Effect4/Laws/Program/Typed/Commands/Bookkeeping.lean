@@ -2610,8 +2610,8 @@ result type, pinned by its token's declaration. -/
 
 theorem subN_unknown (t : Ty) : Ty.subN t .unknown = true := Ty.sub_unknown _
 
-/-- A failed exit's membership from its error-column half and part one's exclusion: this seat's
-one construction through `fitsExit_failure_iff`. Under row 152 the proof passes the exclusion
+/-- A failed exit's membership from its error-column half and the exclusion of the machine's defects:
+this seat's one construction through `fitsExit_failure_iff`. Under row 152 the proof passes the exclusion
 too (`.mpr ⟨h, _shape⟩`, `NoShapeDefect`'s failure arm being `ShapeFree` by `Iff.rfl`), and no
 caller changes. -/
 theorem failureFits_of_cause {w : World} {ty : EffTy} {c : CauseV} (h : FitsCause w ty.error c)

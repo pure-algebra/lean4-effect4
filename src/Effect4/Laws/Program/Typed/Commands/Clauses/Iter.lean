@@ -96,7 +96,7 @@ theorem clause_gen_of (root : ProgramSource) (rootTy : EffTy) (producer : GenPro
       (((cert, row, row) : AmbientPosition), f.frame.interruptible) (finalPos ty final)
       (.answer next :: f.frame.stack) :=
     .cons (.inl answer) stack
-  obtain ⟨_, _, entry⟩ := AmbientIteratorProtocol.unfold
+  obtain ⟨_, entry⟩ := AmbientIteratorProtocol.unfold
     (producer ev.typed.machine.sourceWF w ⟨ev.typed.machine.services, ev.typed.machine.types⟩ row p body cert hat hpt coverage
       params)
   have step := entry w (leHost_refl w) m.completedExits ev.view .unit

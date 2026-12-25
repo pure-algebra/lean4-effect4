@@ -177,15 +177,14 @@ def CauseFits (member : Val → Prop) (c : CauseV) : Prop :=
   | .fail e _ => ∃ v, valOfErr e = some v ∧ member v
   | .die _ _ | .interrupt _ _ => True
 
-/-- No reason of a cause dies with a shape defect: `badName` or `notImplemented`, the defects a
-checked program never produces (decisions row 107, H2 part one; `NoShapeDefect`'s failure arm,
-`Typed/Admission.lean`, is this predicate, `noShapeDefect_failure_iff`). Membership at an exit
-type reads it (decisions row 152), so an exit carried as a value keeps the exclusion its typed
-position had. -/
+/-- No reason of a cause dies with a defect of the machine (`machineDie`): a wrong shape, an
+unimplemented arm or a missing service, the defects a checked closed program never produces
+(decisions rows 107 and 117; `NoShapeDefect`'s failure arm, `Typed/Admission.lean`, is this
+predicate, `noShapeDefect_failure_iff`). Admission of a host failure refuses the
+first two only (row 191). Membership at an exit type reads it (row 152), so an exit carried as a
+value keeps the exclusion its typed position had. -/
 def ShapeFree (c : CauseV) : Prop :=
-  ∀ r ∈ c.reasons, match r with
-  | .die defect _ => defect ≠ .badName ∧ defect ≠ .notImplemented
-  | _ => True
+  ∀ r ∈ c.reasons, machineDie r = false
 
 /-- A tuple's items, one for one (decisions row 159). -/
 def ItemsFit : List (Val → Prop) → List Val → Prop
@@ -206,7 +205,7 @@ world's declaration tables; `unknown` requires declared liveness. A reference `a
 name `decls` declares reads the oracle `o` at the name; a reference to any other name has no
 member (decisions row 406 (1)). At an exit type the encoded cause is also shape-free
 (`ShapeFree`, decisions row 152): a reified exit fits `Exit<A, E>` exactly when the exit has
-`ExitOk`'s base membership and part one's exclusion, so the close walk, which passes each
+`ExitOk`'s base membership and the exclusion of the machine's defects, so the close walk, which passes each
 finalizer's exit on as a value, keeps the exclusion (`CloseIter` of the retired battery
 `git:68856e778:Test/Program/ProtocolPosts.lean`). A record value is read by name in canonical order
 (`NamedFit`), a map by its sorted entries, a tuple item by item; `int` and `number` are the
@@ -361,7 +360,7 @@ theorem fitsExit_failure_cause {w : World} {ty : EffTy} {c : CauseV}
     (h : FitsExit w ty (.failure c)) : FitsCause w ty.error c :=
   ((fitsExit_failure_iff w ty c).mp h).1
 
-/-- A failed exit's membership gives part one's exclusion on its cause (decisions row 152). -/
+/-- A failed exit's membership excludes the machine's defects from its cause (decisions row 152). -/
 theorem fitsExit_failure_shape {w : World} {ty : EffTy} {c : CauseV}
     (h : FitsExit w ty (.failure c)) : ShapeFree c :=
   ((fitsExit_failure_iff w ty c).mp h).2

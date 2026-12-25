@@ -57,12 +57,14 @@ theorem ambientFiberPre_mono (root : ProgramSource) {w w' : World} (ord : w.leHo
     intro point member
     obtain ⟨ty, typed, answer, error, covered⟩ := pre point member
     exact ⟨ty, ambientPointTyped_mono ord typed, answer, error, covered⟩
-  | case11 =>
+  | case11 => exact pre
+  | case12 =>
     rename_i notGetter notMask notFork notScoped notForkScoped notForkIn notGen notLoop notRace notFirst
-    rw [ambientFiberPre.eq_11 root w available op cert notGetter notMask notFork notScoped
-      notForkScoped notForkIn notGen notLoop notRace notFirst] at pre
-    rw [ambientFiberPre.eq_11 root w' available op cert notGetter notMask notFork notScoped
-      notForkScoped notForkIn notGen notLoop notRace notFirst]
+      notScope
+    rw [ambientFiberPre.eq_12 root w available op cert notGetter notMask notFork notScoped
+      notForkScoped notForkIn notGen notLoop notRace notFirst notScope] at pre
+    rw [ambientFiberPre.eq_12 root w' available op cert notGetter notMask notFork notScoped
+      notForkScoped notForkIn notGen notLoop notRace notFirst notScope]
     exact fiberPre_mono root ord op cert pre
 
 /-- The same captured callback transports through the existing host order.
@@ -206,7 +208,6 @@ def AmbientIteratorStep (root : ProgramSource) (I : AmbientIterState → Prop) :
     AmbientIterState → Prop
   | (w, success, failure, tin, tout, name) =>
     tin.error = tout.error ∧
-      (tout.requires = Env.Requirement.empty → tin.requires = Env.Requirement.empty) ∧
       ∀ w', w.leHost w' → ∀ completed, ViewTyped w' completed → ∀ v, Fits w' v tin.answer →
         match ((interpRAt root.program completed).iterNext name v).2 with
         | .done result => ExitOk w' tout (.success result)
@@ -220,7 +221,6 @@ def AmbientLoopStep (root : ProgramSource) (I : AmbientLoopState → Prop) :
     AmbientLoopState → Prop
   | (w, success, failure, tin, tout, name, cursor) =>
     tin.error = tout.error ∧
-      (tout.requires = Env.Requirement.empty → tin.requires = Env.Requirement.empty) ∧
       ∀ w', w.leHost w' → ∀ completed, ViewTyped w' completed → ∀ v, Fits w' v tin.answer →
         match (interpRAt root.program completed).loopResume name cursor v with
         | .continue cursor' body => ∃ tin', AmbientProg root w' success (tin', success, failure) body ∧
@@ -232,8 +232,8 @@ open Contracts (Greatest StepMono)
 variable {root : ProgramSource}
 
 theorem ambientIteratorStep_mono : StepMono (AmbientIteratorStep root) := by
-  rintro I J sub ⟨w, success, failure, tin, tout, name⟩ ⟨errors, rows, next⟩
-  refine ⟨errors, rows, fun w' o completed view v hv => ?_⟩
+  rintro I J sub ⟨w, success, failure, tin, tout, name⟩ ⟨errors, next⟩
+  refine ⟨errors, fun w' o completed view v hv => ?_⟩
   have step := next w' o completed view v hv
   revert step
   cases ((interpRAt root.program completed).iterNext name v).2 with
@@ -245,8 +245,8 @@ theorem ambientIteratorStep_mono : StepMono (AmbientIteratorStep root) := by
     exact ⟨tin', typed, sub _ tail⟩
 
 theorem ambientLoopStep_mono : StepMono (AmbientLoopStep root) := by
-  rintro I J sub ⟨w, success, failure, tin, tout, name, cursor⟩ ⟨errors, rows, next⟩
-  refine ⟨errors, rows, fun w' o completed view v hv => ?_⟩
+  rintro I J sub ⟨w, success, failure, tin, tout, name, cursor⟩ ⟨errors, next⟩
+  refine ⟨errors, fun w' o completed view v hv => ?_⟩
   have step := next w' o completed view v hv
   revert step
   cases (interpRAt root.program completed).loopResume name cursor v with
@@ -299,16 +299,16 @@ theorem ambientIteratorProtocol_mono {w w' : World} (ord : w.leHost w')
     {success failure : Env.Requirement} {tin tout : EffTy} {name : EffName}
     (h : AmbientIteratorProtocol root w success failure tin tout name) :
     AmbientIteratorProtocol root w' success failure tin tout name := by
-  obtain ⟨errors, rows, next⟩ := h.unfold
-  exact AmbientIteratorProtocol.fold ⟨errors, rows, fun w'' o => next w'' (leHost_trans _ _ _ ord o)⟩
+  obtain ⟨errors, next⟩ := h.unfold
+  exact AmbientIteratorProtocol.fold ⟨errors, fun w'' o => next w'' (leHost_trans _ _ _ ord o)⟩
 
 /-- An ambient loop protocol holds at every later world. -/
 theorem ambientLoopProtocol_mono {w w' : World} (ord : w.leHost w')
     {success failure : Env.Requirement} {tin tout : EffTy} {name : EffName} {cursor : Val}
     (h : AmbientLoopProtocol root w success failure tin tout name cursor) :
     AmbientLoopProtocol root w' success failure tin tout name cursor := by
-  obtain ⟨errors, rows, next⟩ := h.unfold
-  exact AmbientLoopProtocol.fold ⟨errors, rows, fun w'' o => next w'' (leHost_trans _ _ _ ord o)⟩
+  obtain ⟨errors, next⟩ := h.unfold
+  exact AmbientLoopProtocol.fold ⟨errors, fun w'' o => next w'' (leHost_trans _ _ _ ord o)⟩
 
 end AmbientProtocols
 
@@ -575,6 +575,17 @@ theorem ambient_fiber_leaf_of_typed (root : ProgramSource) {w : World} {ty : Eff
   rw [returned] at member
   exact .pure ⟨TypedProg.pure_inv member, by cases exit <;> exact Row.subset_refl _⟩
     ⟨Row.subset_refl _, Row.subset_refl _⟩
+
+/-- **The scope read, at a row that holds the scope key**: it answers a live scope's handle and keeps
+the row. Consumers: `forkScoped_arm` and `acquireIn_ambient`, whose checked types require the key. -/
+theorem ambient_readScope_typed (root : ProgramSource) (w : World) {available : Env.Requirement}
+    (keyed : Env.scopeKey ∈ available) :
+    AmbientProg root w available (EffTy.pure Ty.scope, available, available)
+      (fiberValR .ambientScope rfl) :=
+  .fiber (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
+    (fun _ _ _ h => nomatch h) () keyed
+    (fun later _ answer post => .pure ⟨strongExit_success later _ answer post, Row.subset_refl _⟩
+      ⟨Row.subset_refl _, Row.subset_refl _⟩) ⟨Row.subset_refl _, Row.subset_refl _⟩
 
 /-- The existing mask reader retains the ambient entry through its restored slot.
 Consumer: the provider's protected-entry program arrow. -/

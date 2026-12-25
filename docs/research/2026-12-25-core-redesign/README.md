@@ -71,9 +71,9 @@ identifies `suspend e` with `e` gives the run's exit at each budget
 | 1 | The control tree, its congruence, and `EffEquiv` with its fragment. **This landing.** | — | section 6 |
 | 2 | The tools' call tree is the meaning, and a larger budget extends it. Both are Lean theorems. **This landing.** The control tree is the one meaning (decision 3), and `DenoteCtl.lean` is gone. The callers of the older readings move, each for its own reason. | 1 | the two statements rest on no goal |
 | 3 | Headline claims, about programs, types, values and library modules, are the only roots. Each other claim names the headline that it serves. The report prints what nothing reaches. Then cuts in batches. | — | each surviving module is reached from a headline, a test, a tool, a contract, a search bank or a command |
-| 4 | A test of the step relation (`probes/StepMoves.lean.txt`). First the driver chain of `Handles` goes onto `Lift`. Then one command split of the finalizer ledgers uses the relation. | 3 | the family is shorter. If not, the relation does not land. |
+| 4 | A test of the step relation. It passed, and the relation landed (section 8). The driver chain of `Handles` went onto `Lift` first. Two families of the release custody wait for decision 2. | — | each family that moves gets shorter |
 | 5 | One membership judgment, then one theorem per atom for its result type | — | the four spellings are instances of one definition |
-| 6 | Safety reads the requirement row. The fact lives in the frame judgment, because presence at the current code alone is not kept (row 117). | — | `m7_admitted` excludes `die missingService` |
+| 6 | Safety reads the requirement row. **Landed** (section 8). | — | an admitted program with an empty row never records a missing service (`m7_no_missingService`) |
 | 7 | The reading at one fiber, one operation at a time: masks, then scopes and releases, then layers | 1, 2 | each operation's cut becomes a reading, with its agreement with the machine |
 | 8 | The language repair: raise a cause held in a value; one handler; an operation that registers a finalizer. Then `acquireRelease`, `scoped`, `forkScoped` and the layers as expansions. | 7, the first decision | each constructor goes after its equality theorem |
 | 9 | Release stated per registration, on `StackLedger.funded_reachable` | 3 | the source-address claim and its goal are gone |
@@ -86,7 +86,7 @@ flowchart LR
   s2 --> s7
   s7 --> s8["8 language repair"]
   s8 --> s10["10 Eff is a program"]
-  s3["3 results apart from scaffolding"] --> s4["4 step relation, tested"]
+  s4["4 step relation"]
   s3 --> s9["9 release per registration"]
   s5["5 one membership"]
   s6["6 safety reads the row"]
@@ -165,3 +165,43 @@ Step 7 does, one operation at a time.
   are `run-tree-extends` and `run-tree-meaning`.
 - **Row 456 (7), amended.** Two of its open goals remain: `once_placed_outside_census` and
   `rows_divergence_adequate`.
+
+## 8. Steps 4 and 6
+
+An agent designed each step with compiled proofs, and a second one attacked the design.
+
+**One step relation** (`src/Effect4/Laws/Machine/Writes.lean`). A command opens once and then runs
+writes, and each write holds what its producer knew. `driveStep_writes` gives it for all 18 commands,
+at any code, saved state and evaluator. An invariant is then one case for each write.
+
+| Family | Its file | Lines removed | Lines added |
+| --- | --- | --- | --- |
+| The handles, driver chain onto `Lift` | `Laws/Machine/Handles.lean` | 278 | 137 |
+| The handles, one command | `Laws/Machine/Handles.lean` | 1400 | 353 |
+| The frames of a command (`command-moves`) | `Laws/Program/CommandFrames.lean` | 306 | 84 |
+| The fork ledger | `Laws/Machine/ForkLedgerInvariant.lean`, `Laws/Program/Guard/ForkLedger.lean` | 139 | 26 |
+| The stack ledgers | `Laws/Program/PlaceFunding/` | 325 | 115 |
+| The relation | `Laws/Machine/Writes.lean` | — | 971 |
+
+The counts are `git diff --numstat` over `8008740..9aedc41`. They are net 762 lines fewer. Every
+headline statement is unchanged. The handles alone would not have paid for the relation: with it, that
+file saves 76 lines. It pays from the second family on.
+
+What the relation does not give:
+
+- It is an over-approximation. It proves invariants, and no equality of results.
+- It drops tests that `driveStep` made. A fiber that starts may be parked, and a loop command names no
+  owner. So the guard cannot read it as it stands.
+- It says nothing of the order of the commands left (`driveStep_emitted`).
+
+**Safety and the requirement row.** The tree has held the needed fact since 2026-10-12. Each code
+position is typed at a row that its fiber's context covers (`AmbientProg`). So the exit
+judgment does not read the row. It refuses `die missingService` at every type, and a frame has nothing
+to carry between two rows. Three proofs lose a case. The first design also refused such a failure from
+a host, which changes the product. That part did not land: rc.112's own `Context.getUnsafe` throws it,
+so a reply can carry it. The controls stand in
+`Test/Counterexamples/Machine/Runtime/HostReservedDefect.lean`.
+
+Proposed rows: row 117 is closed, part two included. Row 94 gets a note: the bank `StepInv` is gone,
+because its one family reads the relation. Row 454 (2) gets a note: `driveStep_transports` is proved
+from `driveStep_writes`.

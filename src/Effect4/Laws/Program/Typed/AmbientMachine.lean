@@ -36,7 +36,8 @@ scope's exit marker. -/
 def adminOp : FiberOp → Bool
   | .mask _ (.raceCleanup _) => true
   | .getContext | .setContext _ | .mask _ _ | .fork _ _ _ | .forkIn _ _ _ _ | .forkScoped _ _ _
-  | .scoped _ | .gen _ | .loop _ _ | .raceAll _ _ | .raceAllFirst _ _ | .scopeExit _ _ _ => false
+  | .scoped _ | .gen _ | .loop _ _ | .raceAll _ _ | .raceAllFirst _ _ | .scopeExit _ _ _
+  | .ambientScope => false
   | _ => true
 
 /-- A program built only from administrative operations and store operations other than a foreign
@@ -390,7 +391,7 @@ theorem mHookLaws_interpRAt (root : ProgramSource) (w : World) (completed : List
     (view : ViewTyped w completed) : MHookLaws root (interpRAt root.program completed) w where
   asyncFinalizer _ _ _ _ h := h.2 w (leHost_refl w)
   iterator s f a c name h := by
-    obtain ⟨errors, _, next⟩ := h.unfold
+    obtain ⟨errors, next⟩ := h.unfold
     refine ⟨errors, fun v hv => ?_⟩
     have step := next w (leHost_refl w) completed view v hv
     revert step
@@ -402,7 +403,7 @@ theorem mHookLaws_interpRAt (root : ProgramSource) (w : World) (completed : List
       obtain ⟨a', typed, tail⟩ := step
       exact ⟨a', typed, fun _ ord => ambientIteratorProtocol_mono ord tail⟩
   loop s f a c name cursor h := by
-    obtain ⟨errors, _, next⟩ := h.unfold
+    obtain ⟨errors, next⟩ := h.unfold
     refine ⟨errors, fun v hv => ?_⟩
     have step := next w (leHost_refl w) completed view v hv
     revert step

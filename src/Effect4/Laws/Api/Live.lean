@@ -375,7 +375,7 @@ it. There the session's instance lookup is the checker's instance on the run's p
 (decisions row 407 (5)), a success prepares a member of the row's shape-decided answer column
 (`PreparedSuccess`). Where the row's columns refuse it, it is a
 handle-free member of the call's checked instance, prepared unchanged (`InstanceSuccess`). A
-failure holds no reserved defect, at every type. `Live.feedAll` answers a `Live`, so this holds
+failure holds no reserved defect. `Live.feedAll` answers a `Live`, so this holds
 of every run that it replays.
 
 Placement: concept `host-session-protocol`, property `typed-replay-session`. Question: the
@@ -385,7 +385,7 @@ the checked replay of a tape and the OCaml engine. Consumers:
 rows. Reach: every `Live` and every row whose verdict is `applied`. The instance path stands only
 where the row's answer column allocates nothing. It applies `application_payload`,
 `application_live`, `reached_callInstance`, `preflight_success_prepared_fits` and
-`preflight_failure_noShapeDefect`. It does not establish that the row's columns admit only members
+`preflight_failure_reservedFree`. It does not establish that the row's columns admit only members
 of the call's instance (`admitAnswer_instance`). It does not establish that the expansion of layer
 references keeps a call at its address (`expansion-keeps-call`). It says nothing of handle rows (row 100), or
 of the ghost admission `AnswerOk` (row 99). It does not establish
@@ -403,16 +403,16 @@ theorem replay_at_call_instance (l : Live) (i : Nat) (key : Api.HostSession.Key)
         Api.HostSession.PreparedSuccess (l.upTo i).run.session reply decision ∨
           Api.HostSession.InstanceSuccess (l.upTo i).run.session reply decision) ∧
       (∀ cause, reply.completion = .ofExit (.failure cause) →
-        ∀ ty, Program.Typed.NoShapeDefect ty (.failure cause)) := by
+        cause.reasons.any Program.reservedDie = false) := by
   have applied := rows_upTo l i _ _ h
   have reached := Live.reached (l.upTo i)
   obtain ⟨reply, _, _, _, read, _, accepted, _⟩ := Run.application_payload _ reached key applied
   have live := Run.application_live _ reached key applied
   have built : (l.upTo i).run.built = l.run.built := Run.play_built _ _
-  refine ⟨reply, _, read, accepted, ?_, fun value success => ?_, fun cause failed ty => ?_⟩
+  refine ⟨reply, _, read, accepted, ?_, fun value success => ?_, fun cause failed => ?_⟩
   · rw [Run.reached_callInstance _ reached, built]
   · exact Api.HostSession.preflight_success_prepared_fits _ reply _ value live success accepted
-  · exact Api.HostSession.preflight_failure_noShapeDefect _ reply _ cause failed accepted ty
+  · exact Api.HostSession.preflight_failure_reservedFree _ reply _ cause failed accepted
 
 
 /-! ## A wire journal plays the recorded commands
