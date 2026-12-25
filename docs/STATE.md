@@ -46,14 +46,23 @@ expansion with an equality theorem, and not a primitive.
    (`src/Effect4/Laws/Run/Tree.lean`). An older reading goes when its last caller moves.
 3. **Results apart from scaffolding.** Headline claims become the only roots of the proof graph.
 4. **One step relation.** Landed 2026-12-25 (`src/Effect4/Laws/Machine/Writes.lean`): five families of
-   proofs read what a command wrote, and no longer take the command apart. Two more wait for step 3.
+   proofs read what a command wrote, and no longer take the command apart. Two of the release custody wait for a ruling.
 5. **One membership judgment.** Landed 2026-12-25 (`src/Effect4/Laws/Program/Member.lean`): the typed
    world, the declared names and the shape check read one relation of a value and a type. The term
    and atom laws have one proof each.
 6. **Safety reads the requirement row.** Landed 2026-12-25: an admitted program with an empty
    requirement row never records a missing service (`m7_no_missingService`).
 
-Steps 7 to 10 follow in the note. Its section 5 says which steps wait for a ruling, and when.
+7. **The reading at one fiber, one operation at a time.** The masks landed 2026-12-25: a completed run
+   of a block or a plain program with a mask agrees with the control tree (`h9_blocks`). Scopes are
+   next. No statement covers a run with an interruption.
+
+Step 9 landed too, on 2026-12-25 (`src/Effect4/Laws/Program/Registration/`). A registered `onExit`
+finalizer starts at most once. An exited fiber has started each one, with two named exceptions
+(`exited_starts_all`). The claim by source address and its proof are gone. No theorem says that a
+scope's close starts each finalizer.
+
+Steps 8 and 10 follow in the note. Its section 5 says which steps wait for a ruling, and when.
 
 ## Parked
 

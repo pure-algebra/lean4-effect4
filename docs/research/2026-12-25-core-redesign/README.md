@@ -72,11 +72,11 @@ identifies `suspend e` with `e` gives the run's exit at each budget
 | 2 | The tools' call tree is the meaning, and a larger budget extends it. Both are Lean theorems. **This landing.** The control tree is the one meaning (decision 3), and `DenoteCtl.lean` is gone. The callers of the older readings move, each for its own reason. | 1 | the two statements rest on no goal |
 | 3 | Headline claims, about programs, types, values and library modules, are the only roots. Each other claim names the headline that it serves. The report prints what nothing reaches. Then cuts in batches. | — | each surviving module is reached from a headline, a test, a tool, a contract, a search bank or a command |
 | 4 | A test of the step relation. It passed, and the relation landed (section 8). The driver chain of `Handles` went onto `Lift` first. Two families of the release custody wait for decision 2. | — | each family that moves gets shorter |
-| 5 | One membership judgment, then one theorem per atom for its result type. **Landed** (section 8). | — | the four spellings are instances of one definition (`Member`) |
+| 5 | One membership judgment, then one theorem per atom for its result type. **Landed** (section 8). | — | the four spellings are instances of one definition (`MemberAt`) |
 | 6 | Safety reads the requirement row. **Landed** (section 8). | — | an admitted program with an empty row never records a missing service (`m7_no_missingService`) |
-| 7 | The reading at one fiber, one operation at a time: masks, then scopes and releases, then layers | 1, 2 | each operation's cut becomes a reading, with its agreement with the machine |
+| 7 | The reading at one fiber, one operation at a time: masks, then scopes and releases, then layers. **The masks landed** (section 9). | 1, 2 | each operation's cut becomes a reading, with its agreement with the machine |
 | 8 | The language repair: raise a cause held in a value; one handler; an operation that registers a finalizer. Then `acquireRelease`, `scoped`, `forkScoped` and the layers as expansions. | 7, the first decision | each constructor goes after its equality theorem |
-| 9 | Release stated per registration, on `StackLedger.funded_reachable` | 3 | the source-address claim and its goal are gone |
+| 9 | Release stated per registration. **Landed** (section 10). It did not wait for step 3. | — | the source-address claim and its goal are gone |
 | 10 | `Eff` is only a program: the module block outside it, one form of call, no statement blocks, the signature as data | 8 | one planned break of the stored form |
 
 ```mermaid
@@ -87,7 +87,8 @@ flowchart LR
   s7 --> s8["8 language repair"]
   s8 --> s10["10 Eff is a program"]
   s4["4 step relation"]
-  s3 --> s9["9 release per registration"]
+  s3["3 headline claims"]
+  s9["9 release per registration"]
   s5["5 one membership"]
   s6["6 safety reads the row"]
 ```
@@ -105,7 +106,7 @@ build time and explain none of the six problems.
 2. **In step 3: may a law go when nothing reaches it, and may the source-address finalizer claim go?**
    Recommended: yes to both, with the wider roots. This amends rows 453 (3) and 394 (7).
    **The second part is ruled, 2026-12-25.** The claim and the proof that serves it go when a count by
-   registration is proved in their place. The first part is open.
+   registration is proved in their place. **Done** (section 10). The first part is open.
 3. **In step 2: is the control tree the one meaning, with the block meaning as its reading at one
    fiber?** **Ruled yes by the owner, 2026-12-25.** This amends rows 344, 389 (1) and 394 (3).
 4. **Does the Rocq copy of the call tree stay?** No declared fact cites it now. Recommended: retire
@@ -165,8 +166,38 @@ Step 7 does, one operation at a time.
 - **Row 411 (1), (3), (4) and (6), amended.** `Tree.ofProgram_approx` and
   `Tree.ofProgram_eq_denoteRowsB` are Lean theorems, and the tree holds no declared fact. Their claims
   are `run-tree-extends` and `run-tree-meaning`.
-- **Row 456 (7), amended.** Two of its open goals remain: `once_placed_outside_census` and
-  `rows_divergence_adequate`.
+- **New.** A finalizer is counted by its registration. For an `onExit` frame that is the place of
+  the push in the trace. For a scope's finalizer it is the scope with its key. The claims are
+  `finalizer-registration-once`, `finalizer-exit-settles` and `scope-registration-once`. The claim
+  `once-placed-finalizer` and its proof are retired by the owner's approval of 2026-12-25.
+- **Row 394 (7), amended.** The route for `once_placed_outside_census` (the source ledger and the
+  release balance on every program) is closed with the goal. The files are at
+  `git:4df2dbe:src/Effect4/Laws/Program/FinalizerRun.lean`.
+- **Row 453 (3), note.** `census_pushes_once` and `source_funded_reachable` are cut by the owner's
+  approval, and not by reach alone.
+- **Row 456 (7), amended.** `once_placed_outside_census` is retired without a proof. One planned
+  goal remains under `src`: `rows_divergence_adequate`.
+- **Row 394 (3), note.** The control tree is the one carrier. The block meaning held a second one (`BlockCarrierB`, `blockAlgB`), and it is gone too. `denote`,
+  `denoteRows` and `denoteRowsB` stay as readings on their fragments.
+- **Row 379 (2), note.** The block meaning reads the mask flag beside the context (`Ambient`), because
+  `getInterruptible` answers it. The ruling is extended and not reversed. `BlockRows` admits the
+  masks and a plain program at the root.
+- **Row 383, note.** `cata_blockAlgB_approx`, which the row names, is gone. `flat_approx` replaces it.
+- **Row 65, note.** The bank `Effect4.Atoms` is deleted. It had rules, but no proof asked for it
+  except its own control. A bank needs a consumer beside its control.
+  The fixture of the bank `Effect4.CodeClosure` reads `CodeClosure/Correlated.lean` now.
+- **Row 132, note.** A person writes a case on `Ty` in two modules now:
+  `Laws/Program/Member.lean` and `Laws/Program/Typed/Membership.lean`. The judgment is `MemberAt`.
+
+Questions for the owner, from the same reviews:
+
+- May `ledger-run` go, now that it has no instance? May
+  `answer-flow-history` go? Both have no user but their claim.
+- May the close walk carry its keys, with an event for each start? It
+  changes the machine. `ReleaseCustody.Execution.history` waits for this answer.
+- Row 71: may `hasTy_sub` and `hasTy_normalize` be corollaries of `member_sub` and
+  `member_normalize`? Recommended: yes, as one commit. It leaves one walk of the order and one of the
+  normal form.
 
 ## 8. Steps 4, 5 and 6
 
@@ -196,29 +227,29 @@ What the relation does not give:
   owner. So the guard cannot read it as it stands.
 - It says nothing of the order of the commands left (`driveStep_emitted`).
 
-**One membership judgment** (`src/Effect4/Laws/Program/Member.lean`). `Member r v t` is one inductive
+**One membership judgment** (`src/Effect4/Laws/Program/Member.lean`). `MemberAt r v t` is one inductive
 over the checker's own step, `Val.obligations`. A reading `r` holds three things: the table of
 declared names, the allocation table, and one condition that the seven capability heads ask. Before,
 four spellings said when a value is in a type, and each had its own monotonicity, order and term laws.
 
 | Before | Now |
 | --- | --- |
-| `Fits w`, a recursion with a fixed point for names (`FitsAt`, `NameFits`) | `Member` at the world's reading |
-| `MemberIn`, an inductive under a table | `Member` at the reading that asks nothing |
+| `Fits w`, a recursion with a fixed point for names (`FitsAt`, `NameFits`) | `MemberAt` at the world's reading |
+| `MemberIn`, an inductive under a table | `MemberAt` at the reading that asks nothing |
 | `Val.hasTy`, the Boolean check | unchanged; under a table, `Val.hasTyIn` decides the second reading (`hasTyIn_iff`) |
 | the pointwise environments `Fits`, `FitsIn`, `FitsWith` | `ListRel` at a membership |
 
 | Theorem | Concept and requirement | Consumer | Reach | What it does not establish |
 | --- | --- | --- | --- | --- |
-| `Member.map` | `store-typing`, R3 | `fits_mono`, `memberIn_mono` | every change of what is read | that a world is reachable |
-| `Member.congrOver` | `store-typing`, R3 | `member_sub`, `member_normalize`, `fits_instantiate_widens` | every change of a type under its head | an order between two bodies of declared names |
+| `MemberAt.map` | `store-typing`, R3 | `fits_mono`, `memberIn_mono` | every change of what is read | that a world is reachable |
+| `MemberAt.congrOver` | `store-typing`, R3 | `member_sub`, `member_normalize`, `fits_instantiate_widens` | every change of a type under its head | an order between two bodies of declared names |
 | `NativeAtom.answers` | `store-typing`, R4 | `evalTerm_answers`, `nativeAtom_typed` | every native atom at every lawful reading | an atom of another signature |
 | `evalTerm_answers` | `store-typing`, R4 | `evalTerm_fits`, `evalTerm_progress`, `evalTerm_hasTy`, `evalTerm_isSome` | every typed term over members, at a table within the reading's | a host row; a term the checker refuses |
 
 Every registry claim keeps its statement. A new constructor of `Ty` now owes one arm of the step and
 its congruence. A new atom owes one case of `NativeAtom.owes`. Three costs are real:
 
-- A closed membership no longer reduces by `rfl`. Its proof names the rule: `Member.leaf rfl rfl`,
+- A closed membership no longer reduces by `rfl`. Its proof names the rule: `MemberAt.leaf rfl rfl`,
   `fits_capability` or a `member_*` inversion.
 - The premise that a signature's atoms are the native table's (`atomOf = nativeAtomTy`) stays. It goes
   when the signature loses that field, which is a separate step.
@@ -235,5 +266,204 @@ so a reply can carry it. The controls stand in
 
 Proposed rows: row 117 is closed, part two included. Row 94 gets a note: the bank `StepInv` is gone,
 because its one family reads the relation. Row 454 (2) gets a note: `driveStep_transports` is proved
-from `driveStep_writes`. Row 132 gets a note: a person writes a case on `Ty` in two modules now,
-`Laws/Program/Member.lean` and `Laws/Program/Typed/Membership.lean`.
+from `driveStep_writes`.
+
+### Step 5, after its review
+
+**Why the name moved.** `Effect4.Program.Member` was already the core namespace of the rules on one
+union member (`Member.list`, `Member.option`, `Member.fiber`, `Member.exit`, `Member.cause`). A
+membership proof `h` could then resolve `h.list` to a function on types. The core names stay, the
+lemma names `member_*` stay, and the module stays `Laws/Program/Member.lean`.
+
+**Two words.** The dictionary already used "reading" for an evidence word and "capability" for a
+handle in a reply. The structure `Reading` keeps its Lean name. Its term is "membership reading", and
+its condition is the "capability condition". Each of the four entries points to its neighbour.
+
+A second commit makes the two entries say what the definitions say. A lawful reading owes three
+things: the condition at `unknown`, its passage between any two exit types, and its passage along the
+order. The exit type is the seventh capability head, and it is no handle type.
+
+| Theorem | Concept and requirement | Claim or consumer | Reach | What it does not establish |
+| --- | --- | --- | --- | --- |
+| `Fits.get?` (back) | `store-typing`; serves R4 | the denotation contract, item 2 | a position in an environment that fits by the shape check | membership in a typed world |
+| `evalTerm_fits` (one premise less) | `store-typing`; serves R4 | `evalTerm_fits_native`, which fills `M3bAssembly.evalTerm_fits`; `checked_provideService_arm` | a typed term that evaluates, at a signature whose atoms are the native table's | that the term evaluates (`evalTerm_progress`) |
+| `ListFoldRules.preserved` (one premise less) | the claim `fold-typed-atomic-update`, R4 | a field of `fold_typed_atomic_update` | a typed fold that answers | that the fold answers (`typed`) |
+| `member_liftIn_transfer` (now tagged) | `store-typing`, R3 | `member_listOfIn`, `member_optionTyIn`, the read and the write in `MemberRecord.lean` | a lifted rule at a table within the reading's, at every lawful reading | anything of a type that the rule refuses |
+| `member_fieldAdmitsIn` (now tagged) | `store-typing`, R3 | the record laws of `MemberRecord.lean` | a field written under a table within the reading's | the converse: a member can fit a type that the check refuses |
+
+**What went.** The comparison reads the compiled graph of `Effect4.Laws` before the judgment and
+after it. A theorem goes when each of its users goes too. A user that had no consumer before the
+judgment stays, and so does what it uses. A name in a claim, a frozen contract, a battery, a search
+bank, a tool or a document stays. The graph from before is the reviewer's, at `bc10ffe`, which is older than
+`f14752e`. Its extra differences are in the files of step 4, and this commit leaves those files alone.
+
+| Module | Deleted | Lines |
+| --- | --- | --- |
+| `ErrorQueries.lean` | `queryReasons?_exitErr`, `queryReasons?_typed`, `queryTag_typed`, `queryError_typed` | 61 |
+| `Typed.lean` | `Val.hasTy_list_inv`, `Val.hasTy_bool_inv`, `termTy_app`, `evalTerm_app`, `evalTerms_cons`, `termTy_record_inv`, `termTy_fold_inv` | 53 |
+| `Typed/Membership.lean` | `fits_string`, `fits_string_inv` | 3 |
+| `Typed/RecordValues.lean` | `namedFit_hasTy` | 38 |
+| `AtomRules.lean`, `Test/Program/AtomRulesRed.lean` | the bank `Effect4.Atoms`, `pair_inv_closes`, the negative fixture | 76 |
+
+The critic's list was longer, about 50 theorems and 440 lines. The rest of that list has a reason to
+stay: a contract or a claim names it, or its user was there before the judgment without a consumer.
+`namedFit_check_iff` is one of these: `Record.lookup_required_hasTy` still rewrites with it.
+
+**The bank `Effect4.Atoms`.** Row 65 gives a bank a control that closes only with its clause, and a
+bank returns with the lemma that needs it. This bank had five rules and its control, and no proof
+asked for it. That was so before the judgment too. The bank is deleted, as `StepInv` was.
+
+**Not done: `hasTy_sub` and `hasTy_normalize` as corollaries.** Row 71 fixes their present route, and
+the owner has not ruled. The measurement on this tree, by the same comparison:
+
+- 38 theorems, 393 lines, lose their last use: 20 in `TyView.lean` and `Admits.lean` (186 lines), 18
+  in `TypeAlgebra.lean` (207 lines). The two present proofs are 31 lines more.
+- It costs about 40 lines: a leaf lemma, a context lemma and two corollaries
+  (the reviewer's probe `Collapse.lean` compiles at the base of the review).
+- `Ty.hasTy_join_left` and `Ty.hasTy_join_right` use both laws and stand before the judgment in the
+  import order. They move after it. Their users, `Admit.lean` and `Residual.lean`, are already after it.
+- `Val.hasTy_admitsSub` stays in every case: `Val.hasTy_admitsMono` (a template at wider bindings) reads its
+  fields. `cata_admits_sub` goes, and a comment of `tools/Effect4Gen/View.lean` names it.
+- The critic's figure is 58 theorems and 629 lines. It also counts what only a theorem without a
+  consumer still uses.
+
+**Measured** (`git diff --numstat`, from `4df2dbe`):
+
+| Commit | `src` | `Test` | `docs`, `tools` |
+| --- | --- | --- | --- |
+| The frozen fact and the premise | +16 -12 | +2 -2 | none |
+| The name `MemberAt` and the dictionary | +204 -195 | +3 -3 | +17 -15 |
+| The deletions | +16 -226 | +1 -35 | none |
+| The two entries, corrected | +13 -9 | none | +2 -2 |
+| All four | +241 -434 | +6 -40 | +17 -15 |
+
+## 9. Step 7, the first operation: masks
+
+**Step 7, first operation: masks at one fiber.** A completed run now agrees with the control tree of
+its program where the program holds `uninterruptible`, `interruptible`, `restore` and the read of the
+mask flag. Four commits do it, and a fifth corrects
+texts after the review.
+
+1. `Follows` (`src/Effect4/Laws/Program/Agreement/Follows.lean`) is one relation: a fiber goes where
+   its tree goes. It has one law for each shape of the frame machine. The law of a frame holds the
+   cases of a cut, a wait and a divergence once.
+2. The block meaning is the reading of the control tree at one fiber, by definition. The second fold
+   and the theorem that joined the two are gone.
+3. The masks. The reading takes an `Ambient`, which is the context and the mask flag.
+4. `BlockRows` admits a plain program beside a definition block at the root. So H9 on loops is an
+   instance of H9 on blocks, and its own proof is gone.
+
+A mask is transparent around a program that reads no flag (`denoteBlockB_mask`). That can
+fail around a program that reads the flag: `getter_sees_mask` is the control (`E4-DEN-CE-010`). The
+premise is sufficient, not necessary: a program can read the flag and not show it.
+
+| Theorem | Concept and requirement | Claim or consumer | Reach | What it does not establish |
+| --- | --- | --- | --- | --- |
+| `Follows.frame` | `translation-simulation`, R6 | the arms of `compilesBlk`, a step of `rows-block-host` | one fiber with host calls, at every host, stack, mask flag and context | a run of the machine, a second fiber or progress |
+| `flat_approx` | `translation-simulation`, R10 | `denoteBlockB_approx`, the claim `block-handler-monotone` | every control tree and handler | that a budget suffices |
+| `flatProgram_treeOf` | `translation-simulation`, R6 | the claim `control-tree-blocks` | `BlockRows`, at every budget, context, mask flag and environment | anything of a machine |
+| `follows_mask` | `translation-simulation`, R6 | the three mask arms of `compilesBlk` | a mask at both flags | an interruption |
+| `h9_blocks` | `translation-simulation`, R6 | the claim `rows-block-host` | completed, host-driven runs of `BlockRows`, now with masks and plain programs | that a run completes; a clock step; an interruption |
+| `Run.Completed.agree` | `translation-simulation`, R10 | `SameTree.completed_blocks`, the claim `control-tree-runs`; `masked_main_runs_alike` | two completed runs with one block meaning | equal budgets or equal steps |
+| `denoteBlockB_mask` | `translation-simulation`, a step of `control-tree-runs` | `masked_main_runs_alike`, `masked_program_runs_alike` | a program and definitions whose trees read no flag (`Flagless`) | a decision of `Flagless`: each program proves it |
+| `denoteRowsB_eq_session_host` | `translation-simulation`, R6 | the claim `rows-loop-host` | as before, with no second premise `LoopedRows` | anything of a run stopped at a call |
+
+`masked_run_completes` proves every field of `Run.Completed` for one masked block. So the headline
+theorem is not vacuous under a mask.
+
+| Commit | Lines of `src` added | Removed | Net |
+| --- | --- | --- | --- |
+| One relation (`c126775`) | 780 | 1322 | −542 |
+| The reading is the meaning (`c74fe20`) | 774 | 1250 | −476 |
+| Masks (`0022018`) | 662 | 344 | +318 |
+| Plain programs (`c93210c`) | 266 | 178 | +88 |
+| Texts after the review (`11b0c77`) | 3 | 3 | 0 |
+| All five against `4df2dbe` | 2139 | 2751 | −612 |
+
+The counts are `git diff --numstat`. `Test` gains 179 lines and loses 4. The first two commits pay
+for the masks. A new operation is now one arm of `flat`, one arm of each of its two laws, and one
+arm of the agreement.
+
+What stays open:
+
+- Most masked programs in the tree also wait, fork or open a scope. They stay outside `BlockRows`.
+- No statement covers a run with an interruption. It cannot be a function of the control tree alone
+  (`E4-DEN-CE-009`), so it must speak of a set of outcomes.
+- The next operation is the scope. A write of the stores fits `Follows`: the critic proved a one-line
+  law for it, which waits for its use. The special handling of `scoped` in `evaluateNative` is
+  untested, and that step begins there.
+- `compilesAt_loopedDataRows` is still a second induction over the row fragment.
+
+## 10. Step 9: finalizers counted by registration
+
+**Finalizers counted by registration** (step 9; `src/Effect4/Laws/Program/Registration/`,
+`src/Effect4/Laws/Program/ScopeKeys.lean`). The old route summed weights by finalizer name over all
+fibers. The new one names one registration. For an `onExit` frame it is the fiber and the place of
+the push in the trace. `readBook` folds the trace at one fiber, and a start spends the frame that
+the fiber's last pop removed. For a scope's finalizer the registration is the scope and the key.
+
+| Theorem | Concept and requirement | Claim or consumer | Reach | What it does not establish |
+| --- | --- | --- | --- | --- |
+| `reading_accounts` | `scope-lifetime-finalization`, R11 | `finalizer-registration-once` | every reachable machine of every program, table, budget and history; loops, helpers, layers and races too | that a finalizer ends; progress; anything about a scope's finalizers |
+| `exited_starts_all` | `scope-lifetime-finalization`, R11 | `finalizer-exit-settles` | the same, at a fiber that has exited | a start for the two exceptions: a `scoped` region's own frame, and a frame whose finalizer an interrupt may skip |
+| `leaves_for_good` | `scope-lifetime-finalization`, R11 | `scope-registration-once` | the same, for a key that a reachable machine holds in its scope | that the close walk starts each finalizer, or starts it once |
+| `close_takes` | `scope-lifetime-finalization`, R11 | a step of `later_law` | every close of a scope, at any store | a start of what the close took |
+| `starts_le_pushes` (same statement, new proof) | `scope-lifetime-finalization`, R11 | `finalizer-starts-bounded` | every reachable machine and source path | a bound on the pushes of one source |
+| `LabelledMove`, indexed by its fiber | `scope-lifetime-finalization`, R11 | `move_balanced`; `StackLedger.kept_of_moves` | every labelled frame move | `kept_of_moves` has no instance now |
+
+**What the review changed.** The first draft claimed the bare existence of a pairing. A word exists
+in which one registration starts twice, another never starts, and the draft's pairing still holds.
+So the claim is now the trace's own reading. `readBook` refuses that word, and the word is a red
+control in `Test/Program/RegistrationControls.lean`. The first draft also left a premise open: the
+key is below the supply. `key_below` gives it at every reachable machine. The exit claim now names
+both of its exceptions in its title.
+
+**What R11 still owes here.** Both are open parts of the requirement row.
+
+- The close walk carries finalizers without their keys, and no event names a start. The repair
+  changes the machine.
+- The exit claim excepts a `scoped` region's own frame also when its scope holds finalizers. The
+  step shows that the frame starts nothing only at an empty scope. The trace does not record it.
+
+**The deletion** (the owner's approval of 2026-12-25). The claim `once-placed-finalizer`, its
+planned goal `once_placed_outside_census` and `once_placed_pushes_once` are gone. So is each module
+that only that proof used. A script read the set from the compiled environment of this tree. It is
+the design's set of 94 modules, with two changes. `FinalizerRun.lean` stays with the new proof. The
+one lemma of `Laws/Machine/FinalizerBookkeeping.lean` that had a user is in
+`PlaceLedgerConnect.lean`, and the file is gone. `ReleaseCustody.Execution.history`, `ledger-run`
+and `answer-flow-history` stay with what they use.
+
+True theorems that go with nothing in their place:
+
+- `FinalizerRun.census_pushes_once`: a source inside the census pushes its frame at most once. No
+  theorem now bounds the pushes of a source by a number, for any program.
+- `FinalizerSource.source_funded_reachable`: the source ledger holds along every run of a
+  once-placed program.
+- `PlaceFunding.Local.history_funded` goes too. `LocalOn.history_funded` stays and is the wider
+  form.
+
+`ledger-run` has no instance now, and its docstring, its claim and `semantics.md` say so.
+
+What the deletion does not come from: it did not need the new theorems. Without
+`once-placed-finalizer`, 89 modules had no user. The new count frees 5 more, and it buys the
+stronger statement.
+
+| Commit | `src` added | `src` removed | `Test` added | `Test` removed |
+| --- | --- | --- | --- | --- |
+| 1. The labelled move names its fiber | 160 | 146 | 6 | 5 |
+| 2. The count by registration | 2034 | 61 | 58 | 0 |
+| 3. The retired claim and its proof | 162 | 12819 | 7 | 9 |
+| 4. The docstrings after the review | 42 | 41 | 0 | 0 |
+| All four | 2387 | 13056 | 71 | 14 |
+
+The counts are `git diff --numstat --no-renames` over `4df2dbe..9f8c153`. Documents and the claim
+registry add 46 lines and remove 14. The last row reads the two ends, so it is less than the sum.
+The proof of `starts_le_pushes` is 141 lines with its header, over the 1760 lines of
+`Registration/`.
+
+**What the second review changed.** It found docstrings that named deleted work, and four texts
+that said "once" where the theorem says at most once. Commit 4 repairs both. A comparison of the
+names in the two compiled environments finds no other deleted name outside `decisions.md`.
+
+`#axiom_audit` over the 38 changed or new law modules and `ReleaseCustody.Execution`: 2402 declarations within `[propext,
+Quot.sound]`, 0 modulo planned goals.
