@@ -48,7 +48,8 @@ refuses a `step` that no proof uses and a `beside` that one uses (`placeClaims`,
 sentences, the headline that a claim stands beside, and the reasons. A claim whose pointer names
 no theorem keeps the default. -/
 inductive Place
-  /-- a main result; `sentence` states it in plain words, and it says no more than the theorem -/
+  /-- a main result; `sentence` states it in plain words. It says no more than the theorem, so it
+  names the premises that limit it -/
   | headline (sentence : String)
   /-- the proof of a headline, or of a claim beside one, uses the theorem -/
   | step
@@ -450,7 +451,8 @@ def registry : Registry where
       pointer := .witness `Effect4.Modules.protectedBy_has },
     { id := "pool-use-typed", concept := "store-typing", role := .compatibility
       place := .headline "Using a pooled resource has the type of the body that uses it, with the \
-        error type in normal form."
+        error type in normal form. The resource type must be in normal form, and the pool's \
+        records must be well formed at it."
       title := "Pool's use keeps its body's effect type at every typed scope: for a kept handle at the reference type of Pool's cell and a body of one effect type at every kept resource, the form has the body's answer, its failure type in normal form and its requirement; the lease and the return add no failure and no requirement, and the refusal at a closed pool adds none, since an interruption has no failure type (the protected form's second user; decisions rows 267, 276 and 279; a resource type in normal form whose item record and cell record are formed; typing only: no run, no law of the mask and no return at an exit)"
       pointer := .witness `Effect4.Pool.use_types },
     { id := "pool-make-typed", concept := "store-typing", role := .compatibility
@@ -485,7 +487,8 @@ def registry : Registry where
     { id := "handles-minted", concept := "store-typing", role := .preservation
       place := .headline "Take a run with no host table, whose loaded program and answers name \
         only handles that exist. Then every handle in the machine names a fiber, a cell, a \
-        deferred or a scope that exists."
+        deferred or a scope that exists. The fiber that an interruption names as its source is not \
+        counted."
       title := "Every handle that a replayed machine holds names an object the machine allocated, for every raw program, fuel and tape, when the loaded machine's handles are allocated and each host answer names handles of the machine that it meets; a cause's interruptor is outside (E4-HANDLE-CE-002), and nothing of typing"
       pointer := .witness `Effect4.Program.handles_minted },
     { id := "memo-ids-distinct", concept := "store-typing", role := .preservation
@@ -497,8 +500,8 @@ def registry : Registry where
     -- 2. residual-program-typing
     { id := "instantiated-formation", concept := "residual-program-typing", role := .compatibility
       place := .beside "program-refusal-located"
-        "It adds the checks of a row's template at one use, which the located refusal does not \
-        look into."
+        "It says what a successful use of a row has checked. The headline says only when a refusal \
+        exists."
       title := "Successful row template use checks instantiated map keys and deferred error columns"
       pointer := .witness `Effect4.Program.rowTy_instantiated_formed },
     { id := "program-refusal-located", concept := "residual-program-typing", role := .decidability
@@ -716,7 +719,8 @@ def registry : Registry where
     { id := "flush-fair", concept := "reactive-scheduling", role := .fundamentalProperty
       place := .headline "When the machine runs its queue of ready fibers, each of them gets a \
         turn within as many turns as the queue is long. The queue must hold no fiber twice, and \
-        the budget must suffice."
+        each queued fiber must exist. The machine must not halt during these turns, and the budget \
+        must suffice for each."
       title := "Where FlushReady holds for the initial queue (enough command fuel, no halt, each owner present), every initially armed owner of a duplicate-free queue is entered within that queue's length in rounds"
       pointer := .witness `Effect4.Machine.Scheduling.flush_fair
       literature := [
@@ -1419,9 +1423,10 @@ def registry : Registry where
       title := "A draft filling of a sketch as written, then the draft filling that puts back the old sub-program, restores a coherent source session exactly; nothing of an omission, of other feed policies, or of undoing a run (decisions row 373 (7))"
       pointer := .witness `Effect4.Program.SourceSession.feed_undo },
     { id := "control-tree-congruence", concept := "initial-algebras-folds", role := .compatibility
-      place := .headline "A part of a program can be exchanged for a part with the same meaning, \
-        and the whole keeps its meaning. The part must not lie inside a layer or a generator \
-        statement."
+      place := .headline "A part of a program can be exchanged for a part with the same control \
+        tree, and the whole keeps its control tree. This is no claim about runs: a layer reference \
+        can then name another layer, and the result can change. The part must not lie inside a \
+        layer or a generator statement."
       title := "Equality of control trees is a congruence: exchange, at an address, one part of a program for a part with the same control tree, and the whole keeps its control tree; every row table, program and address whose parents are programs, program lists or fiber actions, a definition body included; nothing under a layer or a generator statement, and nothing of types or of runs: a layer reference is a path into the program's text, which the tree does not hold, so an exchange can change what it names (E4-DEN-CE-007), and a yield follows from the count of the operations (E4-DEN-CE-008)"
       pointer := .witness `Effect4.Program.Control.SameTree.replaceAt },
     -- 8. context-requirements
@@ -1614,9 +1619,11 @@ def registry : Registry where
       title := "In a funded, at-rest, host-driven recorded run of a LoopedDataRows program (no second premise LoopedRows), every waited call is a host row, and past a budget bound the meaning under the reply tape waits there with the stores; a wait is no failure; no progress claim; nothing of forks, scopes or interruptions"
       pointer := .witness `Effect4.Run.rows_loop_frontier },
     { id := "rows-loop-frontier-host", concept := "host-session-protocol", role := .simulation
-      place := .headline "Take a program of the fragment with loops and host calls. Let a host \
-        drive it, with no budget cut, until it rests at a call that the host leaves unanswered. \
-        The meaning then waits at the same call with the same stores."
+      place := .headline "Take a program built only from pure steps, failures, sequencing, \
+        branches, loops, error handlers, onExit, store operations that do not wait and host calls. \
+        Each host call is in the table and answers no handle. Let a host drive it, with no budget \
+        cut, until it rests at a call that the host leaves unanswered. The meaning then waits at \
+        the same call with the same stores."
       title := "In a funded, at-rest, host-driven recorded run of a LoopedDataRows program (no second premise LoopedRows), under any host whose answers are the run's and which leaves the waited call unanswered, past a budget bound the meaning waits at that call with the machine's stores and the host where the answers left it; the host's silence is a premise"
       pointer := .witness `Effect4.Run.rows_loop_frontier_host },
     { id := "rows-divergence-adequate", concept := "host-session-protocol", role := .adequacy
@@ -1642,18 +1649,19 @@ def registry : Registry where
       title := "Each recorded call binding on a reached run of an external-only StraightRows program without cause handlers, with concrete replies, names a wait in the admitted call tree, using replies submitted in that run; arbitrary command budget, no progress"
       pointer := .witness `Effect4.Run.CallTree.bound_in_tree },
     { id := "run-eq-meaning", concept := "translation-simulation", role := .simulation
-      place := .headline "Take a program of the straight fragment: one fiber, no loop and no host \
-        call. At every budget past a bound that its text gives, it finishes with its meaning's \
-        exit and stores."
+      place := .headline "Take a program built only from pure steps, failures, sequencing, \
+        branches, catchCause, matchCause, onExit and store operations that do not wait. At every \
+        budget past a bound that its text gives, it finishes with its meaning's exit and stores."
       title := "On the Straight fragment, frame machine execution with fuel at least depth e and 2 * steps e + 6 finishes with the denotational meaning's exit and stores"
       pointer := .witness `Effect4.Program.Agreement.run_eq_meaning
       literature := [
         { work := "Leroy2009", locator := "audit C10", relation := "analogy" }
       ] },
     { id := "loop-agreement", concept := "translation-simulation", role := .simulation
-      place := .headline "Take a program of the fragment with loops, one fiber and no host call, \
-        whose meaning has an exit. At every budget past some bound, it finishes with that exit \
-        and the meaning's stores."
+      place := .headline "Take a program built only from pure steps, failures, sequencing, \
+        branches, loops, catchCause, matchCause, onExit and store operations that do not wait. Let \
+        its meaning have an exit. At every budget past some bound, it finishes with that exit and \
+        the meaning's stores."
       title := "Every program in the loop-bearing fragment Looped satisfies loop agreement"
       pointer := .witness `Effect4.Program.Agreement.loopAgreement },
     { id := "block-handler-monotone", concept := "translation-simulation", role := .monotonicity
@@ -1723,15 +1731,20 @@ def registry : Registry where
       title := "For a funded, at-rest, host-driven, finished recorded run of a LoopedDataRows program (no second premise LoopedRows; the instance of rows-block-host at a program with no block), any host whose answers are the run's gives, past a budget bound, the root's exit with the stores and ends where the answers left it; no progress claim; nothing of a run stopped at a call"
       pointer := .witness `Effect4.Run.denoteRowsB_eq_session_host },
     { id := "rows-block-host", concept := "translation-simulation", role := .simulation
-      place := .headline "Take a program of the fragment with definitions, loops, masks and host \
-        calls. Let a host drive it to rest at an exit, with no budget cut. The exit, the stores \
-        and the host's state are then those of the program's meaning."
+      place := .headline "Take a program built only from pure steps, failures, sequencing, \
+        branches, loops, error handlers and onExit. Its only other parts are masks, services, \
+        definitions at its root and their calls, store operations that do not wait and host calls. \
+        Each host call is in the table and answers no handle. Let a host drive it to rest at an \
+        exit, with no budget cut. The exit, the stores and the host's state are then those of the \
+        program's meaning."
       title := "H9 on BlockRows, a definition block at the root or a plain program: a reached, funded, at-rest, host-driven BlockRows run already has a root exit. Under matching host answers, its budgeted meaning eventually has that exit, stores and host state. BlockRows admits the masks, a restore site and the read of the mask flag. One fiber, with an empty initial context and not masked; nothing of an interruption; no progress claim. Context admission and scheduler generalization remain planned (decisions row 379)."
       pointer := .witness `Effect4.Run.h9_blocks },
     { id := "rows-loop-driver", concept := "translation-simulation", role := .simulation
-      place := .headline "Take a program of the fragment with loops and host calls, and a host \
-        whose answers are admitted. Let the driven run come to rest at an exit, with no budget \
-        cut. The exit, the stores and the host's state are then those of the program's meaning."
+      place := .headline "Take a program built only from pure steps, failures, sequencing, \
+        branches, loops, error handlers, onExit, store operations that do not wait and host calls. \
+        Each host call is in the table and answers no handle. Take a host whose answers are \
+        admitted. Let the driven run come to rest at an exit, with no budget cut. The exit, the \
+        stores and the host's state are then those of the program's meaning."
       title := "H9 at the driver on loops: open a program of the row fragment with loops (LoopedDataRows, with no second premise LoopedRows), evaluate its root and drive it with a reactor inside the envelope (Run.runWith); when the run is funded, at rest and its root exited, past a budget bound the reactor read as a host runs the budgeted call tree to the root's exit with the stores and ends at the drive's state (no progress claim; the host-meaning widening, Q9)"
       pointer := .witness `Effect4.Run.runWith_denotesB },
     { id := "call-chain-outcome", concept := "translation-simulation", role := .compatibility
@@ -1748,18 +1761,22 @@ def registry : Registry where
       title := "The budgeted row meaning extends the loop meaning: on Looped it is denoteB injected on the left of the coproduct, at the same budget (the host-meaning widening, Q1)"
       pointer := .witness `Effect4.Program.Denote.denoteRowsB_looped },
     { id := "call-chain-equivalence", concept := "translation-simulation", role := .compatibility
-      place := .headline "Take two equivalent programs of the fragment with loops and host calls, \
-        and any host. The meaning of one can finish with an exit, stores and a host's state \
-        exactly when the other's can."
+      place := .headline "Take two equivalent programs built only from pure steps, failures, \
+        sequencing, branches, loops, error handlers, onExit, store operations that do not wait and \
+        host calls. Each host call is in the table and answers no handle. Under any host, the \
+        meaning of one can finish with an exit, stores and a host's state exactly when the other's \
+        can."
       title := "Two programs of the row fragment with loops that are equivalent at a row table (EffEquiv, which holds its fragment, at every environment) finish alike under every row host: one reaches an exit, stores and host state at some budget exactly when the other does; nothing of a program outside the fragment (E4-DEN-CE-006), of equal budgets, of waits (Chain.Equiv.waits_iff states them) or of the machine"
       pointer := .witness `Effect4.Program.EffEquiv.hostRunB_iff },
     { id := "control-tree-blocks", concept := "translation-simulation", role := .simulation
       title := "The control tree of a program, read at one fiber with the definitions at its head, is its block meaning on BlockRows, a definition block at the root or a plain program: at every row table, budget, context, mask flag and environment; the block meaning of each part is that reading by definition (denoteBlockB, over flat), so the claim is about where the definitions come from; a mask runs its body at its flag, a finalizer runs masked and the getter answers the flag; a scope, a layer, a generator and a second fiber read as a cut there, never as an exit; nothing of a machine by itself"
       pointer := .witness `Effect4.Program.Control.flatProgram_treeOf },
     { id := "control-tree-runs", concept := "translation-simulation", role := .simulation
-      place := .headline "Take two programs with one meaning, in the fragment with definitions, \
-        loops, masks and host calls. Completed runs of both, under one host from one state, have \
-        the same exit, stores and final host state."
+      place := .headline "Take two programs with one control tree, built only from pure steps, \
+        failures, sequencing, branches, loops, error handlers and onExit. Their only other parts \
+        are masks, services, definitions at the root and their calls, store operations that do not \
+        wait and host calls. Each host call is in the table and answers no handle. Completed runs \
+        of both, under one host from one state, have the same exit, stores and final host state."
       title := "Two programs with one control tree have equal completed runs: on BlockRows (a definition block at the root, or a plain program), at one row table, for reached, funded, at-rest, host-driven runs that one host answers from one state, the exits, the final stores and the final host states are equal; the budgets and the host-driven tapes are free; nothing of an interruption or a clock step (E4-DEN-CE-008), no claim that a run completes, and nothing of a scope, a layer or a second fiber; BlockRows admits masks (a mask is transparent around a program that reads no flag (denoteBlockB_mask), and transparency can fail around one that reads it, E4-DEN-CE-010)"
       pointer := .witness `Effect4.Program.Control.SameTree.completed_blocks },
     { id := "run-tree-meaning", concept := "translation-simulation", role := .simulation
@@ -1847,19 +1864,21 @@ def registry : Registry where
       pointer := .witness `Effect4.Run.tapeFrom_position_replays },
     { id := "pool-steps-agree", concept := "translation-simulation", role := .simulation
       place := .headline "On a cell that holds the model's state, each of Pool's six steps gives \
-        what the project's model of Effect's Pool gives."
+        what the project's model of Effect's Pool gives. Different requests must have different \
+        handles."
       title := "Each of Pool's six step terms agrees with the abstract model's step on every model state, through an encoding table that is injective for the lease, the withdrawal and the closer's step: the reply, the stored value through the encoding table, and the selected waiters' records (a part of pool-expansion-agrees; the sixth is the closer's step of decisions row 276, point 2; no order of the wake across helpers, no cancellation law, no wait of the close along a run, no liveness, no wrapper and no host; decisions rows 267 to 269 and 276)"
       pointer := .witness `Effect4.Pool.Model.pool_steps_agree },
     { id := "queue-steps-agree", concept := "translation-simulation", role := .simulation
       place := .headline "On a cell that holds the model's state, each of Queue's six steps gives \
         what the project's model of Effect's Queue gives. The queue is open and bounded, suspends \
         when full, and takes one item at a time. No request uses the identity of another waiting \
-        one."
+        one, and different requests must have different handles."
       title := "Each of the Queue's six step terms agrees with the abstract model's step on the first profile: reply, stored value and ordered signals. Take and offer assume Requested, offer a fresh identity, take and withdrawals an injective table. No delivery, cancellation law, liveness, wrapper or host (part of queue-expansion-agrees; decisions row 255)"
       pointer := .witness `Effect4.Queue.Model.queue_steps_agree },
     { id := "semaphore-steps-agree", concept := "translation-simulation", role := .simulation
       place := .headline "On a cell that holds the model's state, each of Semaphore's five steps \
-        gives what the project's model of Effect's Semaphore gives."
+        gives what the project's model of Effect's Semaphore gives. Different requests must have \
+        different handles."
       title := "Each of Semaphore's five step terms agrees with the abstract model's step on every model state: reply, stored value and selected waiter's record; take and withdraw assume an injective encoding table (part of semaphore-expansion-agrees; no wake order across visits, cancellation law, liveness, wrapper or host; decisions rows 259 to 261 and 265)"
       pointer := .witness `Effect4.Semaphore.Model.semaphore_steps_agree },
     { id := "straight-composition-agreement", concept := "translation-simulation", role := .simulation
@@ -1926,8 +1945,9 @@ def registry : Registry where
       title := "The Stream array source's atomic batch extraction returns the pending list and clears its allocated backing cell, under aligned source and value scopes, a receiver reading the cell handle, and the cell holding the input image; the stored Step callback reads an independent list model and consumes Ref's operation law; no whole pull, stream run, scheduling, scope finalization, host correspondence, codec admission or handle allocation (decisions rows 331 and 335)"
       pointer := .witness `Effect4.Stream.arrayStep_agrees },
     { id := "ref-steps-agree", concept := "translation-simulation", role := .simulation
-      place := .headline "On a cell that holds the model's value, each of Ref's thirteen \
-        operations does what the project's model of Effect's Ref does."
+      place := .headline "Ref's make, and its twelve other operations on a cell that holds the \
+        model's value, do what the project's model of Effect's Ref does. Where an operation takes \
+        a function, that function must evaluate at this value to what the model's function gives."
       title := "Each of Ref's thirteen effectful operations agrees with the independent model of latest's Ref (Effect 4.0.1): allocation appends the initial value; on one allocated cell holding the encoded value, with a callback that evaluates to the encoded next value, each operation's reply and final stores are the model's; the laws compare replies and final stores under their allocation and callback-evaluation premises, not write events, so they say nothing of whether an operation writes an unchanged value; no scheduling, whole run, host object identity, callback exception or reentrant mutation (decisions row 335)"
       pointer := .witness `Effect4.Ref.ref_steps_agree },
     { id := "run-agrees-model", concept := "translation-simulation", role := .simulation
@@ -1951,7 +1971,8 @@ def registry : Registry where
       pointer := .witness `Effect4.Store.restore_targets },
     { id := "ref-cache-agrees", concept := "translation-simulation", role := .simulation
       place := .headline "Making, reading and invalidating the Ref cache do what its model does, \
-        for every list of the storage's answers."
+        on a cell that holds the model's cached value. This holds for every list of storage \
+        answers whose successes are values of the cached kind."
       title := "The banked Ref cache's code refines its model on every tape of storage's answers: each of the block's three bodies (make, get, invalidate), at its request with the cell holding the image of a cached value and get's loader read as a row of any table (paramsAsRows), observes the model's answer, the cell at the model's next value and the unread tape, under every reply tape whose successes lie in the image; and every recorded run of a fresh cache read once, funded, at rest and driven by a host, observes the model's read at the run's applied replies, through denoteRows_eq_session; the cache has no waiter, so the wake order is empty; nothing of an invocation by Eff.invoke (HO-2's invoke-unfolds, PROC-6), of several calls in one run, of a loader that writes the cell, of any host's storage, of a fiber-sharing schedule, or of progress (decisions row 378 (1) to (6) and (18))"
       pointer := .witness `Effect4.Ref.Cache.cache_agrees },
     { id := "ref-cache-invalidated-reads-through", concept := "translation-simulation", role := .compatibility
