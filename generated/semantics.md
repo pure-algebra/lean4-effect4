@@ -5,7 +5,7 @@ inputs: tools/ProofGraph/Registry.lean, tools/Tools/Semantics.lean, tools/Driver
 -->
 # Semantics evidence
 
-Effect4 makes 341 claims about Effect's runtime: 333 proved, 1 modulo, 1 goal, 1 refuted, 4 absent, 1 assumed.
+Effect4 makes 346 claims about Effect's runtime: 338 proved, 1 modulo, 1 goal, 1 refuted, 4 absent, 1 assumed.
 
 A claim's evidence comes from its Lean declaration and is never written by hand (decisions row 203). `The open work` lists the planned goals that the remaining claims rest on, and why each waits.
 
@@ -26,7 +26,7 @@ A register record links a claim to a historical attack. Read the whole row: an e
 
 ## Open work
 
-The open part of the plan: 4 planned goals, and 1 theorems proved modulo them. A goal's docstring, written with its statement, says why its proof waits. A chain shows how a theorem reaches a goal. Each step is an edge of the plan, from a node to a node its proof reaches first.
+The open part of the plan: 2 planned goals, and 1 theorems proved modulo them. A goal's docstring, written with its statement, says why its proof waits. A chain shows how a theorem reaches a goal. Each step is an edge of the plan, from a node to a node its proof reaches first.
 
 ### once_placed_outside_census
 
@@ -58,53 +58,24 @@ Proved modulo this goal (1), each by its shortest chain of nearest nodes:
 
 - `once_placed_pushes_once` → `once_placed_outside_census`
 
-### ofProgram_approx
-
-A larger budget only extends the tree: the loop budget and the definitions' depth both grow, and each arm is monotone in both, for every program.
-
-Module: `Effect4.Laws.Run.Tree` · Claims: — · Requirements: `R12`
-
-```lean
-∀ (table : Effect4.Program.RowTable) {k k' : Nat},
-  instLENat.le k k' →
-    ∀ (program : Effect4.Program.NativeEff),
-      (Effect4.Run.Tree.ofProgram table k program).Approx
-        (Effect4.Run.Tree.ofProgram table k' program)
-```
-
-### ofProgram_eq_denoteRowsB
-
-Where Lean has a tree, this is it: on `Plain`, the tree is `denoteRowsB`'s, node for node. A planned goal: a proof over Lean's code needs `denoteRowsB` printed too.
-
-Module: `Effect4.Laws.Run.Tree` · Claims: — · Requirements: `R6`
-
-```lean
-∀ (table : Effect4.Program.RowTable) (k : Nat) (program : Effect4.Program.NativeEff),
-  Eq (Effect4.Run.Tree.Plain program) Bool.true →
-    Eq (Effect4.Run.Tree.ofProgram table k program)
-      (Effect4.Run.Tree.ofRows (Effect4.Program.Denote.denoteRowsB table k program List.nil))
-```
-
 ### rows_divergence_adequate
 
-Divergence adequacy at the driver, on loops (planned goal): a program whose driven run, at every budget and every round count, neither exits nor waits on a call has a diverging chain under the reactor. Placement: concept `host-session-protocol`, the claim `rows-divergence-adequate`, role adequacy; requirement R12, the system map's open part "divergence is witnessed by compatible finite prefixes". Reach: the row fragment with loops, a reactor inside the envelope that answers with exits. Both quantifiers are needed: a drive spends a round on each flush, so at a fixed round count a long loop stays yielded at each budget tested while its chain finishes (`E4-HOST-CE-013`, `Test/Counterexamples/Machine/Runtime/DriveRounds.lean`). Route: at a depth `k`, case on the chain's run under the reactor host. A cut is the goal. A finish or a wait needs a budget and a round count at which the drive is funded and at rest; that is the open part `embedded-budget-sufficient` of R12. Then `runWith_finishes`'s converse direction (H9 on loops) gives an exit, and `frontier_waits` a wait, against the premise. It establishes no progress and no fairness. Consumer: R12's divergence adequacy, with `runWith_exit_of_diverges` its other direction.
+Divergence adequacy at the driver, on loops (planned goal): a program whose driven run, at every budget and every round count, neither exits nor waits on a call has a diverging chain under the reactor. Placement: concept `host-session-protocol`, the claim `rows-divergence-adequate`, role adequacy; requirement R12, the system map's open part "divergence is witnessed by compatible finite prefixes". Reach: the row fragment with loops, a reactor inside the envelope. Both quantifiers are needed: a drive spends a round on each flush, so at a fixed round count a long loop stays yielded at each budget tested while its chain finishes (`E4-HOST-CE-013`, `Test/Counterexamples/Machine/Runtime/DriveRounds.lean`). Route: at a depth `k`, case on the chain's run under the reactor host. A cut is the goal. A finish or a wait needs a budget and a round count at which the drive is funded and at rest; that is the open part `embedded-budget-sufficient` of R12. Then `runWith_finishes`'s converse direction (H9 on loops) gives an exit, and `frontier_waits` a wait, against the premise. It establishes no progress and no fairness. Consumer: R12's divergence adequacy, with `runWith_exit_of_diverges` its other direction.
 
 Module: `Effect4.Laws.Run.Outcome` · Claims: `rows-divergence-adequate` · Requirements: `R12`
 
 ```lean
 ∀ (σ : Type) (b : Effect4.Api.Built) (r : Effect4.Run.Reactor σ) (st : σ) (id : String),
   r.Envelops b.app →
-    r.ExitsOnly →
-      Eq (Effect4.Program.Denote.LoopedRows b.program) Bool.true →
-        Eq (Effect4.Program.Denote.LoopedDataRows b.table b.program) Bool.true →
-          (∀ (budget : Effect4.Api.Budget) (rounds : Nat),
-              And (Eq (Effect4.Run.runWith b r st id budget rounds).fst.exit Option.none)
-                (Eq
-                  (Effect4.Program.awaits (Effect4.Run.runWith b r st id budget rounds).fst.machine)
-                  List.nil)) →
-            (Effect4.Program.effChain b.table b.program List.nil).Diverges
-              (Effect4.Program.Denote.rowsHost (Effect4.Run.reactorHost b.table r))
-              { fst := Effect4.Machine.Stores.empty, snd := st }
+    Eq (Effect4.Program.Denote.LoopedRows b.program) Bool.true →
+      Eq (Effect4.Program.Denote.LoopedDataRows b.table b.program) Bool.true →
+        (∀ (budget : Effect4.Api.Budget) (rounds : Nat),
+            And (Eq (Effect4.Run.runWith b r st id budget rounds).fst.exit Option.none)
+              (Eq (Effect4.Program.awaits (Effect4.Run.runWith b r st id budget rounds).fst.machine)
+                List.nil)) →
+          (Effect4.Program.effChain b.table b.program List.nil).Diverges
+            (Effect4.Program.Denote.rowsHost (Effect4.Run.reactorHost b.table r))
+            { fst := Effect4.Machine.Stores.empty, snd := st }
 ```
 
 ## Store Typing
@@ -3844,7 +3815,7 @@ Module: `Effect4.Laws.Program.Typing.Closed`
 
 ## Initial Algebras & Folds
 
-Free syntax objects, catamorphisms, and fold uniqueness. 65 claims: 64 proved, 1 absent.
+Free syntax objects, catamorphisms, and fold uniqueness. 66 claims: 65 proved, 1 absent.
 
 | Claim | Role | Status | Evidence |
 | --- | --- | --- | --- |
@@ -3913,6 +3884,7 @@ Free syntax objects, catamorphisms, and fold uniqueness. 65 claims: 64 proved, 1
 | `source-session-coherent` | preservation | proved | `Effect4.Program.SourceSession.reached_view` |
 | `source-session-undo` | compatibility | proved | `Effect4.Program.SourceSession.feed_undo` |
 | `rows-meaning-control-instance` | fundamentalProperty | proved | `Effect4.Program.Denote.denoteRowsB_eq_ctl` |
+| `control-tree-congruence` | compatibility | proved | `Effect4.Program.Control.SameTree.replaceAt` |
 
 ### checker-combine-deps
 
@@ -5230,6 +5202,26 @@ Module: `Effect4.Laws.Program.DenoteCtl`
     (Effect4.Program.Denote.denoteCtl (Effect4.Program.Denote.rowsCtl table k) e env)
 ```
 
+### control-tree-congruence
+
+Equality of control trees is a congruence: exchange, at an address, one part of a program for a part with the same control tree, and the whole keeps its control tree; every row table, program and address whose parents are programs, program lists or fiber actions, a definition body included; nothing under a layer or a generator statement, and nothing of types or of runs: a layer reference is a path into the program's text, which the tree does not hold, so an exchange can change what it names (E4-DEN-CE-007), and a yield follows from the count of the operations (E4-DEN-CE-008)
+
+A part exchanged for a part of the same control tree leaves the program's control tree.
+
+Module: `Effect4.Laws.Program.ControlTree.Equal`
+
+```lean
+∀ {table : Effect4.Program.RowTable} {a b : Effect4.Program.NativeEff},
+  Effect4.Program.Control.SameTree table a b →
+    ∀ {root ra rb : Effect4.Program.NativeEff} {path : List Nat},
+      Eq ((Effect4.Program.Node.eff root).InPrograms path) Bool.true →
+        Eq ((Effect4.Program.Node.eff root).replaceAt path (Effect4.Program.Node.eff a))
+            (Option.some (Effect4.Program.Node.eff ra)) →
+          Eq ((Effect4.Program.Node.eff root).replaceAt path (Effect4.Program.Node.eff b))
+              (Option.some (Effect4.Program.Node.eff rb)) →
+            Effect4.Program.Control.SameTree table ra rb
+```
+
 ## Context Requirements
 
 Graded coeffects, requirement rows, and layer discharge. 11 claims: 11 proved.
@@ -6135,26 +6127,24 @@ Effect4.Run.H9FrontierLoopedRows
 
 ### rows-divergence-adequate
 
-On the row fragment with loops, a program whose driven run, at every budget and round count, neither exits nor waits on a call has a diverging chain under the reactor; a reactor inside the envelope that answers with exits; a planned goal; it establishes no progress and no fairness
+On the row fragment with loops, a program whose driven run, at every budget and round count, neither exits nor waits on a call has a diverging chain under the reactor; a reactor inside the envelope; a planned goal; it establishes no progress and no fairness
 
-Divergence adequacy at the driver, on loops (planned goal): a program whose driven run, at every budget and every round count, neither exits nor waits on a call has a diverging chain under the reactor. Placement: concept `host-session-protocol`, the claim `rows-divergence-adequate`, role adequacy; requirement R12, the system map's open part "divergence is witnessed by compatible finite prefixes". Reach: the row fragment with loops, a reactor inside the envelope that answers with exits. Both quantifiers are needed: a drive spends a round on each flush, so at a fixed round count a long loop stays yielded at each budget tested while its chain finishes (`E4-HOST-CE-013`, `Test/Counterexamples/Machine/Runtime/DriveRounds.lean`). Route: at a depth `k`, case on the chain's run under the reactor host. A cut is the goal. A finish or a wait needs a budget and a round count at which the drive is funded and at rest; that is the open part `embedded-budget-sufficient` of R12. Then `runWith_finishes`'s converse direction (H9 on loops) gives an exit, and `frontier_waits` a wait, against the premise. It establishes no progress and no fairness. Consumer: R12's divergence adequacy, with `runWith_exit_of_diverges` its other direction.
+Divergence adequacy at the driver, on loops (planned goal): a program whose driven run, at every budget and every round count, neither exits nor waits on a call has a diverging chain under the reactor. Placement: concept `host-session-protocol`, the claim `rows-divergence-adequate`, role adequacy; requirement R12, the system map's open part "divergence is witnessed by compatible finite prefixes". Reach: the row fragment with loops, a reactor inside the envelope. Both quantifiers are needed: a drive spends a round on each flush, so at a fixed round count a long loop stays yielded at each budget tested while its chain finishes (`E4-HOST-CE-013`, `Test/Counterexamples/Machine/Runtime/DriveRounds.lean`). Route: at a depth `k`, case on the chain's run under the reactor host. A cut is the goal. A finish or a wait needs a budget and a round count at which the drive is funded and at rest; that is the open part `embedded-budget-sufficient` of R12. Then `runWith_finishes`'s converse direction (H9 on loops) gives an exit, and `frontier_waits` a wait, against the premise. It establishes no progress and no fairness. Consumer: R12's divergence adequacy, with `runWith_exit_of_diverges` its other direction.
 
 Module: `Effect4.Laws.Run.Outcome`
 
 ```lean
 ∀ (σ : Type) (b : Effect4.Api.Built) (r : Effect4.Run.Reactor σ) (st : σ) (id : String),
   r.Envelops b.app →
-    r.ExitsOnly →
-      Eq (Effect4.Program.Denote.LoopedRows b.program) Bool.true →
-        Eq (Effect4.Program.Denote.LoopedDataRows b.table b.program) Bool.true →
-          (∀ (budget : Effect4.Api.Budget) (rounds : Nat),
-              And (Eq (Effect4.Run.runWith b r st id budget rounds).fst.exit Option.none)
-                (Eq
-                  (Effect4.Program.awaits (Effect4.Run.runWith b r st id budget rounds).fst.machine)
-                  List.nil)) →
-            (Effect4.Program.effChain b.table b.program List.nil).Diverges
-              (Effect4.Program.Denote.rowsHost (Effect4.Run.reactorHost b.table r))
-              { fst := Effect4.Machine.Stores.empty, snd := st }
+    Eq (Effect4.Program.Denote.LoopedRows b.program) Bool.true →
+      Eq (Effect4.Program.Denote.LoopedDataRows b.table b.program) Bool.true →
+        (∀ (budget : Effect4.Api.Budget) (rounds : Nat),
+            And (Eq (Effect4.Run.runWith b r st id budget rounds).fst.exit Option.none)
+              (Eq (Effect4.Program.awaits (Effect4.Run.runWith b r st id budget rounds).fst.machine)
+                List.nil)) →
+          (Effect4.Program.effChain b.table b.program List.nil).Diverges
+            (Effect4.Program.Denote.rowsHost (Effect4.Run.reactorHost b.table r))
+            { fst := Effect4.Machine.Stores.empty, snd := st }
 ```
 
 ### replay-at-call-instance
@@ -6163,7 +6153,7 @@ At an applied row of a live run, the session held the reply and preflight admitt
 
 A replayed run's applied answers were admitted at their call (decisions rows 98, 323 and 373 (8)). Take a row of a live run's journal that applied the reply stored at a key. At the run after the rows before it (`Live.upTo`), the session held that reply, and its `preflight` admitted it. There the session's instance lookup is the checker's instance on the run's program (`instanceAt`). So the answer fits its call. Where the application declares no named type (decisions row 407 (5)), a success prepares a member of the row's shape-decided answer column (`PreparedSuccess`). Where the row's columns refuse it, it is a handle-free member of the call's checked instance, prepared unchanged (`InstanceSuccess`). A failure holds no reserved defect, at every type. `Live.feedAll` answers a `Live`, so this holds of every run that it replays.
 
-Placement: concept `host-session-protocol`, property `typed-replay-session`. Question: the claim `replay-at-call-instance` (role preservation). R6 lists an open part under the same id: the checked replay of a tape and the OCaml engine. Consumers: `Live.feedAll`, then the OCaml checked session (slice DM7), then row 99's typed answers on data rows. Reach: every `Live` and every row whose verdict is `applied`. The instance path stands only where the row's answer column allocates nothing. It applies `application_payload`, `application_live`, `reached_callInstance`, `preflight_success_prepared_fits` and `preflight_failure_noShapeDefect`. It does not establish that the row's columns admit only members of the call's instance (`admitAnswer_instance`). It does not establish that the expansion of layer references keeps a call at its address (`expansion-keeps-call`). It says nothing of handle rows or delayed cell reads (row 100), or of the ghost admission `AnswerOk` (row 99). It does not establish that a run is funded, host progress, or anything of a lowered session. Unlocks: R6, and row 99's step on data rows.
+Placement: concept `host-session-protocol`, property `typed-replay-session`. Question: the claim `replay-at-call-instance` (role preservation). R6 lists an open part under the same id: the checked replay of a tape and the OCaml engine. Consumers: `Live.feedAll`, then the OCaml checked session (slice DM7), then row 99's typed answers on data rows. Reach: every `Live` and every row whose verdict is `applied`. The instance path stands only where the row's answer column allocates nothing. It applies `application_payload`, `application_live`, `reached_callInstance`, `preflight_success_prepared_fits` and `preflight_failure_noShapeDefect`. It does not establish that the row's columns admit only members of the call's instance (`admitAnswer_instance`). It does not establish that the expansion of layer references keeps a call at its address (`expansion-keeps-call`). It says nothing of handle rows (row 100), or of the ghost admission `AnswerOk` (row 99). It does not establish that a run is funded, host progress, or anything of a lowered session. Unlocks: R6, and row 99's step on data rows.
 
 Module: `Effect4.Laws.Api.Live`
 
@@ -6229,7 +6219,7 @@ Module: `Effect4.Laws.Program.Validated`
 
 ## Translation & Simulation
 
-Semantic preservation, replay relations, and capstone M7. 61 claims: 61 proved.
+Semantic preservation, replay relations, and capstone M7. 65 claims: 65 proved.
 
 | Claim | Role | Status | Evidence |
 | --- | --- | --- | --- |
@@ -6257,6 +6247,10 @@ Semantic preservation, replay relations, and capstone M7. 61 claims: 61 proved.
 | `rows-loop-straight` | compatibility | proved | `Effect4.Program.Denote.denoteRowsB_straight` |
 | `rows-loop-looped` | compatibility | proved | `Effect4.Program.Denote.denoteRowsB_looped` |
 | `call-chain-equivalence` | compatibility | proved | `Effect4.Program.EffEquiv.hostRunB_iff` |
+| `control-tree-blocks` | simulation | proved | `Effect4.Program.Control.flatProgram_treeOf` |
+| `control-tree-runs` | simulation | proved | `Effect4.Program.Control.SameTree.completed_blocks` |
+| `run-tree-meaning` | simulation | proved | `Effect4.Run.Tree.ofProgram_eq_denoteRowsB` |
+| `run-tree-extends` | preservation | proved | `Effect4.Run.Tree.ofProgram_approx` |
 | `rows-denotation-driver` | simulation | proved | `Effect4.Run.runWith_denotes` |
 | `m7-route` | fundamentalProperty | proved | `Effect4.Program.Typed.m7_of_ledger` |
 | `m7-proved` | adequacy | proved | `Effect4.Program.Typed.m7_proved` |
@@ -6575,9 +6569,9 @@ Effect4.Program.Sched.SessionEqRef
 
 ### rows-denotation-session
 
-The meaning of a StraightRows program under a run's reply tape is the root's exit with the stores, or the frontier: for a recorded run that is funded, at rest and driven by a host (one fiber; nothing about an interruption, a clock step, a delayed cell read or a handle row; DI-69, decisions row 310)
+The meaning of a StraightRows program under a run's reply tape is the root's exit with the stores, or the frontier: for a recorded run that is funded, at rest and driven by a host (one fiber; nothing about an interruption, a clock step or a handle row; DI-69, decisions row 310)
 
-The meaning under a run's reply tape is the run's observation (DI-69). For a recorded run of a program of the fragment, the meaning of the program under the run's reply tape is the root's exit with the stores, and the reply tape is read to its end. Where the root has no exit, the meaning is the frontier. Reach: `StraightRows`, one fiber, every compile budget; a run that is funded, at rest and driven by a host: its controls evaluate the root or flush, and each reply holds an exit. It does not establish the same for a run with an interruption, a clock step, a delayed cell read or a handle row: each has a red control. It says nothing of a fiber, a scope or a loop. Concept `translation-simulation`, claim `rows-denotation-session`, role simulation; requirement R6. Consumer: a fact of a program's call tree, read on a run.
+The meaning under a run's reply tape is the run's observation (DI-69). For a recorded run of a program of the fragment, the meaning of the program under the run's reply tape is the root's exit with the stores, and the reply tape is read to its end. Where the root has no exit, the meaning is the frontier. Reach: `StraightRows`, one fiber, every compile budget; a run that is funded, at rest and driven by a host: its controls evaluate the root or flush, and each reply holds an exit. It does not establish the same for a run with an interruption, a clock step or a handle row: each has a red control. It says nothing of a fiber, a scope or a loop. Concept `translation-simulation`, claim `rows-denotation-session`, role simulation; requirement R6. Consumer: a fact of a program's call tree, read on a run.
 
 The proof (slice H8): the session's tape is answered (`tapeFrom_answered`); each decision keeps the machine in a settled form whose position the local run with calls reaches (`tape_holds`); a machine at rest is exited or waits on a call; and there the meaning is what the local run says (`meaning_settled`), the compile's frontier being a divergence that rest excludes.
 
@@ -6637,9 +6631,9 @@ Effect4.Run.H9Blocks
 
 ### rows-loop-driver
 
-H9 at the driver on loops: open a LoopedRows program the row fragment with loops admits, evaluate its root and drive it with a reactor inside the envelope that answers with exits (Run.runWith); when the run is funded, at rest and its root exited, past a budget bound the reactor read as a host runs the budgeted call tree to the root's exit with the stores and ends at the drive's state (no progress claim; the host-meaning widening, Q9)
+H9 at the driver on loops: open a LoopedRows program the row fragment with loops admits, evaluate its root and drive it with a reactor inside the envelope (Run.runWith); when the run is funded, at rest and its root exited, past a budget bound the reactor read as a host runs the budgeted call tree to the root's exit with the stores and ends at the drive's state (no progress claim; the host-meaning widening, Q9)
 
-H9 at the driver, on loops (Q9): open a program of the row fragment with loops, evaluate its root and drive it with a reactor inside the envelope that answers with exits. When the run is funded, at rest and its root exited, past a budget bound the reactor read as a host runs the budgeted call tree to the root's exit with the run's stores, and ends at the drive's state. `runWith_denotes` with H9 on loops in place of H9. It does not establish that the drive finishes, that its rounds suffice, or that the run is funded. Concept `translation-simulation`, claim `rows-loop-driver`, role simulation; requirement R6. Consumer: the run interface's hosts on stream and paging modules.
+H9 at the driver, on loops (Q9): open a program of the row fragment with loops, evaluate its root and drive it with a reactor inside the envelope. When the run is funded, at rest and its root exited, past a budget bound the reactor read as a host runs the budgeted call tree to the root's exit with the run's stores, and ends at the drive's state. `runWith_denotes` with H9 on loops in place of H9. It does not establish that the drive finishes, that its rounds suffice, or that the run is funded. Concept `translation-simulation`, claim `rows-loop-driver`, role simulation; requirement R6. Consumer: the run interface's hosts on stream and paging modules.
 
 Module: `Effect4.Laws.Api.SessionMeaningLoop`
 
@@ -6647,37 +6641,36 @@ Module: `Effect4.Laws.Api.SessionMeaningLoop`
 ∀ {σ : Type} (b : Effect4.Api.Built) (r : Effect4.Run.Reactor σ) (st : σ) (id : String)
   (budget : Effect4.Api.Budget) (rounds : Nat),
   r.Envelops b.app →
-    r.ExitsOnly →
-      Eq (Effect4.Program.Denote.LoopedRows b.program) Bool.true →
-        Eq (Effect4.Program.Denote.LoopedDataRows b.table b.program) Bool.true →
-          Eq (Effect4.Run.runWith b r st id budget rounds).fst.funded Bool.true →
-            Eq (Effect4.Run.runWith b r st id budget rounds).fst.atRest Bool.true →
-              ∀ (ex : Effect4.Machine.ExitV),
-                Eq (Effect4.Run.runWith b r st id budget rounds).fst.exit (Option.some ex) →
-                  Exists fun lower =>
-                    ∀ (k : Nat),
-                      instLENat.le lower k →
-                        Eq
-                          (Effect4.Program.Denote.hostRunB (Effect4.Run.reactorHost b.table r) k
-                            b.program List.nil Effect4.Machine.Stores.empty st)
-                          (Option.some
-                            { fst := Option.some ex,
-                              snd :=
-                                {
-                                  fst :=
-                                    (Effect4.Run.runWith b r st id budget rounds).fst.machine.state
-                                      (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk
-                                        Effect4.Machine.Val Effect4.Machine.Err
-                                        Effect4.Machine.Defect Effect4.FiberId Effect4.Machine.Ann)
-                                      (Effect4.FrameFiber Effect4.Program.EffName
-                                        Effect4.Program.EffThunk Effect4.Machine.Val
-                                        Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
-                                        Effect4.Machine.Ann)
-                                      (Effect4.FrameEvent Effect4.Program.EffName
-                                        Effect4.Program.EffThunk Effect4.Machine.Val
-                                        Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
-                                        Effect4.Machine.Ann),
-                                  snd := (Effect4.Run.runWith b r st id budget rounds).snd } })
+    Eq (Effect4.Program.Denote.LoopedRows b.program) Bool.true →
+      Eq (Effect4.Program.Denote.LoopedDataRows b.table b.program) Bool.true →
+        Eq (Effect4.Run.runWith b r st id budget rounds).fst.funded Bool.true →
+          Eq (Effect4.Run.runWith b r st id budget rounds).fst.atRest Bool.true →
+            ∀ (ex : Effect4.Machine.ExitV),
+              Eq (Effect4.Run.runWith b r st id budget rounds).fst.exit (Option.some ex) →
+                Exists fun lower =>
+                  ∀ (k : Nat),
+                    instLENat.le lower k →
+                      Eq
+                        (Effect4.Program.Denote.hostRunB (Effect4.Run.reactorHost b.table r) k
+                          b.program List.nil Effect4.Machine.Stores.empty st)
+                        (Option.some
+                          { fst := Option.some ex,
+                            snd :=
+                              {
+                                fst :=
+                                  (Effect4.Run.runWith b r st id budget rounds).fst.machine.state
+                                    (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk
+                                      Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                                      Effect4.FiberId Effect4.Machine.Ann)
+                                    (Effect4.FrameFiber Effect4.Program.EffName
+                                      Effect4.Program.EffThunk Effect4.Machine.Val
+                                      Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
+                                      Effect4.Machine.Ann)
+                                    (Effect4.FrameEvent Effect4.Program.EffName
+                                      Effect4.Program.EffThunk Effect4.Machine.Val
+                                      Effect4.Machine.Err Effect4.Machine.Defect Effect4.FiberId
+                                      Effect4.Machine.Ann),
+                                snd := (Effect4.Run.runWith b r st id budget rounds).snd } })
 ```
 
 ### call-chain-outcome
@@ -6727,7 +6720,7 @@ Module: `Effect4.Laws.Program.DenoteRowsB`
 
 ### call-chain-equivalence
 
-Two programs equivalent at a row table (EffEquiv, at every environment) finish alike under every row host: one reaches an exit, stores and host state at some budget exactly when the other does; nothing of equal budgets, of waits (Chain.Equiv.waits_iff states them) or of the machine
+Two programs of the row fragment with loops that are equivalent at a row table (EffEquiv, which holds its fragment, at every environment) finish alike under every row host: one reaches an exit, stores and host state at some budget exactly when the other does; nothing of a program outside the fragment (E4-DEN-CE-006), of equal budgets, of waits (Chain.Equiv.waits_iff states them) or of the machine
 
 Equivalent programs finish alike under every row host, at some budget each. Placement: concept `translation-simulation`, the claim `call-chain-equivalence`, role compatibility; requirement R6. Route: `Chain.Equiv.finishes_iff` at the row host routed beside the stores. Reach: every row table, host, environment, stores and host state. It does not establish that the two programs need the same budget. Consumer: `effEquiv_runWith` (`src/Effect4/Laws/Run/Outcome.lean`), which carries a driven session's exit to an equivalent program.
 
@@ -6748,11 +6741,102 @@ Module: `Effect4.Laws.Program.CallChain`
             (Option.some { fst := Option.some ex, snd := { fst := s', snd := st' } }))
 ```
 
+### control-tree-blocks
+
+The control tree of a definition block, read at one fiber, is its block meaning on BlockRows: at every row table, budget, context and environment (flat_treeOf states it for each part of a block); a scope, a mask, a layer, a generator and a second fiber read as a cut there, never as an exit; nothing of a machine by itself
+
+The control tree of a definition block, read at one fiber, is its block meaning, at every budget, context and environment. `Run.h9_blocks` connects that meaning to a completed run.
+
+Module: `Effect4.Laws.Program.ControlTree.Blocks`
+
+```lean
+∀ {table : Effect4.Program.RowTable} {e : Effect4.Program.NativeEff},
+  Eq (Effect4.Program.Denote.BlockRows table e) Bool.true →
+    ∀ (k : Nat) (ctx : Effect4.Machine.Ctx) (env : List Effect4.Machine.Val),
+      Eq (Effect4.Program.Control.flatProgram k (Effect4.Program.Control.treeOf table e env) ctx)
+        (Effect4.Program.Denote.denoteBlockB table (Effect4.Program.Denote.bodiesOf e) k List.nil e
+          ctx env)
+```
+
+### control-tree-runs
+
+Two definition blocks with one control tree have equal completed runs: on BlockRows, at one row table, for reached, funded, at-rest, host-driven runs that one host answers from one state, the exits, the final stores and the final host states are equal; the budgets and the host-driven tapes are free; nothing of an interruption or a clock step (E4-DEN-CE-008), no claim that a run completes, and nothing of a scope, a mask, a layer or a second fiber
+
+Two definition blocks with one control tree have equal completed runs, when one host alone drives and answers both from one state: the exit, the final stores and the final host state are equal.
+
+Module: `Effect4.Laws.Api.ControlTreeRuns`
+
+```lean
+∀ {table : Effect4.Program.RowTable} {a b : Effect4.Program.NativeEff},
+  Effect4.Program.Control.SameTree table a b →
+    Eq (Effect4.Program.Denote.BlockRows table a) Bool.true →
+      Eq (Effect4.Program.Denote.BlockRows table b) Bool.true →
+        ∀ {σ : Type} {host : Effects.Comodel (Effect4.Program.Denote.RowSig table) σ} {start : σ}
+          {s t : Effect4.Run} {exitA exitB : Effect4.Machine.ExitV} {finishA finishB : σ},
+          Effect4.Run.Completed host a start s exitA finishA →
+            Effect4.Run.Completed host b start t exitB finishB →
+              And (Eq exitA exitB)
+                (And
+                  (Eq
+                    (s.machine.state
+                      (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk
+                        Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                        Effect4.FiberId Effect4.Machine.Ann)
+                      (Effect4.FrameFiber Effect4.Program.EffName Effect4.Program.EffThunk
+                        Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                        Effect4.FiberId Effect4.Machine.Ann)
+                      (Effect4.FrameEvent Effect4.Program.EffName Effect4.Program.EffThunk
+                        Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                        Effect4.FiberId Effect4.Machine.Ann))
+                    (t.machine.state
+                      (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk
+                        Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                        Effect4.FiberId Effect4.Machine.Ann)
+                      (Effect4.FrameFiber Effect4.Program.EffName Effect4.Program.EffThunk
+                        Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                        Effect4.FiberId Effect4.Machine.Ann)
+                      (Effect4.FrameEvent Effect4.Program.EffName Effect4.Program.EffThunk
+                        Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                        Effect4.FiberId Effect4.Machine.Ann)))
+                  (Eq finishA finishB))
+```
+
+### run-tree-meaning
+
+The call tree ofProgram, which the tools run and whose lowering the native kit runs, is the budgeted meaning's: on the row fragment with loops (LoopedRows) it is denoteRowsB node for node, at every row table and budget; nothing of a generator, a definition block, a call, a service or a context region, of the lowering, or of the machine
+
+On the row fragment with loops, the tree is `denoteRowsB`'s, node for node, at every row table and budget. A generator, a definition block, a call, a service and a context region are outside.
+
+Module: `Effect4.Laws.Run.Tree`
+
+```lean
+∀ (table : Effect4.Program.RowTable) (k : Nat) (program : Effect4.Program.NativeEff),
+  Eq (Effect4.Program.Denote.LoopedRows program) Bool.true →
+    Eq (Effect4.Run.Tree.ofProgram table k program)
+      (Effect4.Run.Tree.ofRows (Effect4.Program.Denote.denoteRowsB table k program List.nil))
+```
+
+### run-tree-extends
+
+A larger budget only extends the call tree, for every program and row table: cuts grow into more tree and nothing else changes, so an answer that is not a cut is the answer at every larger budget (settle_sound); no budget is said to suffice
+
+A larger budget only extends the tree: the loop budget and the definitions' depth both grow, and each arm is monotone in both, for every program.
+
+Module: `Effect4.Laws.Run.Tree`
+
+```lean
+∀ (table : Effect4.Program.RowTable) {k k' : Nat},
+  instLENat.le k k' →
+    ∀ (program : Effect4.Program.NativeEff),
+      (Effect4.Run.Tree.ofProgram table k program).Approx
+        (Effect4.Run.Tree.ofProgram table k' program)
+```
+
 ### rows-denotation-driver
 
-If an enveloping, exits-only reactor drives a StraightRows program to a funded, at-rest exit, the reactor read as a host runs the call tree to that exit and stores, ending at the drive's state; one fiber; no claim that the drive finishes, suffices or is funded
+If a reactor inside the envelope drives a StraightRows program to a funded, at-rest exit, the reactor read as a host runs the call tree to that exit and stores, ending at the drive's state; one fiber; no claim that the drive finishes, suffices or is funded
 
-H9 at the driver: the reactor's run of the call tree is the driver's. Open a program of the fragment, evaluate its root and drive it with a reactor inside the envelope that answers with exits. When the run is funded, at rest and its root exited, the reactor read as a host runs the program's call tree to the root's exit with the run's stores, and ends at the drive's state. Reach: `StraightRows`, one fiber, a reactor inside the envelope that answers with exits. It does not establish that the drive finishes, that its rounds suffice, or that the run is funded. Concept `translation-simulation`, role simulation; requirement R6. Consumer: the run interface's hosts, composed by `Effects.Comodel` (slice CO-6).
+H9 at the driver: the reactor's run of the call tree is the driver's. Open a program of the fragment, evaluate its root and drive it with a reactor inside the envelope. When the run is funded, at rest and its root exited, the reactor read as a host runs the program's call tree to the root's exit with the run's stores, and ends at the drive's state. Reach: `StraightRows`, one fiber, a reactor inside the envelope. It does not establish that the drive finishes, that its rounds suffice, or that the run is funded. Concept `translation-simulation`, role simulation; requirement R6. Consumer: the run interface's hosts, composed by `Effects.Comodel` (slice CO-6).
 
 Module: `Effect4.Laws.Api.HostDrive`
 
@@ -6760,31 +6844,30 @@ Module: `Effect4.Laws.Api.HostDrive`
 ∀ {σ : Type} (b : Effect4.Api.Built) (r : Effect4.Run.Reactor σ) (st : σ) (id : String)
   (budget : Effect4.Api.Budget) (rounds : Nat),
   r.Envelops b.app →
-    r.ExitsOnly →
-      Eq (Effect4.Program.Denote.StraightRows b.table b.program) Bool.true →
-        Eq (Effect4.Run.runWith b r st id budget rounds).fst.funded Bool.true →
-          Eq (Effect4.Run.runWith b r st id budget rounds).fst.atRest Bool.true →
-            ∀ (ex : Effect4.Machine.ExitV),
-              Eq (Effect4.Run.runWith b r st id budget rounds).fst.exit (Option.some ex) →
-                Eq
-                  (Effect4.Program.Denote.hostRun (Effect4.Run.reactorHost b.table r) b.program
-                    List.nil Effect4.Machine.Stores.empty st)
-                  (Option.some
-                    { fst := ex,
-                      snd :=
-                        {
-                          fst :=
-                            (Effect4.Run.runWith b r st id budget rounds).fst.machine.state
-                              (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk
-                                Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
-                                Effect4.FiberId Effect4.Machine.Ann)
-                              (Effect4.FrameFiber Effect4.Program.EffName Effect4.Program.EffThunk
-                                Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
-                                Effect4.FiberId Effect4.Machine.Ann)
-                              (Effect4.FrameEvent Effect4.Program.EffName Effect4.Program.EffThunk
-                                Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
-                                Effect4.FiberId Effect4.Machine.Ann),
-                          snd := (Effect4.Run.runWith b r st id budget rounds).snd } })
+    Eq (Effect4.Program.Denote.StraightRows b.table b.program) Bool.true →
+      Eq (Effect4.Run.runWith b r st id budget rounds).fst.funded Bool.true →
+        Eq (Effect4.Run.runWith b r st id budget rounds).fst.atRest Bool.true →
+          ∀ (ex : Effect4.Machine.ExitV),
+            Eq (Effect4.Run.runWith b r st id budget rounds).fst.exit (Option.some ex) →
+              Eq
+                (Effect4.Program.Denote.hostRun (Effect4.Run.reactorHost b.table r) b.program
+                  List.nil Effect4.Machine.Stores.empty st)
+                (Option.some
+                  { fst := ex,
+                    snd :=
+                      {
+                        fst :=
+                          (Effect4.Run.runWith b r st id budget rounds).fst.machine.state
+                            (Effect4.Prim Effect4.Program.EffName Effect4.Program.EffThunk
+                              Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                              Effect4.FiberId Effect4.Machine.Ann)
+                            (Effect4.FrameFiber Effect4.Program.EffName Effect4.Program.EffThunk
+                              Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                              Effect4.FiberId Effect4.Machine.Ann)
+                            (Effect4.FrameEvent Effect4.Program.EffName Effect4.Program.EffThunk
+                              Effect4.Machine.Val Effect4.Machine.Err Effect4.Machine.Defect
+                              Effect4.FiberId Effect4.Machine.Ann),
+                        snd := (Effect4.Run.runWith b r st id budget rounds).snd } })
 ```
 
 ### m7-route
@@ -7817,7 +7900,7 @@ Module: `Effect4.Laws.Library.Ref.Cache`
 
 theorems of the registry's concept-named modules; auxiliary names and planned goals excluded
 
-Tagged: 378; inherited (provisional): 2296; unplaced: 0.
+Tagged: 378; inherited (provisional): 2304; unplaced: 0.
 
 ## Plan
 
@@ -7832,17 +7915,17 @@ A requirement's nodes are its top nodes, named by the registry, and the declarat
 | `R3` | open | `checkInput_eq_none_iff` (proved), `fits_normalize` (proved), `fits_subN` (proved), `inhabited_iff_fits` (proved), `hom_eq_cata_ty` (proved), `decode_iff` (proved), `ofSchema_exact` (proved), `readTerm_printTerm` (proved), `type_metadata_exact` (proved), `errOf_valOfErr` (proved) | `admitModule_classDecls` (proved), `closed_armsIn` (proved), `closed_checkIn` (proved), `closed_fieldTypeIn` (proved), `closed_membersIn` (proved), `closed_setTypeIn` (proved), `closed_tagArmsIn` (proved), `fieldAdmitsIn_sound` (proved), `liftIn_closed` (proved), `tagArmsIn_partition` (proved), `fits_iff_membersIn` (proved), `fits_memberIn` (proved), `fits_unfold` (proved), `liftIn_transfer` (proved), `cata_declAlg_normalize` (proved), `errOf_ne_boom_of_supported` (proved), `errOf_payload` (proved), `exists_memberIn_fresh` (proved), `exists_memberIn_of_inhabited` (proved), `fixedPoint_agree` (proved), `guarded_fixedPoint_unique` (proved), `hasTyIn_iff` (proved), `inhabited_iff_memberIn` (proved), `isPayload_of_hasTy_record` (proved), `memberIn_iff_expand` (proved), `memberIn_iff_expansions` (proved), `memberIn_iff_membersIn` (proved), `memberIn_mono` (proved), `memberIn_normalize` (proved), `memberIn_sub` (proved), `memberIn_unfold_iff` (proved), `tyDecls_conservative` (proved), `wiring_readers_conservative` (proved), `document_complete` (proved), `multiDocument_complete` (proved), `ofJson_complete` (proved), `ofJson_image` (proved), `frame_laws` (proved), `member` (proved), `codec_roundtrip` (proved), `memberIn_ref` (proved) | — |
 | `R4` | open | `order_refl` (proved), `order_trans` (proved), `refMake_extension` (proved), `deferredMake_extension` (proved), `memoBuild_extension` (proved), `fold_typed_atomic_update` (proved), `handle_identity_laws` (proved), `saved_mask_image_membership` (proved), `scoped_body_substitution_boundary` (proved) | `awaitStep_types` (proved), `Latch.Model.closeStep_types` (proved), `flushStep_types` (proved), `initialStep_types` (proved), `isOpenStep_types` (proved), `wakeStep_types` (proved), `Latch.Model.withdrawStep_types` (proved), `image_agrees` (proved), `afterExit_first` (proved), `typed` (proved), `ascribe_untyped` (proved), `step_keeps_cell` (proved), `types_ascribe` (proved), `available_types` (proved), `PartitionedSemaphore.initial_types` (proved), `reserve_types` (proved), `tryTake_types` (proved), `Pool.Model.closeStep_types` (proved), `drainStep_types` (proved), `Model.initial_types` (proved), `leaseStep_types` (proved), `lease_enrols_iff` (proved), `Pool.Model.profile_closed` (proved), `returnStep_types` (proved), `selectStep_types` (proved), `Pool.Model.withdrawStep_types` (proved), `close_answers` (proved), `Pool.make_types` (proved), `use_types` (proved), `ascribe_scoped` (proved), `args` (proved), `head` (proved), `above_args` (proved), `above_prod` (proved), `admits_normalize` (proved), `below_args` (proved), `candsFields_eq` (proved), `candsItems_eq` (proved), `candsList_below` (proved), `candsList_cons` (proved), `candsList_nil` (proved), `cands_args` (proved), `cands_below` (proved), `cands_mem_members` (proved), `cands_union_right` (proved), `cands_var` (proved), `comp_co` (proved), `comp_inv` (proved), `comp_ne_contra` (proved), `covers` (proved), `instance_shape` (proved), `instantiate_solve` (proved), `joinCands_least` (proved), `joinCands_upper` (proved), `join_eq_left_of_subN` (proved), `join_eq_right_of_subN` (proved), `lookup_added` (proved), `lowers_cons` (proved), `matchArgsB_append` (proved), `matchArgsB_complete` (proved), `matchArgsB_cons_nil` (proved), `matchArgsB_ite` (proved), `matchArgsB_least` (proved), `matchArgsB_list_var_nat` (proved), `matchArgsB_one_var` (proved), `matchArgsB_sound` (proved), `matchArgsB_two_vars` (proved), `matchArgsN_complete` (proved), `matchArgsN_least` (proved), `matchB_cell_fixed` (proved), `matchB_complete` (proved), `matchB_least` (proved), `matchB_modify_use` (proved), `matchB_one_var` (proved), `matchB_refOf_var` (proved), `matchB_sound` (proved), `matchN_congr` (proved), `mem_lowers` (proved), `mem_varsOf_args` (proved), `mem_zip_map_right` (proved), `mem_zip_self_map` (proved), `noAppFields_eq_all` (proved), `noAppItems_eq_all` (proved), `noApp_args` (proved), `prod_left_cands` (proved), `prod_member_left` (proved), `prod_member_right` (proved), `prod_or_not` (proved), `prod_right_cands` (proved), `recovers` (proved), `solve_between` (proved), `solve_lookup_of_mem` (proved), `subN_join_least` (proved), `subN_never` (proved), `templateOK_of` (proved), `loop_sync_op` (proved), `native_sync_answer` (proved), `native_sync_op` (proved), `perform_scoped_iff` (proved), `heap_sites_keep` (proved), `withParams_defOf` (proved), `withParams_of_none` (proved), `withParams_param` (proved), `withParams_serviceTy` (proved), `admitted_heap_history` (proved), `mono` (proved), `fold_typed_atomic_update` (proved), `handle_identity_laws` (proved), `invoke_arm` (proved), `param_arm` (proved), `saved_mask_image_membership` (proved), `scopeParams_ref` (proved), `scoped_body_substitution_boundary` (proved), `syncRow_typed` (proved), `termMaps_of_typed` (proved), `provide_assoc_conditional` (proved), `provide_tensor_interchange` (proved), `scopeParams_below` (proved), `scopeParams_body` (proved), `scopeParams_child` (proved), `scopeParams_decl` (proved), `scopeParams_layer_below` (proved), `PubSub.initial_types` (proved), `PubSub.poll_types` (proved), `slide_types` (proved), `subscribe_types` (proved), `tryPublish_types` (proved), `unsubscribe_types` (proved), `ascribe_formed_for_steps` (proved), `empty_typed` (proved), `message_nodes_for_steps` (proved), `offerStep_typed` (proved), `offerStep_types` (proved), `offer_nodes_for_steps` (proved), `pollStep_typed` (proved), `pollStep_types` (proved), `sizeStep_typed` (proved), `takeStep_typed` (proved), `Queue.Model.takeStep_types` (proved), `withdrawOffer_typed` (proved), `withdrawOffer_types` (proved), `withdrawTake_typed` (proved), `withdrawTake_types` (proved), `bounded_types` (proved), `offer_types` (proved), `Queue.poll_types` (proved), `size_types` (proved), `Queue.take_types` (proved), `modify_callback_answers` (proved), `empty_types` (proved), `Semaphore.Model.profile_closed` (proved), `releaseStep_types` (proved), `takeIfAvailableStep_types` (proved), `Semaphore.Model.takeStep_types` (proved), `visitStep_types` (proved), `Semaphore.Model.withdrawStep_types` (proved), `Semaphore.make_types` (proved), `release_types` (proved), `takeIfAvailable_types` (proved), `Semaphore.take_types` (proved), `withPermitsIfAvailable_types` (proved), `withPermits_types` (proved), `fromDefinitions_declarations` (proved), `arrayBatch_answers` (proved), `raceCompleteFirst_accepts` (proved), `raceCompleteFirst_keeps` (proved), `get_answers` (proved), `make_answers` (proved), `modify_answers` (proved) | — |
 | `R5` | open | `build_total` (proved) | `expanded_refs_nil_of_wf` (proved), `typeOfProgram_expandRefs` (proved) | — |
-| `R6` | open | `reachable_typed` (proved), `preflight_success_prepared_fits` (proved), `preflight_failure_noShapeDefect` (proved), `instance_prepared_success` (proved), `origin_addresses_call` (proved), `reached_callInstance` (proved), `Run.session_eq_ref` (proved), `denoteRows_eq_session_host` (proved), `runWith_denotes` (proved), `h8_loopedRows` (proved), `denoteRowsB_eq_session_host` (proved), `runWith_denotesB` (proved), `replay_at_call_instance` (proved) | `ofSketch_error_iff` (proved), `session_ok_iff` (proved), `session_retains` (proved), `replay_at_call_instance` (proved), `Live.session_eq_ref` (proved), `view_funded` (proved), `not_withFiber` (proved), `ContextFreeHooks.of_loopedRows` (proved), `prepend` (proved), `Leads.refl` (proved), `Leads.trans` (proved), `PlainCodeIn.toPlain` (proved), `of_blockRows` (proved), `PlainHooks.of_loopedRows` (proved), `PlainHooksIn.toPlain` (proved), `PlainStackIn.toPlain` (proved), `answer` (proved), `contextSame` (proved), `ReachesC.contextStep` (proved), `join` (proved), `ReachesC.refl` (proved), `same` (proved), `ReachesC.step` (proved), `ReachesC.trans` (proved), `ReachesQ.contextStep` (proved), `ReachesQ.refl` (proved), `ReachesQ.step` (proved), `ReachesQ.trans` (proved), `RunJoinC.refl` (proved), `terminal` (proved), `RunJoinC.trans` (proved), `argSitesAt_body` (proved), `block_context_action` (proved), `block_context_noScoped` (proved), `compilesBlk` (proved), `compilesBlk_context` (proved), `compilesBlk_provideContext` (proved), `compilesBlk_provideService` (proved), `compilesBlk_root` (proved), `compilesBlk_service` (proved), `contextBracket_enter` (proved), `contextBracket_leave` (proved), `contextStep_fallback` (proved), `contextStep_finished_stores` (proved), `contextStep_plain` (proved), `contextStep_quiet` (proved), `contextStep_stores` (proved), `contextStep_yieldWrapper` (proved), `context_receipt_finish` (proved), `context_run_finish` (proved), `defBodyPath_body` (proved), `drive_deliver_finish` (proved), `drive_deliver_running` (proved), `drive_finish_M` (proved), `drive_loop_call` (proved), `drive_loop_finish` (proved), `drive_loop_running` (proved), `drive_loop_sync_op` (proved), `drive_loop_sync_op_none` (proved), `drive_loop_sync_pure` (proved), `drive_loop_yield` (proved), `drive_receipt_prefix` (proved), `drive_receipt_result` (proved), `drive_receipt_stable` (proved), `drive_seg_receipt` (proved), `evaluateNative_plain` (proved), `evaluatePrim_contextStep` (proved), `fire_Myield_answer` (proved), `flushAll_Mexit` (proved), `flush_Myield_receipt` (proved), `hostRunBlockB_exits` (proved), `iteration_M` (proved), `load_evaluate_receipt` (proved), `localRunC_agree` (proved), `localRunC_compileB` (proved), `localRunC_compileBO` (proved), `localRunC_mono` (proved), `localRunC_to_blockB` (proved), `localRunC_to_rowsB` (proved), `localRunC_waits` (proved), `localWaitC_to_rowsB` (proved), `seg_settles_receipt` (proved), `bodyAt` (proved), `bodiesOf_blockRows` (proved), `cata_blockAlgB_loopedDataRows` (proved), `denoteBlockB_context` (proved), `denoteBlockB_exit` (proved), `denoteBlockB_loopedDataRows` (proved), `denoteBlockB_of_asExit` (proved), `denoteBlockB_param` (proved), `denoteBlockB_provideContext` (proved), `denoteBlockB_provideService` (proved), `denoteBlockB_service` (proved), `hostRunB_stable` (proved), `observeRows_project` (proved), `partAt_at` (proved), `partAt_of_hasTy` (proved), `hostRunB_iff` (proved), `interface_imposed` (proved), `rows_of_interface` (proved), `bodyAt_at` (proved), `run_eq_ref_table` (proved), `checkModule_programCallAt` (proved), `effChain_bind_succeed` (proved), `external_error_members` (proved), `handles_of_payloadFieldTy` (proved), `hasTy_callAt` (proved), `lookup_programCalls` (proved), `moduleHasTy_programCallAt` (proved), `programCallAt_rowTy` (proved), `wrap_tensor` (proved), `noWithFiber` (proved), `bound_in_tree` (proved), `request_leads` (proved), `queue_spec` (proved), `ofProgram_eq_denoteRowsB` (goal), `agrees_hostRun` (proved), `agrees_hostRun_blocks` (proved), `applied_selects` (proved), `conforms_sat` (proved), `conforms_sat_blocks` (proved), `control_retires` (proved), `denoteRowsB_eq_session_host` (proved), `denoteRows_eq_session` (proved), `denoteRows_eq_session_host` (proved), `effEquiv_runWith` (proved), `ending_of_tape` (proved), `h8_loopedRows` (proved), `h9_blocks` (proved), `request_performed` (proved), `runWith_denotes` (proved), `runWith_denotesB` (proved), `runWith_finishes` (proved), `runWith_guarded_denotes` (proved), `runWith_guarded_denotesB` (proved), `runWith_host_denotes` (proved), `runWith_host_denotesB` (proved), `runWith_layer_denotes` (proved), `sessionSystem_finished` (proved), `sessionSystem_finishes` (proved), `Run.session_eq_ref` (proved), `session_keys_once` (proved), `apply_commits_once` (proved), `apply_refuses` (proved), `load_own` (proved), `hinted_readOnly` (proved), `query_hint` (proved), `serve_answers` (proved), `serve_appends` (proved), `serve_query` (proved), `serve_refuses` (proved), `serve_transparent` (proved), `receipt_inert` (proved) | `ofProgram_eq_denoteRowsB` |
+| `R6` | open | `reachable_typed` (proved), `preflight_success_prepared_fits` (proved), `preflight_failure_noShapeDefect` (proved), `instance_prepared_success` (proved), `origin_addresses_call` (proved), `reached_callInstance` (proved), `Run.session_eq_ref` (proved), `denoteRows_eq_session_host` (proved), `runWith_denotes` (proved), `h8_loopedRows` (proved), `denoteRowsB_eq_session_host` (proved), `runWith_denotesB` (proved), `replay_at_call_instance` (proved) | `ofSketch_error_iff` (proved), `session_ok_iff` (proved), `session_retains` (proved), `replay_at_call_instance` (proved), `Live.session_eq_ref` (proved), `view_funded` (proved), `not_withFiber` (proved), `ContextFreeHooks.of_loopedRows` (proved), `prepend` (proved), `Leads.refl` (proved), `Leads.trans` (proved), `PlainCodeIn.toPlain` (proved), `of_blockRows` (proved), `PlainHooks.of_loopedRows` (proved), `PlainHooksIn.toPlain` (proved), `PlainStackIn.toPlain` (proved), `answer` (proved), `contextSame` (proved), `ReachesC.contextStep` (proved), `join` (proved), `ReachesC.refl` (proved), `same` (proved), `ReachesC.step` (proved), `ReachesC.trans` (proved), `ReachesQ.contextStep` (proved), `ReachesQ.refl` (proved), `ReachesQ.step` (proved), `ReachesQ.trans` (proved), `RunJoinC.refl` (proved), `terminal` (proved), `RunJoinC.trans` (proved), `argSitesAt_body` (proved), `block_context_action` (proved), `block_context_noScoped` (proved), `compilesBlk` (proved), `compilesBlk_context` (proved), `compilesBlk_provideContext` (proved), `compilesBlk_provideService` (proved), `compilesBlk_root` (proved), `compilesBlk_service` (proved), `contextBracket_enter` (proved), `contextBracket_leave` (proved), `contextStep_fallback` (proved), `contextStep_finished_stores` (proved), `contextStep_plain` (proved), `contextStep_quiet` (proved), `contextStep_stores` (proved), `contextStep_yieldWrapper` (proved), `context_receipt_finish` (proved), `context_run_finish` (proved), `defBodyPath_body` (proved), `drive_deliver_finish` (proved), `drive_deliver_running` (proved), `drive_finish_M` (proved), `drive_loop_call` (proved), `drive_loop_finish` (proved), `drive_loop_running` (proved), `drive_loop_sync_op` (proved), `drive_loop_sync_op_none` (proved), `drive_loop_sync_pure` (proved), `drive_loop_yield` (proved), `drive_receipt_prefix` (proved), `drive_receipt_result` (proved), `drive_receipt_stable` (proved), `drive_seg_receipt` (proved), `evaluateNative_plain` (proved), `evaluatePrim_contextStep` (proved), `fire_Myield_answer` (proved), `flushAll_Mexit` (proved), `flush_Myield_receipt` (proved), `hostRunBlockB_exits` (proved), `iteration_M` (proved), `load_evaluate_receipt` (proved), `localRunC_agree` (proved), `localRunC_compileB` (proved), `localRunC_compileBO` (proved), `localRunC_mono` (proved), `localRunC_to_blockB` (proved), `localRunC_to_rowsB` (proved), `localRunC_waits` (proved), `localWaitC_to_rowsB` (proved), `seg_settles_receipt` (proved), `bodyAt` (proved), `effEquiv` (proved), `flatProgram_treeOf` (proved), `flat_treeOf` (proved), `bodiesOf_blockRows` (proved), `cata_blockAlgB_loopedDataRows` (proved), `denoteBlockB_context` (proved), `denoteBlockB_exit` (proved), `denoteBlockB_loopedDataRows` (proved), `denoteBlockB_of_asExit` (proved), `denoteBlockB_param` (proved), `denoteBlockB_provideContext` (proved), `denoteBlockB_provideService` (proved), `denoteBlockB_service` (proved), `hostRunB_stable` (proved), `observeRows_project` (proved), `partAt_at` (proved), `partAt_of_hasTy` (proved), `hostRunB_iff` (proved), `interface_imposed` (proved), `rows_of_interface` (proved), `bodyAt_at` (proved), `run_eq_ref_table` (proved), `checkModule_programCallAt` (proved), `effChain_bind_succeed` (proved), `external_error_members` (proved), `handles_of_payloadFieldTy` (proved), `hasTy_callAt` (proved), `lookup_programCalls` (proved), `moduleHasTy_programCallAt` (proved), `programCallAt_rowTy` (proved), `wrap_tensor` (proved), `noWithFiber` (proved), `bound_in_tree` (proved), `request_leads` (proved), `queue_spec` (proved), `ofProgram_eq_denoteRowsB` (proved), `agrees_hostRun` (proved), `agrees_hostRun_blocks` (proved), `applied_selects` (proved), `conforms_sat` (proved), `conforms_sat_blocks` (proved), `control_retires` (proved), `denoteRowsB_eq_session_host` (proved), `denoteRows_eq_session` (proved), `denoteRows_eq_session_host` (proved), `effEquiv_runWith` (proved), `ending_of_tape` (proved), `h8_loopedRows` (proved), `h9_blocks` (proved), `request_performed` (proved), `runWith_denotes` (proved), `runWith_denotesB` (proved), `runWith_finishes` (proved), `runWith_guarded_denotes` (proved), `runWith_guarded_denotesB` (proved), `runWith_host_denotes` (proved), `runWith_host_denotesB` (proved), `runWith_layer_denotes` (proved), `sessionSystem_finished` (proved), `sessionSystem_finishes` (proved), `Run.session_eq_ref` (proved), `session_keys_once` (proved), `apply_commits_once` (proved), `apply_refuses` (proved), `load_own` (proved), `hinted_readOnly` (proved), `query_hint` (proved), `serve_answers` (proved), `serve_appends` (proved), `serve_query` (proved), `serve_refuses` (proved), `serve_transparent` (proved), `receipt_inert` (proved) | — |
 | `R7` | open | — | — | — |
 | `R8` | open | `read_print` (proved), `Program.read_exact` (proved), `run_eq_meaning` (proved), `loopAgreement` (proved), `run_eq_ref` (proved), `mask_rows_table_premises` (proved), `printTyped_eq_print` (proved) | `printTypedAt_none` (proved), `eraseJoinArgs_printTyped` (proved), `eraseJoinArgs_printTypedAt` (proved), `readTyped_exact` (proved), `readTyped_printTyped` (proved), `readTyped_printTypedAt` (proved), `parse_render` (proved), `localRunC_of_localRun` (proved), `firstUnder_isNone` (proved), `literalRefusal_eq_none_iff` (proved), `literalRefusal_isNone` (proved), `literalsRefusal_isNone` (proved), `natRefusal_isNone` (proved), `orElse_isNone` (proved), `valueRefusal_eq_none_iff` (proved), `valueRefusal_isNone` (proved), `focusAtTable_annotate` (proved), `mask_rows_table_premises` (proved), `methodKey_embedding` (proved), `printTyped_eq_print` (proved), `readModule_printModule_defs` (proved), `serviceFaultIn_tsProfile_iff` (proved), `funded_replays` (proved), `tape_replays` (proved), `ofJsonAnyOrder_exact` (proved), `ofJson_exact` (proved), `Canonical.readLocated_exact` (proved), `Canonical.readLocated_site` (proved), `readLocated_erases` (proved), `ShapeDoc.readLocated_exact` (proved), `readLocated_exact_of` (proved), `ShapeDoc.readLocated_site` (proved), `ShapeDoc.read_exact` (proved), `canonicalHex?_exact` (proved), `natOfBinary64_binary64OfNat` (proved), `natOfBinary64_exact` (proved), `natOfBinary64_finite` (proved), `ofBinary64_toBinary64` (proved), `readAt_exact` (proved), `readAt_exact._mutual` (proved), `readAt_site` (proved), `readAt_site._mutual` (proved), `readFields_exact` (proved), `readIn_exact` (proved), `readIn_exact._mutual` (proved), `readList_exact` (proved), `tagOfName_exact` (proved), `profileLocated_erases` (proved), `profileLocated_exact` (proved), `profileLocated_site` (proved), `read_toBinary64` (proved), `write_read` (proved), `write_readLocated` (proved), `describe_result` (proved), `listing_outputSchema` (proved), `method_name_agrees` (proved), `supportedMethods_descriptors` (proved) | — |
 | `R9` | open | `m7_proved` (proved), `m7_admitted` (proved) | `countdown_parks_positional` (proved), `evalTerm_progress` (proved), `_mutual` (proved) | — |
-| `R10` | open | `andThenEffect_typed` (proved), `andThenContinuation_typed` (proved), `andThenThunk_typed` (proved), `as_typed` (proved), `asVoid_typed` (proved), `tapContinuation_typed` (proved), `tapEffect_typed` (proved), `ensuring_typed` (proved), `void_typed` (proved), `die_typed` (proved), `yieldKey_typed` (proved), `matchCause_typed` (proved), `matchCauseEffect_typed` (proved), `yieldNow_typed` (proved), `forkChildDefault_typed` (proved), `forkDetachDefault_typed` (proved), `forkInDefault_typed` (proved), `forkScopedDefault_typed` (proved), `releaseOne_typed` (proved), `mask_printed_form_profile` (proved) | `build_retains` (proved), `elaborateModule_no_declarations` (proved), `elaboration_eq_getD` (proved), `finishBuild_retains` (proved), `mapDoneEffectOf_protocol` (proved), `mapEffectOf_protocol` (proved), `awaitStep_agrees` (proved), `Latch.Model.closeStep_agrees` (proved), `flushStep_agrees` (proved), `initialStep_agrees` (proved), `isOpenStep_agrees` (proved), `latch_registration_agrees` (proved), `latch_steps_agree` (proved), `wakeStep_agrees` (proved), `Latch.Model.withdrawStep_agrees` (proved), `frame` (proved), `sound` (proved), `cell_read` (proved), `reads_ascribe` (proved), `step_updates` (proved), `available_eval` (proved), `available_reads` (proved), `bookkeeping_agrees` (proved), `PartitionedSemaphore.Model.initial_eval` (proved), `PartitionedSemaphore.Model.initial_reads` (proved), `reserve_eval` (proved), `reserve_reads` (proved), `tryTake_eval` (proved), `tryTake_reads` (proved), `Pool.Model.closeStep_agrees` (proved), `drainStep_agrees` (proved), `leaseStep_agrees` (proved), `pool_steps_agree` (proved), `returnStep_agrees` (proved), `selectStep_agrees` (proved), `Pool.Model.withdrawStep_agrees` (proved), `close_attempt` (proved), `drain_attempt` (proved), `drain_attempt_minted` (proved), `lease_attempt` (proved), `lease_attempt_minted` (proved), `Pool.make_makes` (proved), `return_attempt` (proved), `return_attempt_minted` (proved), `select_attempt` (proved), `withdraw_attempt` (proved), `withdraw_attempt_minted` (proved), `hostRunBlockB_stable` (proved), `call_unfolds_at_limitB` (proved), `cata_blockAlgB_approx` (proved), `cata_blockAlgB_effs` (proved), `cata_blockAlgB_effs_approx` (proved), `denoteBlockB_approx` (proved), `denoteBlockB_bind` (proved), `denoteBlockB_call` (proved), `denoteBlockB_invoke` (proved), `hostRunBlockB_bind` (proved), `invoke_unfolds_at_limitB` (proved), `params_approx_lookup` (proved), `runRowsH_map_some` (proved), `tagHit_record` (proved), `modify_loop` (proved), `sub_instantiate_polarity` (proved), `semiring_laws` (proved), `mask_printed_form_profile` (proved), `PubSub.Model.initial_eval` (proved), `PubSub.Model.initial_reads` (proved), `poll_eval` (proved), `poll_reads` (proved), `single_steps_agree` (proved), `slide_eval` (proved), `slide_reads` (proved), `subscribe_eval` (proved), `subscribe_reads` (proved), `tryPublish_eval` (proved), `tryPublish_reads` (proved), `unsubscribe_eval` (proved), `unsubscribe_reads` (proved), `catchDone_meaning` (proved), `matchAnswer_meaning` (proved), `matchEffect_meaning` (proved), `matchEffect_protocol` (proved), `offer_loop` (proved), `take_loop` (proved), `acceptLoop_length_le` (proved), `first_profile_closed` (proved), `flatMap_split` (proved), `offerStep_agrees` (proved), `offer_jobs` (proved), `pollStep_agrees` (proved), `poll_jobs` (proved), `positive_suspend_step_capacity` (proved), `queue_steps_agree` (proved), `sizeStep_agrees` (proved), `stateJobs_afterAccept` (proved), `Queue.Model.takeStep_agrees` (proved), `take_jobs` (proved), `withdrawOffer_agrees` (proved), `withdrawOffer_jobs` (proved), `withdrawTake_agrees` (proved), `withdrawTake_jobs` (proved), `bounded_makes` (proved), `offer_attempt` (proved), `offer_attempt_minted` (proved), `offer_withdrawal` (proved), `offer_withdrawal_minted` (proved), `poll_attempt` (proved), `size_read` (proved), `Queue.take_attempt` (proved), `Queue.take_attempt_minted` (proved), `Queue.take_withdrawal` (proved), `Queue.take_withdrawal_minted` (proved), `cache_agrees` (proved), `denoteBlockB_getBody` (proved), `Cache.get_agrees` (proved), `get_hit` (proved), `get_miss` (proved), `get_session` (proved), `holding_self` (proved), `hostRunBlockB_call_invalidate` (proved), `hostRunBlockB_invoke_get` (proved), `hostRun_bind_call` (proved), `hostRun_bind_straight` (proved), `invalidate_agrees` (proved), `invalidate_get` (proved), `invalidate_run` (proved), `Cache.make_agrees` (proved), `refPoke_peek` (proved), `decode_modifySome` (proved), `decode_option` (proved), `encode_getD` (proved), `getAndSet_agrees` (proved), `getAndUpdateSome_agrees` (proved), `getAndUpdate_agrees` (proved), `Ref.get_agrees` (proved), `kernel_agrees` (proved), `Ref.make_agrees` (proved), `modifySome_agrees` (proved), `modify_agrees` (proved), `modify_callback_agrees` (proved), `ref_steps_agree` (proved), `setAndGet_agrees` (proved), `set_agrees` (proved), `updateAndGet_agrees` (proved), `updateSomeAndGet_agrees` (proved), `updateSome_agrees` (proved), `update_agrees` (proved), `releaseStep_agrees` (proved), `semaphore_steps_agree` (proved), `takeIfAvailableStep_agrees` (proved), `Semaphore.Model.takeStep_agrees` (proved), `visitStep_agrees` (proved), `Semaphore.Model.withdrawStep_agrees` (proved), `Semaphore.make_makes` (proved), `release_attempt` (proved), `takeIfAvailable_attempt` (proved), `Semaphore.take_attempt` (proved), `Semaphore.take_attempt_minted` (proved), `Semaphore.take_withdrawal` (proved), `Semaphore.take_withdrawal_minted` (proved), `visit_attempt` (proved), `visit_attempt_minted` (proved), `arrayStep_agrees` (proved) | — |
+| `R10` | open | `andThenEffect_typed` (proved), `andThenContinuation_typed` (proved), `andThenThunk_typed` (proved), `as_typed` (proved), `asVoid_typed` (proved), `tapContinuation_typed` (proved), `tapEffect_typed` (proved), `ensuring_typed` (proved), `void_typed` (proved), `die_typed` (proved), `yieldKey_typed` (proved), `matchCause_typed` (proved), `matchCauseEffect_typed` (proved), `yieldNow_typed` (proved), `forkChildDefault_typed` (proved), `forkDetachDefault_typed` (proved), `forkInDefault_typed` (proved), `forkScopedDefault_typed` (proved), `releaseOne_typed` (proved), `mask_printed_form_profile` (proved) | `build_retains` (proved), `elaborateModule_no_declarations` (proved), `elaboration_eq_getD` (proved), `finishBuild_retains` (proved), `mapDoneEffectOf_protocol` (proved), `mapEffectOf_protocol` (proved), `awaitStep_agrees` (proved), `Latch.Model.closeStep_agrees` (proved), `flushStep_agrees` (proved), `initialStep_agrees` (proved), `isOpenStep_agrees` (proved), `latch_registration_agrees` (proved), `latch_steps_agree` (proved), `wakeStep_agrees` (proved), `Latch.Model.withdrawStep_agrees` (proved), `frame` (proved), `sound` (proved), `cell_read` (proved), `reads_ascribe` (proved), `step_updates` (proved), `available_eval` (proved), `available_reads` (proved), `bookkeeping_agrees` (proved), `PartitionedSemaphore.Model.initial_eval` (proved), `PartitionedSemaphore.Model.initial_reads` (proved), `reserve_eval` (proved), `reserve_reads` (proved), `tryTake_eval` (proved), `tryTake_reads` (proved), `Pool.Model.closeStep_agrees` (proved), `drainStep_agrees` (proved), `leaseStep_agrees` (proved), `pool_steps_agree` (proved), `returnStep_agrees` (proved), `selectStep_agrees` (proved), `Pool.Model.withdrawStep_agrees` (proved), `close_attempt` (proved), `drain_attempt` (proved), `drain_attempt_minted` (proved), `lease_attempt` (proved), `lease_attempt_minted` (proved), `Pool.make_makes` (proved), `return_attempt` (proved), `return_attempt_minted` (proved), `select_attempt` (proved), `withdraw_attempt` (proved), `withdraw_attempt_minted` (proved), `hostRunBlockB_stable` (proved), `completed_blocks` (proved), `replaceAt` (proved), `call_unfolds_at_limitB` (proved), `cata_blockAlgB_approx` (proved), `cata_blockAlgB_effs` (proved), `cata_blockAlgB_effs_approx` (proved), `denoteBlockB_approx` (proved), `denoteBlockB_bind` (proved), `denoteBlockB_call` (proved), `denoteBlockB_invoke` (proved), `hostRunBlockB_bind` (proved), `invoke_unfolds_at_limitB` (proved), `params_approx_lookup` (proved), `runRowsH_map_some` (proved), `tagHit_record` (proved), `modify_loop` (proved), `sub_instantiate_polarity` (proved), `semiring_laws` (proved), `mask_printed_form_profile` (proved), `PubSub.Model.initial_eval` (proved), `PubSub.Model.initial_reads` (proved), `poll_eval` (proved), `poll_reads` (proved), `single_steps_agree` (proved), `slide_eval` (proved), `slide_reads` (proved), `subscribe_eval` (proved), `subscribe_reads` (proved), `tryPublish_eval` (proved), `tryPublish_reads` (proved), `unsubscribe_eval` (proved), `unsubscribe_reads` (proved), `catchDone_meaning` (proved), `matchAnswer_meaning` (proved), `matchEffect_meaning` (proved), `matchEffect_protocol` (proved), `offer_loop` (proved), `take_loop` (proved), `acceptLoop_length_le` (proved), `first_profile_closed` (proved), `flatMap_split` (proved), `offerStep_agrees` (proved), `offer_jobs` (proved), `pollStep_agrees` (proved), `poll_jobs` (proved), `positive_suspend_step_capacity` (proved), `queue_steps_agree` (proved), `sizeStep_agrees` (proved), `stateJobs_afterAccept` (proved), `Queue.Model.takeStep_agrees` (proved), `take_jobs` (proved), `withdrawOffer_agrees` (proved), `withdrawOffer_jobs` (proved), `withdrawTake_agrees` (proved), `withdrawTake_jobs` (proved), `bounded_makes` (proved), `offer_attempt` (proved), `offer_attempt_minted` (proved), `offer_withdrawal` (proved), `offer_withdrawal_minted` (proved), `poll_attempt` (proved), `size_read` (proved), `Queue.take_attempt` (proved), `Queue.take_attempt_minted` (proved), `Queue.take_withdrawal` (proved), `Queue.take_withdrawal_minted` (proved), `cache_agrees` (proved), `denoteBlockB_getBody` (proved), `Cache.get_agrees` (proved), `get_hit` (proved), `get_miss` (proved), `get_session` (proved), `holding_self` (proved), `hostRunBlockB_call_invalidate` (proved), `hostRunBlockB_invoke_get` (proved), `hostRun_bind_call` (proved), `hostRun_bind_straight` (proved), `invalidate_agrees` (proved), `invalidate_get` (proved), `invalidate_run` (proved), `Cache.make_agrees` (proved), `refPoke_peek` (proved), `decode_modifySome` (proved), `decode_option` (proved), `encode_getD` (proved), `getAndSet_agrees` (proved), `getAndUpdateSome_agrees` (proved), `getAndUpdate_agrees` (proved), `Ref.get_agrees` (proved), `kernel_agrees` (proved), `Ref.make_agrees` (proved), `modifySome_agrees` (proved), `modify_agrees` (proved), `modify_callback_agrees` (proved), `ref_steps_agree` (proved), `setAndGet_agrees` (proved), `set_agrees` (proved), `updateAndGet_agrees` (proved), `updateSomeAndGet_agrees` (proved), `updateSome_agrees` (proved), `update_agrees` (proved), `releaseStep_agrees` (proved), `semaphore_steps_agree` (proved), `takeIfAvailableStep_agrees` (proved), `Semaphore.Model.takeStep_agrees` (proved), `visitStep_agrees` (proved), `Semaphore.Model.withdrawStep_agrees` (proved), `Semaphore.make_makes` (proved), `release_attempt` (proved), `takeIfAvailable_attempt` (proved), `Semaphore.take_attempt` (proved), `Semaphore.take_attempt_minted` (proved), `Semaphore.take_withdrawal` (proved), `Semaphore.take_withdrawal_minted` (proved), `visit_attempt` (proved), `visit_attempt_minted` (proved), `arrayStep_agrees` (proved) | — |
 | `R11` | open | `runState_complete` (proved), `runState_restore` (proved), `runState_prefix` (proved), `close_twice` (proved), `close_reentrant_add` (proved), `closeOrder_eq` (proved), `saved_mask_restoration` (proved) | `replace_sum` (proved), `replace_sum_le_omitted` (proved), `getCont_le` (proved), `step_debit` (proved), `getCont_spec` (proved), `StackLedger.funded_reachable` (proved), `saved_mask_chain_runs` (proved), `saved_mask_pop_discipline` (proved), `saved_mask_region_bracket` (proved), `close_refuses` (proved), `drain_waits` (proved), `giveBack_front` (proved), `giveBack_once` (proved), `census_pushes_once` (proved), `FinalizerRun.funded_reachable` (proved), `once_placed_outside_census` (goal), `once_placed_pushes_once` (modulo), `starts_le_pushes` (proved), `evaluateNative_maskChain` (proved), `evaluateNative_under` (proved), `evaluatePrim_producer` (proved), `evaluatePrim_under` (proved), `iteration_currentOpCount` (proved), `iteration_under` (proved), `Local.history_funded` (proved), `LocalOn.history_funded` (proved), `AdministrativeKept.non_evaluator` (proved), `AdministrativeQueue.non_evaluator` (proved), `armE` (proved), `failure_stack_eq` (proved), `getCont_cause` (proved), `popFrom_cause` (proved), `resumeCause` (proved), `CommandClosure.command` (proved), `joined` (proved), `read` (proved), `after_add_code_credits` (proved), `async_route_credits` (proved), `close_program_credits` (proved), `compile_credits` (proved), `emit_credits` (proved), `fin_program_credits` (proved), `load_credits` (proved), `load_funded` (proved), `prog_of_credits` (proved), `registration_template` (proved), `response_credits_bounded` (proved), `source_op_credits` (proved), `stack_before_action` (proved), `stack_before_iterator` (proved), `stack_before_push` (proved), `stack_before_suspend` (proved), `stack_credits_bounded` (proved), `update_credits` (proved), `add_memo_credits` (proved), `bind_service_credits` (proved), `build_scope_credits` (proved), `combine_credits` (proved), `constant_push_credits` (proved), `constant_stack_credits` (proved), `constant_start` (proved), `contA_credits` (proved), `contE_credits` (proved), `context_credits` (proved), `exit_credits` (proved), `failure_fiber_le` (proved), `failure_stack_le` (proved), `forced_yield_iteration` (proved), `forced_yield_loop_funded` (proved), `layer_compile_credits` (proved), `layer_construction_credits` (proved), `layer_inner_credits` (proved), `layer_resolve_credits` (proved), `layer_with_credits` (proved), `layer_zero_credits` (proved), `loop_top_credits` (proved), `merge_context_credits` (proved), `provide_body_credits` (proved), `provide_layer_credits` (proved), `provide_then_credits` (proved), `region_credits` (proved), `resolve_credits` (proved), `service_lookup_credits` (proved), `store_contA_credits` (proved), `store_contE_credits` (proved), `store_exit_credits` (proved), `suspend_credits` (proved), `update_body_credits` (proved), `yield_wrapper_credits` (proved), `history` (proved), `Execution.load` (proved), `outer_custody` (proved), `ready_emit` (proved), `ready_update` (proved), `armA_counts` (proved), `armE_counts` (proved), `finalizerEvents_no_push` (proved), `frame_failure_le` (proved), `getCont_no_push` (proved), `interp_loopEnter` (proved), `interp_suspend` (proved), `joinPushed_no_push` (proved), `noPush_append` (proved), `noPush_counts` (proved), `passEvents_no_push` (proved), `passPushed_no_push` (proved), `popFrom_no_push` (proved), `push_onSuccess` (proved), `registrations_append` (proved), `resumeCause_counts` (proved), `resumeValue_counts` (proved), `stack_full` (proved), `starts_append` (proved), `FrameDebit.step` (proved), `sync_stack_le` (proved), `withFiber_suspend_le` (proved), `FrameSequencing.step` (proved), `decision` (proved), `fold_lift` (proved), `deliver` (proved), `loop` (proved), `sync_op` (proved), `NativeIterationDebit.iteration` (proved), `NativeMachineShape.iteration` (proved), `NativeMachineShape.native` (proved), `primitive` (proved), `NativeScopeDebit.native` (proved), `action_noAdd` (proved), `action_not_finished` (proved), `action_returned` (proved), `countdown_noAdd` (proved), `exit_pop_noAdd` (proved), `finalizer_returned_template` (proved), `frame_step_template` (proved), `iteration_returned_template` (proved), `loop_top` (proved), `loop_top_source` (proved), `native_returned_template` (proved), `primitive_returned_template` (proved), `returned_clean` (proved), `scoped_exit_returned` (proved), `step_frame_template` (proved), `armA` (proved), `getCont_value` (proved), `resumeValue` (proved), `value_cap` (proved), `answerOf_clean` (proved), `armA_noAdd` (proved), `armE_noAdd` (proved), `constant_push_kept` (proved), `ensure_noAdd` (proved), `forced_unwrap` (proved), `getCont_cause_kept` (proved), `getCont_noAdd` (proved), `getCont_value_finalizer` (proved), `noAdd_append` (proved), `noAdd_cons` (proved), `noAdd_tail` (proved), `passPushed_noAdd` (proved), `popFrom_cause_kept` (proved), `popFrom_noAdd` (proved), `popFrom_value_finalizer` (proved), `resumeCause_clean` (proved), `resumeCause_kept` (proved), `resumeValue_clean` (proved), `resumeValue_kept` (proved), `resumeValue_kept_clear` (proved), `cancel` (proved), `closeSeq_credits` (proved), `interp_contA` (proved), `interp_contE` (proved), `interp_iter` (proved), `interp_loopResume` (proved), `iterator_future` (proved), `loopFinish_credits` (proved), `loopNext_credits` (proved), `loopResume_credits` (proved), `runStmts_credits` (proved), `store_cancel` (proved), `yieldOf_credits` (proved), `terminal` (proved), `RuntimeShape.load` (proved), `close` (proved), `link` (proved), `syncOp` (proved), `async_noAdd` (proved), `async_producer` (proved), `forced_push` (proved), `forced_wrapper` (proved), `interrupt` (proved), `Sequencing.load` (proved), `noAdd_asyncFinalizer` (proved), `noAdd_empty` (proved), `noAdd_full` (proved), `noAdd_mask` (proved), `opaque_noAdd` (proved), `raw_yield_excluded` (proved), `registration_step` (proved), `resume_command` (proved), `resume_frame_debit` (proved), `saved_resume` (proved), `stable_cause` (proved), `stable_full` (proved), `stable_refGet` (proved), `stable_value` (proved), `value_response` (proved), `yield_producer` (proved), `yield_response_full` (proved), `yield_stable` (proved), `add_open` (proved), `after_add_exit` (proved), `after_add_exit_credit` (proved), `after_add_unit` (proved), `after_add_unit_credit` (proved), `close_chain_transfer` (proved), `close_scope` (proved), `close_seq_command` (proved), `close_seq_start` (proved), `foreign_suspension` (proved), `release_loop_debit` (proved), `release_start` (proved), `release_start_count` (proved), `release_start_debit` (proved), `release_start_registered` (proved), `scope_add_closed` (proved), `scope_add_open` (proved), `StackRegion.command` (proved), `compiled_region_bracket_of_prefix` (proved), `drive` (proved), `settle_callback` (proved), `clause_closeScope` (proved), `clause_scoped` (proved), `foreignFinalizer_ambient` (proved), `saved_mask_restoration` (proved), `compiled_mask_chain_runs` (proved), `compiled_region_bracket` (proved), `guarded_driveStep_liveTransports` (proved), `stepped_live` (proved) | `once_placed_outside_census` |
-| `R12` | open | `fairTape_unarmed` (proved), `frontier_empty_iff_deadlocked` (proved), `rows_loop_frontier` (proved), `rows_loop_frontier_host` (proved) | `driveState_loop` (proved), `iteration_below_budget` (proved), `loop_of_iteration` (proved), `bounded` (proved), `complete_unique` (proved), `select_takes_first` (proved), `first_run_flags` (proved), `first_run_inv` (proved), `first_step_inv` (proved), `ofProgram_approx` (goal), `frontier_of_diverges` (proved), `frontier_waits` (proved), `rows_divergence_adequate` (goal), `rows_loop_frontier` (proved), `rows_loop_frontier_host` (proved), `runWith_exit_of_diverges` (proved), `visit_selects_earliest` (proved), `visit_stops_iff` (proved) | `ofProgram_approx`, `rows_divergence_adequate` |
+| `R12` | open | `fairTape_unarmed` (proved), `frontier_empty_iff_deadlocked` (proved), `rows_loop_frontier` (proved), `rows_loop_frontier_host` (proved) | `driveState_loop` (proved), `iteration_below_budget` (proved), `loop_of_iteration` (proved), `bounded` (proved), `complete_unique` (proved), `select_takes_first` (proved), `first_run_flags` (proved), `first_run_inv` (proved), `first_step_inv` (proved), `ofProgram_approx` (proved), `frontier_of_diverges` (proved), `frontier_waits` (proved), `rows_divergence_adequate` (goal), `rows_loop_frontier` (proved), `rows_loop_frontier_host` (proved), `runWith_exit_of_diverges` (proved), `visit_selects_earliest` (proved), `visit_stops_iff` (proved) | `rows_divergence_adequate` |
 | `R13` | open | `Run.journal_replays` (proved) | `Live.journal_replays` (proved), `restore_save` (proved), `load_bytes` (proved), `open_ofBuilt` (proved), `Object.read_exact` (proved), `reached` (proved), `tensor_left` (proved), `tensor_right` (proved), `reached_history` (proved), `tapeFrom_append` (proved), `tapeFrom_cut` (proved), `tapeFrom_cut_replays` (proved), `tapeFrom_position_replays` (proved), `result_once` (proved), `restore_closed` (proved), `restore_roots` (proved), `restore_targets` (proved), `transcript_replays` (proved), `replays` (proved) | — |
 | `R14` | open | `lattice_minimal` (proved), `holes_conservative` (proved), `sketch_weakening` (proved), `hole_hasTy` (proved), `NodeHasTy.replace` (proved), `replace_envAt` (proved), `check_closed` (proved), `Program.refusals_nil_iff` (proved), `hasTy_extSlotEnv` (proved), `callAt_rowTy` (proved), `Program.annotate_eq_table` (proved), `Sketch.annotate_eq_table` (proved), `table_fill` (proved), `EditSession.reached_view` (proved), `check_filled_module` (proved) | `max_assoc` (proved), `max_comm` (proved), `max_idem` (proved), `max_le` (proved), `max_mono` (proved), `closed` (proved), `checkAction_eq` (proved), `checkEffs_eq` (proved), `checkLayer_eq` (proved), `checkLayers_eq` (proved), `checkStmt_eq` (proved), `checkStmts_eq` (proved), `check_alg_agreeOn` (proved), `check_eq` (proved), `Annotate.check_restrict` (proved), `bodyAt_typed` (proved), `BodiesHasTy.replace` (proved), `matchArgsB_monotone` (proved), `ask_value` (proved), `bind_value` (proved), `pure_value` (proved), `checkLayers_cons_ok` (proved), `checkModule_plain` (proved), `combine_deps` (proved), `explain_replays` (proved), `filterMap_eq_map_of` (proved), `joinBodies_deps` (proved), `joinModule_deps` (proved), `layerEntry_rebase` (proved), `layers_join` (proved), `mapError_layer_rebase` (proved), `map_unit_bind` (proved), `mergeNonempty_cons_isSome` (proved), `ok_bind` (proved), `placed_paths` (proved), `run_module` (proved), `run_part` (proved), `run_part_result` (proved), `checkAction_rebase` (proved), `checkEffs_rebase` (proved), `checkLayer_rebase` (proved), `checkLayers_rebase` (proved), `checkStmt_rebase` (proved), `checkStmt_step_binds` (proved), `checkStmts_rebase` (proved), `check_rebase` (proved), `append` (proved), `nil` (proved), `push` (proved), `closed_arms` (proved), `check_ok` (proved), `coherent` (proved), `commit_one_keepExact` (proved), `commit_single_sound` (proved), `commit_sound` (proved), `revert_program` (proved), `step_coherent` (proved), `step_ok` (proved), `step_refuses` (proved), `step_replay` (proved), `apply_app` (proved), `apply_coherent` (proved), `apply_restores` (proved), `batch_app` (proved), `batch_coherent` (proved), `batch_keepExact_viewType` (proved), `batch_recheck_final` (proved), `batch_restores` (proved), `batch_single` (proved), `editOf_path` (proved), `foldl_replayStep_coherent` (proved), `record_restores` (proved), `record_reverse` (proved), `replayState_coherent` (proved), `replayState_entries` (proved), `replayStep_coherent` (proved), `replay_drafts_fold` (proved), `restores_append` (proved), `undoItems_app` (proved), `undoItems_coherent` (proved), `undoItems_program` (proved), `undoItems_restores` (proved), `EditSession.Coherent.ext` (proved), `EditSession.feed_coherent` (proved), `feed_edit` (proved), `EditSession.feed_keeps` (proved), `feed_omit_sketch` (proved), `feed_repaint` (proved), `feed_shown` (proved), `feed_spliced` (proved), `EditSession.feed_undo` (proved), `EditSession.open_coherent` (proved), `reached_coherent` (proved), `EditSession.reached_view` (proved), `run_coherent` (proved), `run_keeps` (proved), `EditSession.view_refusals` (proved), `EditSession.view_type` (proved), `addresses_expandRefs` (proved), `addresses_rounds_filter` (proved), `eq_defs_of_isBlock` (proved), `mem_addresses_expandRefs` (proved), `ne_defs_of_isBlock` (proved), `partAt_plain` (proved), `partAt_resig` (proved), `scopeOf_append` (proved), `add_wf` (proved), `batch_keepExact_fills` (proved), `filterMap_eq_self_of` (proved), `materialize_ok_apply` (proved), `publication_ok` (proved), `publish_eq_materialize` (proved), `wellFormed` (proved), `addEntry_cases` (proved), `addEntry_inv` (proved), `addRaw_inv` (proved), `actionAll_onRef` (proved), `allTypes_append` (proved), `allTypes_nil` (proved), `allTypes_singleton` (proved), `allTypes_zipIdx_map` (proved), `annotationsAll_expandRefs` (proved), `annotationsClosed_of_formed` (proved), `annotations_closed` (proved), `argsAnnotations_all` (proved), `argumentAnnotations_all` (proved), `causeAnnotations_all` (proved), `closed_of_formed` (proved), `closed_of_nodes` (proved), `declAnnotations_all` (proved), `effAll_onRef` (proved), `effsAll_onRef` (proved), `forall_mem_none` (proved), `forall_mem_some` (proved), `formed_sites_iff` (proved), `inputFormed_program` (proved), `inputFormed_services` (proved), `layerAll_of_layerAt` (proved), `layerAll_onRef` (proved), `layersAll_onRef` (proved), `mem_nodes_field` (proved), `mem_nodes_item` (proved), `nodeAnnotations_all` (proved), `optionTerm_all` (proved), `programAnnotations_all` (proved), `services_closed` (proved), `stmtAll_onRef` (proved), `stmtsAll_onRef` (proved), `termAnnotations_all` (proved), `closed_genAnswer` (proved), `closed_joinAnswerT` (proved), `closed_merge` (proved), `closed_seq` (proved), `isBlock` (proved), `all_of_dropWhile_nil` (proved), `all_of_takeWhile_length` (proved), `dropWhile_eq_nil_of_all` (proved), `filter_eq_nil_of_all_false` (proved), `cause_cases_of_below` (proved), `cause_closed` (proved), `cause_least` (proved), `cause_monotone` (proved), `cause_reads` (proved), `cause_upper` (proved), `exit_closed` (proved), `exit_eliminator` (proved), `exit_one` (proved), `fiber_closed` (proved), `fiber_eliminator` (proved), `fiber_one` (proved), `list_closed` (proved), `list_eliminator` (proved), `list_one` (proved), `option_closed` (proved), `option_eliminator` (proved), `CustomScheme.closed_apply` (proved), `Scheme.closed_apply` (proved), `closed_monoApply` (proved), `closed_projectProduct` (proved), `closed_typeOf` (proved), `spec_answersClosed` (proved), `addresses_eq_cons` (proved), `addresses_expandRound_filter` (proved), `addresses_root` (proved), `addresses_split` (proved), `at_append` (proved), `at_child` (proved), `at_layers_nil` (proved), `at_mapRefs` (proved), `at_of_replaceAt_eff` (proved), `at_replaceAt_above` (proved), `at_replaceAt_below` (proved), `at_snoc` (proved), `at_stmts_nil` (proved), `belowRef_cons` (proved), `belowRef_of_expandRound` (proved), `belowRef_ref` (proved), `childEnv_replace_kept` (proved), `child_add_three` (proved), `child_expandRound` (proved), `child_mapRefs` (proved), `child_ref` (proved), `envAt_append` (proved), `envAt_child` (proved), `eq_of_refTarget?` (proved), `exists_at_of_mem_foldList` (proved), `foldList_cases` (proved), `layerAt_mapRefs` (proved), `mem_childAddresses` (proved), `mem_foldList_iff` (proved), `ne_ref_of_refTarget?` (proved), `not_belowRef_nil` (proved), `not_belowRef_of_mem` (proved), `refTarget?_expandRound` (proved), `ref_expandRound` (proved), `replaceAt_append` (proved), `replaceAt_cons_isBlock` (proved), `replaceAt_defs_body` (proved), `replaceAt_defs_main` (proved), `replaceAt_eff` (proved), `replaceAt_effs_head` (proved), `replaceAt_effs_tail` (proved), `setChild_isBlock` (proved), `sizeOf_child_lt` (proved), `stmtsHead_replace_kept` (proved), `child_step` (proved), `NodeHasTy.replace` (proved), `replace_envAt` (proved), `table_root_of_open` (proved), `bodyAt_resig` (proved), `bodyAt_sig` (proved), `lt_append_left` (proved), `prefix_cases` (proved), `properPrefix_append_left` (proved), `properPrefix_eq_true_iff` (proved), `rebase_append` (proved), `closed_check` (proved), `closed_fieldOf` (proved), `closed_fieldType` (proved), `closed_setOf` (proved), `closed_setType` (proved), `closed_tagArms` (proved), `withHoles_extends` (proved), `withHoles_nil` (proved), `withHoles_rowOf` (proved), `withHoles_withHoles` (proved), `extends_withDefs` (proved), `Sketch.annotate_eq_table` (proved), `check_fill` (proved), `check_fill_focusAt` (proved), `check_fill_kept` (proved), `check_filled` (proved), `check_filled_module` (proved), `Sketch.check_focusAt` (proved), `check_more_holes` (proved), `check_omit` (proved), `check_omit_focusAt` (proved), `check_program` (proved), `decode_encode` (proved), `decode_exact` (proved), `edit_at` (proved), `edit_of_at` (proved), `edit_replaceAt` (proved), `expand_of_refSites_nil` (proved), `expand_table_filter` (proved), `fillAt_of_replaceAt` (proved), `fillAt_some` (proved), `focusAt_at` (proved), `focusAt_more_holes` (proved), `Sketch.focusAt_nil` (proved), `hole_hasTy` (proved), `hole_hasTy_focus` (proved), `mem_sourceTable` (proved), `Sketch.refusals_head` (proved), `Sketch.refusals_nil_iff` (proved), `refusals_of_check` (proved), `sigAt_extends` (proved), `sigAt_nil` (proved), `sigAt_part` (proved), `sigData_fillAt` (proved), `sourceAnnotate_eq_sourceTable` (proved), `sourceCheck_ok` (proved), `sourceCheck_toOption` (proved), `sourceEntry_path` (proved), `sourceRefusals_head` (proved), `sourceRefusals_nil_iff` (proved), `sourceRefusals_of_ok` (proved), `sourceTable_eq_filter` (proved), `sourceTable_find` (proved), `sourceTable_focus` (proved), `sourceTable_head` (proved), `sourceTable_result_refusal_none` (proved), `sourceTable_typedAt` (proved), `tableEntry_path` (proved), `table_fill` (proved), `Sketch.table_head` (proved), `table_more_holes` (proved), `table_omit` (proved), `table_result_refusal_none` (proved), `SourceSession.Coherent.ext` (proved), `canSplice_agrees` (proved), `canSplice_candidate` (proved), `canSplice_of_faultFree` (proved), `canSplice_refFree` (proved), `candidatePartKey_some` (proved), `draft_conditions_of_reference` (proved), `draft_reference_spliced` (proved), `expandedEditAgrees_refFree` (proved), `expandedEditAgrees_some` (proved), `SourceSession.feed_coherent` (proved), `feed_draft` (proved), `feed_draft_of` (proved), `feed_draft_ok` (proved), `feed_keepExact` (proved), `feed_keepExact_of` (proved), `feed_keepExact_ok` (proved), `feed_keepExact_sketch` (proved), `feed_keepExact_viewType` (proved), `SourceSession.feed_keeps` (proved), `feed_ok_cases` (proved), `feed_recheck_ok` (proved), `feed_recheck_typed` (proved), `feed_root` (proved), `SourceSession.feed_undo` (proved), `finish_keepExact_ok` (proved), `finish_ok` (proved), `focusAt_of_expand` (proved), `SourceSession.focusAt_typed` (proved), `SourceSession.open_coherent` (proved), `partKey_refFree` (proved), `SourceSession.reached_view` (proved), `recheck_coherent` (proved), `recheck_draft_ok` (proved), `recheck_keepExact_ok` (proved), `recheck_ok` (proved), `reference_table` (proved), `replay_drafts_view` (proved), `source_splice_filter` (proved), `splice_base` (proved), `splice_coherent` (proved), `table_eq` (proved), `typedAt_expand` (proved), `typedAt_root` (proved), `typedAt_root_expand` (proved), `view_eq` (proved), `SourceSession.view_refusals` (proved), `SourceSession.view_type` (proved), `bodies_eq` (proved), `bodies_mem_under` (proved), `bodies_restrict` (proved), `bodies_splice` (proved), `bodies_under` (proved), `bodyEntry_head` (proved), `bodyEntry_nil` (proved), `bodyEntry_nodecl` (proved), `bodyEntry_tail` (proved), `find?_map_at` (proved), `mem_splice` (proved), `moduleLayers_restrict` (proved), `splice_all_under` (proved), `splice_append_out_left` (proved), `splice_append_out_right` (proved), `splice_filter` (proved), `splice_three` (proved), `typedAt_splice_at` (proved), `typedAt_splice_root` (proved), `typedAt_table` (proved), `typedAt_table_nil` (proved), `typedAt_table_of_focusAt` (proved), `under_append` (proved), `under_cons_cons` (proved), `under_cons_ne` (proved), `under_prefix_false` (proved), `under_self` (proved), `under_sibling_false` (proved), `closed_project` (proved), `closed_typeAt` (proved), `closedSubst_matchArgsB` (proved), `closed_cands` (proved), `closed_diffTag` (proved), `closed_instantiate` (proved), `closed_joinCands` (proved), `closed_payloadOf` (proved), `closed_payloadTy` (proved), `mem_of_lookup` (proved), `subN_causeOf_iff` (proved), `subN_exitOf_iff` (proved), `subN_fiberOf_iff` (proved), `subN_list_iff` (proved), `subN_option_iff` (proved), `adjoint` (proved), `adjoint_le` (proved), `extendAll_adjoint` (proved), `extendAll_bot` (proved), `extendAll_isSome_iff` (proved), `extendAll_laws` (proved), `extendAll_least` (proved), `extendAll_lift` (proved), `extendAll_mono` (proved), `extendAll_upper` (proved), `extend_adjoint` (proved), `extend_bot` (proved), `extend_isSome_iff` (proved), `extend_laws` (proved), `extend_least` (proved), `extend_liftOne` (proved), `extend_mono` (proved), `extend_upper` (proved), `liftOne_answers` (proved), `liftOne_isSome_iff` (proved), `liftOne_mono` (proved), `Eliminator.lift_least` (proved), `Eliminator.lift_mono` (proved), `Eliminator.lift_upper` (proved), `monotone` (proved), `lift_sound` (proved), `below_of_upper` (proved), `closed_join` (proved), `extendAll_agrees` (proved), `extendAll_closed` (proved), `extendAll_closed_pair` (proved), `extendAll_eq_some_iff` (proved), `extendAll_never` (proved), `extendAll_of_extend` (proved), `extendAll_refused` (proved), `extend_agrees` (proved), `extend_closed` (proved), `extend_closed_pair` (proved), `extend_eq_some_iff` (proved), `extend_never` (proved), `extend_refused` (proved), `extend_two` (proved), `foldl_all` (proved), `foldl_join_normalize` (proved), `foldl_join_pair` (proved), `foldl_join_pair_start` (proved), `foldl_join_start` (proved), `foldl_keeps` (proved), `joinAll_all` (proved), `joinAll_keeps` (proved), `joinAll_le` (proved), `joinAll_normalize` (proved), `join_normalize_right` (proved), `le_joinAll` (proved), `liftOne_congr` (proved), `liftOne_eq` (proved), `liftOne_eq_some_iff` (proved), `liftOne_member` (proved), `liftOne_never` (proved), `liftOne_some` (proved), `liftOne_two` (proved), `lift_all` (proved), `lift_closed` (proved), `lift_closed_pair` (proved), `lift_congr` (proved), `lift_laws` (proved), `UnionRule.lift_least` (proved), `lift_member` (proved), `UnionRule.lift_mono` (proved), `lift_never` (proved), `lift_transfer` (proved), `lift_union` (proved), `lift_union_eq` (proved), `lift_union_eq_of` (proved), `lift_union_eq_of_antisymm` (proved), `lift_union_eq_pair` (proved), `lift_unique` (proved), `lift_unique_at` (proved), `lift_unique_pair` (proved), `UnionRule.lift_upper` (proved), `mapM_cons_eq_some` (proved), `mapM_total` (proved), `members_union` (proved), `normal_ofMembers` (proved), `prod_antisymm` (proved), `subN_iff_le` (proved), `actionHasTy_closed` (proved), `actionHasTy_replace` (proved), `actionHasTy_sigProgram` (proved), `addresses_eff_head` (proved), `addresses_eq_foldList` (proved), `annotateModule_fill` (proved), `annotateModule_fill_body` (proved), `annotateModule_fill_layers` (proved), `annotateModule_fill_main` (proved), `annotateModule_fill_plain` (proved), `annotateModule_plain` (proved), `annotateModule_restrict` (proved), `Program.annotate_eq_table` (proved), `argTy_closed` (proved), `argsTy_closed` (proved), `at_below_ref_none` (proved), `at_of_mem_refSites` (proved), `at_site_replaceAt` (proved), `belowSite_at_eff` (proved), `belowSite_refSites_iff` (proved), `belowSite_replaceAt` (proved), `bodiesHasTy_sigProgram` (proved), `callAt_rowTy` (proved), `causeInputError_causeOf` (proved), `causeInputError_exitOf` (proved), `causeInputError_upper` (proved), `causeTy_closed` (proved), `cause_mono` (proved), `checkBodies_restrict` (proved), `checkModule_ext` (proved), `checkModule_programFocusAt` (proved), `checkModule_replace_programFocusAt` (proved), `checkModule_restrict` (proved), `checkRow_rowBindings` (proved), `check_closed` (proved), `Program.check_focusAt` (proved), `check_ok_path` (proved), `check_replace` (proved), `check_replace_focusAt` (proved), `childAddresses_map_tableEntryAt` (proved), `closedSig_app` (proved), `closedSig_native` (proved), `closed_catchIfError` (proved), `closed_causeInputError` (proved), `closed_exitOf` (proved), `closed_fiberTy` (proved), `closed_getD` (proved), `closed_joinAnswer` (proved), `closed_listOf` (proved), `closed_litArgTy` (proved), `closed_nativeAtomTy` (proved), `closed_nativeServiceTy` (proved), `closed_optionTy` (proved), `closed_rowTy` (proved), `closed_serviceTy` (proved), `effTy_map_of_hasTy` (proved), `effTy_of_check` (proved), `effsHasTy_closed` (proved), `effsHasTy_replace` (proved), `effsHasTy_sigProgram` (proved), `exitOf_exitOf` (proved), `exitOf_upper` (proved), `fiberTy_fiberOf` (proved), `fiberTy_upper` (proved), `firstRefFault_of_refSites_nil` (proved), `focusAt_eq_some` (proved), `Program.focusAt_nil` (proved), `Program.focusAt_typed` (proved), `foldMapAt_action_base` (proved), `foldMapAt_action_fuse` (proved), `foldMapAt_action_hom` (proved), `foldMapAt_action_paths_cons` (proved), `foldMapAt_action_paths_shift` (proved), `foldMapAt_eff_base` (proved), `foldMapAt_eff_fuse` (proved), `foldMapAt_eff_hom` (proved), `foldMapAt_eff_paths_cons` (proved), `foldMapAt_eff_paths_shift` (proved), `foldMapAt_effs_base` (proved), `foldMapAt_effs_fuse` (proved), `foldMapAt_effs_hom` (proved), `foldMapAt_effs_paths_cons` (proved), `foldMapAt_effs_paths_shift` (proved), `foldMapAt_layer_base` (proved), `foldMapAt_layer_fuse` (proved), `foldMapAt_layer_hom` (proved), `foldMapAt_layer_paths_cons` (proved), `foldMapAt_layer_paths_shift` (proved), `foldMapAt_layers_base` (proved), `foldMapAt_layers_fuse` (proved), `foldMapAt_layers_hom` (proved), `foldMapAt_layers_paths_cons` (proved), `foldMapAt_layers_paths_shift` (proved), `foldMapAt_stmt_base` (proved), `foldMapAt_stmt_fuse` (proved), `foldMapAt_stmt_hom` (proved), `foldMapAt_stmt_paths_cons` (proved), `foldMapAt_stmt_paths_shift` (proved), `foldMapAt_stmts_base` (proved), `foldMapAt_stmts_fuse` (proved), `foldMapAt_stmts_hom` (proved), `foldMapAt_stmts_paths_cons` (proved), `foldMapAt_stmts_paths_shift` (proved), `foldMapAt_term_fuse` (proved), `foldMapAt_terms_fuse` (proved), `handlersOf_defs` (proved), `hasTy_closed` (proved), `hasTy_extSlotEnv` (proved), `hasTy_focusAt` (proved), `hasTy_replace` (proved), `hasTy_replace_focusAt` (proved), `hasTy_sigProgram` (proved), `holes_conservative` (proved), `kept_eq_certified` (proved), `layerHasTy_closed` (proved), `layerHasTy_replace` (proved), `layerHasTy_sigProgram` (proved), `layersHasTy_closed` (proved), `layersHasTy_cons` (proved), `layersHasTy_replace` (proved), `layersHasTy_sigProgram` (proved), `listOf_list` (proved), `listOf_upper` (proved), `mem_addresses_iff` (proved), `moduleHasTy_partAt_typed` (proved), `moduleHasTy_programFocusAt` (proved), `moduleHasTy_replace_programFocusAt` (proved), `moduleHasTy_sigProgram` (proved), `nodeAnswer_replace_kept` (proved), `optionTy_eq_normal` (proved), `optionTy_option` (proved), `optionTy_upper` (proved), `references_move` (proved), `Program.refusals_head` (proved), `Program.refusals_nil_iff` (proved), `refusals_of_hasTy` (proved), `sigOkKey_of_serviceTy` (proved), `sketch_more_holes` (proved), `sketch_reads_its_holes` (proved), `sketch_weakening` (proved), `stmtsHasTy_closed` (proved), `stmtsHasTy_replace` (proved), `stmtsHasTy_sigProgram` (proved), `subN_causeOf_causeUpper` (proved), `subN_exitOf_causeUpper` (proved), `tableAt_eq_cons` (proved), `tableAt_mem_path` (proved), `tableAt_none` (proved), `tableAt_path` (proved), `tableAt_paths` (proved), `tableAt_perform` (proved), `tableAt_rebase` (proved), `tableAt_splice` (proved), `tableEntryAt_nil` (proved), `table_eq_tableAt` (proved), `Program.table_head` (proved), `table_result_refusal_none_of_hasTy` (proved), `table_splice` (proved), `termTy_closed` (proved), `termTy_of_term?` (proved), `typeOfProgram_closed` (proved), `typeOfProgram_closed_app` (proved), `yieldAt_addressYield` (proved), `drop_le` (proved), `drop_le_of_subset` (proved), `exists_mem_subslices` (proved), `failed_rest` (proved), `failed_snoc` (proved), `filter_mem_sublists` (proved), `firstDrop_append` (proved), `firstDrop_length` (proved), `instIsPreorder` (proved), `instLawfulOrderInf` (proved), `instLawfulOrderSup` (proved), `le_drop` (proved), `le_of_mem_subslices` (proved), `not_mem_drop` (proved), `omitted_anti` (proved), `omitted_full` (proved), `omitted_subset` (proved), `restart_append` (proved), `restart_eq_sweep` (proved), `restart_of_none` (proved), `restart_of_some` (proved), `sublists_subset` (proved), `sweepAsked_length` (proved), `sweepFreeAsked_sublist` (proved), `sweepFree_congr` (proved), `sweepFree_eq_sweep` (proved), `sweep_congr` (proved), `sweep_kept_needed` (proved), `sweep_sublist` (proved), `sweep_valid` (proved), `keeps_above` (proved), `needs` (proved), `of_same_sites` (proved), `contribution_le` (proved), `contribution_lub` (proved), `contribution_valid` (proved), `decide_valid_up` (proved), `descendTree_asks` (proved), `descendTree_eq_descend` (proved), `descendTree_minimal` (proved), `descend_asks` (proved), `descend_eq_restart` (proved), `descend_le` (proved), `descend_minimal` (proved), `descend_sublist` (proved), `descend_valid` (proved), `exists_minimal_below` (proved), `isMinimal_iff` (proved), `lattice_minimal` (proved), `minimal_iff_drop` (proved), `minimal_refine` (proved), `minimals_complete` (proved), `minimals_sound` (proved), `ofOmitted_full` (proved), `parentOmitted_sound` (proved), `valid_max` (proved), `valid_refine` (proved), `valid_up` (proved), `except_error_bind` (proved), `except_ok_bind` (proved), `except_pure` (proved) | — |
 
-Next goals (4): `ofProgram_eq_denoteRowsB`, `once_placed_outside_census`, `ofProgram_approx`, `rows_divergence_adequate`
+Next goals (2): `once_placed_outside_census`, `rows_divergence_adequate`
 
 Open parts, with no planned goal (87), by state:
 
@@ -8536,20 +8619,13 @@ flowchart TB
 - Open, worded as a proposed claim: expansion-keeps-call (proposed claim; host-session-protocol): the expansion of a program's layer references keeps a call at its address, so the instance that the session reads on the expanded program is the checker's answer at the call that ran; origin_addresses_call proves the address on the program itself, and a finite evaluation reads the instance (Test/Api/TypedReplies.lean) (decisions row 323)
 - Open, worded as a proposed claim: tape-replay-at-call-instance (proposed claim; host-session-protocol): the checked replay of a tape (replayCheckedFrom, Api.replay) and the OCaml engine still admit a reply at the row's own columns alone, so a tape that a session recorded with an answer admitted at its call's instance is refused there (decisions row 323)
 
-The open part of R6: its planned goals and the theorems proved modulo them. An arrow goes from a node to a node its proof reaches first.
-
-```mermaid
-flowchart TB
-  n0["ofProgram_eq_denoteRowsB<br/>goal"]
-```
-
 R6 by concept: each concept its nodes are placed at, by tag or by module. An arrow goes where a node's proof reaches a node of another concept.
 
 ```mermaid
 flowchart TB
   n0["No concept<br/>proved · 37 nodes"]
   n1["Host Session Protocol<br/>proved · 44 nodes"]
-  n2["Translation & Simulation<br/>open · 125 nodes, 1 open"]
+  n2["Translation & Simulation<br/>proved · 128 nodes"]
   n3["Store Typing<br/>proved · 19 nodes"]
   n4["Initial Algebras & Folds<br/>proved · 24 nodes"]
   n5["Reactive Scheduling<br/>proved · 5 nodes"]
@@ -8692,6 +8768,9 @@ flowchart TB
 | `localWaitC_to_rowsB` | proved | — | `localRunC_agree`, `contextStep_fallback`, `localRunC_mono`, `localRunC_compileBO`, `localRunC_waits`, `terminal` |
 | `seg_settles_receipt` | proved | — | `join`, `drive_seg_receipt` |
 | `bodyAt` | proved | — | — |
+| `effEquiv` | proved | — | `flat_treeOf`, `cata_blockAlgB_loopedDataRows` |
+| `flatProgram_treeOf` | proved | — | `flat_treeOf`, `bodiesOf_blockRows` |
+| `flat_treeOf` | proved | — | — |
 | `bodiesOf_blockRows` | proved | — | — |
 | `cata_blockAlgB_loopedDataRows` | proved | — | — |
 | `denoteBlockB_context` | proved | — | — |
@@ -8724,7 +8803,7 @@ flowchart TB
 | `bound_in_tree` | proved | — | `denoteRowsB_straight`, `localWaitC_to_rowsB`, `request_leads`, `driveState_lift`, `driveStep_transports`, `evaluatePrim_producer`, `iteration_moves`, `reached` |
 | `request_leads` | proved | — | `join`, `reached_history`, `normalize_idem`, `checkRow_rowBindings`, `bodyAt_sig`, `programCallAt_rowTy`, `lookup_programCalls`, `answer`, `ReachesC.trans`, `noWithFiber`, `ReachesC.step`, `driveState_lift`, `ReachesC.refl`, `mem_addresses_iff` |
 | `queue_spec` | proved | — | — |
-| `ofProgram_eq_denoteRowsB` | goal | `ofProgram_eq_denoteRowsB` | — |
+| `ofProgram_eq_denoteRowsB` | proved | — | — |
 | `agrees_hostRun` | proved | — | `denoteRows_eq_session_host` |
 | `agrees_hostRun_blocks` | proved | — | `h9_blocks` |
 | `applied_selects` | proved | — | — |
@@ -9283,27 +9362,27 @@ R10 by concept: each concept its nodes are placed at, by tag or by module. An ar
 
 ```mermaid
 flowchart TB
-  n0["Translation & Simulation<br/>proved · 221 nodes"]
+  n0["Translation & Simulation<br/>proved · 246 nodes"]
   n1["Residual Program Typing<br/>proved · 1 nodes"]
   n2["Scope Lifetime & Finalization<br/>proved · 1 nodes"]
-  n3["Exact Codecs<br/>proved · 1 nodes"]
-  n4["Store Typing<br/>proved · 33 nodes"]
-  n5["Subtyping Algebra<br/>proved · 43 nodes"]
-  n6["No concept<br/>proved · 28 nodes"]
-  n7["Reactive Scheduling<br/>proved · 5 nodes"]
-  n8["Initial Algebras & Folds<br/>proved · 2 nodes"]
+  n3["Initial Algebras & Folds<br/>proved · 3 nodes"]
+  n4["Exact Codecs<br/>proved · 1 nodes"]
+  n5["Store Typing<br/>proved · 33 nodes"]
+  n6["Subtyping Algebra<br/>proved · 43 nodes"]
+  n7["No concept<br/>proved · 28 nodes"]
+  n8["Reactive Scheduling<br/>proved · 5 nodes"]
   n0 --> n2
-  n0 --> n3
-  n0 --> n6
   n0 --> n4
+  n0 --> n7
   n0 --> n5
-  n2 --> n8
-  n3 --> n6
-  n4 --> n6
+  n0 --> n6
+  n2 --> n3
   n4 --> n7
-  n4 --> n5
+  n5 --> n7
+  n5 --> n8
   n5 --> n6
-  n0 --> n8
+  n6 --> n7
+  n0 --> n3
 ```
 
 | Node | Status | Rests on | Nearest nodes |
@@ -9376,6 +9455,8 @@ flowchart TB
 | `withdraw_attempt` | proved | — | `step_keeps_cell`, `Pool.Model.withdrawStep_types`, `step_updates`, `Pool.Model.withdrawStep_agrees` |
 | `withdraw_attempt_minted` | proved | — | `withdraw_attempt` |
 | `hostRunBlockB_stable` | proved | — | `denoteBlockB_approx` |
+| `completed_blocks` | proved | — | `flatProgram_treeOf`, `h9_blocks` |
+| `replaceAt` | proved | — | — |
 | `call_unfolds_at_limitB` | proved | — | `denoteBlockB_call` |
 | `cata_blockAlgB_approx` | proved | — | `params_approx_lookup` |
 | `cata_blockAlgB_effs` | proved | — | — |
@@ -9506,6 +9587,8 @@ flowchart TB
 | `lift_member` | proved | — | — |
 | `selectStep_types` | proved | — | `typed` |
 | `Pool.Model.withdrawStep_types` | proved | — | `normal_normalize`, `typed` |
+| `flatProgram_treeOf` | proved | — | `flat_treeOf`, `bodiesOf_blockRows` |
+| `h9_blocks` | proved | — | `hostRunBlockB_exits`, `of_blockRows`, `answer`, `join`, `Leads.trans`, `seg_settles_receipt`, `Leads.refl`, `load_evaluate_receipt`, `flush_Myield_receipt`, `funded_replays` |
 | `loop_sync_op` | proved | — | `native_sync_op`, `iteration_below_budget`, `loop_of_iteration` |
 | `offerStep_types` | proved | — | `normal_normalize`, `offer_nodes_for_steps`, `message_nodes_for_steps`, `ascribe_formed_for_steps`, `typed` |
 | `withdrawOffer_types` | proved | — | `typed` |
@@ -9525,6 +9608,18 @@ flowchart TB
 | `order_refl` | proved | — | — |
 | `termMaps_of_typed` | proved | — | `evalTerm_progress`, `fits_mono` |
 | `typed` | proved | — | `normal_normalize`, `candsList_nil`, `cands_var`, `candsList_cons`, `types_ascribe`, `normalize_idem`, `subN_refl`, `matchArgsB_list_var_nat`, `matchArgsB_append`, `matchArgsB_cons_nil`, `lift_member`, `matchArgsB_one_var`, `matchArgsB_two_vars`, `join_eq_right_of_subN`, `matchArgsB_ite` |
+| `flat_treeOf` | proved | — | — |
+| `bodiesOf_blockRows` | proved | — | — |
+| `hostRunBlockB_exits` | proved | — | `hostRunBlockB_stable`, `localRunC_to_blockB` |
+| `of_blockRows` | proved | — | `block_context_noScoped`, `block_context_action` |
+| `answer` | proved | — | — |
+| `join` | proved | — | — |
+| `Leads.trans` | proved | — | `terminal`, `RunJoinC.trans` |
+| `seg_settles_receipt` | proved | — | `join`, `drive_seg_receipt` |
+| `Leads.refl` | proved | — | `RunJoinC.refl` |
+| `load_evaluate_receipt` | proved | — | `seg_settles_receipt` |
+| `flush_Myield_receipt` | proved | — | `Leads.trans`, `contextStep_yieldWrapper`, `ReachesQ.contextStep`, `seg_settles_receipt`, `fire_Myield_answer` |
+| `funded_replays` | proved | — | `journal_replays`, `tape_replays` |
 | `native_sync_op` | proved | — | — |
 | `iteration_below_budget` | proved | — | — |
 | `loop_of_iteration` | proved | — | — |
@@ -9540,14 +9635,6 @@ flowchart TB
 | `terminal` | proved | — | `localRunC_mono` |
 | `localRunC_compileB` | proved | — | `localRunC_compileBO` |
 | `PlainHooks.of_loopedRows` | proved | — | `ContextFreeHooks.of_loopedRows`, `PlainHooksIn.toPlain` |
-| `answer` | proved | — | — |
-| `join` | proved | — | — |
-| `Leads.trans` | proved | — | `terminal`, `RunJoinC.trans` |
-| `seg_settles_receipt` | proved | — | `join`, `drive_seg_receipt` |
-| `Leads.refl` | proved | — | `RunJoinC.refl` |
-| `load_evaluate_receipt` | proved | — | `seg_settles_receipt` |
-| `flush_Myield_receipt` | proved | — | `Leads.trans`, `contextStep_yieldWrapper`, `ReachesQ.contextStep`, `seg_settles_receipt`, `fire_Myield_answer` |
-| `funded_replays` | proved | — | `journal_replays`, `tape_replays` |
 | `at_append` | proved | — | — |
 | `evalTerm_progress` | proved | — | `_mutual` |
 | `fits_mono` | proved | — | — |
@@ -9563,10 +9650,9 @@ flowchart TB
 | `matchArgsB_two_vars` | proved | — | `candsList_nil`, `cands_var`, `candsList_cons` |
 | `join_eq_right_of_subN` | proved | — | `normalize_idem`, `normal_normalize`, `subN_refl`, `subN_join_least` |
 | `matchArgsB_ite` | proved | — | `normalize_idem`, `candsList_nil`, `cands_var`, `candsList_cons` |
-| `cata_blockAlgB_loopedDataRows` | proved | — | — |
-| `localRunC_compileBO` | proved | — | `denoteBlockB_loopedDataRows`, `ReachesC.trans`, `at_snoc`, `ReachesC.step`, `ReachesC.refl`, `same`, `denoteBlockB_of_asExit`, `denoteRowsB_straight`, `denoteRows_straight`, `answer` |
-| `ContextFreeHooks.of_loopedRows` | proved | — | — |
-| `PlainHooksIn.toPlain` | proved | — | `PlainCodeIn.toPlain` |
+| `localRunC_to_blockB` | proved | — | `localRunC_waits`, `localRunC_agree`, `contextStep_fallback`, `localRunC_mono`, `compilesBlk_root` |
+| `block_context_noScoped` | proved | — | — |
+| `block_context_action` | proved | — | — |
 | `RunJoinC.trans` | proved | — | — |
 | `drive_seg_receipt` | proved | — | `drive_loop_yield`, `ReachesQ.refl`, `drive_receipt_result`, `drive_loop_call`, `drive_loop_sync_op`, `drive_loop_sync_op_none`, `ReachesQ.step`, `drive_loop_sync_pure`, `context_receipt_finish`, `drive_deliver_finish`, `drive_loop_finish`, `contextStep_finished_stores`, `drive_deliver_running`, `drive_loop_running`, `ReachesQ.contextStep`, `contextStep_plain`, `contextStep_stores`, `prepend`, `drive_receipt_prefix` |
 | `RunJoinC.refl` | proved | — | — |
@@ -9575,14 +9661,13 @@ flowchart TB
 | `fire_Myield_answer` | proved | — | — |
 | `journal_replays` | proved | — | — |
 | `tape_replays` | proved | — | — |
+| `cata_blockAlgB_loopedDataRows` | proved | — | — |
+| `localRunC_compileBO` | proved | — | `denoteBlockB_loopedDataRows`, `ReachesC.trans`, `at_snoc`, `ReachesC.step`, `ReachesC.refl`, `same`, `denoteBlockB_of_asExit`, `denoteRowsB_straight`, `denoteRows_straight`, `answer` |
+| `ContextFreeHooks.of_loopedRows` | proved | — | — |
+| `PlainHooksIn.toPlain` | proved | — | `PlainCodeIn.toPlain` |
 | `_mutual` | proved | — | `fits_subN`, `list_eliminator`, `normalize_idem`, `subN_trans`, `subN_refl`, `subN_list_iff`, `joinAll_keeps`, `fits_iff_membersIn`, `listOf_upper`, `fits_normalize`, `fits_unfold`, `normal_normalize`, `causeInputError_upper`, `matchArgsB_sound` |
 | `subN_join_least` | proved | — | `normalize_idem` |
-| `ReachesC.trans` | proved | — | — |
-| `ReachesC.step` | proved | — | `contextStep_fallback`, `ReachesC.contextStep` |
-| `ReachesC.refl` | proved | — | — |
-| `same` | proved | — | `contextStep_fallback`, `contextSame` |
-| `denoteBlockB_of_asExit` | proved | — | `denoteBlockB_exit`, `denoteBlockB_loopedDataRows` |
-| `PlainCodeIn.toPlain` | proved | — | — |
+| `compilesBlk_root` | proved | — | `compilesBlk`, `ReachesC.refl` |
 | `drive_loop_yield` | proved | — | — |
 | `ReachesQ.refl` | proved | — | `ReachesC.refl` |
 | `drive_receipt_result` | proved | — | `drive_receipt_stable` |
@@ -9602,6 +9687,12 @@ flowchart TB
 | `prepend` | proved | — | `ReachesQ.trans` |
 | `drive_receipt_prefix` | proved | — | `drive_receipt_stable` |
 | `ReachesC.contextStep` | proved | — | — |
+| `ReachesC.trans` | proved | — | — |
+| `ReachesC.step` | proved | — | `contextStep_fallback`, `ReachesC.contextStep` |
+| `ReachesC.refl` | proved | — | — |
+| `same` | proved | — | `contextStep_fallback`, `contextSame` |
+| `denoteBlockB_of_asExit` | proved | — | `denoteBlockB_exit`, `denoteBlockB_loopedDataRows` |
+| `PlainCodeIn.toPlain` | proved | — | — |
 | `fits_subN` | proved | — | `normal_normalize`, `subN_trans`, `fits_normalize` |
 | `list_eliminator` | proved | — | `subN_list_iff`, `normalize_idem`, `subN_trans`, `subN_refl` |
 | `subN_trans` | proved | — | — |
@@ -9613,8 +9704,7 @@ flowchart TB
 | `fits_unfold` | proved | — | — |
 | `causeInputError_upper` | proved | — | `cause_upper`, `cause_mono`, `normalize_idem`, `subN_trans`, `subN_refl`, `UnionRule.lift_upper`, `subN_causeOf_causeUpper`, `subN_exitOf_causeUpper`, `extendAll_eq_some_iff` |
 | `matchArgsB_sound` | proved | — | — |
-| `contextSame` | proved | — | — |
-| `denoteBlockB_exit` | proved | — | — |
+| `compilesBlk` | proved | — | `ReachesC.trans`, `denoteBlockB_invoke`, `argSitesAt_body`, `defBodyPath_body`, `ReachesC.step`, `ReachesC.refl`, `denoteBlockB_call`, `bodiesOf_blockRows`, `compilesBlk_provideContext`, `compilesBlk_provideService`, `compilesBlk_service`, `compilesBlk_context`, `same`, `at_snoc`, `denoteBlockB_of_asExit`, `denoteBlockB_param`, `denoteRowsB_straight`, `denoteRows_straight`, `answer`, `denoteBlockB_loopedDataRows` |
 | `drive_receipt_stable` | proved | — | — |
 | `iteration_M` | proved | — | — |
 | `context_run_finish` | proved | — | — |
@@ -9622,6 +9712,8 @@ flowchart TB
 | `evaluateNative_plain` | proved | — | — |
 | `evaluatePrim_contextStep` | proved | — | `contextStep_fallback` |
 | `ReachesQ.trans` | proved | — | `ReachesC.trans` |
+| `contextSame` | proved | — | — |
+| `denoteBlockB_exit` | proved | — | — |
 | `foldl_keeps` | proved | — | — |
 | `extendAll_upper` | proved | — | `extendAll_adjoint` |
 | `cause_upper` | proved | — | `subN_causeOf_causeUpper`, `subN_exitOf_causeUpper` |
@@ -9630,10 +9722,23 @@ flowchart TB
 | `subN_causeOf_causeUpper` | proved | — | — |
 | `subN_exitOf_causeUpper` | proved | — | `subN_trans`, `subN_refl`, `subN_exitOf_iff` |
 | `extendAll_eq_some_iff` | proved | — | — |
+| `argSitesAt_body` | proved | — | `at_append` |
+| `defBodyPath_body` | proved | — | — |
+| `compilesBlk_provideContext` | proved | — | `denoteBlockB_of_asExit`, `contextBracket_leave`, `ReachesC.trans`, `contextBracket_enter`, `at_snoc`, `denoteBlockB_provideContext`, `ReachesC.refl` |
+| `compilesBlk_provideService` | proved | — | `contextBracket_leave`, `ReachesC.trans`, `contextBracket_enter`, `at_snoc`, `denoteBlockB_provideService`, `ReachesC.refl` |
+| `compilesBlk_service` | proved | — | `ReachesC.trans`, `ReachesC.contextStep`, `ReachesC.step`, `denoteBlockB_service`, `ReachesC.refl` |
+| `compilesBlk_context` | proved | — | `ReachesC.contextStep`, `denoteBlockB_context`, `ReachesC.refl` |
+| `denoteBlockB_param` | proved | — | — |
 | `extendAll_adjoint` | proved | — | `adjoint`, `extendAll_eq_some_iff` |
 | `subN_exitOf_iff` | proved | — | — |
 | `subN_causeOf_iff` | proved | — | — |
 | `le_joinAll` | proved | — | `joinAll_keeps` |
+| `contextBracket_leave` | proved | — | `ReachesQ.trans`, `ReachesQ.step`, `ReachesQ.contextStep`, `same` |
+| `contextBracket_enter` | proved | — | `ReachesQ.trans`, `ReachesQ.contextStep`, `ReachesQ.step` |
+| `denoteBlockB_provideContext` | proved | — | — |
+| `denoteBlockB_provideService` | proved | — | — |
+| `denoteBlockB_service` | proved | — | — |
+| `denoteBlockB_context` | proved | — | — |
 | `adjoint` | proved | — | `Eliminator.lift_least`, `subN_trans`, `normal_normalize`, `mapM_total`, `Eliminator.lift_upper` |
 | `Eliminator.lift_least` | proved | — | `UnionRule.lift_least` |
 | `mapM_total` | proved | — | `mapM_cons_eq_some` |
@@ -10057,8 +10162,7 @@ The open part of R12: its planned goals and the theorems proved modulo them. An 
 
 ```mermaid
 flowchart TB
-  n0["ofProgram_approx<br/>goal"]
-  n1["rows_divergence_adequate<br/>goal"]
+  n0["rows_divergence_adequate<br/>goal"]
 ```
 
 R12 by concept: each concept its nodes are placed at, by tag or by module. An arrow goes where a node's proof reaches a node of another concept.
@@ -10067,7 +10171,7 @@ R12 by concept: each concept its nodes are placed at, by tag or by module. An ar
 flowchart TB
   n0["Reactive Scheduling<br/>proved · 16 nodes"]
   n1["Host Session Protocol<br/>open · 9 nodes, 1 open"]
-  n2["Translation & Simulation<br/>open · 69 nodes, 1 open"]
+  n2["Translation & Simulation<br/>proved · 69 nodes"]
   n3["No concept<br/>proved · 4 nodes"]
   n4["Initial Algebras & Folds<br/>proved · 2 nodes"]
   n1 --> n2
@@ -10092,7 +10196,7 @@ flowchart TB
 | `first_run_flags` | proved | — | `first_run_inv` |
 | `first_run_inv` | proved | — | `first_step_inv` |
 | `first_step_inv` | proved | — | `positive_suspend_step_capacity`, `first_profile_closed` |
-| `ofProgram_approx` | goal | `ofProgram_approx` | — |
+| `ofProgram_approx` | proved | — | — |
 | `frontier_of_diverges` | proved | — | `not_diverges`, `frontier_waits` |
 | `frontier_waits` | proved | — | `observeRows_project`, `rows_loop_frontier_host` |
 | `rows_divergence_adequate` | goal | `rows_divergence_adequate` | — |
