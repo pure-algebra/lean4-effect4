@@ -6,8 +6,8 @@
  "body":
  [{"rows":
    [{"line": [{"text": "363"}], "label": "entries"},
-    {"line": [{"text": "512"}], "label": "anchors"},
-    {"line": [{"text": "484"}], "label": "declaration"},
+    {"line": [{"text": "513"}], "label": "anchors"},
+    {"line": [{"text": "485"}], "label": "declaration"},
     {"line": [{"text": "9"}], "label": "word"},
     {"line": [{"text": "19"}], "label": "file"},
     {"line": [{"text": "0"}], "label": "missing"},
@@ -378,6 +378,10 @@
        [{"code": "src/Effect4/Laws/Program/TypeAlgebra.lean"}],
        [{"text": "declaration"}]],
       [[{"code": "membership (fits, member)"}],
+       [{"code": "Member"}],
+       [{"code": "src/Effect4/Laws/Program/Member.lean"}],
+       [{"text": "declaration"}]],
+      [[],
        [{"code": "Fits"}],
        [{"code": "src/Effect4/Laws/Program/Typed/Membership.lean"}],
        [{"text": "declaration"}]],

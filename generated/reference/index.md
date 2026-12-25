@@ -9,6 +9,6 @@ inputs: the pages below
 | [native](native/) | `Effect4.Program.NativeOp.spelled`, `nativeSignature` | 23 |
 | [marks](marks/) | `Tools.View.Glyph`, `Tools.Form` | 237 |
 | [refusals](refusals/) | `Effect4.Ingest.Code`, `ReadRefusal`, `PrintRefusal`, `ClassRefusal` | 51 |
-| [dictionary](dictionary/) | `docs/core/controlled-english.md` | 576 |
+| [dictionary](dictionary/) | `docs/core/controlled-english.md` | 577 |
 | [semantics](../semantics.md) | `Tools.SemanticsDocument`, `generated/semantics.md` | — |
 

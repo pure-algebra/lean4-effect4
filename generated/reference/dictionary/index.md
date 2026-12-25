@@ -3,7 +3,7 @@ inputs: docs/core/controlled-english.md, the files its anchors name
 -->
 # dictionary
 
-entries: 363 · anchors: 512 · declaration: 484 · word: 9 · file: 19 · missing: 0 · no file: 0
+entries: 363 · anchors: 513 · declaration: 485 · word: 9 · file: 19 · missing: 0 · no file: 0
 
 ## 3.1 Compilers and intermediate representations
 
@@ -104,7 +104,8 @@ entries: 363 · anchors: 512 · declaration: 484 · word: 9 · file: 19 · missi
 | `normal form (normalize, normalization)` | `normalize` | `src/Effect4/Program/Ty.lean` | declaration |
 |  | `normalize_idem` | `src/Effect4/Program/Ty.lean` | declaration |
 |  | `subN_equiv_iff` | `src/Effect4/Laws/Program/TypeAlgebra.lean` | declaration |
-| `membership (fits, member)` | `Fits` | `src/Effect4/Laws/Program/Typed/Membership.lean` | declaration |
+| `membership (fits, member)` | `Member` | `src/Effect4/Laws/Program/Member.lean` | declaration |
+|  | `Fits` | `src/Effect4/Laws/Program/Typed/Membership.lean` | declaration |
 |  | `fits_hasTy` | `src/Effect4/Laws/Program/Typed/Membership.lean` | declaration |
 |  | `hasTy` | `src/Effect4/Program/Typed.lean` | declaration |
 | `inhabitance (inhabited)` | `inhabited` | `src/Effect4/Program/Columns.lean` | declaration |
