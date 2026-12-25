@@ -156,6 +156,17 @@ private def completes (e : NativeEff) (n : Nat) : Bool :=
 #guard (Api.typeOf (calling celled)).isSome && (Api.typeOf (.suspend (calling celled))).isNone
 #guard (Api.run (.suspend (calling celled)) 60).exit = some (.failure (Cause.die Defect.badName))
 
+/-! ## What follows a block -/
+
+/-- A block at the head of a bind. The block is not the root, so `BlockRows` refuses the program. -/
+private def blockThenTail : NativeEff := .bind (.defs [] .nil (value 1) .nil) (value 9)
+
+/-- The control for `flatProgram`: it reads the program after the block, as the machine does. -/
+theorem tail_after_block (k : Nat) : flatProgram k (treeOf [] blockThenTail []) emptyCtx =
+    pure (some (.success (.nat 9))) := rfl
+
+#guard (Api.run blockThenTail 60).exit = some (.success (.nat 9))
+
 /-! ## Where equality of control trees stops -/
 
 private def key : ServiceKey := ⟨⟨4⟩, ⟨4⟩⟩

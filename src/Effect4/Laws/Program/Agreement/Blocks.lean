@@ -20,7 +20,9 @@ Compile exhaustion remains a live frontier. These proofs establish no scheduler 
 set_option autoImplicit false
 namespace Effect4.Program.Agreement
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote
+open Effect4.Program.Control
 variable {table : RowTable}
+
 /-- A passed tree agrees with its argument site at every invocation context.
 Consumer: `CompilesBlk`. Reach: every host, request, continuation, and completed view.
 This relation establishes no scheduler progress. -/
@@ -181,6 +183,7 @@ theorem compilesBlk_service (key : ServiceKey) : CompilesAt A host root k (.serv
     contextStep_getCtx root _ _ s _) (.pre (.step fun s => ?_) (.exit _)))
   rw [step_success_onSuccess]
   change LocalStep.running (here.fiber (serviceLookupK key (.context here.ctx))) s = _
+  unfold serviceExit
   cases hv : here.ctx.services.getV key <;> simp only [serviceLookupK, Val.context?_context, hv]
     <;> rfl
 
@@ -387,12 +390,11 @@ theorem loop_reachesBlk {params : List (ParamTreeB table)} {q : Point} (hq : loo
     (here : Spot) (hbody : CompilesAt A host root k body) (hagree : A params q.params) :
     ∀ (j : Nat), j ≤ k → ∀ (c : Val),
       Follows host root j (enter q here.frames here.interruptible (loopNextAt root q c)) here.ctx
-        (Option.join <$> iter (loopStep (denoteBlockB table (bodiesOf root) k params body here.ctx)
-          q.env test step result) j c) here
+        (turns ⟨q.env, test, step, result⟩ (fun c =>
+          denoteBlockB table (bodiesOf root) k params body here.ctx (q.env ++ [c])) j c) here
   | 0, _, _ => .cut
   | j + 1, hj, c => by
-    rw [iterate_turn]
-    unfold loopNextAt
+    unfold turns loopNextAt
     rw [loopAt_iterate root h]
     dsimp only
     rcases evalTerm (q.env ++ [c]) test with _ | tested
@@ -717,9 +719,11 @@ theorem compilesBlk_call {σ : Type} (host : Effects.Comodel (RowSig table) σ) 
   rw [compileEff_perform (.call j) request hf]
   cases k with
   | zero =>
+    rw [denoteBlockB_call_zero]
     exact follows_entry_zero fun hv =>
       (suspendBodyAt_call (q := loopPoint p) hf hat).trans (by dsimp only; rw [hv])
   | succ k =>
+    rw [denoteBlockB_call_succ]
     exact follows_entry (ih k rfl) (suspendBodyAt_call hf hat)
       ⟨rfl, fun _ _ _ impossible => by cases impossible⟩
 
@@ -766,6 +770,7 @@ theorem compilesBlk_invoke {σ : Type} (host : Effects.Comodel (RowSig table) σ
   rw [compileEff_invoke index request args hf]
   cases k with
   | zero =>
+    rw [denoteBlockB_invoke_zero]
     exact follows_entry_zero fun hv =>
       (suspendBodyAt_invoke (q := loopPoint p) hf hat).trans (by dsimp only; rw [hv])
   | succ k =>
@@ -906,21 +911,12 @@ theorem compilesBlk_root {σ : Type} (host : Effects.Comodel (RowSig table) σ)
   cases hf : p.fuel with
   | zero => exact RunsToDO.of_zero hf
   | succ fuel =>
-    rw [compileEff_defs declarations bodies main .nil hf]
-    have hat : Node.at_ (Node.eff (.defs declarations bodies main .nil)) (p.child 1).path =
-        some (Node.eff main) := by
-      simp only [Point.child, hp, List.nil_append, Node.at_, Node.child, Option.bind_some]
-    have hagree : ParamsAgree host (.defs declarations bodies main .nil) k [] (p.child 1).params := by
-      change ParamsAgree host (.defs declarations bodies main .nil) k [] p.params
+    rw [compileEff_defs declarations bodies main .nil hf, denoteBlockB_defs]
+    refine compilesBlk host (.defs declarations bodies main .nil) hroot k main hmain (p.child 1)
+      ⟨K, i, ctx⟩ [] ?_ ?_ s r
+    · simp only [Point.child, hp, List.nil_append, Node.at_, Node.child, Option.bind_some]
+    · change ParamsAgree host _ k [] p.params
       rw [hpar]
       rfl
-    have result := compilesBlk host (.defs declarations bodies main .nil) hroot k main hmain
-      (p.child 1) ⟨K, i, ctx⟩ [] hat hagree s r
-    have same : denoteBlockB table (bodiesOf (.defs declarations bodies main .nil)) k []
-        (.defs declarations bodies main .nil) ctx p.env =
-        denoteBlockB table (bodiesOf (.defs declarations bodies main .nil)) k [] main ctx
-          (p.child 1).env := by
-      cases k <;> rfl
-    rw [same]
-    exact result
+
 end Effect4.Program.Agreement

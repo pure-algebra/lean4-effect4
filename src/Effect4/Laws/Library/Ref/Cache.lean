@@ -392,48 +392,33 @@ theorem denoteBlockB_getBody (table : RowTable) (bodies : List NativeEff) (fuel 
     (hparam : param ctx Val.unit = some <$> denoteRows table (.perform (.external n) (.lit .unit)) []) :
     denoteBlockB table bodies fuel [param] getBody ctx env =
       some <$> denoteRows table (paramsAsRows n getBody) env := by
-  have hrest (env' : List Val) :
-      denoteBlockB table bodies 0 [param] missRest ctx env' =
-        some <$> denoteRows table missRest env' :=
-    denoteBlockB_straight table bodies 0 [param] missRest ctx env' rfl rfl
-  cases fuel <;>
-    change thenOpt (some <$> (denoteRows.alg table).eff_perform .refGet (.var 0) env)
-      (fun
-        | .success v => match (evalTerm (env ++ [v]) (.var 1)).bind Decision.option.decide with
-          | some (true, bound) => thenOpt (param ctx Val.unit) (fun
-            | .success w => denoteBlockB table bodies 0 [param] missRest ctx (env ++ [v] ++ bound.toList ++ [w])
-            | .failure cause => pure (some (.failure cause)))
-          | some (false, bound) => some <$> (denoteRows.alg table).eff_succeed (.var 2) (env ++ [v] ++ bound.toList)
-          | none => pure (some badShapeExit)
-        | .failure cause => pure (some (.failure cause))) =
-      some <$> ((denoteRows.alg table).eff_perform .refGet (.var 0) env).bind
-        (seqRows fun v => match (evalTerm (env ++ [v]) (.var 1)).bind Decision.option.decide with
-          | some (true, bound) => (denoteRows table (.perform (.external n) (.lit .unit)) []).bind
-            (seqRows fun w => denoteRows table missRest (env ++ [v] ++ bound.toList ++ [w]))
-          | some (false, bound) => (denoteRows.alg table).eff_succeed (.var 2) (env ++ [v] ++ bound.toList)
-          | none => pure badShapeExit)
-  all_goals
-    rw [thenOpt_map_some, map_programBind]
-    congr 1
-    funext ex
-    cases ex with
-    | failure cause => rfl
-    | success v =>
-      dsimp only [seqRows]
-      cases hd : (evalTerm (env ++ [v]) (.var 1)).bind Decision.option.decide with
-      | none => rfl
-      | some pair =>
-        obtain ⟨flag, bound⟩ := pair
-        cases flag with
-        | false => rfl
-        | true =>
-          dsimp only
-          rw [hparam, thenOpt_map_some, map_programBind]
-          congr 1
-          funext ex
-          cases ex with
-          | failure cause => rfl
-          | success w => exact hrest _
+  change _ = some <$> (denoteRows table (.perform .refGet (.var 0)) env).bind
+    (seqRows fun v => match (evalTerm (env ++ [v]) (.var 1)).bind Decision.option.decide with
+      | some (true, bound) => (denoteRows table (.perform (.external n) (.lit .unit)) []).bind
+        (seqRows fun w => denoteRows table missRest (env ++ [v] ++ bound.toList ++ [w]))
+      | some (false, bound) => denoteRows table (.succeed (.var 2)) (env ++ [v] ++ bound.toList)
+      | none => pure badShapeExit)
+  refine (denoteBlockB_bind table bodies fuel [param] (.perform .refGet (.var 0))
+    (.select (.var 1) .option (.bind (.perform (.param 0) (.lit .unit)) missRest)
+      (.succeed (.var 2))) ctx env).trans ?_
+  rw [denoteBlockB_perform table bodies fuel [param] ctx env rfl, thenOpt_map_some, map_programBind]
+  congr 1; funext ex
+  cases ex with
+  | failure cause => rfl
+  | success v =>
+    dsimp only [seqRows]
+    rw [denoteBlockB_select]
+    rcases (evalTerm (env ++ [v]) (.var 1)).bind Decision.option.decide with _ | ⟨_ | _, bound⟩
+    · rfl
+    · exact denoteBlockB_straight table bodies fuel [param] _ ctx _ rfl rfl
+    · dsimp only
+      rw [denoteBlockB_bind, denoteBlockB_param]
+      change thenOpt (param ctx Val.unit) _ = _
+      rw [hparam, thenOpt_map_some, map_programBind]
+      congr 1; funext ex
+      cases ex with
+      | failure cause => rfl
+      | success w => exact denoteBlockB_straight table bodies fuel [param] missRest ctx _ rfl rfl
 
 /-- Step of ref-cache-invalidated-reads-through, translation-simulation, R10.
 A present cache body runs its supplied loader at the invocation context.

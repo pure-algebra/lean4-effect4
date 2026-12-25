@@ -1,4 +1,4 @@
-import Effect4.Laws.Program.BlockMeaning
+import Effect4.Laws.Program.DenoteRowsB
 import Effect4.Laws.Program.Sched
 
 /-!
@@ -16,7 +16,7 @@ on a fragment, and it goes when its last caller moves. The block meaning is the 
 
 The budgets stay out of the meaning. A loop node holds its header, its cursor and its body, and a
 call node holds the definition's index, the request and the arguments. The reading at one fiber
-(`src/Effect4/Laws/Program/ControlTree/Blocks.lean`) spends the budget.
+(`src/Effect4/Laws/Program/ControlTree/OneFiber.lean`) spends the budget.
 
 Placement (`AGENTS.md`, five points), shared by the declarations below:
 

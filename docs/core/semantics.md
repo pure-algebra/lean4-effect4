@@ -2025,9 +2025,10 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
 - **The control tree at one fiber (`control-tree-blocks`)**: The control tree (`treeOf`) is the one meaning of a program (owner, 2026-12-25).
   It is one fold over all 29 constructors of `Eff`. Each older meaning is a reading of it on a fragment.
   A control node holds the meanings of its own bodies. A definition block holds the trees of its definitions.
-  On `BlockRows`, the reading of a block's tree at one fiber is its block meaning, at every budget, context and environment.
+  The reading at one fiber is `Control.flat` (`src/Effect4/Laws/Program/ControlTree/OneFiber.lean`). The block meaning `denoteBlockB` is that reading by definition.
+  `Control.flatProgram` takes the definitions from the head of the tree and reads the whole tree with them.
+  On `BlockRows` it is the block meaning of the block, at every budget, context and environment.
   `Control.flatProgram_treeOf` states it in `src/Effect4/Laws/Program/ControlTree/Blocks.lean` (R6); its role is simulation.
-  `Control.flat_treeOf` states it for each part of a block, on `BodyRows`.
   A scope, a mask, a layer, a generator and a second fiber read as a cut there. No theorem connects their trees to a run yet.
   `Control.SameTree.effEquiv` gives `EffEquiv` from equal control trees, on the row fragment with loops.
 - **Equal trees, equal completed runs (`control-tree-runs`)**: The claim is about two definition blocks of `BlockRows` with one control tree, and a completed run of each.
@@ -2121,6 +2122,7 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   fork or an interruption (slice L1).
 - **A block's meaning grows with its budget (`block-handler-monotone`)**: the premises are parameter lists of equal length that approximate pointwise at every context and request.
   Then `denoteBlockB` at budget `k` approximates it at `k + 1`, at every program, context and environment (`denoteBlockB_approx`, `src/Effect4/Laws/Program/BlockMeaning.lean`).
+  `Control.flat_approx` proves it once, for the reading of any control tree.
   Its role is monotonicity, for R10. A budget cut supplies no progress.
 - **An invocation unfolds (`block-handler-unfolds`)**: fix a host, context, stores, a present body and a request term that evaluates.
   The invocation reaches an exit at some budget exactly when the body does, with the argument trees one budget higher (`invoke_unfolds_at_limitB`, the same file).
