@@ -57,48 +57,46 @@ structure MoveLabel where
   kind : MoveKind
   events : List REvent
 
-/-- The labelled refinement of the existing frame shapes. -/
-inductive LabelledMove : MoveLabel → NFrame → NFrame → Prop
+/-- The labelled refinement of the existing frame shapes. The index `id` is the fiber that makes the
+move, and every frame event of the label is that fiber's. -/
+inductive LabelledMove (id : FiberId) : MoveLabel → NFrame → NFrame → Prop
   | answer (f : NFrame) (code : NCode) (events : List REvent) :
       Administrative events →
-      LabelledMove ⟨.answer f.current code, events⟩ f {f with current := code}
+      LabelledMove id ⟨.answer f.current code, events⟩ f {f with current := code}
   | push (f : NFrame) (name : EffName) (events : List REvent) :
       Administrative events →
-      LabelledMove ⟨.push name, events⟩ f {f with stack := Prim.asyncFinalizer name :: f.stack}
-  | step (id : FiberId) (interp : NPrim) (f g : NFrame) (events : List NEvent) :
+      LabelledMove id ⟨.push name, events⟩ f {f with stack := Prim.asyncFinalizer name :: f.stack}
+  | step (interp : NPrim) (f g : NFrame) (events : List NEvent) :
       f.step interp = (.running g, events) →
-      LabelledMove ⟨.step f.current, events.map (.frame id)⟩ f g
-  | finish (id : FiberId) (interp : NPrim) (f : NFrame) (exit : ExitV) (events : List NEvent) :
+      LabelledMove id ⟨.step f.current, events.map (.frame id)⟩ f g
+  | finish (interp : NPrim) (f : NFrame) (exit : ExitV) (events : List NEvent) :
       f.step interp = (.finished exit, events) →
-      LabelledMove ⟨.finish f.current exit, events.map (.frame id)⟩ f (frameExitState f)
-  | pop (id : FiberId) (f : NFrame) (demand : Effect4.Arm) (skip : Bool) (cause : Option CauseV) :
-      LabelledMove
-        ⟨.pop demand skip cause (f.getCont demand skip cause).popped
-          (f.getCont demand skip cause).answer,
-          (f.getCont demand skip cause).events.map (.frame id)⟩
-        f (f.getCont demand skip cause).fiber
-  | popAnswer (id : FiberId) (f : NFrame) (exit : ExitV) (code : NCode) (started : Option EffName) :
+      LabelledMove id ⟨.finish f.current exit, events.map (.frame id)⟩ f (frameExitState f)
+  | popAnswer (f : NFrame) (exit : ExitV) (code : NCode) (started : Option EffName) :
       (∀ name, started = some name → ∃ body flag,
         (popExit f exit).answer = .frame (.onExit body name flag)) →
-      LabelledMove
+      (started = none → ∀ body name flag,
+        (popExit f exit).answer = .frame (.onExit body name flag) →
+          ∃ context scope, name = .scopedExit context scope) →
+      LabelledMove id
         ⟨.popAnswer exit (popExit f exit).popped (popExit f exit).answer code started,
           exitEvents id f exit started⟩
         f {(popExit f exit).fiber with current := code}
-  | mask (f : NFrame) : LabelledMove ⟨.mask, []⟩ f f.uninterruptible
-  | unmask (f : NFrame) : LabelledMove ⟨.unmask, []⟩ f f.interruptibleRegion.1
-  | pendingFailure (f : NFrame) : LabelledMove ⟨.pendingFailure, []⟩ f
+  | mask (f : NFrame) : LabelledMove id ⟨.mask, []⟩ f f.uninterruptible
+  | unmask (f : NFrame) : LabelledMove id ⟨.unmask, []⟩ f f.interruptibleRegion.1
+  | pendingFailure (f : NFrame) : LabelledMove id ⟨.pendingFailure, []⟩ f
       {f with deferredInterrupt := false, current := Prim.failure f.pendingCause}
-  | idle (f : NFrame) (events : List REvent) : Administrative events → LabelledMove ⟨.idle, events⟩ f f
+  | idle (f : NFrame) (events : List REvent) :
+      Administrative events → LabelledMove id ⟨.idle, events⟩ f f
 
 /-- Erasing labels recovers the existing frame shape. -/
-theorem LabelledMove.shape {label : MoveLabel} {f g : NFrame}
-    (move : LabelledMove label f g) : Moves f g := by
+theorem LabelledMove.shape {id : FiberId} {label : MoveLabel} {f g : NFrame}
+    (move : LabelledMove id label f g) : Moves f g := by
   cases move with
   | answer => exact .single (.answer _ _)
   | push => exact .single (.push _ _)
-  | step _ interp f g events found => exact .single (.step interp f g events found)
-  | finish _ interp f exit events found => exact .single (.finish interp f exit events found)
-  | pop => exact .single (.pop _ _ _ _)
+  | step interp f g events found => exact .single (.step interp f g events found)
+  | finish interp f exit events found => exact .single (.finish interp f exit events found)
   | popAnswer => exact .two (.pop _ _ _ _) (.answer _ _)
   | mask => exact .single (.mask _)
   | unmask => exact .single (.unmask _)
@@ -106,28 +104,28 @@ theorem LabelledMove.shape {label : MoveLabel} {f g : NFrame}
   | idle f => exact .single (.answer f f.current)
 
 /-- A labelled word is built at its end. -/
-inductive LabelledMoves : List MoveLabel → NFrame → NFrame → Prop
-  | refl (f : NFrame) : LabelledMoves [] f f
+inductive LabelledMoves (id : FiberId) : List MoveLabel → NFrame → NFrame → Prop
+  | refl (f : NFrame) : LabelledMoves id [] f f
   | tail {labels : List MoveLabel} {label : MoveLabel} {f g h : NFrame} :
-      LabelledMoves labels f g → LabelledMove label g h →
-      LabelledMoves (labels ++ [label]) f h
+      LabelledMoves id labels f g → LabelledMove id label g h →
+      LabelledMoves id (labels ++ [label]) f h
 
 /-- One labelled move forms a word. -/
-theorem LabelledMoves.single {label : MoveLabel} {f g : NFrame}
-    (move : LabelledMove label f g) : LabelledMoves [label] f g :=
+theorem LabelledMoves.single {id : FiberId} {label : MoveLabel} {f g : NFrame}
+    (move : LabelledMove id label f g) : LabelledMoves id [label] f g :=
   .tail (.refl f) move
 
 /-- Labelled words compose in trace order. -/
-theorem LabelledMoves.trans {left right : List MoveLabel} {f g h : NFrame}
-    (first : LabelledMoves left f g) (second : LabelledMoves right g h) :
-    LabelledMoves (left ++ right) f h := by
+theorem LabelledMoves.trans {id : FiberId} {left right : List MoveLabel} {f g h : NFrame}
+    (first : LabelledMoves id left f g) (second : LabelledMoves id right g h) :
+    LabelledMoves id (left ++ right) f h := by
   induction second with
   | refl => simpa only [List.append_nil] using first
   | tail _ move ih => simpa only [List.append_assoc] using LabelledMoves.tail (ih first) move
 
 /-- The labelled word projects to the existing shape word. -/
-theorem LabelledMoves.shape {labels : List MoveLabel} {f g : NFrame}
-    (word : LabelledMoves labels f g) : Moves f g := by
+theorem LabelledMoves.shape {id : FiberId} {labels : List MoveLabel} {f g : NFrame}
+    (word : LabelledMoves id labels f g) : Moves f g := by
   induction word with
   | refl => exact .refl _
   | tail _ move ih => exact ih.trans move.shape
@@ -141,9 +139,9 @@ theorem events_append (left right : List MoveLabel) :
 
 /-- A local bound sums along a word; no subtraction discards a debt.
 Consumer: a ledger's local iteration debit after classification. -/
-theorem Moves.balance (weight : NFrame → Nat) (gain cost : MoveLabel → Nat)
-    (each : ∀ label f g, LabelledMove label f g → weight g + cost label ≤ weight f + gain label)
-    {labels : List MoveLabel} {f g : NFrame} (word : LabelledMoves labels f g) :
+theorem Moves.balance {id : FiberId} (weight : NFrame → Nat) (gain cost : MoveLabel → Nat)
+    (each : ∀ label f g, LabelledMove id label f g → weight g + cost label ≤ weight f + gain label)
+    {labels : List MoveLabel} {f g : NFrame} (word : LabelledMoves id labels f g) :
     weight g + (labels.map cost).sum ≤ weight f + (labels.map gain).sum := by
   induction word with
   | refl => exact Nat.le_refl _
@@ -154,36 +152,37 @@ theorem Moves.balance (weight : NFrame → Nat) (gain cost : MoveLabel → Nat)
     omega
 
 /-- Two labelled operations compose in their actual order. -/
-theorem LabelledMoves.two {left right : MoveLabel} {f g h : NFrame}
-    (a : LabelledMove left f g) (b : LabelledMove right g h) :
-    LabelledMoves [left, right] f h := .tail (.single a) b
+theorem LabelledMoves.two {id : FiberId} {left right : MoveLabel} {f g h : NFrame}
+    (a : LabelledMove id left f g) (b : LabelledMove id right g h) :
+    LabelledMoves id [left, right] f h := .tail (.single a) b
 
 /-- A word accounts for the exact extension of the machine's trace. -/
-def TracedMoves (m : NativeMachine) (f : NFrame) (n : NativeMachine) (g : NFrame) : Prop :=
-  ∃ labels, LabelledMoves labels f g ∧ n.trace = m.trace ++ events labels
+def TracedMoves (id : FiberId) (m : NativeMachine) (f : NFrame) (n : NativeMachine)
+    (g : NFrame) : Prop :=
+  ∃ labels, LabelledMoves id labels f g ∧ n.trace = m.trace ++ events labels
 
 /-- One operation accounts for its emitted events. -/
-theorem TracedMoves.single {m n : NativeMachine} {f g : NFrame} {label : MoveLabel}
-    (move : LabelledMove label f g) (trace : n.trace = m.trace ++ label.events) :
-    TracedMoves m f n g := by
+theorem TracedMoves.single {id : FiberId} {m n : NativeMachine} {f g : NFrame} {label : MoveLabel}
+    (move : LabelledMove id label f g) (trace : n.trace = m.trace ++ label.events) :
+    TracedMoves id m f n g := by
   refine ⟨[label], .single move, ?_⟩
   simpa only [events, List.flatMap_cons, List.flatMap_nil, List.append_nil] using trace
 
 /-- The empty word emits nothing. -/
-theorem TracedMoves.refl (m : NativeMachine) (f : NFrame) : TracedMoves m f m f :=
+theorem TracedMoves.refl (id : FiberId) (m : NativeMachine) (f : NFrame) : TracedMoves id m f m f :=
   ⟨[], .refl f, (List.append_nil _).symm⟩
 
 /-- Composition retains the exact event order. -/
-theorem TracedMoves.trans {m n o : NativeMachine} {f g h : NFrame}
-    (a : TracedMoves m f n g) (b : TracedMoves n g o h) : TracedMoves m f o h := by
+theorem TracedMoves.trans {id : FiberId} {m n o : NativeMachine} {f g h : NFrame}
+    (a : TracedMoves id m f n g) (b : TracedMoves id n g o h) : TracedMoves id m f o h := by
   obtain ⟨left, stepsLeft, traceLeft⟩ := a
   obtain ⟨right, stepsRight, traceRight⟩ := b
   refine ⟨left ++ right, stepsLeft.trans stepsRight, ?_⟩
   rw [traceRight, traceLeft, events_append, List.append_assoc]
 
 /-- Erasure retains the existing unlabelled word. -/
-theorem TracedMoves.shape {m n : NativeMachine} {f g : NFrame}
-    (word : TracedMoves m f n g) : Moves f g := by
+theorem TracedMoves.shape {id : FiberId} {m n : NativeMachine} {f g : NFrame}
+    (word : TracedMoves id m f n g) : Moves f g := by
   obtain ⟨_, steps, _⟩ := word
   exact steps.shape
 
@@ -212,21 +211,24 @@ theorem AdministrativeTrace.emit (m : NativeMachine) (emitted : List REvent)
   ⟨emitted, quiet, RunMachine.emit_trace _ _⟩
 
 /-- Administrative events accompany a code replacement without a hidden debit. -/
-theorem AdministrativeTrace.answer {m n : NativeMachine} (quiet : AdministrativeTrace m n)
-    (f : NFrame) (code : NCode) : TracedMoves m f n {f with current := code} := by
+theorem AdministrativeTrace.answer {m n : NativeMachine} (id : FiberId)
+    (quiet : AdministrativeTrace m n)
+    (f : NFrame) (code : NCode) : TracedMoves id m f n {f with current := code} := by
   obtain ⟨emitted, quiet, trace⟩ := quiet
   exact .single (.answer _ _ emitted quiet) trace
 
 /-- An administrative park may push its asynchronous cancel frame. -/
-theorem AdministrativeTrace.push {m n : NativeMachine} (quiet : AdministrativeTrace m n)
+theorem AdministrativeTrace.push {m n : NativeMachine} (id : FiberId)
+    (quiet : AdministrativeTrace m n)
     (f : NFrame) (name : EffName) :
-    TracedMoves m f n {f with stack := .asyncFinalizer name :: f.stack} := by
+    TracedMoves id m f n {f with stack := .asyncFinalizer name :: f.stack} := by
   obtain ⟨emitted, quiet, trace⟩ := quiet
   exact .single (.push _ _ emitted quiet) trace
 
 /-- Administrative events can leave the selected frame unchanged. -/
-theorem AdministrativeTrace.idle {m n : NativeMachine} (quiet : AdministrativeTrace m n)
-    (f : NFrame) : TracedMoves m f n f := by
+theorem AdministrativeTrace.idle {m n : NativeMachine} (id : FiberId)
+    (quiet : AdministrativeTrace m n)
+    (f : NFrame) : TracedMoves id m f n f := by
   obtain ⟨emitted, quiet, trace⟩ := quiet
   exact .single (.idle _ emitted quiet) trace
 

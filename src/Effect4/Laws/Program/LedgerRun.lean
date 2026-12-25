@@ -96,7 +96,7 @@ theorem events_sum (labels : List Moves.MoveLabel) :
 move's cost is what its events consume, and its gain is what they produce. The iterator frame of the
 parallel close is pushed by a command, so its weight stays a premise. -/
 theorem kept_of_moves (p : NativeEff) (table : RowTable)
-    (each : ∀ label f g, Moves.LabelledMove label f g →
+    (each : ∀ id label f g, Moves.LabelledMove id label f g →
       L.stack g.stack + L.consumedIn label.events ≤ L.stack f.stack + L.producedIn label.events)
     (iterator : ∀ (name : EffName) (cursor : Val) (frames : List NCode),
       L.stack (.iterator name cursor :: frames) ≤ L.stack frames) : Kept L p table where
@@ -106,13 +106,14 @@ theorem kept_of_moves (p : NativeEff) (table : RowTable)
     refine ⟨same.1, same.2, shape.id, ?_⟩
     obtain ⟨labels, word, trace⟩ := shape.frame
     have paid := Moves.Moves.balance (fun frame => L.stack frame.stack)
-      (fun label => L.producedIn label.events) (fun label => L.consumedIn label.events) each word
+      (fun label => L.producedIn label.events)
+      (fun label => L.consumedIn label.events) (each f.id) word
     have events := L.events_sum labels
     unfold IterDebit held
     rw [trace, L.consumedIn_append, L.producedIn_append, events.1, events.2]
     omega
   cancel name frames := by
-    exact each _ _ _ (.push ⟨.success .unit, frames, true, none, false⟩ name [] rfl)
+    exact each ⟨0⟩ _ _ _ (.push ⟨.success .unit, frames, true, none, false⟩ name [] rfl)
   iterator := iterator
 
 /-- The loop's top and op count keep the stack. -/

@@ -46,8 +46,8 @@ theorem popExit_no_start (choose : EffName → Bool) (f : NFrame) (exit : ExitV)
   cases exit <;> exact getCont_no_start choose f _ _ _
 
 /-- Every labelled operation spends only its saved or newly registered finalizer credits. -/
-theorem LabelledMove.finalizer (choose : EffName → Bool) {label : MoveLabel} {f g : NFrame}
-    (move : LabelledMove label f g) :
+theorem LabelledMove.finalizer (choose : EffName → Bool) {id : FiberId} {label : MoveLabel}
+    {f g : NFrame} (move : LabelledMove id label f g) :
     stack choose g.stack + label.events.countP (runStarted choose) ≤
       stack choose f.stack + label.events.countP (runRegistered choose) := by
   cases move with
@@ -57,26 +57,20 @@ theorem LabelledMove.finalizer (choose : EffName → Bool) {label : MoveLabel} {
   | push f name emitted quiet =>
     rw [(quiet.finalizer choose).1, (quiet.finalizer choose).2]
     exact Nat.le_refl _
-  | step id interp f g emitted found =>
+  | step interp f g emitted found =>
     have debit := step_debit choose interp f
     rw [found] at debit
     simp only [frame_starts, frame_registrations]
     change emitted.countP (started choose) + stack choose g.stack ≤ stack choose f.stack + emitted.countP (registered choose) at debit
     omega
-  | finish id interp f exit emitted found =>
+  | finish interp f exit emitted found =>
     have debit := step_debit choose interp f
     rw [found] at debit
     have empty := step_finished_stack interp f exit (congrArg Prod.fst found)
     simp only [frame_starts, frame_registrations, empty, stack, List.countP_nil, Nat.zero_add]
     change emitted.countP (started choose) + 0 ≤ _ at debit
     exact debit
-  | pop id f demand skip cause =>
-    have debit := getCont_le choose f demand skip cause
-    have silent := getCont_no_start choose f demand skip cause
-    simp only [frame_starts, frame_registrations, silent, Nat.add_zero]
-    simp only [FinalizerCredits.pop] at debit
-    omega
-  | popAnswer id f exit code launched selectedFrame =>
+  | popAnswer f exit code launched selectedFrame _ =>
     have debit := popExit_debit choose f exit
     have silent := popExit_no_start choose f exit
     cases launched with
@@ -111,7 +105,7 @@ pays for the finalizers that it starts. Consumer: `Program.FinalizerRun.funded_r
 theorem ledger_kept (choose : EffName → Bool) (p : NativeEff) (table : RowTable) :
     StackLedger.Kept (ledger choose) p table :=
   (ledger choose).kept_of_moves p table
-    (fun _ _ _ move => by
+    (fun _ _ _ _ move => by
       rw [ledger_consumed, ledger_produced]
       exact move.finalizer choose)
     (fun _ _ _ => Nat.le_refl _)
