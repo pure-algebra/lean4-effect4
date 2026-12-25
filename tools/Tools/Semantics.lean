@@ -110,7 +110,7 @@ def roleName (r : Role) : String := match r with
 
 /-! ## The report as data
 
-`buildReport` measures once and returns a `Report`. Its JSON (`Report.toJson`, schema eight) and its
+`buildReport` measures once and returns a `Report`. Its JSON (`Report.toJson`, schema nine) and its
 document (`Report.document`, `Tools/SemanticsDocument.lean`) are both read from this value, so no
 output parses another. -/
 
@@ -168,6 +168,9 @@ structure ClaimEntry where
   claim : Claim
   evidence : Evidence
   contestedBy : List RegisterRow
+  /-- the claims that this one serves (`placeClaims`): the headlines whose proofs use a step, or the
+  claims beside a headline when only their proofs use it; the headline that a claim stands beside -/
+  serves : List String := []
   deriving Inhabited
 
 /-- An applicability decision with the owner its decisions row names. -/
@@ -250,8 +253,7 @@ structure Report where
   placement : PlacementEntry
   deriving Inhabited
 
-/-! ## Its JSON (schema eight: six with each declaration's and node's docstring, and a planned
-goal's status `goal`, once `wanted`) -/
+/-! ## Its JSON (schema nine: eight with each claim's place) -/
 
 private def text (s : String) : Json := Lean.toJson s
 private def names (ns : List Name) : Json := Lean.toJson (ns.map Name.toString)
@@ -278,9 +280,15 @@ def Evidence.toJson : Evidence → Json
   | .absent reason => obj [("_tag", text "absent"), ("reason", text reason)]
   | .assumed source reason => obj [("_tag", text "assumed"), ("source", text source), ("reason", text reason)]
 
+def Place.toJson : Place → Json
+  | .headline sentence => obj [("_tag", text "headline"), ("sentence", text sentence)]
+  | .step => obj [("_tag", text "step")]
+  | .beside h why => obj [("_tag", text "beside"), ("headline", text h), ("why", text why)]
+
 def ClaimEntry.toJson (c : ClaimEntry) : Json := obj [
   ("id", text c.claim.id), ("concept", text c.claim.concept), ("role", text (roleName c.claim.role)),
-  ("title", text c.claim.title), ("status", c.evidence.toJson),
+  ("title", text c.claim.title), ("place", c.claim.place.toJson), ("serves", Lean.toJson c.serves),
+  ("status", c.evidence.toJson),
   ("contestedBy", Lean.toJson (c.contestedBy.map RegisterRow.toJson)),
   ("literature", Lean.toJson (c.claim.literature.map fun r =>
     obj [("work", text r.work), ("locator", text r.locator), ("relation", text r.relation)]))]
@@ -334,7 +342,7 @@ def placementUniverse : String :=
   "theorems of the registry's concept-named modules; auxiliary names and planned goals excluded"
 
 def Report.toJson (r : Report) : Json := obj [
-  ("format", text "effect4-semantics-report"), ("schemaVersion", Lean.toJson (8 : Nat)),
+  ("format", text "effect4-semantics-report"), ("schemaVersion", Lean.toJson (9 : Nat)),
   ("producer", text producer), ("command", text command), ("inputs", Lean.toJson inputs),
   ("provenance", obj [("toolchain", text r.toolchain), ("roots", names r.roots),
     ("policy", obj [("gate", text "Test/Audit/AxiomGate.lean"),
@@ -470,6 +478,49 @@ private def planEntry (memo : Memo) (plan : ProofGraph.Plan) (requirements : Lis
   -- a goal no requirement reaches is planned work without a place in the requirements
   let unplaced := (plan.nodes.filter fun n => ProofGraph.isGoal env n.name && !next.contains n.name).map (·.name)
   return { requirements := reqs, nodes := nodes.toList, next := next.toList, unplacedGoals := unplaced.toList }
+
+/-- The claims that each claim serves, and the places that the compiled proofs contradict.
+A headline and a claim beside one are the roots. A root's proof must use the theorem of a step,
+and no root's proof may use the theorem of a claim beside a headline. A step serves the headlines
+whose proofs use it, and the claims beside a headline only when no headline's proof uses it. -/
+def placeClaims (plan : ProofGraph.Plan) (claims : List Claim) :
+    Array String × Std.HashMap String (List String) := Id.run do
+  let witness (c : Claim) : Option Name := match c.pointer with | .witness w => some w | _ => none
+  -- the claims at one place, with the claims among them whose proofs use each theorem
+  let usersOf (at? : Place → Bool) : Std.HashMap Name (List String) := Id.run do
+    let roots := claims.toArray.filterMap fun c =>
+      if at? c.place then (witness c).map (c.id, ·) else none
+    let mut users : Std.HashMap Name (List String) := {}
+    for ((id, _), (_, used)) in roots.zip (plan.uses (roots.map (·.2))) do
+      for n in used do users := users.insert n (users.getD n [] ++ [id])
+    return users
+  let ofHeadlines := usersOf (· matches .headline _)
+  let ofBeside := usersOf (· matches .beside _ _)
+  let headlines := claims.filterMap fun c => if c.place matches .headline _ then some c.id else none
+  let mut errors : Array String := #[]
+  let mut serves : Std.HashMap String (List String) := {}
+  for c in claims do
+    let location := s!"claim {c.id}"
+    let some w := witness c
+      | unless c.place == .step do errors := errors.push s!"{location}: a place needs a theorem"
+        continue
+    let heads := ofHeadlines.getD w []
+    let used := if heads.isEmpty then ofBeside.getD w [] else heads
+    match c.place with
+    | .headline sentence =>
+      unless nonblank sentence do errors := errors.push s!"{location}: blank headline sentence"
+    | .beside h why =>
+      serves := serves.insert c.id [h]
+      unless headlines.contains h do errors := errors.push s!"{location}: unknown headline {h}"
+      unless nonblank why do errors := errors.push s!"{location}: beside {h} with no reason"
+      unless used.isEmpty do
+        errors := errors.push s!"{location}: the proof of {used} uses its theorem, so it is a step"
+    | .step =>
+      serves := serves.insert c.id used
+      if used.isEmpty then
+        errors := errors.push
+          s!"{location}: no proof of a headline or beside one uses its theorem; put it beside one"
+  return (errors, serves)
 
 /-! ## The acceptance programs (decisions row 206)
 
@@ -656,6 +707,9 @@ def buildReport (registry : Registry) (registers : Registers) (toolchain : Strin
         unless named.contains w do named := named.push w
     let built ← ProofGraph.buildPlan registry.planScope named memo.axioms
     plan ← planEntry memo built registry.requirements placed
+    let (misplaced, serves) := placeClaims built registry.claims
+    errors := errors ++ misplaced
+    claims := claims.map fun c => { c with serves := serves.getD c.claim.id [] }
   catch ex => errors := errors.push s!"plan: {← ex.toMessageData.toString}"
   -- The acceptance programs (decisions row 206): each battery's own stage and requirements.
   let mut acceptance : Array AcceptanceEntry := #[]

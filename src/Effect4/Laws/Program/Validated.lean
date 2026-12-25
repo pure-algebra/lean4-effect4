@@ -1,4 +1,4 @@
-import Effect4.Laws.Api.SessionMeaning
+import Effect4.Laws.Api.SessionMeaningBlocks
 import Effect4.Program.RowProtocol
 
 /-!

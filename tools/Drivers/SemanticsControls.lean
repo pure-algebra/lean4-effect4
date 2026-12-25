@@ -1,4 +1,5 @@
 import Tools.SemanticsDocument
+import ProofGraph.Reach
 
 /-!
 Finite acceptance and refusal controls for the semantics report. The fixture is imported at
@@ -17,8 +18,11 @@ private def one : Concept :=
 private def two : Concept :=
   { id := "fixture-two", title := "Second fixture concept" }
 
-private def claim (id : String) (pointer : Pointer) : Claim :=
-  { id, concept := "fixture-one", role := .compatibility, title := "Fixture claim", pointer }
+/-- A fixture claim: a headline when it names a theorem, unless `place` says otherwise. -/
+private def claim (id : String) (pointer : Pointer)
+    (place : Place :=
+      if pointer matches .witness _ then .headline "Fixture sentence." else .step) : Claim :=
+  { id, concept := "fixture-one", role := .compatibility, title := "Fixture claim", pointer, place }
 
 private def base : Registry :=
   { roots := [fixtureModule], concepts := [one, two]
@@ -132,6 +136,39 @@ private def negativeCases : Array ReportCase := #[
     registry := { base with claims := [{ (claim "fixture-claim" (.witness (fixtureName `firstWitness))) with
                                         contestedBy := ["E4-TEST-CE-003", "E4-TEST-CE-003"] }] }
     expected := #[#["fixture-claim", "E4-TEST-CE-003", "duplicate"]] },
+  -- the places (`placeClaims`): each control is one that the compiled proofs or the text contradict
+  { label := "step that no proof uses"
+    registry := { base with claims := base.claims ++
+      [claim "loose-step" (.witness (fixtureName `secondWitness)) .step] }
+    expected := #[#["loose-step", "no proof of a headline or beside one uses its theorem"]] },
+  { label := "claim beside a headline whose proof uses it"
+    registry := { base with claims := [
+      claim "resting" (.witness (fixtureName `restingWitness)),
+      claim "stale" (.witness (fixtureName `wantedGoal)) (.beside "resting" "A reason.")] }
+    expected := #[#["stale", "[resting]", "it is a step"]] },
+  { label := "claim beside a headline that another claim beside it uses"
+    registry := { base with claims := base.claims ++ [
+      claim "resting" (.witness (fixtureName `restingWitness))
+        (.beside "fixture-claim" "A reason."),
+      claim "stale" (.witness (fixtureName `wantedGoal)) (.beside "fixture-claim" "A reason.")] }
+    expected := #[#["stale", "[resting]", "it is a step"]] },
+  { label := "claim beside an unknown headline"
+    registry := { base with claims := base.claims ++
+      [claim "lost" (.witness (fixtureName `secondWitness))
+        (.beside "no-such-headline" "A reason.")] }
+    expected := #[#["lost", "unknown headline no-such-headline"]] },
+  { label := "claim beside a headline with no reason"
+    registry := { base with claims := base.claims ++
+      [claim "bare" (.witness (fixtureName `secondWitness)) (.beside "fixture-claim" " ")] }
+    expected := #[#["bare", "beside fixture-claim with no reason"]] },
+  { label := "blank headline sentence"
+    registry := { base with claims :=
+      [claim "mute" (.witness (fixtureName `firstWitness)) (.headline " ")] }
+    expected := #[#["mute", "blank headline sentence"]] },
+  { label := "headline with no theorem"
+    registry := { base with claims :=
+      [claim "empty" (.absent "No fixture witness") (.headline "A result.")] }
+    expected := #[#["empty", "a place needs a theorem"]] },
   { label := "missing decision", registry := { base with cuts := [cut "fixture-one" 999] }
     expected := #[#["999", "unknown decision row"]] },
   { label := "requirement without evidence or open part"
@@ -205,9 +242,11 @@ private def checkPositive : MetaM Unit := do
   let report ← accepted "all statuses" { base with
     claims := [claim "plain" (.witness (fixtureName `firstWitness)),
                claim "resting" (.witness (fixtureName `restingWitness)),
-               { (claim "wanted" (.witness (fixtureName `wantedGoal))) with contestedBy := ["E4-TEST-CE-003"] },
-               claim "sketched" (.witness (fixtureName `sketchedGoal)),
-               claim "part" (.witness (fixtureName `sketchedGoal.part1)),
+               { (claim "wanted" (.witness (fixtureName `wantedGoal)) .step) with
+                 contestedBy := ["E4-TEST-CE-003"] },
+               claim "sketched" (.witness (fixtureName `sketchedGoal))
+                 (.beside "plain" "A reason."),
+               claim "part" (.witness (fixtureName `sketchedGoal.part1)) .step,
                claim "refuted" (.refutedBy "E4-TEST-CE-001" (fixtureName `firstWitness)),
                claim "absent" (.absent "No fixture witness is claimed"),
                claim "assumed" (.assumed "External fixture" "Not locally proved")]
@@ -223,6 +262,12 @@ private def checkPositive : MetaM Unit := do
     expectString (← field (← named claims "id" id) "status") "_tag" status
   expectString (← field (← named claims "id" "plain") "status") "by" "theorem"
   expectString (← field (← named claims "id" "wanted") "status") "by" "goal"
+  -- what a claim serves: a step the headline whose proof uses it, a step that only a claim beside
+  -- a headline uses that claim, and a claim beside a headline that headline
+  for (id, served) in #[("plain", #[]), ("wanted", #["resting"]), ("part", #["sketched"]),
+                       ("sketched", #["plain"])] do
+    unless (← arrayField (← named claims "id" id) "serves") == served.map toJson do
+      throwError "semantics controls: {id} does not serve exactly {served}"
   -- a theorem that uses a goal is proved modulo exactly the goals its proof reaches
   let restsOn (id : String) : MetaM (Array Json) := do
     arrayField (← field (← named claims "id" id) "status") "restsOn"
@@ -394,6 +439,80 @@ private def checkNames : MetaM Nat := do
     throwError "semantics controls: the two steps of one name are not told apart"
   return cases.length + 1
 
+/-- The modules that nothing needs (`ProofGraph.unneeded`), on the module `Test.Audit.ReachFixture`,
+whose one step holds a tag and a docstring. The first three cases are the red controls: neither
+the tag, nor the docstring, nor a word of a contract that names no declaration keeps the module. -/
+private def checkUnneeded : MetaM Nat := do
+  let env ← getEnv
+  let module : Name := `Test.Audit.ReachFixture
+  let listed : ProofGraph.Unneeded := { byNothing := #[module] }
+  let words (text : String) : ProofGraph.Outside :=
+    { contracts := .ofList (ProofGraph.contractNames text) }
+  let beside := #[("fixture-claim", module ++ `result)]
+  let cases : List (String × Array Name × Array (String × Name) × ProofGraph.Outside ×
+      ProofGraph.Unneeded) := [
+    ("nothing needs it", #[], #[], {}, listed),
+    ("a root in another module does not reach it", #[fixtureName `firstWitness], #[], {}, listed),
+    ("a contract's plain word names nothing", #[], #[], words "the `step` of a run", listed),
+    ("only a claim beside a headline needs it", #[], beside, {},
+      { byBeside := #[(module, #["fixture-claim"])] }),
+    ("a headline and a claim beside it need it", #[module ++ `result], beside, {}, {}),
+    ("a root is in it", #[module ++ `result], #[], {}, {}),
+    ("a battery names it", #[], #[], { names := .ofList [module ++ `step] }, {}),
+    ("a battery imports it for a bank or a command", #[], #[], { imports := .ofList [module] }, {}),
+    ("a contract names it", #[], #[], words "see `ReachFixture.step`", {})]
+  for (label, roots, besides, out, expected) in cases do
+    let got := ProofGraph.unneeded env module roots besides out
+    unless got == expected do
+      throwError "semantics controls: {label}: got {repr got}"
+  -- over both fixture modules, a result that no root reaches (`looseWitness`) uses the step: its
+  -- module stays, so the step's module stays too
+  unless ProofGraph.unneeded env `Test.Audit #[fixtureName `firstWitness] #[] {} == {} do
+    throwError "semantics controls: a listed module is used by a module that stays"
+  -- an import alone keeps the module, and it is named for that; with a name beside the import it
+  -- is not, and neither is a module that no import keeps
+  let imported : ProofGraph.Outside := { imports := .ofList [module] }
+  let imports : List (String × Array (String × Name) × ProofGraph.Outside ×
+      Array (Name × Array String)) := [
+    ("only an import keeps it", #[], imported, #[(module, #[])]),
+    ("an import keeps it, and a claim beside a headline needs it", beside, imported,
+      #[(module, #["fixture-claim"])]),
+    ("a battery imports it and names it", #[],
+      { imported with names := .ofList [module ++ `step] }, #[]),
+    ("nothing keeps it", #[], {}, #[])]
+  for (label, besides, out, expected) in imports do
+    let got := ProofGraph.importOnly env module #[] besides out
+    unless got == expected do
+      throwError "semantics controls: {label}: got {repr got}"
+  return cases.length + 1 + imports.length
+
+/-- The reading of the files outside (`ProofGraph.readOutside`). With a reference file for each file
+that a library builds, no file is unread. With one of them away, exactly that file is. Each entry
+of `ProofGraph.notBuilt` names a path of the tree. A full build is the other half of the control:
+`make unneeded` refuses when it leaves a file unread. -/
+private def checkOutside : MetaM Nat := do
+  for (path, _) in ProofGraph.notBuilt do
+    unless ← System.FilePath.pathExists path do
+      throwError "semantics controls: {path} is excepted and is not in the tree"
+  let sample ← IO.FS.readBinFile ".lake/build/lib/lean/Test/Audit/ReachFixture.ilean"
+  let build ← IO.FS.createTempDir
+  try
+    let files ← ProofGraph.outsideFiles build
+    for (_, ref) in files do
+      if let some folder := ref.parent then IO.FS.createDirAll folder
+      IO.FS.writeBinFile ref sample
+    let whole ← ProofGraph.readOutside build
+    unless whole.unread.isEmpty do
+      throwError "semantics controls: a complete build leaves {whole.unread.size} files unread"
+    unless whole.names.contains `Test.Audit.ReachFixture.step do
+      throwError "semantics controls: a reference file's names are not read"
+    let some (file, ref) := files[0]? | throwError "semantics controls: no file outside the graph"
+    IO.FS.removeFile ref
+    unless (← ProofGraph.readOutside build).unread.map (·.toString) == #[file.toString] do
+      throwError "semantics controls: a file with no reference file is not reported"
+  finally IO.FS.removeDirAll build
+  return ProofGraph.notBuilt.length + 3
+
 def run : MetaM Unit := do
   checkPositive
   for test in negativeCases do
@@ -402,7 +521,9 @@ def run : MetaM Unit := do
   let parsing ← checkParsing
   let reach ← checkReach
   let names ← checkNames
-  IO.println s!"PASS semantics controls: imported tags and all statuses; {negativeCases.size + 1} report refusals; {parsing} register controls; {reach} traversal controls; {names} name controls"
+  let unneeded ← checkUnneeded
+  let outside ← checkOutside
+  IO.println s!"PASS semantics controls: imported tags and all statuses; {negativeCases.size + 1} report refusals; {parsing} register controls; {reach} traversal controls; {names} name controls; {unneeded} controls of the unneeded modules; {outside} of the files outside"
 
 end Tools.Semantics.Controls
 

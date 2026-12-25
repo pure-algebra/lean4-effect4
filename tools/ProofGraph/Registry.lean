@@ -42,10 +42,26 @@ structure LiteratureRef where
   relation : String   -- definitionUsed | proofTechnique | adaptedResult | analogy | excludedFeature
 deriving Repr, Inhabited
 
+/-- Where a claim stands among what the project proves. The report reads the compiled proofs and
+refuses a `step` that no proof uses and a `beside` that one uses (`placeClaims`,
+`tools/Tools/Semantics.lean`). The author judges the rest: which claims are headlines, their
+sentences, the headline that a claim stands beside, and the reasons. A claim whose pointer names
+no theorem keeps the default. -/
+inductive Place
+  /-- a main result; `sentence` states it in plain words. It says no more than the theorem, so it
+  names the premises that limit it -/
+  | headline (sentence : String)
+  /-- the proof of a headline, or of a claim beside one, uses the theorem -/
+  | step
+  /-- no such proof uses the theorem; `why` says what the claim adds to the headline -/
+  | beside (headline why : String)
+deriving Repr, Inhabited, BEq
+
 structure Claim where
   id : String                     -- kebab-case, unique
   concept : String                -- a `Concept.id`
   role : Role
+  place : Place := .step
   title : String                  -- words; the statement itself is printed from the environment
   pointer : Pointer
   /-- register rows whose attacked statement is this claim's, kept open beside the status -/
@@ -302,6 +318,7 @@ def registry : Registry where
         { work := "Ahmed2004", locator := "audit P1", relation := "adaptedResult" }
       ] },
     { id := "fits-subn", concept := "store-typing", role := .preservation
+      place := .headline "A value of a type is a value of each of its supertypes, in every state."
       title := "Membership is closed under the checker's subtyping order"
       pointer := .witness `Effect4.Program.Typed.fits_subN
       literature := [
@@ -332,18 +349,25 @@ def registry : Registry where
         { work := "Ahmed2004", locator := "audit P1", relation := "adaptedResult" }
       ] },
     { id := "fold-typed-atomic-update", concept := "store-typing", role := .compatibility
+      place := .beside "m7-admitted"
+        "It gathers the laws of the list fold and of an atomic update for a reader. The proof \
+        uses its parts."
       title := "The list fold's scope, evaluation, failure, weakening and typing rules; under native atoms and the world's declarations, a checked fold answers a member of its type; a scoped term with declared classes and no stated accumulator type reads back; a checked Ref.modify term is one store step answering B and storing A (decisions row 228)"
       pointer := .witness `Effect4.Program.Typed.fold_typed_atomic_update
       literature := [
         { work := "Ahmed2004", locator := "audit P1", relation := "adaptedResult" }
       ] },
     { id := "handle-identity-laws", concept := "store-typing", role := .canonicalForms
+      place := .beside "handles-minted"
+        "It adds when two handles are the same one. The headline says only that each exists."
       title := "The identity of a Ref or Deferred handle in a term: sameHandle is total on two Refs or two Deferreds at any payload types, reflexive, symmetric and decides key equality; a fresh cell differs from every handle of a value fitting the earlier world; a later world keeps list membership; a term's handles are its environment's (decisions row 229)"
       pointer := .witness `Effect4.Program.Typed.handle_identity_laws
       literature := [
         { work := "Ahmed2004", locator := "audit P1", relation := "analogy" }
       ] },
     { id := "saved-mask-image-membership", concept := "store-typing", role := .canonicalForms
+      place := .beside "saved-mask-restoration"
+        "It gives the type of the saved setting, which has exactly two values."
       title := "The mask's saved state: membership at Ty.maskRestore is exactly the two saved images, in Fits and in the shape check; the image is no Boolean, a Boolean is no image, and no subtyping relates the two types; the target is reserved against an external allocation, a host answer column and a service carrier; an image holds no handle, so every world, every store and every environment keep its membership (decisions row 244; no reply admission)"
       pointer := .witness `Effect4.Program.Typed.saved_mask_image_membership },
     { id := "modeled-membership", concept := "store-typing", role := .compatibility
@@ -353,21 +377,29 @@ def registry : Registry where
       title := "A stored step translates to its indexed type from native atom typing, typed caller inputs and Step.Facts; records retain formation and normality, and empty-value subtyping follows from the shared construction law; a fold additionally requires the caller type list to match the source scope length; Step.normal derives Facts for a closed step; no run, optional field, allocation or host behavior follows (decisions row 330)"
       pointer := .witness `Effect4.Modules.Step.typed },
     { id := "recursive-types-decided", concept := "store-typing", role := .decidability
+      place := .headline "The check of a value's shape against a type, recursive types included, \
+        agrees with the rules of membership. It does not ask whether a handle exists."
       title := "Membership under a declaration table is the one membership judgment, MemberAt, at the reading that asks nothing of a handle (MemberIn): a union holds its sides' members, a declared reference its body's, and a head its step's when every question holds (Val.obligations); the checker Val.hasTyIn, well founded on the value's size and then on the declared names not yet unfolded, with no fuel, decides it on every table, guarded or not, so it computes the least fixed point; nothing of Fits, a world, a parameter or a target (decisions rows 124, 158 and 400)"
       pointer := .witness `Effect4.Program.hasTyIn_iff
       literature := [
         { work := "TAPL", locator := "§21.1–§21.2, pp. 282–284 (audit T110)", relation := "definitionUsed" }
       ] },
     { id := "recursive-types-unfold", concept := "store-typing", role := .inversion
+      place := .beside "recursive-types-decided"
+        "It adds the unfolding of one declared name, for a reader of the rules."
       title := "Iso-recursive unfolding: a reference to a declared name, app n args at any arguments, has exactly its body's members; a declared name is read by its body; an undeclared reference has no member; handle n is a host handle and no reference (decisions rows 158, 400 and 406)"
       pointer := .witness `Effect4.Program.memberIn_unfold_iff
       literature := [
         { work := "TAPL", locator := "§20.2, p. 275 (audit T110)", relation := "adaptedResult" }
       ] },
     { id := "recursive-types-conservative", concept := "store-typing", role := .compatibility
+      place := .beside "recursive-types-decided"
+        "It says that an empty table changes no earlier answer."
       title := "On the empty table the checker is Val.hasTy from any set of unfolded names, MemberIn is Val.hasTy's answer, and inhabitance is inhabited, so every statement over them reads the empty table unchanged; nothing of Fits, which reads the world's table (decisions row 400)"
       pointer := .witness `Effect4.Program.tyDecls_conservative },
     { id := "recursive-types-sub", concept := "store-typing", role := .preservation
+      place := .beside "recursive-types-decided"
+        "It adds that the order of types keeps the members under every table."
       title := "The order stays nominal and sound: Ty.sub, unchanged, keeps the members of every table; MemberIn is the admission fold Val.hasTy.alg with each declared name read from the checker (memberIn_iff_cata), so the fold condition AdmitsSub applies; a declared reference is below itself by name, and no rule compares two bodies; Ty.subN under a table follows with recursive-types-normalize (decisions rows 124 and 158)"
       pointer := .witness `Effect4.Program.memberIn_sub
       literature := [
@@ -375,12 +407,18 @@ def registry : Registry where
         { work := "TAPL", locator := "§21.11, p. 311 (audit T55)", relation := "excludedFeature" }
       ] },
     { id := "recursive-types-inhabited", concept := "store-typing", role := .decidability
+      place := .beside "recursive-types-decided"
+        "It gives inhabitance under a table. The headline of inhabitance has no table."
       title := "Inhabitance under a table, the least fixed point by saturation (TyDecls.saturate), a name read at its declaration as the checker reads it, agrees with membership: a type with a member is inhabited (inhabited_of_memberIn), and an inhabited type has a member built at an extension of any allocation table, round by round (exists_memberIn_fresh); a guarded table can still have an empty name (Stream) (decisions rows 124 and 127)"
       pointer := .witness `Effect4.Program.inhabited_iff_memberIn },
     { id := "recursive-types-normalize", concept := "store-typing", role := .compatibility
+      place := .beside "recursive-types-decided"
+        "It adds that a normal form has the same members under a table."
       title := "Membership under a declaration table is unchanged by type normalization, which keeps a reference as a reference: a value is a member of the normal form exactly when it is a member of the type"
       pointer := .witness `Effect4.Program.memberIn_normalize },
     { id := "guarded-fixed-point-unique", concept := "store-typing", role := .compatibility
+      place := .beside "recursive-types-decided"
+        "It says that the guarded reading is the only one. The check does not need that."
       title := "On a guarded table, one whose declared names all have a rank in the head references' topological order (TyDecls.rankedNames, by saturation), every fixed point of the admission fold admits exactly the members of each body, so the least fixed point is the greatest: two fixed points agree by recursion on the value's size and, at one value, by the rounds of the ranking (fixedPoint_agree_at); membership is a fixed point of every table (checkerOracle_fixedPoint); on an unguarded table it fails (A = A has the constant oracle true as a fixed point and no member, Test/Program/TyDecls.lean)"
       pointer := .witness `Effect4.Program.guarded_fixedPoint_unique
       literature := [
@@ -390,6 +428,7 @@ def registry : Registry where
       title := "On a guarded table with expansions that solve it (TyDecls.Expands) and declare only its names, membership at every type is Val.hasTy at the type's expansion (Ty.expand); fixedPoint_agree shows the table's fixed point is unique; nothing of a recursive table (decisions rows 401 and 402)"
       pointer := .witness `Effect4.Program.memberIn_iff_expand },
     { id := "modeled-name", concept := "store-typing", role := .compatibility
+      place := .beside "modeled-codec" "It covers a type that is used by its declared name."
       title := "A derived Modeled type's reference has exactly its code's members under every guarded, expandable table that holds the type's declarations (Modeled.memberIn_ref), so its codec writes members of its name (Modeled.memberIn_image); decisions row 402"
       pointer := .witness `Effect4.Schema.Modeled.memberIn_ref },
     { id := "store-safety", concept := "store-typing", role := .progress
@@ -399,6 +438,9 @@ def registry : Registry where
         { work := "TAPL", locator := "§13.5, pp. 165–169", relation := "excludedFeature" }
       ] },
     { id := "semaphore-profile-closed", concept := "store-typing", role := .preservation
+      place := .beside "semaphore-steps-agree"
+        "It says that each step keeps the states of the first profile. It is about the model \
+        alone."
       title := "Each transition of Semaphore's abstract model keeps the first profile, with no premise on its request (the model's half of semaphore-accounting-preserved; nothing about a program, and no progress of a waiter; decisions rows 259 to 261 and 265)"
       pointer := .witness `Effect4.Semaphore.Model.profile_closed },
     { id := "waiting-wrapper-typed", concept := "store-typing", role := .compatibility
@@ -408,37 +450,63 @@ def registry : Registry where
       title := "The protected form keeps its body's effect type: one mask over an acquisition that answers a type, a body of any effect type at the restore site, and a release that answers a type under the exit's binder; the form has the body's answer, its failure type in normal form and its requirement (decisions row 276, point 1; its users are Semaphore's two protected forms; typing only: no run, no law of the mask and no release at an exit)"
       pointer := .witness `Effect4.Modules.protectedBy_has },
     { id := "pool-use-typed", concept := "store-typing", role := .compatibility
+      place := .headline "Using a pooled resource has the type of the body that uses it, with the \
+        error type in normal form. The resource type must be in normal form, and the pool's \
+        records must be well formed at it."
       title := "Pool's use keeps its body's effect type at every typed scope: for a kept handle at the reference type of Pool's cell and a body of one effect type at every kept resource, the form has the body's answer, its failure type in normal form and its requirement; the lease and the return add no failure and no requirement, and the refusal at a closed pool adds none, since an interruption has no failure type (the protected form's second user; decisions rows 267, 276 and 279; a resource type in normal form whose item record and cell record are formed; typing only: no run, no law of the mask and no return at an exit)"
       pointer := .witness `Effect4.Pool.use_types },
     { id := "pool-make-typed", concept := "store-typing", role := .compatibility
+      place := .beside "pool-use-typed"
+        "It gives the type of making a pool. The headline takes a pool that is made."
       title := "Pool's make answers the pool's handle at every typed scope, for an acquisition of one effect type whose answer is the resource's type: its failure type is the acquisition's in normal form, so a failed acquisition fails make, and its requirement is the acquisition's with the scope's key, so a pool is made inside a scope (decisions rows 267 and 268; a positive size, and a resource type in normal form whose item record and cell record are formed; typing only: no run and no finalizer's run; an acquisition whose answer type is another type is outside the statement)"
       pointer := .witness `Effect4.Pool.make_types },
     { id := "pool-close-typed", concept := "store-typing", role := .compatibility
       title := "Pool's close answers the unit at every typed scope, with no failure and no requirement, for a kept handle at the reference type of Pool's cell: the close's first step, the posted wake at the counted waiters, and the closer's loop over the closer's step; so it is a release that cannot fail, and make registers it (decisions rows 268 and 276, point 2; a resource type in normal form whose item record and cell record are formed; typing only: no wait along a run, no end of the loop and no finalizer's run)"
       pointer := .witness `Effect4.Pool.close_answers },
     { id := "pool-profile-closed", concept := "store-typing", role := .preservation
+      place := .beside "pool-steps-agree"
+        "It says that each step keeps the states of the first profile. It is about the model \
+        alone."
       title := "Each transition of Pool's abstract model keeps the first profile, with no premise on its request (the model's half of pool-profile-preserved; nothing about a program, and no progress of a waiter; decisions rows 267 to 269)"
       pointer := .witness `Effect4.Pool.Model.profile_closed },
     { id := "pool-lease-enrols", concept := "store-typing", role := .inversion
+      place := .beside "pool-steps-agree"
+        "It says when a lease must wait. It is about the model alone."
       title := "One lease of Pool's model enrols its request exactly when the pool is open and a lease holds every item (on the profile's states; a helper of the public waiting wrapper; no fairness and no liveness)"
       pointer := .witness `Effect4.Pool.Model.lease_enrols_iff },
     { id := "stream-source-declarations", concept := "store-typing", role := .compatibility
+      place := .beside "stream-array-step-agreement"
+        "It derives the protocol of a stream source from its declarations."
       title := "An accepted definition-backed Stream source derives its normalized batch/completion protocol, open and close state requests, and unit close answer from the supplied operation declarations; each invocation uses the corresponding declaration name; no body admission, nonempty batch, execution, finalization or host behavior follows"
       pointer := .witness `Effect4.Stream.Source.fromDefinitions_declarations },
     { id := "answer-flow-history", concept := "store-typing", role := .preservation
+      place := .beside "finalizer-registration-once"
+        "It carries a predicate of frames through a run. Its removal waits for the owner."
       title := "A per-fiber frame predicate that each command keeps, given its local facts at each arm, holds through every admitted history of a program of the direct lexical fragment (PlaceFunding.NativeFlow.history), and a place ledger whose debit reads it stays funded (LocalOn.history_funded); nothing of a crew's answer-class model, its local facts, progress or a host observation"
       pointer := .witness `Effect4.Program.PlaceFunding.NativeFlow.history },
     { id := "handles-minted", concept := "store-typing", role := .preservation
+      place := .headline "Take a run with no host table, whose loaded program and answers name \
+        only handles that exist. Then every handle in the machine names a fiber, a cell, a \
+        deferred or a scope that exists. The fiber that an interruption names as its source is not \
+        counted."
       title := "Every handle that a replayed machine holds names an object the machine allocated, for every raw program, fuel and tape, when the loaded machine's handles are allocated and each host answer names handles of the machine that it meets; a cause's interruptor is outside (E4-HANDLE-CE-002), and nothing of typing"
       pointer := .witness `Effect4.Program.handles_minted },
     { id := "memo-ids-distinct", concept := "store-typing", role := .preservation
+      place := .beside "provide-discharges"
+        "It says that a run gives each memo map its own name, which the typing of layers does not \
+        see."
       title := "Every reachable native machine has distinct memo map ids, each below the next fresh name, for every raw decision and fuel; nothing of an entry's owner or its sharing"
       pointer := .witness `Effect4.Program.Guard.reachable_memoIdsOk },
     -- 2. residual-program-typing
     { id := "instantiated-formation", concept := "residual-program-typing", role := .compatibility
+      place := .beside "program-refusal-located"
+        "It says what a successful use of a row has checked. The headline says only when a refusal \
+        exists."
       title := "Successful row template use checks instantiated map keys and deferred error columns"
       pointer := .witness `Effect4.Program.rowTy_instantiated_formed },
     { id := "program-refusal-located", concept := "residual-program-typing", role := .decidability
+      place := .headline "The checker refuses a program, at a named place and for a named reason, \
+        exactly when it gives the program no type."
       title := "A program's located refusal is none exactly when the checker types the program; the refusal names an address and a reason in the typing's alphabet; nothing of how to repair the place"
       pointer := .witness `Effect4.Program.programRefusal_none_iff },
     { id := "seq-typed", concept := "residual-program-typing", role := .compatibility
@@ -454,6 +522,9 @@ def registry : Registry where
         { work := "deVilhenaPottier2021", locator := "audit P8", relation := "proofTechnique" }
       ] },
     { id := "sound-at-app-signature", concept := "residual-program-typing", role := .compatibility
+      place := .beside "m7-admitted"
+        "It is type safety of the meaning on the straight fragment and on the fragment with \
+        loops, at any application's signature."
       title := "At an application's signature (any table, service declarations at fresh codes), a typed straight program's run with enough fuel finishes with a typed exit (run_typed_app); meaning_typed_app states the meaning form, and meaningB_typed_app the form for a typed looped program that answers an exit (R1)"
       pointer := .witness `Effect4.Program.Denote.run_typed_app },
     { id := "straight-meaning-typed", concept := "residual-program-typing", role := .fundamentalProperty
@@ -471,6 +542,8 @@ def registry : Registry where
       title := "M5's invocation arm: given typed block bodies, a tied world, row coverage and typed children at one unit less fuel, a checked invocation denotes AmbientProg at the declared row, the body's type widened to the declaration (decisions row 328, G3)"
       pointer := .witness `Effect4.Program.Typed.call_arm },
     { id := "rebuild-admission", concept := "residual-program-typing", role := .compatibility
+      place := .beside "built-admission-exact"
+        "It covers a program that is rebuilt for an application."
       title := "Successful rebuilding checks the exact candidate under the retained host table and row names (Built.rebuild)"
       pointer := .witness `Effect4.Program.Authoring.rebuild_spec },
     { id := "denote-typed-layer-free", concept := "residual-program-typing",
@@ -481,6 +554,9 @@ def registry : Registry where
         { work := "XiaEtAl2020", locator := "audit P37", relation := "definitionUsed" }
       ] },
     { id := "load-typed-layer-free", concept := "residual-program-typing", role := .preservation
+      place := .beside "m7-admitted"
+        "It is the case with no layer. The proof of the headline covers layers and does not pass \
+        through it."
       title := "On the layer-free fragment, a lawful, checked source with an empty requirement row loads into J at every fuel and compile budget"
       pointer := .witness `Effect4.Program.Typed.loadsTyped_of_layerFree },
     { id := "provide-layer-arm", concept := "residual-program-typing", role := .compatibility
@@ -509,9 +585,12 @@ def registry : Registry where
       title := "The all and onExit guard shapes (exit, matchCause, a finalizer's boundary) are typed"
       pointer := .witness `Effect4.Program.Typed.allGuard_typed },
     { id := "on-exit-typed", concept := "residual-program-typing", role := .compatibility
+      place := .beside "m7-admitted"
+        "It types the shape that onExit builds. It speaks of the typing judgment alone."
       title := "The onExit shape onExitR builds: the body and the finalizer at their types"
       pointer := .witness `Effect4.Program.Typed.onExit_typed },
     { id := "scoped-body-substitution-boundary", concept := "residual-program-typing", role := .compatibility
+      place := .beside "saved-mask-restoration" "It types a restore site and its body."
       title := "A restore node binds nothing; both saved choices run its checked child 0 in its environment; a typed point's body point keeps its type; at a tied world its saved term evaluates to an image; under SourceWF, row coverage and a typed stack it denotes AmbientProg; saved data holds no handle; builder uses bind (rows 245, 246; no target agreement)"
       pointer := .witness `Effect4.Program.Typed.scoped_body_substitution_boundary },
     { id := "admitted-source-lawful", concept := "residual-program-typing", role := .compatibility
@@ -520,18 +599,32 @@ def registry : Registry where
       contestedBy := ["E4-TYPED-CE-041"] },
     -- 3. scope-lifetime-finalization
     { id := "finalizer-starts-bounded", concept := "scope-lifetime-finalization", role := .preservation
+      place := .beside "finalizer-registration-once"
+        "It counts by the place in the program's text. The headline counts by the registration."
       title := "On every reachable native machine, for any program, table and budget, a source's onExit finalizer starts no more often than its finalizer frame is pushed; no progress, source uniqueness or cleanup-log claim"
       pointer := .witness `Effect4.Program.FinalizerRun.starts_le_pushes },
     { id := "finalizer-registration-once", concept := "scope-lifetime-finalization", role := .preservation
+      place := .headline "On each fiber, each start of an onExit finalizer uses up one earlier \
+        registration of that finalizer, and no registration starts twice. This speaks of starts \
+        and not of completion, and it leaves out the finalizers that a scope holds."
       title := "On every reachable native machine, for any program, table and budget, each fiber's part of the trace has a reading, a fold in which a start spends the onExit frame that the fiber's last pop removed: every start spends one earlier registration of its fiber and finalizer, no registration starts twice, and none starts while its frame waits on the stack; a registration is the place of its push in the trace; no completion of a finalizer, no progress, and nothing about a finalizer that a scope holds"
       pointer := .witness `Effect4.Program.Registration.reading_accounts },
     { id := "finalizer-exit-settles", concept := "scope-lifetime-finalization", role := .preservation
+      place := .headline "When a fiber has exited, each finalizer that onExit registered on it \
+        has started exactly once. Two kinds are excepted and start at most once: a finalizer that \
+        an interrupt may skip, and a scoped region's own cleanup."
       title := "On every reachable native machine, a fiber that has exited has started exactly once each onExit registration, except a scoped region's own frame, also where its scope holds finalizers, and a frame whose finalizer an interrupt may skip (its flag is true); both exceptions start at most once; no completion and no progress"
       pointer := .witness `Effect4.Program.Registration.exited_starts_all },
     { id := "scope-registration-once", concept := "scope-lifetime-finalization", role := .preservation
+      place := .beside "finalizer-registration-once"
+        "It says that a finalizer leaves its scope at most once. No theorem counts the starts of \
+        a close."
       title := "A finalizer's key leaves its scope at most once: when a reachable native machine holds the key in its scope and a later machine has lost it, no still later machine holds it there, at every program, table, budget and history; a close takes the scope's registrations last first and leaves none (close_takes); it says nothing of the close walk, which carries no keys: not that it starts each finalizer, nor that it starts one once"
       pointer := .witness `Effect4.Program.ScopeKeys.leaves_for_good },
     { id := "ledger-run", concept := "scope-lifetime-finalization", role := .preservation
+      place := .beside "finalizer-registration-once"
+        "It is the general law of a count along a run. The headline has its own proof, and no \
+        ledger uses the law now."
       title := "For every stack ledger that each native evaluation keeps and whose weight the command loop's two pushed frames do not raise (Kept), a load that satisfies Funded under a cap gives Funded at every reachable machine: consumed plus held is at most produced plus the cap (every program, row table, compile budget and history; it does not prove any ledger's Kept, and the tree holds no instance; no progress or host agreement)"
       pointer := .witness `Effect4.Machine.StackLedger.funded_reachable },
     { id := "close-idempotent", concept := "scope-lifetime-finalization", role := .preservation
@@ -541,6 +634,9 @@ def registry : Registry where
         { work := "PFPL", locator := "ch. 28, §28.1, p. 261", relation := "adaptedResult" }
       ] },
     { id := "close-twice", concept := "scope-lifetime-finalization", role := .preservation
+      place := .beside "finalizer-registration-once"
+        "It is about the pure function that closes a scope. The machine closes a scope through \
+        its own steps."
       title := "A second close runs nothing"
       pointer := .witness `Effect4.Scope.close_twice },
     { id := "close-order-eq", concept := "scope-lifetime-finalization", role := .inversion
@@ -550,6 +646,8 @@ def registry : Registry where
         { work := "ATTAPL", locator := "ch. 3, pp. 87–136", relation := "analogy" }
       ] },
     { id := "close-reentrant-add", concept := "scope-lifetime-finalization", role := .preservation
+      place := .beside "finalizer-registration-once"
+        "It is about the pure function that adds to a closing scope, and not about a run."
       title := "Adding a finalizer to a scope that is closing sees it closed at once: the finalizer runs immediately with the close's exit"
       pointer := .witness `Effect4.Scope.close_reentrant_add },
     { id := "close-seq-protocol", concept := "scope-lifetime-finalization", role := .fundamentalProperty
@@ -559,18 +657,29 @@ def registry : Registry where
         { work := "deVilhenaPottier2021", locator := "audit P8", relation := "adaptedResult" }
       ] },
     { id := "saved-mask-restoration", concept := "scope-lifetime-finalization", role := .preservation
+      place := .headline "A region that changes whether its fiber can be interrupted saves the \
+        earlier setting at its entry. An exit that reaches the saved setting restores it, on \
+        success, failure and interruption alike."
       title := "The mask's law at the boundaries of regions, on the frame machine: the getter masks and answers the image of the entry flag; a restore site at a true bit is the interruptible region over its body, and at a false bit it is its body's own code; a region's entry sets its own flag at every fiber and saves the earlier flag exactly when it changes it; the saved frame's pass returns that flag on every exit, and with a cause pending an exit that leaves the fiber interruptible fails there with it (decisions rows 227, 244 to 246; no progress, nothing about a module, and no statement for a region that changes no flag)"
       pointer := .witness `Effect4.Program.Typed.saved_mask_restoration },
     { id := "saved-mask-pop-discipline", concept := "scope-lifetime-finalization", role := .preservation
+      place := .beside "saved-mask-restoration"
+        "It says that one stack fixes one setting, for the frame rules alone."
       title := "At a fixed base bit, popping, getCont, frame exit and region entry keep the chain of restoring frames on a fiber's stack, and fibers with one base and stack share one flag; a local law: nothing of runs, exits, cleanup or delivery"
       pointer := .witness `Effect4.Machine.saved_mask_pop_discipline },
     { id := "saved-mask-chain-runs", concept := "scope-lifetime-finalization", role := .preservation
+      place := .beside "saved-mask-restoration"
+        "It keeps the chain of saved settings through every replay."
       title := "Every replay of a compiled program, at any tape and fuel, keeps the saved-mask invariant MaskRuns from a machine that holds it, extending its start flags; no typing, admission or table premise; nothing of brackets, exited fibers, cleanup, delivery or liveness"
       pointer := .witness `Effect4.Program.compiled_mask_chain_runs },
     { id := "saved-mask-region-bracket", concept := "scope-lifetime-finalization", role := .preservation
+      place := .beside "saved-mask-restoration"
+        "It gives the setting at the end of one region of a run, under a premise on the stack."
       title := "At two compiled-loop cuts (flag tables in prefix order) stepping one fiber, given the later stack is own frames over the entry stack and their pop answers nothing, the region ends at its entry stack and flag; nothing of a body keeping that shape, cleanup, delivery, liveness or fibers exiting inside; the mask's client premise stays"
       pointer := .witness `Effect4.Program.compiled_region_bracket },
     { id := "stack-local", concept := "scope-lifetime-finalization", role := .compatibility
+      place := .beside "saved-mask-restoration"
+        "It says that a step does not read the frames below its own."
       title := "One iteration of the native loop that does not finish is the same iteration with more frames under the fiber's stack: the same result, with those frames under its stack (every program, row table, interpreter, machine, fiber, latch and frame list; one iteration: nothing along a run, after a finish, or of cleanup)"
       pointer := .witness `Effect4.Program.Moves.iteration_under },
     { id := "stepped-fiber-live", concept := "scope-lifetime-finalization", role := .inversion
@@ -580,31 +689,46 @@ def registry : Registry where
       title := "A return of a lease that holds its item puts the item at the front of the idle items, keeps every item, and leaves the lease holding nothing (a helper of pool-lease-return; no finalizer's run)"
       pointer := .witness `Effect4.Pool.Model.giveBack_front },
     { id := "pool-return-once", concept := "scope-lifetime-finalization", role := .inversion
+      place := .beside "pool-steps-agree"
+        "It says that a second return changes nothing. It is about the model alone."
       title := "A second return of one lease changes nothing in Pool's model, and it owes no wake (a helper of pool-lease-return, from pool-return-front; the model's step only: no program and no finalizer's run)"
       pointer := .witness `Effect4.Pool.Model.giveBack_once },
     { id := "pool-close-refuses", concept := "scope-lifetime-finalization", role := .inversion
+      place := .beside "pool-steps-agree"
+        "It says that a closing pool refuses a lease. It is about the model alone."
       title := "After the close's first step of Pool's model a lease is refused and changes no item (close_refuses); no step opens the pool again (step_closing), so later leases are refused too (lease_closed); a helper of pool-close-waits; no wait for a lease and no finalizer's run (decisions row 268)"
       pointer := .witness `Effect4.Pool.Model.close_refuses },
     { id := "pool-drain-waits", concept := "scope-lifetime-finalization", role := .inversion
+      place := .beside "pool-steps-agree"
+        "It says when a closing pool has drained. It is about the model alone."
       title := "The closer's step of Pool's model answers that the pool is drained exactly when no lease is outstanding, it enrols the closer exactly otherwise, and it changes the waiters alone (a helper of pool-close-waits; one transition: no wait along a run, no progress of the closer and no finalizer's run; decisions rows 268 and 276)"
       pointer := .witness `Effect4.Pool.Model.drain_waits },
     { id := "fork-ledger-static-sites", concept := "scope-lifetime-finalization", role := .simulation
+      place := .beside "handles-minted" "It adds where in the program each fiber came from."
       title := "Each fork of the machine (fork, forkIn, forkScoped with an ambient scope, a race's entrant) appends one ledger record: the new fiber, its parent, its daemon flag and the site that the program names; nothing of a forkScoped with no scope"
       pointer := .witness `Effect4.Api.supervision_static_origins },
     -- 4. reactive-scheduling
     { id := "machine-typed-not-halted", concept := "reactive-scheduling", role := .inversion
+      place := .beside "m7-admitted"
+        "It says that no halted machine is in the typed state, for one state and with no run."
       title := "No halted machine configuration satisfies the MachineTyped invariant"
       pointer := .witness `Effect4.Program.Typed.machineTyped_not_halted
       literature := [
         { work := "PFPL", locator := "ch. 28, §28.2, p. 263", relation := "adaptedResult" }
       ] },
     { id := "flush-fair", concept := "reactive-scheduling", role := .fundamentalProperty
+      place := .headline "When the machine runs its queue of ready fibers, each of them gets a \
+        turn within as many turns as the queue is long. The queue must hold no fiber twice, and \
+        each queued fiber must exist. The machine must not halt during these turns, and the budget \
+        must suffice for each."
       title := "Where FlushReady holds for the initial queue (enough command fuel, no halt, each owner present), every initially armed owner of a duplicate-free queue is entered within that queue's length in rounds"
       pointer := .witness `Effect4.Machine.Scheduling.flush_fair
       literature := [
         { work := "LynchVaandrager1995", locator := "audit C4", relation := "proofTechnique" }
       ] },
     { id := "random-descent", concept := "reactive-scheduling", role := .fundamentalProperty
+      place := .beside "flush-fair"
+        "It is a law of abstract tapes, kept for the fragment of decisions row 361."
       title := "Under an equivalence R that is a bisimulation, with the local diamond up to R, all complete tapes from one state have one length and R-related ends (complete_unique); one complete tape bounds every tape (Descent.bounded). Nothing of the machine: the checked fragment of decisions row 361 is its use"
       pointer := .witness `Effect4.Machine.Descent.complete_unique },
     { id := "step-loop-preserves", concept := "reactive-scheduling", role := .preservation
@@ -653,18 +777,26 @@ def registry : Registry where
       title := "Every admitted replay of a checked program with an empty requirement row ends in J: host answers admitted at the ghost token table keep the typed state"
       pointer := .witness `Effect4.Program.Typed.reachable_typed },
     { id := "run-work-selection", concept := "reactive-scheduling", role := .compatibility
+      place := .beside "frontier-names-work" "It says when the control planner has a next decision."
       title := "The opt-in control planner selects a decision exactly when the machine is not stuck and the decision flushes a non-empty queue or, with the queue empty, evaluates the first runnable fiber"
       pointer := .witness `Effect4.Run.nextControl_spec },
     { id := "scheduler-progress", concept := "reactive-scheduling", role := .progress
       title := "Every non-halted machine of a typed configuration takes a successor step or waits on a live frontier"
       pointer := .absent "Operational progress is an open obligation; machineTyped_not_halted provides an invariant consequence (stuck = none) without successor existence" },
     { id := "fair-tape-drains-armed", concept := "reactive-scheduling", role := .adequacy
+      place := .beside "flush-fair"
+        "It says that a fair and sufficient tape leaves no fiber waiting for a turn."
       title := "A fair finite tape that suffices leaves no armed owner when its replay ends without being stuck; not general fairness, nor infinite tapes"
       pointer := .witness `Effect4.Machine.Scheduling.fairTape_unarmed },
     { id := "frontier-names-work", concept := "reactive-scheduling", role := .inversion
+      place := .headline "Take an unfinished machine that has not halted and has no decision \
+        left. The list of what it waits for is empty exactly when it is deadlocked."
       title := "R12-b: at a live, unfinished machine whose tape ran out, the frontier is empty exactly at a deadlock: nothing runnable, nothing armed, no host request, no timer, no compile budget (not progress, not liveness)"
       pointer := .witness `Effect4.Api.frontier_empty_iff_deadlocked },
     { id := "view-names-waits", concept := "reactive-scheduling", role := .inversion
+      place := .beside "frontier-names-work"
+        "It says that the view lists each fiber that has not exited, with what the fiber waits \
+        for."
       title := "Every fiber of a live run's machine with no exit is listed in the view as runnable, on a host call, on a timer or in an internal wait (the lists need not be disjoint; nothing of which fiber can end a wait, of progress, or of an internal wait's program address, which the machine does not keep)"
       pointer := .witness `Effect4.Live.view_classifies },
     { id := "decision-keeps-typed", concept := "reactive-scheduling", role := .preservation
@@ -683,30 +815,44 @@ def registry : Registry where
       title := "Each first operation of the Queue's abstract model keeps the first profile, when its request keeps the step's premise (a helper of queue-expansion-agrees: the domain of the step goals; no agreement of a term with the model; decisions rows 219, 233 and 255)"
       pointer := .witness `Effect4.Queue.Model.first_profile_closed },
     { id := "semaphore-visit-selects-earliest", concept := "reactive-scheduling", role := .inversion
+      place := .beside "semaphore-steps-agree"
+        "It says which waiter a visit selects. It is about the model alone."
       title := "One visit of Semaphore's model selects the earliest fitting waiter at or after its cursor, and that waiter leaves (a helper of semaphore-expansion-agrees' waiting clauses; one visit, no walk and no liveness; decisions row 259)"
       pointer := .witness `Effect4.Semaphore.Model.visit_selects_earliest },
     { id := "semaphore-visit-stops", concept := "reactive-scheduling", role := .inversion
+      place := .beside "semaphore-steps-agree"
+        "It says when a visit selects nobody. It is about the model alone."
       title := "One visit of Semaphore's model selects nobody exactly when no permit is free or no waiter at or after the cursor fits, and then it changes nothing (a helper of semaphore-expansion-agrees' waiting clauses; one visit, no walk and no liveness; decisions row 259)"
       pointer := .witness `Effect4.Semaphore.Model.visit_stops_iff },
     { id := "queue-first-step-invariant", concept := "reactive-scheduling", role := .preservation
       title := "One step of a first operation whose request keeps Requested keeps the Queue model's first-profile run invariant: profile, buffer bound, tidy, quiet at signalled, both flags (model half of wait-registration-no-gap and waiting-request-obligation-preserved; no program, signal delivery or liveness; decisions rows 219, 233, 255, 275)"
       pointer := .witness `Effect4.Queue.Model.first_step_inv },
     { id := "queue-first-run-flags", concept := "reactive-scheduling", role := .preservation
+      place := .beside "queue-steps-agree"
+        "It is about lists of steps of the model. The headline is about one step."
       title := "From the empty queue of a positive capacity both flags of the Queue's abstract model hold after every list of first operations whose requests keep their premises at each prefix (the bounded exploration's two flags at every length, on the first profile; decisions rows 219, 233, 255 and 275)"
       pointer := .witness `Effect4.Queue.Model.first_run_flags },
     { id := "pool-select-takes-first", concept := "reactive-scheduling", role := .inversion
+      place := .beside "pool-steps-agree"
+        "It says that a selection takes the first waiters. It is about the model alone."
       title := "One selection of Pool's model takes the first waiters of the state that it finds, at most its count, and it changes the waiters alone (a helper of pool-wake-selection; one selection, no run and no liveness)"
       pointer := .witness `Effect4.Pool.Model.select_takes_first },
     { id := "replay-fuel-refines", concept := "reactive-scheduling", role := .monotonicity
+      place := .headline "With the same decisions, a larger budget keeps a finished or halted \
+        result, and it only extends the trace of an unfinished one."
       title := "More command fuel refines a replay on every tape from one machine: a frontier's trace is a prefix, and a finished or stuck result is unchanged; no progress"
       pointer := .witness `Effect4.Machine.replay_obs_mono },
     { id := "evaluation-moves", concept := "reactive-scheduling", role := .inversion
       title := "One iteration of the native loop moves the evaluated fiber's frame by a word of the frame moves of FrameMove (every program, row table, interpreter, machine, fiber and latch; the frame only: nothing of which word, the fiber's other fields, other fibers, any invariant or progress)"
       pointer := .witness `Effect4.Program.Moves.iteration_moves },
     { id := "outstanding-request-persists", concept := "reactive-scheduling", role := .preservation
+      place := .headline "A host request still stands after each decision that does not answer \
+        it, unless its fiber is then interrupted or has exited."
       title := "An outstanding host request of a reachable machine stands after every raw decision but its own answer, unless its fiber is then interrupted or has exited (DI-68); no progress and no law of a host"
       pointer := .witness `Effect4.Api.guard_persists },
     { id := "single-fiber-request-persists", concept := "reactive-scheduling", role := .preservation
+      place := .beside "outstanding-request-persists"
+        "It covers a whole tape, for a run with one fiber and no interruption."
       title := "With one fiber and no interrupt decision, an outstanding host request is unchanged by every tape that does not answer it, at every fuel of each step"
       pointer := .witness `Effect4.Api.guard_persists_single_tape },
     { id := "command-moves", concept := "reactive-scheduling", role := .inversion
@@ -714,9 +860,13 @@ def registry : Registry where
       pointer := .witness `Effect4.Program.Moves.driveStep_transports },
     -- 5. exact-codecs
     { id := "type-metadata-exact", concept := "exact-codecs", role := .compatibility
+      place := .beside "module-defs-round-trip"
+        "It says that the printed metadata keeps the stored type."
       title := "Structural TypeScript metadata retains the exact stored Ty declaration"
       pointer := .witness `Effect4.Codegen.Metadata.type_metadata_exact },
     { id := "decode-iff", concept := "exact-codecs", role := .decidability
+      place := .headline "JSON decodes to a value exactly when it is that value's encoding, \
+        whatever the order of the keys."
       title := "JSON decoding is exact modulo normJ: a JSON value decodes to a value exactly when that value's encoding equals it under normJ; named record values keep optional presence"
       pointer := .witness `Effect4.Schema.decode_iff
       literature := [
@@ -729,42 +879,61 @@ def registry : Registry where
         { work := "FosterEtAl2007", locator := "audit P11", relation := "adaptedResult" }
       ] },
     { id := "of-schema-exact", concept := "exact-codecs", role := .compatibility
+      place := .headline "A Schema that reads as a type is that type's own Schema, apart from \
+        annotations that change no decoding."
       title := "The Schema reader is exact modulo normS: a representation that reads as a type is, under normS, that type's schema"
       pointer := .witness `Effect4.Schema.Bridge.ofSchema_exact
       literature := [
         { work := "RendelOstermann2010", locator := "audit P32", relation := "adaptedResult" }
       ] },
     { id := "of-schema-schema", concept := "exact-codecs", role := .compatibility
+      place := .beside "of-schema-exact"
+        "It is the other direction: the Schema of a type reads back as the type."
       title := "Retraction of Schema generation on closed, reserved-free types"
       pointer := .witness `Effect4.Schema.Bridge.ofSchema_schema },
     { id := "document-json-exact", concept := "exact-codecs", role := .compatibility
+      place := .beside "of-schema-exact" "It is about the stored JSON of a Schema."
       title := "rc.112's persisted Schema JSON, read into a representation, is that JSON modulo normJ; nothing of rc.112's field admission, which admits fewer documents, or of the bridge's preparation"
       pointer := .witness `Effect4.Representation.ofJson_exact },
     { id := "document-json-complete", concept := "exact-codecs", role := .compatibility
+      place := .beside "of-schema-exact"
+        "It says that a large enough bound admits each written Schema."
       title := "A JSON value whose normal form is a writer's image is admitted at some nesting bound with that normal form, for a representation (ofJson_complete), a document (document_complete) and a multi-document (multiDocument_complete); nothing at the public reader's fixed bound"
       pointer := .witness `Effect4.Schema.DocumentJson.ofJson_complete },
     { id := "collection-term-print-read", concept := "exact-codecs", role := .compatibility
       title := "Every scoped, unannotated term whose payload classes are covered reads back after structural printing, records and static tuple indices included"
       pointer := .witness `Effect4.Program.readTerm_printTerm },
     { id := "service-identifier-injective", concept := "exact-codecs", role := .compatibility
+      place := .beside "module-defs-round-trip" "It says that two services print two names."
       title := "At one signature's scope key and one module's key names, distinct service keys print distinct target Identifier types"
       pointer := .witness `Effect4.Program.keyIdentifier_injective },
     { id := "error-payload-exact", concept := "exact-codecs", role := .compatibility
+      place := .beside "decode-iff"
+        "It covers the payload of a typed failure, which has its own encoding."
       title := "A typed failure's record payload reads back exactly through the error image: errOf inverts valOfErr at every represented error, the handle-free record frame included (decisions row 120)"
       pointer := .witness `Effect4.Program.errOf_valOfErr },
     { id := "payload-class-decl-exact", concept := "exact-codecs", role := .compatibility
+      place := .beside "module-defs-round-trip"
+        "It gives the class declarations of an admitted module."
       title := "An admitted module's payload class declarations are exactly the ones the printer writes for the program it reads to (decisions row 120, part E2)"
       pointer := .witness `Effect4.Codegen.admitModule_classDecls },
     { id := "mask-rows-table-premises", concept := "exact-codecs", role := .compatibility
+      place := .beside "module-defs-round-trip"
+        "It checks that the two printed forms of the mask fit the table of host operations."
       title := "The mask's two printed rows, the getter as the mask that answers its own restore and a restore site as pipe(E, saved), have two reserved heads and keep the row table's nine decided premises at the extended table; a restore site is readable exactly when its saved term is a readable leaf and its body is readable; read_print and read_exact keep their statements (decisions row 245; program syntax only)"
       pointer := .witness `Effect4.Program.mask_rows_table_premises },
     { id := "sketch-wire", concept := "exact-codecs", role := .compatibility
+      place := .beside "object-load-exact" "It is the same result for a program with holes."
       title := "A sketch's bytes are its program's and its hole table's canonical bytes: whatever decodes is exactly a well-formed sketch's encoding, and a well-formed sketch reads back; nothing of renumbering a stored sketch when its application gains a row"
       pointer := .witness `Effect4.Program.Sketch.decode_exact },
     { id := "json-read-exact", concept := "exact-codecs", role := .compatibility
+      place := .beside "object-load-exact"
+        "It is about the JSON form of a stored value. The headline is about its bytes."
       title := "A canonical carrier read from JSON is the carrier whose cases print (ShapeDoc.print) that JSON is (Canonical.ofJson_exact): the reader takes only the cases print, a number as the binary64 of a natural, hex exact, fields in the shape's order, a case's name checked against its tag; JSON whose objects come in any order, and whose lists may be arrays, reads once normalised by the shape (Canonical.ofJsonAnyOrder, Canonical.ofJsonAnyOrder_exact), the named normaliser, and the tools print each list as an array (Canonical.print, the public print; decisions row 418, D2), the encoding ts/eff/eff.gen.ts types; nothing of the round trip, which needs every natural at most 2^53 and no option holding a shape that prints null (the agent's schema form; decisions row 334)"
       pointer := .witness `Effect4.Store.Canonical.ofJson_exact },
     { id := "typed-print-connector", concept := "exact-codecs", role := .compatibility
+      place := .beside "module-defs-round-trip"
+        "It says when the typed print adds type arguments. The round trip uses the plain print."
       title := "The typed print, the table-driven print with each node's address, writes a call's type arguments where the row check joins the call's request, in the order of the row's variables, and the type arguments of an approved eliminator site where the site's checked context needs them; a program with no such row and no such site (NoJoin) has the typed print that is its print, byte for byte (printTyped_eq_print); it does not say that tsgo accepts a printed call (decisions row 325)"
       pointer := .witness `Effect4.Program.printTyped_eq_print },
     { id := "typed-print-erasure", concept := "exact-codecs", role := .compatibility
@@ -774,36 +943,53 @@ def registry : Registry where
       title := "At a readable program and a lawful spelling, the typed reader reads a successful typed print back to its program after erasing inserted type arguments; the raw reader refuses a row call at type arguments other than those it reads (readRowCall_typeArgs_ne); no equality of raw foreign spellings follows"
       pointer := .witness `Effect4.Codegen.readTyped_printTyped },
     { id := "binder-names-read", concept := "exact-codecs", role := .compatibility
+      place := .beside "module-defs-round-trip"
+        "It says that the reader takes any names for the binders."
       title := "At a lawful spelling, the reader takes any binder names: a text that Rename.expr takes to the print of a readable program reads to that program, or to a program whose print is that text (read_renamed); law 12 holds under the renaming (read_exact); nothing of tsgo's acceptance, and the TypeScript reader's agreement is a finite check"
       pointer := .witness `Effect4.Program.read_renamed },
     { id := "module-defs-round-trip", concept := "exact-codecs", role := .compatibility
+      place := .headline "The printed TypeScript module of a readable program reads back to that \
+        program, at a lawful table of host operations."
       title := "Under a lawful row table, at a program readable (moduleReadable or blockReadable) under its emission's classes, a printed module reads back to that program, definition block, layers and services included; empty blocks and out-of-scope references are refused at print; nothing of tsgo's acceptance or rc.112's run"
       pointer := .witness `Effect4.Api.printModule_roundTrip },
     { id := "modeled-codec", concept := "exact-codecs", role := .compatibility
+      place := .headline "A value of a derived data type that the codec admits survives its JSON \
+        encoding."
       title := "Under codec admission at the value, a modeled value's JSON encoding decodes and reads back to that value; admission stays a premise, since naturals above 2^53 have no exact JSON image; no TypeScript codec or target execution"
       pointer := .witness `Effect4.Schema.Modeled.codec_roundtrip },
     { id := "record-field-laws", concept := "exact-codecs", role := .compatibility
+      place := .beside "modeled-codec"
+        "It gives the laws of reading and writing one field of a record."
       title := "For a record with ascending field names, a field reference is a lens on the machine's record frame: reading at its name gives the field's encoding, and setting there writes what the reference's write gives; nothing of optional fields"
       pointer := .witness `Effect4.Schema.FieldRef.frame_laws },
     { id := "workspace-entry-exact", concept := "exact-codecs", role := .compatibility
+      place := .beside "workspace-load-own"
+        "It says that the reader of an entry answers only for its own value."
       title := "A workspace entry's reader answers only for its own value tree; no claim that the action is accepted or that its execution happened"
       pointer := .witness `Effect4.Tool.WorkspaceEntry.ofVal_exact },
     { id := "codec-profile-retains-value", concept := "exact-codecs", role := .compatibility
+      place := .beside "workspace-load-own" "It says that a written JSON reads back as its value."
       title := "A successful guarded JSON write reads back as the original canonical value; writing need not succeed, and no raw JSON text identity or native parser claim"
       pointer := .witness `Effect4.Tool.CodecProfile.write_read },
     { id := "json-read-located", concept := "exact-codecs", role := .compatibility
+      place := .beside "decode-iff" "It gives the exactness of the reader that names a place."
       title := "The profile's located JSON reader is exact: for a tree it reads as a carrier, the carrier's print is the tree's binary64 image up to shape order, with no budget; profileLocated_erases gives read on binary64 images when refusal locations drop; nothing of JSON text"
       pointer := .witness `Effect4.Tool.CodecProfile.profileLocated_exact },
     { id := "json-refusal-placed", concept := "exact-codecs", role := .compatibility
+      place := .beside "decode-iff" "It says that each refusal names a real place."
       title := "Every refusal of the profile's located reader names a place the input or the shape has: a present value, a missing field under a present parent, or a place in the shape; nothing of which repair the place needs"
       pointer := .witness `Effect4.Tool.CodecProfile.profileLocated_site },
     { id := "json-trees-agree", concept := "exact-codecs", role := .compatibility
+      place := .beside "decode-iff" "It relates two trees of numbers inside the number profile."
       title := "Within the profile's limit, a tree over naturals and its binary64 conversion read alike, refusals mapped; nothing above the limit"
       pointer := .witness `Effect4.Tool.CodecProfile.read_toBinary64 },
     { id := "json-text-round-trip", concept := "exact-codecs", role := .compatibility
+      place := .beside "decode-iff" "It is about the text of JSON. The headline is about its tree."
       title := "Within the profile, the JSON text grammar parses back what its renderer writes; not the converse, that every text it parses is a rendering"
       pointer := .witness `Effect4.NatJson.parse_render },
     { id := "tool-method-descriptor", concept := "exact-codecs", role := .compatibility
+      place := .beside "modeled-codec"
+        "It says that a tool request has one wire name. No codec law reads it."
       title := "Each tool request's wire name is its key's descriptor name, so the method table has one owner; the hints destructive, idempotent and open-world are set by hand, with no law"
       pointer := .witness `Effect4.Tool.method_name_agrees },
     { id := "cas-node-read-exact", concept := "exact-codecs", role := .compatibility
@@ -816,15 +1002,20 @@ def registry : Registry where
       title := "Every successfully inserted node holds no handle in its content, since the kind's handle rule runs before edge and resident checks; no progress or host persistence claim"
       pointer := .witness `Effect4.Store.putNode_ok_handleFree },
     { id := "cas-advance-head", concept := "exact-codecs", role := .compatibility
+      place := .beside "cas-interrupted-roots" "It gives the new head of one moved root."
       title := "An accepted move of a root to a changed target checks the whole expected head and raises its generation by exactly one; no host persistence, crash or progress claim"
       pointer := .witness `Effect4.Store.advance_head },
     { id := "cas-advance-stale", concept := "exact-codecs", role := .compatibility
+      place := .beside "cas-interrupted-roots" "It says that a stale head refuses the move first."
       title := "A stale expected head refuses the move before any target or policy check; no host persistence, crash or progress claim"
       pointer := .witness `Effect4.Store.advance_stale },
     { id := "cas-advance-duplicate", concept := "exact-codecs", role := .compatibility
+      place := .beside "cas-interrupted-roots"
+        "It says that a move to the present target changes nothing."
       title := "Moving a root to its current target, with its current head expected, keeps the exact store and generation; no host persistence, crash or progress claim"
       pointer := .witness `Effect4.Store.advance_duplicate },
     { id := "cas-journal-fast-forward", concept := "exact-codecs", role := .preservation
+      place := .beside "cas-interrupted-roots" "It says that a journal root moves only forward."
       title := "An accepted move of a journal root to a changed target reaches the prior head through designated parent fields; no host persistence, crash or progress claim"
       pointer := .witness `Effect4.Store.journal_ff },
     { id := "cas-commit-grows", concept := "exact-codecs", role := .preservation
@@ -837,18 +1028,25 @@ def registry : Registry where
       title := "After an accepted transaction, every submitted node reads back at its digest; no host persistence, crash or progress claim"
       pointer := .witness `Effect4.Store.commit_reads },
     { id := "cas-interrupted-closed", concept := "exact-codecs", role := .preservation
+      place := .beside "cas-interrupted-roots"
+        "It adds that the store stays closed under its references."
       title := "An accepted cut of a transaction from a closed store, after the whole transaction is validated, leaves the store closed; no host persistence, crash or progress claim"
       pointer := .witness `Effect4.Store.interrupted_closed },
     { id := "cas-interrupted-roots", concept := "exact-codecs", role := .compatibility
+      place := .headline "An accepted interrupted commit leaves the old roots or is the whole \
+        commit."
       title := "An accepted cut either keeps the exact old root table or returns exactly the committed store; no host persistence, crash or progress claim"
       pointer := .witness `Effect4.Store.interrupted_roots },
     { id := "cas-result-envelope", concept := "exact-codecs", role := .compatibility
       title := "A node answers a designated query exactly when it is a version-0 result envelope of that query at the common specification, by its query field, never a reference inside the output; no result truth, host determinism or hash injectivity claim"
       pointer := .witness `Effect4.Store.Node.resultQuery?_eq_some_iff },
     { id := "cas-result-once", concept := "exact-codecs", role := .preservation
+      place := .headline "A store holds at most one result for a query."
       title := "Two bindings of a reached store that answer one designated query hold the same node, through commits, interrupted prefixes and checked restoration; no result truth, host determinism, progress or hash injectivity claim"
       pointer := .witness `Effect4.Store.Cas.result_once },
     { id := "cas-resident-injective", concept := "exact-codecs", role := .compatibility
+      place := .beside "program-digest-exact"
+        "It is about two nodes that one store holds, and it needs no collision case."
       title := "Two nodes resident in one store at equal addresses of their own encodings are equal, given both lookups; no hash injectivity or host persistence claim"
       pointer := .witness `Effect4.Store.address_inj_resident },
     { id := "object-exact", concept := "exact-codecs", role := .compatibility
@@ -858,18 +1056,26 @@ def registry : Registry where
       title := "Accepted object bytes are exactly its store node bytes and have a well-formed value; R13; no migration claim"
       pointer := .witness `Effect4.Program.Object.read_exact },
     { id := "object-load-exact", concept := "exact-codecs", role := .compatibility
+      place := .headline "A built program with a well-formed stored value is the same after its \
+        bytes are written and loaded."
       title := "Saving and loading a built program recovers it when its encoded value is well formed; R13; no host persistence claim"
       pointer := .witness `Effect4.Program.Object.load_bytes },
     { id := "service-view-printed", concept := "exact-codecs", role := .compatibility
+      place := .beside "module-defs-round-trip" "It says when a service has a printed form."
       title := "TypeScript service success is domain service formation and TypeScript's naming conditions; R8; no claim on the refusal reported, no target compiler or host observation claim"
       pointer := .witness `Effect4.Program.serviceFaultIn_tsProfile_iff },
     { id := "service-view", concept := "exact-codecs", role := .adequacy
+      place := .beside "module-defs-round-trip" "It says when every service has readable entries."
       title := "When the domain services have no fault, every service has readable entries; no target compiler or host observation claim"
       pointer := .witness `Effect4.Program.entriesOf_isSome },
     { id := "method-key-embedding", concept := "exact-codecs", role := .compatibility
+      place := .beside "module-defs-round-trip"
+        "It gives the key of a printed method and reads it back."
       title := "A service method's authored name prints as its key and the key reads back as the name with no context: the retraction on the admitted names (a plain key or a hazard, and no key that a hazard spells) and exactness with the identity as normaliser; a hazard is a reserved word of TypeScript or __proto__, spelled with the suffix _ (decisions row 449 (6), gap 2); R8; nothing of tsgo's acceptance of a key"
       pointer := .witness `Effect4.Program.methodKey_embedding },
     { id := "program-digest-exact", concept := "exact-codecs", role := .compatibility
+      place := .headline "Two well-formed stored values of one kind with one address are equal, \
+        or their bytes are a collision of the hash."
       title := "A program files in the store under kind program (Content (Eff NativeOp), generated), so two programs with well-formed value trees and one address are equal or a digest collision (address_eq_or_collision); nothing of a piece's key, which moves with its depth"
       pointer := .witness `Effect4.Store.address_eq_or_collision },
     -- 6. subtyping-algebra
@@ -889,6 +1095,8 @@ def registry : Registry where
         { work := "TAPL", locator := "§15.2, p. 182", relation := "proofTechnique" }
       ] },
     { id := "subn-equiv-iff", concept := "subtyping-algebra", role := .decidability
+      place := .headline "Two types are subtypes of each other exactly when they have one normal \
+        form."
       title := "Kernel of subN is syntactic normal form equality"
       pointer := .witness `Effect4.Program.Ty.subN_equiv_iff
       literature := [
@@ -907,27 +1115,44 @@ def registry : Registry where
         { work := "Castagna2024", locator := "audit P6", relation := "adaptedResult" }
       ] },
     { id := "template-match-complete", concept := "subtyping-algebra", role := .decidability
+      place := .beside "program-refusal-located"
+        "It says that the template match misses no instance. The checker's soundness does not \
+        need that."
       title := "Matching a template by bounds is complete: for a normal, admissible template with no nominal reference, a normal request below some instance that agrees with the seed has a match; nothing under a union head or nominal reference, nor of tsgo's inference"
       pointer := .witness `Effect4.Program.Bounds.matchB_complete },
     { id := "slice-lattice-minimal", concept := "subtyping-algebra", role := .monotonicity
+      place := .beside "source-session-coherent"
+        "It is a law of slices of a type. No theorem connects it to the checker."
       title := "For a monotone map from type slices to a preorder, every valid slice has a minimal one below it, which one-pass descent reaches; refined queries get smaller minimal slices; joins of valid slices are valid for joined queries; nothing about Eff, Ty or the checker"
       pointer := .witness `Effect4.SliceView.lattice_minimal },
     { id := "union-rule-lift", concept := "subtyping-algebra", role := .compatibility
+      place := .beside "module-check"
+        "It is the general law of a rule read over union members. The two record rules are its \
+        instances."
       title := "A member rule lifted to every type by reading the union members of the normal form and joining the answers: it answers the least answer at never; at one normal union member it is the member rule, up to the join with the least answer; two types with one normal form have one answer; a member rule that is monotone in the order lifts to a monotone rule; a property of a value and an answer that the join keeps on each side passes from the union members to the lifted rule; the join law is an equation at a type, at a pair of types and at a carrier whose order is antisymmetric (lift_union_eq, lift_union_eq_pair, lift_union_eq_of_antisymm), and a map with the four properties of the lifted rule is the lifted rule, at a type and at a pair of types (lift_unique, lift_unique_pair); its order is read in Lean core's classes: a carrier with those classes is a carrier of answers (AnswerOrder.ofCore), and the checker's order on raw types is the order of canonical types by definition (subN_iff_le); the two record rules are its instances, and the fiber rule is the first converted rule (union-rule-extend) (decisions rows 282, 285, 293, 298, 300)"
       pointer := .witness `Effect4.Program.UnionRule.lift_laws },
     { id := "union-rule-extend", concept := "subtyping-algebra", role := .compatibility
+      place := .beside "module-check" "It says that a converted rule keeps every earlier answer."
       title := "A converted eliminator is the full fallback of its member rule: it gives the member rule's answer where that answers, the lifted rule over normalized union members elsewhere, and keeps the earlier guarded rule's answers; nothing of checker monotonicity or of what tsgo accepts"
       pointer := .witness `Effect4.Program.UnionRule.Eliminator.extendAll_laws },
     { id := "wiring-readers-conservative", concept := "subtyping-algebra", role := .compatibility
+      place := .beside "module-check"
+        "It says that the readers under an empty table of names are the old readers."
       title := "At the empty declaration table the union members, the two lifted rules, the field read, the field update, the tag dispatch, the argument fit and the record check under a table are their table-free originals, by definition; nothing at a non-empty table, of Fits, of the term typer or of the machine"
       pointer := .witness `Effect4.Program.wiring_readers_conservative },
     { id := "variance-semiring", concept := "subtyping-algebra", role := .compatibility
+      place := .beside "subn-equiv-iff"
+        "It gives the algebra of variances, which the walk of a template uses as code."
       title := "The four variances with join and composition form a commutative idempotent semiring with bi as zero and co as one, ordered by inclusion; Bounds.comp_toVar4 and Ty.Variance.select_toVar4 give the walk's composition and Boolean select; no subtyping fact of Ty"
       pointer := .witness `Effect4.Program.Var4.semiring_laws },
     { id := "instantiate-respects-polarity", concept := "subtyping-algebra", role := .monotonicity
+      place := .beside "subn-equiv-iff"
+        "It relates two instances of a template. The headline relates two given types."
       title := "Instantiation respects polarity: if each parameter's two bindings are related by raw Ty.sub at its polarity in the template (nothing for bivariant, both ways for invariant), the two instances are related; no semantic variance, nothing of tsgo's inference"
       pointer := .witness `Effect4.Program.Ty.sub_instantiate_polarity },
     { id := "checked-types-closed", concept := "subtyping-algebra", role := .inversion
+      place := .beside "module-check"
+        "It adds that the checked type has no free variable. The rules hold without it."
       title := "A formed program that the checker admits has closed answer and error types, at a closed environment and a signature with closed atoms, service carriers and declared bodies; no premise on a row; typeOfProgram_closed gives the whole-program form; AdmittedProgram.closed needs no premise; the checker without formation does not have it (decisions rows 288 point 6 a, 297)"
       pointer := .witness `Effect4.Program.check_closed },
     -- 7. initial-algebras-folds
@@ -938,21 +1163,31 @@ def registry : Registry where
       title := "A part's verdict placed at a base equals checking that part at the base, annotation table included; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.Check.run_placed },
     { id := "checker-part-extension", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "program-refusal-located"
+        "It says that a verdict survives a larger signature. The refusal is about one signature."
       title := "A part that types at signature a, where b extends a, gets the same verdict and annotation table at b; negative verdicts and module reuse are excluded; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.Check.run_part_extends },
     { id := "checker-explanation-replays", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "program-refusal-located"
+        "It adds what an explanation names, which only a reader of a refusal needs."
       title := "A selected explanation that has a part names an actual dependency (or the part input itself) with its exact placed refusal; nothing about an explanation with no part; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.Check.explain_replays },
     { id := "handler-fold-root", concept := "initial-algebras-folds", role := .fundamentalProperty
+      place := .beside "module-check"
+        "It gives the equation of the handler fold at a definition block (decisions row 445)."
       title := "The handler fold reads a definition block and joins all its children"
       pointer := .witness `Effect4.Program.handlersOf_defs },
     { id := "document-json-fold-retraction", concept := "initial-algebras-folds", role := .compatibility
       title := "The JSON fold's reader retracts its writer with no restriction, within the semantic axiom ceiling"
       pointer := .absent "Tools.Document.Json.Document.ofJson_json proves the unrestricted equation. Its existing Lean.Json carrier reaches Classical.choice, so neither the semantic ceiling [propext, Quot.sound] nor the proof-plan gate admits it. The theorem remains in tools/Tools/Document/Json.lean; the trust policy is unchanged." },
     { id := "layer-graph-glue", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "provide-discharges"
+        "It gives the graph of a provision for the graph view. A graph has no type."
       title := "The named incidence graph of provide is the overlay of its operands' graphs, for every layer and atom algebra; no boundary hiding or execution claim"
       pointer := .witness `Tools.View.LayerGraph.hypergraph_provide },
     { id := "layer-graph-merge", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "provide-discharges"
+        "It says that the graph of a merge does not read the order of its operands."
       title := "Swapping merge's operands keeps the named incidence graph's edge set, for every layer and atom algebra; nothing of positional syntax, construction order or last-wins evaluation"
       pointer := .witness `Tools.View.LayerGraph.hypergraph_merge_comm },
     { id := "hom-eq-cata-eff", concept := "initial-algebras-folds", role := .fundamentalProperty
@@ -963,9 +1198,14 @@ def registry : Registry where
         { work := "Gibbons2002", locator := "audit P12", relation := "proofTechnique" }
       ] },
     { id := "program-behaviour", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "call-chain-equivalence"
+        "It says that a finite program is its own behaviour. No budget and no source program is \
+        in it."
       title := "A finite program's behaviour as a coalgebra is the program: the chain of its system's unfoldings is equivalent, in finishes and waits under every host, to its constant chain; every signature and finite program; nothing of a budgeted meaning or of the machine"
       pointer := .witness `Effect4.Program.Chain.ofSystem_program_equiv },
     { id := "inhabited-iff-fits", concept := "initial-algebras-folds", role := .decidability
+      place := .headline "With no declared type names, the inhabitance test answers yes exactly \
+        for the types that have a value in some state."
       title := "The syntactic inhabited fold holds exactly when some world that declares no name has a value that Fits the type"
       pointer := .witness `Effect4.Program.Typed.inhabited_iff_fits
       literature := [
@@ -990,51 +1230,74 @@ def registry : Registry where
       title := "The checker is natural in its base path: checking at q ++ p is checking at p with each refusal moved below q; subtree tables shift the same way (tableAt_rebase); nothing of the verdict's correctness, a definition block's module check, or cost"
       pointer := .witness `Effect4.Program.Checker.check_rebase },
     { id := "operation-data-scoped", concept := "initial-algebras-folds", role := .decidability
+      place := .beside "built-admission-exact" "It decides whether one operation is in scope."
       title := "The scope fold decides a perform node: scoped exactly when its operation's own data (the alphabet's ScopedOp) and its request are"
       pointer := .witness `Effect4.Program.Eff.perform_scoped_iff },
     { id := "reference-expansion-complete", concept := "initial-algebras-folds", role := .substitution
+      place := .beside "module-check"
+        "It says that the expansion before the check always ends with no reference left."
       title := "A program with well-formed layer references expands, at the bound of expandRefs, to a program with no reference site"
       pointer := .witness `Effect4.Program.expanded_refs_nil_of_wf },
     { id := "sketch-conservative", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "sketch-weakening"
+        "It adds that a program with no hole is checked the same, refusals included."
       title := "A program whose operations, read service keys and definitions invoked with programs are all in the application's signature is checked the same with any hole table appended after the application's rows, refusals included, at every environment and path (decisions rows 288, 291)"
       pointer := .witness `Effect4.Program.holes_conservative },
     { id := "sketch-weakening", concept := "initial-algebras-folds", role := .weakening
+      place := .headline "A program with holes keeps its type when more holes are declared."
       title := "A program with holes that the checker admits stays admitted at its type with more holes declared, and the checker reads the rows of the holes that the program performs and no later row"
       pointer := .witness `Effect4.Program.sketch_weakening },
     { id := "hole-rule", concept := "initial-algebras-folds", role := .compatibility
       title := "A hole row with a unit request and closed, formed columns types its perform at those columns in normal form, in every environment, at any position of the hole table; no rule is added to HasTy"
       pointer := .witness `Effect4.Program.Sketch.hole_hasTy },
     { id := "defs-conservative", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "module-check"
+        "It says that a program with no invocation is checked as before the definition block \
+        came."
       title := "A program that invokes no definition is checked the same at any definition block's signature, refusals included, at every environment and path, with no service key assumed typed (decisions row 328, G1)"
       pointer := .witness `Effect4.Program.defs_conservative },
     { id := "invocation-rule", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "module-check"
+        "It gives the type of one invocation. The proof of the module check does not single it \
+        out."
       title := "At a block's signature the invocation of a definition with no parameters has the type of the row it declares, in normal form, at its request's type; no rule is added to HasTy (decisions row 328, G2)"
       pointer := .witness `Effect4.Program.invoke_hasTy },
     { id := "module-check", concept := "initial-algebras-folds", role := .compatibility
+      place := .headline "A type that the checker gives a whole program follows from the typing \
+        rules, its definitions included."
       title := "The whole module's check and the module judgment agree at the root: what the check accepts the judgment derives (checkModule_sound), and what the judgment derives the check accepts (checkModule_complete) (decisions row 328, G2)"
       pointer := .witness `Effect4.Program.checkModule_sound },
     { id := "typed-replacement", concept := "initial-algebras-folds", role := .substitution
+      place := .headline "Any program of the same type in the same environment can replace a part \
+        of a typed program, and the whole keeps its type."
       title := "A typed node splits at an address of a program into an environment and a type of the focus, and every program of that type in that environment, under every extension of the typing signature, stands in the focus's place with the node keeping its type; one statement over the six typing judgments, with no rule added; the environment and the type are existential, and the focus's type is kept exactly (decisions rows 288, 294)"
       pointer := .witness `Effect4.Program.NodeHasTy.replace },
     { id := "focus-function", concept := "initial-algebras-folds", role := .inversion
       title := "The typing rules invert along a path, as a function: at an address of a program in a typed node, the fold of the step function answers the environment of the focus, the checker answers its type there, and the replacement law holds at that pair with no existential; the step has one case for each arm of Node.child, and Checker.check does not change; one answer costs up to one check of the program (decisions rows 292, 296)"
       pointer := .witness `Effect4.Program.NodeHasTy.replace_envAt },
     { id := "address-table", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-coherent"
+        "It says what the address table of one program holds."
       title := "The address table of a program has one entry for each address of a node, and no other (mem_addresses_iff); an entry of a program holds the environment that the step function answers and the checker's answer there; the distinct refusals of the entries start with the located refusal of explain (refusals_head), and the list is empty exactly when the checker admits the program; an entry after a refused sibling is not reached and holds no answer; the table is a specification, and each entry costs up to one check of the program; no law orders the refusals after the head (decisions row 302)"
       pointer := .witness `Effect4.Program.refusals_nil_iff },
     { id := "edit-splices-table", concept := "initial-algebras-folds", role := .preservation
       title := "In a typed program, replacing the focus by a program of its type in its environment splices the address table: only the subtree's segment changes; nothing of type-changing edits, layer references, refused programs or programs with a block"
       pointer := .witness `Effect4.Program.table_splice },
     { id := "edit-session-coherent", concept := "initial-algebras-folds", role := .preservation
+      place := .beside "source-session-coherent" "It is the same result for the plain edit session."
       title := "What an edit session shows after an open and any edits is the checker's answer on its sketch, refusals and type, because its table stays the sketch's: a filling (Sketch.table_fill) or omission (Sketch.table_omit) splices where its condition holds, an edit at no address changes nothing, others recompute; nothing of a run or cost (row 334)"
       pointer := .witness `Effect4.Program.EditSession.reached_view },
     { id := "edit-session-undo", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-undo" "It is the same result for the plain edit session."
       title := "A filling that applies, then the filling that puts back the old sub-program, restores a coherent edit session exactly, its table included: the path lens's get-put (replaceAt_spec) restores the sketch, and coherence the table; nothing of an omission, of two edits at disjoint addresses, or of undoing a run (decisions row 334)"
       pointer := .witness `Effect4.Program.EditSession.feed_undo },
     { id := "edit-repaint-set", concept := "initial-algebras-folds", role := .preservation
+      place := .beside "source-session-coherent" "It says which addresses an edit shows again."
       title := "A spliced filling repaints its subtree and nothing else: the addresses shown again are the new subtree's, at the edited address, and every entry of the new table at another address is an entry of the old table; nothing of an omission, of an edit that computes the table again, or of a drawn page (decisions row 334)"
       pointer := .witness `Effect4.Program.EditSession.feed_repaint },
     { id := "module-address-table", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-coherent"
+        "It adds which part each address of the table reads."
       title := "A sketch's refusal list is empty exactly when the sketch checks, and its address table reads each address in its own part, block included; no order of refusals after the head, and no equation with the program's table off a block"
       pointer := .witness `Effect4.Program.Sketch.refusals_nil_iff },
     { id := "module-annotate-table", concept := "initial-algebras-folds", role := .compatibility
@@ -1047,6 +1310,7 @@ def registry : Registry where
       title := "An omission at a typed sketch's focus below the root, whose hole row declares the focus's closed, normal, formed columns, splices the table: the hole's one entry replaces the subtree's segment, because a typed sketch's table stays under a grown hole table (Sketch.table_more_holes); the edit session splices it (decisions row 334)"
       pointer := .witness `Effect4.Program.Sketch.table_omit },
     { id := "module-holes-conservative", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-coherent" "It covers a sketch that performs no hole."
       title := "A sketch whose whole program performs no hole, each body and the main program read at the block's signature, is checked by the module check as its program, refusals included (Sketch.check_filled_module); the module check is unchanged under an extension of the signature for such a program (checkModule_restrict); nothing of a program that performs a hole (decisions rows 282 and 328)"
       pointer := .witness `Effect4.Program.Sketch.check_filled_module },
     { id := "call-instance-address", concept := "initial-algebras-folds", role := .inversion
@@ -1056,18 +1320,28 @@ def registry : Registry where
       title := "The address table in one traversal: annotate, the checker's seven functions with a record at each node, answers the address table at every program, entry for entry and in its order; each node's checker arm runs once, and a child's environment comes from the answers before it; past a refused read the subtree is not reached, as in the table; no theorem counts the cost, and the left child's entries are copied at each node (decisions rows 302, 324)"
       pointer := .witness `Effect4.Program.annotate_eq_table },
     { id := "term-slot-environment", concept := "initial-algebras-folds", role := .inversion
+      place := .beside "source-session-coherent"
+        "It gives the environment of the term in each slot."
       title := "On a typed node, the term in each slot whose rule extends the node's environment has a type at the environment that the slot table answers: the test of catchIf, the test, the step and the result of iterate, and an operation's own term at the instance of its parameter; the proof is the inversion of HasTy at the three constructors; it does not say that the environment is the only one, and it says nothing at a refused node (decisions row 302)"
       pointer := .witness `Effect4.Program.hasTy_extSlotEnv },
     { id := "fold-cache-local-agreement", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "program-refusal-located"
+        "It makes a cached type fold safe to use. The proofs read the fold itself."
       title := "Every answer a checked type-fold cache holds is cata_ty of the same layer at its source type (check_agreement); prepared caches check (check_produce), so answer gives the fold at every type (answer_eq); nothing of speed, reuse after an edit, typing, or inherited inputs"
       pointer := .witness `Effect4.Program.TyCache.check_agreement },
     { id := "dependency-summary-exact", concept := "initial-algebras-folds", role := .decidability
+      place := .beside "source-session-coherent"
+        "It is a law of the tools' table of dependencies. No program is in it."
       title := "A distance table that check accepts on a finite graph with cycles reports a label at a node if and only if a directed path from the node reaches a node that seeds the label: each seed and each child's label has an entry, and each entry is a seed or has a child at a smaller distance, one distance per node and label; #axiom_audit checked runs it over the axiom walk's answers and their captured graph (ProofGraph.checkDependencies); nothing of the capture's fidelity to the environment, of a theorem that a node names, or of speed"
       pointer := .witness `Tools.Graph.Summary.check_summary_exact },
     { id := "view-reachability-summary-exact", concept := "initial-algebras-folds", role := .decidability
+      place := .beside "source-session-coherent"
+        "It is a law of the tools' graph view. No program is in it."
       title := "A flow's distance table that checkReach accepts (every edge's ends below the position bound, and check on the reach graph) reports a target at a source if and only if Flow.Reach leads from the source to the target; an end at or above the bound is refused, never dropped; ReachTable answers directed queries under this law; nothing of a schedule, a layout, a forest or weak connectedness"
       pointer := .witness `Tools.View.Flow.checkReach_exact },
     { id := "references-move", concept := "initial-algebras-folds", role := .preservation
+      place := .beside "typed-replacement"
+        "It moves a part with its layer references. The headline says nothing of references."
       title := "From a well-formed source (below the root, or no block) into a well-formed host with no outside reference into dst, pasting a self-contained subtree with rebased references, below the root, outside module layers, in one scope, keeps layer references well formed; nothing of typing or runs"
       pointer := .witness `Effect4.Program.references_move },
     { id := "source-annotation-agrees", concept := "initial-algebras-folds", role := .compatibility
@@ -1080,6 +1354,7 @@ def registry : Registry where
       title := "A successful feed keeps the application and records the exact edit; an invalid edit keeps the source, and a valid edit gives its candidate; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.SourceSession.feed_keeps },
     { id := "source-feed-draft", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-coherent" "It says when a draft edit succeeds."
       title := "From a coherent source with no reference fault, a draft feed of any edit whose candidate has none succeeds and agrees with the expanded edit's observation projected to the source; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.SourceSession.feed_draft },
     { id := "source-feed-keep-exact", concept := "initial-algebras-folds", role := .compatibility
@@ -1092,12 +1367,17 @@ def registry : Registry where
       title := "Every sealed document's session is coherent with its exact source table, with no separate coherence premise; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.Doc.coherent },
     { id := "source-session-draft-transport", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-coherent" "It says that a list of draft edits succeeds."
       title := "For every application, sketch and edit list, replaying the edits as drafts succeeds with the exactly edited sketch and its source table, refusals and root type; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.SourceSession.replay_drafts_view },
     { id := "source-document-replay", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-coherent"
+        "It says that a history replays one action at a time."
       title := "Replaying a history with one action appended runs that action through the same interpreter on the replayed history's state; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.Doc.step_replay },
     { id := "source-document-atomic", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-coherent"
+        "It says that a refused action changes no document."
       title := "A refused step offers no replacement document, so the caller keeps the original; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.Doc.step_refuses },
     { id := "source-document-step", concept := "initial-algebras-folds", role := .preservation
@@ -1107,37 +1387,55 @@ def registry : Registry where
       title := "A successful keepExact or recheck commit from a coherent document gives a positive root type, and keepExact needs and keeps an initially positive root; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.Doc.commit_sound },
     { id := "source-document-local-keep", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-coherent"
+        "It says that a commit that keeps types keeps them at its place and at the root."
       title := "A successful keepExact commit of one change at a non-root place of a coherent document keeps the root type and the type at that place; the feed refuses a keepExact edit at a refused root (SourceSession.feed); no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.Doc.commit_one_keepExact },
     { id := "source-document-single-transport", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-coherent" "It relates one commit to one edit of the session."
       title := "A successful keepExact or recheck commit of one change at a path gives the old single-edit observation through its exact replacement edit, keepExact requiring an initially positive root; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.Doc.commit_single_sound },
     { id := "source-document-revert", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-coherent" "It covers a revert of the last action."
       title := "An accepted action followed at once by a revert of its selected entry restores the prior program and keeps the appended hole rows; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.Doc.revert_program },
     { id := "kept-fill-reference", concept := "initial-algebras-folds", role := .compatibility
       title := "For a coherent source with a typed root, at a non-root address, keepExact certification of a fill equals the old certification when neither base nor filling has references; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.kept_eq_certified },
     { id := "pending-fill-construction", concept := "initial-algebras-folds", role := .preservation
+      place := .beside "source-session-coherent"
+        "It says that a set of pending fills has no conflict."
       title := "Every sealed pending fill set has conflict-free entries, incomparable at distinct addresses, each certified by the anchor's keepExact feed (FillSet.wellFormed; FillSet.add_wf reads it at add's result); no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.FillSet.add_wf },
     { id := "pending-fill-publication", concept := "initial-algebras-folds", role := .compatibility
+      place := .beside "source-session-coherent"
+        "It says that publishing the pending fills gives the sketch that the older route gives."
       title := "A successful publication stepped at its coherent anchor, with a positive reference-free base and reference-free entries, gives the sketch the old materialization gives; no admission, native execution or progress claim"
       pointer := .witness `Effect4.Program.FillSet.publish_eq_materialize },
     { id := "source-session-coherent", concept := "initial-algebras-folds", role := .preservation
+      place := .headline "An open document shows the table, the refusals and the type that the \
+        checker gives its source."
       title := "Every sealed document shows its exact source table, refusals and root type, with no separate coherence premise; no native execution, progress or cost claim"
       pointer := .witness `Effect4.Program.SourceSession.reached_view },
     { id := "source-session-undo", concept := "initial-algebras-folds", role := .compatibility
+      place := .headline "With drafts accepted, putting the old part back after an edit of one \
+        part gives exactly the session from before the edit."
       title := "A draft filling of a sketch as written, then the draft filling that puts back the old sub-program, restores a coherent source session exactly; nothing of an omission, of other feed policies, or of undoing a run (decisions row 373 (7))"
       pointer := .witness `Effect4.Program.SourceSession.feed_undo },
     { id := "control-tree-congruence", concept := "initial-algebras-folds", role := .compatibility
+      place := .headline "A part of a program can be exchanged for a part with the same control \
+        tree, and the whole keeps its control tree. This is no claim about runs: a layer reference \
+        can then name another layer, and the result can change. The part must not lie inside a \
+        layer or a generator statement."
       title := "Equality of control trees is a congruence: exchange, at an address, one part of a program for a part with the same control tree, and the whole keeps its control tree; every row table, program and address whose parents are programs, program lists or fiber actions, a definition body included; nothing under a layer or a generator statement, and nothing of types or of runs: a layer reference is a path into the program's text, which the tree does not hold, so an exchange can change what it names (E4-DEN-CE-007), and a yield follows from the count of the operations (E4-DEN-CE-008)"
       pointer := .witness `Effect4.Program.Control.SameTree.replaceAt },
     -- 8. context-requirements
     { id := "layer-provide-assoc-conditional", concept := "context-requirements", role := .compatibility
+      place := .beside "provide-discharges" "It adds when two provisions can be regrouped."
       title := "Provide associates when keys read from the inner layer remain provided by the middle or required by the inner"
       pointer := .witness `Effect4.Program.provide_assoc_conditional },
     { id := "layer-provide-tensor-interchange", concept := "context-requirements", role := .compatibility
+      place := .beside "provide-discharges" "It adds when provision and merge can be exchanged."
       title := "Provide interchanges with merge when each upper layer requires only keys its own lower layer gives: (a merge b) provide (c merge d) is (a provide c) merge (b provide d)"
       pointer := .witness `Effect4.Program.provide_tensor_interchange },
     { id := "satisfies-empty", concept := "context-requirements", role := .compatibility
@@ -1147,6 +1445,7 @@ def registry : Registry where
         { work := "PetricekOrchardMycroft2014", locator := "audit C8", relation := "analogy" }
       ] },
     { id := "satisfies-single", concept := "context-requirements", role := .inversion
+      place := .beside "provide-discharges" "It reads a requirement of one service."
       title := "A singleton requirement is satisfied iff the key is present in the context"
       pointer := .witness `Effect4.Machine.Env.Context.satisfies_single },
     { id := "satisfies-union", concept := "context-requirements", role := .compatibility
@@ -1156,21 +1455,33 @@ def registry : Registry where
       title := "A context that satisfies a requirement row satisfies every row included in it"
       pointer := .witness `Effect4.Machine.Env.Context.satisfies_weaken },
     { id := "emission-requirements-complete", concept := "context-requirements", role := .compatibility
+      place := .beside "module-defs-round-trip"
+        "It says that the main declaration carries the whole type of the program."
       title := "A checked emission's main declaration carries its answer, error and complete requirement row"
       pointer := .witness `Effect4.Codegen.ModuleEmission.annotation_complete },
     { id := "provide-discharges", concept := "context-requirements", role := .preservation
+      place := .headline "In the typing of layers, providing a layer removes each service that it \
+        gives from the requirements, unless the layer requires that service itself."
       title := "Providing a layer removes from the requirement row every key the layer outputs and does not itself require"
       pointer := .witness `Effect4.Program.Provision.LayerTy.provide_discharges
       literature := [
         { work := "Leijen2014", locator := "audit P22", relation := "adaptedResult" }
       ] },
     { id := "provide-closed", concept := "context-requirements", role := .fundamentalProperty
+      place := .beside "provide-discharges"
+        "It is the case in which the provided layer covers every requirement."
       title := "Providing a closed layer whose outputs cover every requirement gives a closed result"
       pointer := .witness `Effect4.Program.Provision.LayerTy.provide_closed },
     { id := "build-total", concept := "context-requirements", role := .progress
+      place := .beside "provide-discharges"
+        "It says that a typed layer builds, in the specification of a build. No theorem connects \
+        a layer to a run yet."
       title := "Build totality: under a typed leaf semantics, a layer the checker types builds under every context satisfying its requirement row, and the built context satisfies its output row (restored, decisions row 147)"
       pointer := .witness `Effect4.Program.Provision.build_total },
     { id := "fresh-layer-map-isolated", concept := "context-requirements", role := .preservation
+      place := .beside "provide-discharges"
+        "It says that a fresh memo map shares nothing. No theorem connects it to a provided layer \
+        yet."
       title := "Store steps that run through a fresh memo map leave it isolated: an entry that its region reads has its owner in that region, and every earlier map is unchanged; nothing of a program-level provideLayer that selects another map (DI-71)"
       pointer := .witness `Effect4.Program.LayerSharing.fresh_never_shares },
     -- 9. host-session-protocol
@@ -1181,21 +1492,30 @@ def registry : Registry where
       title := "Every certified checker oracle is the uncached checker, so no arbitrary native callback or forged package passes as an oracle"
       pointer := .witness `Effect4.Program.Check.Oracle.eq_uncached },
     { id := "handler-fit-protocol", concept := "host-session-protocol", role := .compatibility
+      place := .beside "built-admission-exact"
+        "It says that equal handler interfaces give equal protocols."
       title := "Equal successful handler interfaces give equal session protocol rows"
       pointer := .witness `Effect4.Program.Handler.rows_of_interface },
     { id := "handler-fit-imposed", concept := "host-session-protocol", role := .compatibility
+      place := .beside "built-admission-exact"
+        "It says that imposed blocks keep the interface of each service."
       title := "Imposed blocks keep the interface of every successfully constructed application service"
       pointer := .witness `Effect4.Program.Handler.interface_imposed },
     { id := "imposed-wrap-tensor", concept := "host-session-protocol", role := .compatibility
+      place := .beside "built-admission-exact" "It gives the interface of two joined applications."
       title := "Two applications with the same declarations: the joined service, under any imposed blocks, has the two interfaces in order, when all three constructions succeed; no premise on entry names or wrappers; nothing of clause behaviour, state translation, build or host execution"
       pointer := .witness `Effect4.Program.wrap_tensor },
     { id := "run-admitted-history", concept := "host-session-protocol", role := .compatibility
       title := "Every reached recorded run has its built program's call table and a history of session-admitted native decisions, at its compile budget; no progress or outside-host claim"
       pointer := .witness `Effect4.Run.reached_history },
     { id := "keys-once", concept := "host-session-protocol", role := .preservation
+      place := .headline "A run binds, submits and applies the key of a host call at most once \
+        each, and it never applies a retired key."
       title := "A reached run binds, submits and applies each key at most once, and applies no retired key"
       pointer := .witness `Effect4.Run.session_keys_once },
     { id := "performed-rows", concept := "host-session-protocol", role := .preservation
+      place := .beside "replay-at-call-instance"
+        "It ties each held request to an operation that the program's text performs."
       title := "In a recorded, funded run, the operation of each held host request is the operation of some perform node that HeapSites.performSites lists for the run's program (every built program and table; it does not tie the site to the request's origin or request term; nothing of which sites a run reaches, the checked instance or the expansion of layer references)"
       pointer := .witness `Effect4.Run.request_performed },
     { id := "allows-answer", concept := "host-session-protocol", role := .preservation
@@ -1205,6 +1525,8 @@ def registry : Registry where
         { work := "Wadler2012", locator := "audit P35", relation := "adaptedResult" }
       ] },
     { id := "reply-commute", concept := "host-session-protocol", role := .compatibility
+      place := .beside "keys-once"
+        "It adds that two replies with different keys can be submitted in either order."
       title := "Two host replies with distinct keys, each accepted by submit at the same session, commute in session submission; receipt and storage only, not continuation execution"
       pointer := .witness `Effect4.Api.HostSession.reply_commute
       literature := [
@@ -1220,45 +1542,65 @@ def registry : Registry where
       title := "An accepted tool action appends itself to the transcript; no native execution, rollback of external effects or host progress claim"
       pointer := .witness `Effect4.Tool.serve_appends },
     { id := "tool-serve-refuses", concept := "host-session-protocol", role := .preservation
+      place := .beside "workspace-load-own"
+        "It says that a refused request leaves the state as it was."
       title := "A refused tool request leaves the whole state unchanged; no native execution, rollback of external effects or host progress claim"
       pointer := .witness `Effect4.Tool.serve_refuses },
     { id := "tool-serve-query", concept := "host-session-protocol", role := .preservation
+      place := .beside "workspace-load-own" "It says that a query leaves the state as it was."
       title := "Every tool query, dry runs included, leaves the whole state unchanged; no native execution, rollback of external effects or host progress claim"
       pointer := .witness `Effect4.Tool.serve_query },
     { id := "tool-serve-transparent", concept := "host-session-protocol", role := .compatibility
+      place := .beside "workspace-load-own" "It says that the cache changes no answer."
       title := "Serving through any certified oracle is serving uncached, checked trace included; no native execution, rollback of external effects or host progress claim"
       pointer := .witness `Effect4.Tool.serve_transparent },
     { id := "tool-transcript-replays", concept := "host-session-protocol", role := .compatibility
+      place := .beside "workspace-load-own"
+        "It rebuilds a state from its transcript, with no store."
       title := "A tool state's transcript replays from the empty state to its raw state; no native execution, rollback of external effects or host progress claim"
       pointer := .witness `Effect4.Tool.transcript_replays },
     { id := "tool-serve-answers", concept := "host-session-protocol", role := .compatibility
+      place := .beside "workspace-load-own" "It pairs each reply with its request."
       title := "Every reply that serve gives pairs with its request; no exact JSON decoding, native driver or host progress claim"
       pointer := .witness `Effect4.Tool.serve_answers },
     { id := "workspace-load-own", concept := "host-session-protocol", role := .compatibility
+      place := .headline "After the workspace commits an action, loading the new head gives the \
+        state that the action reached."
       title := "After an exchange commits an accepted action, loading the reported head gives the state that serve reaches from the resolved base; no repeated host effect, host progress or hash injectivity claim"
       pointer := .witness `Effect4.Tool.Exchange.load_own },
     { id := "workspace-commits-once", concept := "host-session-protocol", role := .compatibility
+      place := .beside "workspace-load-own" "It counts the transactions of one action."
       title := "An accepted action commits one transaction whose last node is its workspace entry and whose one root move publishes that entry; no host acknowledgement or exactly-once host effect claim"
       pointer := .witness `Effect4.Tool.Exchange.apply_commits_once },
     { id := "workspace-refuses", concept := "host-session-protocol", role := .preservation
+      place := .beside "workspace-load-own"
+        "It covers a query and a refused request, which commit nothing."
       title := "A query or a refused request leaves the store it was given unchanged; no IO rollback claim"
       pointer := .witness `Effect4.Tool.Exchange.apply_refuses },
     { id := "built-admission-exact", concept := "host-session-protocol", role := .compatibility
+      place := .headline "Building a program for an application fails exactly when program \
+        admission refuses it, and with the same reason."
       title := "Building from a sketch refuses exactly with the full program-admission refusal at the application extended by the sketch's hole rows, and building from a program exactly at the recorded application (Built.ofProgram_error_iff); no native forgery, host execution or progress claim"
       pointer := .witness `Effect4.Api.Built.ofSketch_error_iff },
     { id := "service-session-checked", concept := "host-session-protocol", role := .compatibility
       title := "A service session succeeds exactly when construction and full admission succeed and the signature types every service key the result requires; no host progress or transport support claim (R6 and R13)"
       pointer := .witness `Effect4.Api.Built.session_ok_iff },
     { id := "service-session-retains", concept := "host-session-protocol", role := .compatibility
+      place := .beside "built-admission-exact"
+        "It says what a service session keeps from its application."
       title := "Successful service-session construction retains declarations, bodies, layers and signature declarations, appends rows, and replaces only the main program; no equality of old and new main behaviour (R6 and R13)"
       pointer := .witness `Effect4.Api.Built.session_retains },
     { id := "queue-reactor", concept := "host-session-protocol", role := .compatibility
+      place := .beside "rows-loop-driver" "It gives the laws of one host, a queue of replies."
       title := "The queue's `next` answers the head request without consuming it, and a reply row consumes a pending request; Reactor.tensor_left and Reactor.tensor_right retain the other state component (R6 and R13). No general client agreement or host progress."
       pointer := .witness `Effect4.Run.Reactor.queue_spec },
     { id := "live-session-persists", concept := "host-session-protocol", role := .compatibility
+      place := .headline "The saved record of a live run restores to the same run."
       title := "Restoring a live session's own saved record gives back its exact run, after full admission and ordered journal replay, keeping recorded row spellings and empty session names; no repeated host effects or host reconnection claim"
       pointer := .witness `Effect4.LiveRecord.restore_save },
     { id := "block-call-instance", concept := "host-session-protocol", role := .preservation
+      place := .beside "replay-at-call-instance"
+        "It says that each call of a checked program has an instance to check against."
       title := "On a program that the module check admits, the call instance answers at every call, with the call's operation: in a definition's body at the block's signature and its declared request, in a block's main program at the block's signature, and in a program with no block (programCallAt over Eff.partAt); the session's call table is its lookup, and HostSession.instanceAt_complete supplies an instance at each call of an admitted program; Run.reached_callInstance reads that table in a reached run; it does not say that the expansion of layer references keeps a call at its address, nor anything of a run (decisions rows 323, 328, 333)"
       pointer := .witness `Effect4.Program.checkModule_programCallAt },
     { id := "session-failure-shape-free", concept := "host-session-protocol", role := .preservation
@@ -1272,70 +1614,108 @@ def registry : Registry where
       title := "Host session progress under external answers"
       pointer := .assumed "docs/core/host-boundary.md" "Host session progress is subject to external driver execution; outside closed runtime" },
     { id := "rows-loop-frontier", concept := "host-session-protocol", role := .simulation
+      place := .beside "rows-loop-frontier-host"
+        "It is the same wait with the recorded replies as the host."
       title := "In a funded, at-rest, host-driven recorded run of a LoopedDataRows program (no second premise LoopedRows), every waited call is a host row, and past a budget bound the meaning under the reply tape waits there with the stores; a wait is no failure; no progress claim; nothing of forks, scopes or interruptions"
       pointer := .witness `Effect4.Run.rows_loop_frontier },
     { id := "rows-loop-frontier-host", concept := "host-session-protocol", role := .simulation
+      place := .headline "Take a program built only from pure steps, failures, sequencing, \
+        branches, loops, error handlers, onExit, store operations that do not wait and host calls. \
+        Each host call is in the table and answers no handle. Let a host drive it, with no budget \
+        cut, until it rests at a call that the host leaves unanswered. The meaning then waits at \
+        the same call with the same stores."
       title := "In a funded, at-rest, host-driven recorded run of a LoopedDataRows program (no second premise LoopedRows), under any host whose answers are the run's and which leaves the waited call unanswered, past a budget bound the meaning waits at that call with the machine's stores and the host where the answers left it; the host's silence is a premise"
       pointer := .witness `Effect4.Run.rows_loop_frontier_host },
     { id := "rows-divergence-adequate", concept := "host-session-protocol", role := .adequacy
+      place := .beside "rows-loop-driver"
+        "It is a planned goal about runs that never end. The headline is about runs that exit."
       title := "On the row fragment with loops, a program whose driven run, at every budget and round count, neither exits nor waits on a call has a diverging chain under the reactor; a reactor inside the envelope; a planned goal; it establishes no progress and no fairness"
       pointer := .witness `Effect4.Run.rows_divergence_adequate },
     { id := "replay-at-call-instance", concept := "host-session-protocol", role := .preservation
+      place := .headline "Each host reply that a run applied had passed the session's check of \
+        its own call at that moment."
       title := "At an applied row of a live run, the session held the reply and preflight admitted it, at instanceAt on the program; a success is PreparedSuccess (membership only for a shape-decided answer column) or a member of the call's checked instance; a failure holds no shape defect; nothing of progress (decisions rows 98, 373 (8))"
       pointer := .witness `Effect4.Live.replay_at_call_instance },
     { id := "run-conforms-postcondition", concept := "host-session-protocol", role := .adequacy
+      place := .beside "rows-loop-driver"
+        "It carries a postcondition of the meaning to a run that keeps its host's promises."
       title := "A reached, funded, at-rest, host-driven StraightRows run that conforms to the declared row protocols meets every postcondition its call tree satisfies under them; nothing of non-conforming runs or of the protocols' demands"
       pointer := .witness `Effect4.Run.conforms_sat },
     -- 10. translation-simulation
     { id := "recorded-call-tree-prefix", concept := "translation-simulation", role := .inversion
+      place := .beside "rows-loop-frontier-host"
+        "It places each recorded call in the call tree, for a program with no loop and no \
+        handler."
       title := "Each recorded call binding on a reached run of an external-only StraightRows program without cause handlers, with concrete replies, names a wait in the admitted call tree, using replies submitted in that run; arbitrary command budget, no progress"
       pointer := .witness `Effect4.Run.CallTree.bound_in_tree },
     { id := "run-eq-meaning", concept := "translation-simulation", role := .simulation
+      place := .headline "Take a program built only from pure steps, failures, sequencing, \
+        branches, catchCause, matchCause, onExit and store operations that do not wait. At every \
+        budget past a bound that its text gives, it finishes with its meaning's exit and stores."
       title := "On the Straight fragment, frame machine execution with fuel at least depth e and 2 * steps e + 6 finishes with the denotational meaning's exit and stores"
       pointer := .witness `Effect4.Program.Agreement.run_eq_meaning
       literature := [
         { work := "Leroy2009", locator := "audit C10", relation := "analogy" }
       ] },
     { id := "loop-agreement", concept := "translation-simulation", role := .simulation
+      place := .headline "Take a program built only from pure steps, failures, sequencing, \
+        branches, loops, catchCause, matchCause, onExit and store operations that do not wait. Let \
+        its meaning have an exit. At every budget past some bound, it finishes with that exit and \
+        the meaning's stores."
       title := "Every program in the loop-bearing fragment Looped satisfies loop agreement"
       pointer := .witness `Effect4.Program.Agreement.loopAgreement },
     { id := "block-handler-monotone", concept := "translation-simulation", role := .monotonicity
       title := "A block's meaning refines when the call budget grows by one and the parameters approximate pointwise at every context, mask flag and request"
       pointer := .witness `Effect4.Program.Denote.denoteBlockB_approx },
     { id := "block-handler-unfolds", concept := "translation-simulation", role := .compatibility
+      place := .beside "rows-block-host"
+        "It gives the meaning of one invocation from its body. It speaks of the meaning alone."
       title := "At a fixed host, context, mask flag, request and stores, an invocation converges to an exit exactly when its body, given the argument trees at the caller's budget, converges to that exit"
       pointer := .witness `Effect4.Program.Denote.invoke_unfolds_at_limitB
       literature := [
         { work := "XiaEtAl2020", locator := "audit P37, section 4.2", relation := "analogy" }
       ] },
     { id := "run-eq-ref", concept := "translation-simulation", role := .simulation
+      place := .beside "funded-run-replay"
+        "It relates the machine and the reference machine with no host table, at every tape."
       title := "Frame machine replay matches term reference replay at empty host table"
       pointer := .witness `Effect4.Program.Sched.run_eq_ref
       literature := [
         { work := "LynchVaandrager1995", locator := "audit C4", relation := "proofTechnique" }
       ] },
     { id := "profile-plus-exact", concept := "translation-simulation", role := .compatibility
+      place := .headline "Checked addition of two values inside the number profile answers their \
+        sum exactly when the sum is inside the profile."
       title := "The checked integer addition answers exactly when the reference addition answers inside the profile, for two arguments inside it: it refuses outside (DI-56; multiplication is profile-mul-exact); the bound is ProfileData.admitsNat, and a profile with none refuses no sum; nothing about the OCaml row or the TypeScript helper, trusted rows run by controls (decisions rows 108 and 321)"
       pointer := .witness `Effect4.Program.intAddIn_eq_some_iff },
     { id := "profile-mul-exact", concept := "translation-simulation", role := .compatibility
+      place := .beside "profile-plus-exact" "It is the same result for multiplication."
       title := "The checked natural multiplication answers exactly for the represented atom product inside the profile's bound (ProfileData.admitsNat); target rows remain trusted implementations with finite controls (DI-56)"
       pointer := .witness `Effect4.Program.mulIn_eq_some_iff },
     { id := "profile-support-located", concept := "translation-simulation", role := .decidability
+      place := .beside "profile-plus-exact"
+        "It says when the profile supports a whole value or a whole program."
       title := "Profile support's located refusal is complete against its judgment: a value's refusal is absent exactly when every number of its tree is inside the profile's bound (ProfileData.supports), and a program's exactly when every literal of the literal fold is (literalRefusal_eq_none_iff, beside it); one Lean judgment, its bound ProfileData's, lowered at the engine's and the kit's ingress; nothing of which face reads a supported value, nor of arithmetic inside a run, which the OCaml face computes exactly since M4 (DI-56; decisions rows 108 and 417 (1); M2)"
       pointer := .witness `Effect4.Program.ProfileData.valueRefusal_eq_none_iff },
     { id := "rows-denotation-straight", concept := "translation-simulation", role := .compatibility
       title := "The call tree over the stores and the host rows extends denote: on Straight it is denote's tree injected on the left of the coproduct (DI-69; the fragment StraightRows admits catchIf, decisions row 310)"
       pointer := .witness `Effect4.Program.Denote.denoteRows_straight },
     { id := "rows-denotation-append", concept := "translation-simulation", role := .compatibility
+      place := .beside "rows-loop-driver"
+        "It says that more host rows change no meaning, for a program with no loop."
       title := "C2 of DB-01 for host rows, on StraightRows: the meaning of an old program under a host of an appended row table is its meaning under that host restricted to its own rows (nothing outside the fragment, where C2 stays operational; decisions row 310)"
       pointer := .witness `Effect4.Program.Denote.meaningUnder_append },
     { id := "rows-denotation-reference", concept := "translation-simulation", role := .compatibility
+      place := .beside "funded-run-replay"
+        "It reads the reference machine's term as the call tree, for a program with no loop."
       title := "The reference machine's term of a StraightRows program, its control markers erased, is the program's call tree read into the reference machine's signature, when the compile budget covers the program's depth (a step of rows-denotation-session on the reference route; decisions row 310)"
       pointer := .witness `Effect4.Program.Sched.denoteR_straightRows },
     { id := "run-eq-ref-table", concept := "translation-simulation", role := .simulation
       title := "The frame machine and the reference machine agree at every row table: on every program, decision tape and pair of budgets, the same class and the same observation obs (no premise on the tape; a host answer reaches either machine only as a decision, DI-23; nothing of reply admission, reply typing, a host's conformance or the session's ledger; DI-57, decisions rows 310 and 314)"
       pointer := .witness `Effect4.Program.Sched.run_eq_ref_table },
     { id := "session-eq-ref", concept := "translation-simulation", role := .simulation
+      place := .beside "funded-run-replay"
+        "It says that a recorded run is also a replay on the reference machine."
       title := "A session's reading is the reference machine's replay of the run's own tape: for a recorded, funded run, the same class and the same observation (proved by session_eq_ref_of_raw from run_eq_ref_table; nothing about a run with a stopped row, the session's ledger or reply admission; DI-57, decisions rows 310 and 314)"
       pointer := .witness `Effect4.Run.session_eq_ref },
     { id := "rows-denotation-session", concept := "translation-simulation", role := .simulation
@@ -1351,36 +1731,67 @@ def registry : Registry where
       title := "For a funded, at-rest, host-driven, finished recorded run of a LoopedDataRows program (no second premise LoopedRows; the instance of rows-block-host at a program with no block), any host whose answers are the run's gives, past a budget bound, the root's exit with the stores and ends where the answers left it; no progress claim; nothing of a run stopped at a call"
       pointer := .witness `Effect4.Run.denoteRowsB_eq_session_host },
     { id := "rows-block-host", concept := "translation-simulation", role := .simulation
+      place := .headline "Take a program built only from pure steps, failures, sequencing, \
+        branches, loops, error handlers and onExit. Its only other parts are masks, services, \
+        definitions at its root and their calls, store operations that do not wait and host calls. \
+        Each host call is in the table and answers no handle. Let a host drive it to rest at an \
+        exit, with no budget cut. The exit, the stores and the host's state are then those of the \
+        program's meaning."
       title := "H9 on BlockRows, a definition block at the root or a plain program: a reached, funded, at-rest, host-driven BlockRows run already has a root exit. Under matching host answers, its budgeted meaning eventually has that exit, stores and host state. BlockRows admits the masks, a restore site and the read of the mask flag. One fiber, with an empty initial context and not masked; nothing of an interruption; no progress claim. Context admission and scheduler generalization remain planned (decisions row 379)."
       pointer := .witness `Effect4.Run.h9_blocks },
     { id := "rows-loop-driver", concept := "translation-simulation", role := .simulation
+      place := .headline "Take a program built only from pure steps, failures, sequencing, \
+        branches, loops, error handlers, onExit, store operations that do not wait and host calls. \
+        Each host call is in the table and answers no handle. Take a host whose answers are \
+        admitted. Let the driven run come to rest at an exit, with no budget cut. The exit, the \
+        stores and the host's state are then those of the program's meaning."
       title := "H9 at the driver on loops: open a program of the row fragment with loops (LoopedDataRows, with no second premise LoopedRows), evaluate its root and drive it with a reactor inside the envelope (Run.runWith); when the run is funded, at rest and its root exited, past a budget bound the reactor read as a host runs the budgeted call tree to the root's exit with the stores and ends at the drive's state (no progress claim; the host-meaning widening, Q9)"
       pointer := .witness `Effect4.Run.runWith_denotesB },
     { id := "call-chain-outcome", concept := "translation-simulation", role := .compatibility
+      place := .beside "call-chain-equivalence"
+        "It says that a wait is no divergence, for call chains alone."
       title := "A call chain that waits under a host from a start state does not diverge there: a frontier is no divergence; every signature, host, start state and chain; the exclusions of a finish are separate theorems (Chain.Finishes.not_diverges, Chain.Finishes.not_waits); nothing of the machine, and no progress"
       pointer := .witness `Effect4.Program.Chain.Waits.not_diverges },
     { id := "rows-loop-straight", concept := "translation-simulation", role := .compatibility
       title := "The budgeted row meaning extends the row meaning: on StraightRows it is denoteRows finished, at every budget (the host-meaning widening, Q1)"
       pointer := .witness `Effect4.Program.Denote.denoteRowsB_straight },
     { id := "rows-loop-looped", concept := "translation-simulation", role := .compatibility
+      place := .beside "rows-loop-driver"
+        "It says that the meaning with host calls extends the meaning with loops."
       title := "The budgeted row meaning extends the loop meaning: on Looped it is denoteB injected on the left of the coproduct, at the same budget (the host-meaning widening, Q1)"
       pointer := .witness `Effect4.Program.Denote.denoteRowsB_looped },
     { id := "call-chain-equivalence", concept := "translation-simulation", role := .compatibility
+      place := .headline "Take two equivalent programs built only from pure steps, failures, \
+        sequencing, branches, loops, error handlers, onExit, store operations that do not wait and \
+        host calls. Each host call is in the table and answers no handle. Under any host, the \
+        meaning of one can finish with an exit, stores and a host's state exactly when the other's \
+        can."
       title := "Two programs of the row fragment with loops that are equivalent at a row table (EffEquiv, which holds its fragment, at every environment) finish alike under every row host: one reaches an exit, stores and host state at some budget exactly when the other does; nothing of a program outside the fragment (E4-DEN-CE-006), of equal budgets, of waits (Chain.Equiv.waits_iff states them) or of the machine"
       pointer := .witness `Effect4.Program.EffEquiv.hostRunB_iff },
     { id := "control-tree-blocks", concept := "translation-simulation", role := .simulation
       title := "The control tree of a program, read at one fiber with the definitions at its head, is its block meaning on BlockRows, a definition block at the root or a plain program: at every row table, budget, context, mask flag and environment; the block meaning of each part is that reading by definition (denoteBlockB, over flat), so the claim is about where the definitions come from; a mask runs its body at its flag, a finalizer runs masked and the getter answers the flag; a scope, a layer, a generator and a second fiber read as a cut there, never as an exit; nothing of a machine by itself"
       pointer := .witness `Effect4.Program.Control.flatProgram_treeOf },
     { id := "control-tree-runs", concept := "translation-simulation", role := .simulation
+      place := .headline "Take two programs with one control tree, built only from pure steps, \
+        failures, sequencing, branches, loops, error handlers and onExit. Their only other parts \
+        are masks, services, definitions at the root and their calls, store operations that do not \
+        wait and host calls. Each host call is in the table and answers no handle. Completed runs \
+        of both, under one host from one state, have the same exit, stores and final host state."
       title := "Two programs with one control tree have equal completed runs: on BlockRows (a definition block at the root, or a plain program), at one row table, for reached, funded, at-rest, host-driven runs that one host answers from one state, the exits, the final stores and the final host states are equal; the budgets and the host-driven tapes are free; nothing of an interruption or a clock step (E4-DEN-CE-008), no claim that a run completes, and nothing of a scope, a layer or a second fiber; BlockRows admits masks (a mask is transparent around a program that reads no flag (denoteBlockB_mask), and transparency can fail around one that reads it, E4-DEN-CE-010)"
       pointer := .witness `Effect4.Program.Control.SameTree.completed_blocks },
     { id := "run-tree-meaning", concept := "translation-simulation", role := .simulation
+      place := .beside "rows-block-host"
+        "It says that the call tree of the tools is the meaning. No run of the machine is in it."
       title := "The call tree ofProgram, which the tools run and whose lowering the native kit runs, is the budgeted meaning's: on the row fragment with loops (LoopedRows) it is denoteRowsB node for node, at every row table and budget; nothing of a generator, a definition block, a call, a service or a context region, of the lowering, or of the machine"
       pointer := .witness `Effect4.Run.Tree.ofProgram_eq_denoteRowsB },
     { id := "run-tree-extends", concept := "translation-simulation", role := .preservation
+      place := .beside "rows-block-host"
+        "It says that a larger budget only extends the call tree of the tools."
       title := "A larger budget only extends the call tree, for every program and row table: cuts grow into more tree and nothing else changes, so an answer that is not a cut is the answer at every larger budget (settle_sound); no budget is said to suffice"
       pointer := .witness `Effect4.Run.Tree.ofProgram_approx },
     { id := "rows-denotation-driver", concept := "translation-simulation", role := .simulation
+      place := .beside "rows-loop-driver"
+        "It is the case with no loop, with no bound on the budget of the meaning."
       title := "If a reactor inside the envelope drives a StraightRows program to a funded, at-rest exit, the reactor read as a host runs the call tree to that exit and stores, ending at the drive's state; one fiber; no claim that the drive finishes, suffices or is funded"
       pointer := .witness `Effect4.Run.runWith_denotes },
     { id := "m7-route", concept := "translation-simulation", role := .fundamentalProperty
@@ -1396,109 +1807,177 @@ def registry : Registry where
         { work := "WrightFelleisen1994", locator := "audit P36", relation := "analogy" }
       ] },
     { id := "m7-admitted", concept := "translation-simulation", role := .fundamentalProperty
+      place := .headline "Take an accepted program that declares no host operation and requires \
+        no service. On every run with no host answer, the machine never halts, and the recorded \
+        exits and the stores keep their types."
       title := "M7a–c for a program the API admits at the empty row table, with a closed requirement row and an answer-free tape"
       pointer := .witness `Effect4.Program.Typed.m7_admitted },
     { id := "closed-row-no-missing-service", concept := "context-requirements", role := .preservation
+      place := .headline "Take a run with no host table and no host answer. No fiber of an \
+        accepted program that requires no service then exits with the defect of a missing \
+        service."
       title := "For a program the API admits whose requirement row is empty, no exit that the frame machine records at the empty row table on an answer-free tape dies of a missing service; every fiber, every budget; no claim that a run completes"
       pointer := .witness `Effect4.Program.Typed.m7_no_missingService
       contestedBy := ["E4-TYPED-CE-008"] },
     { id := "m7-exit-handles-valid", concept := "translation-simulation", role := .preservation
+      place := .beside "m7-admitted"
+        "It is about the reference machine, and about successful exits only."
       title := "For a lawful, checked program with a closed requirement row, on every reference machine that an answer-free tape reaches, each recorded success value names only handles that the stores hold (row 139)"
       pointer := .witness `Effect4.Program.Typed.exitHandles_valid },
     { id := "obs-typed-admitted", concept := "translation-simulation", role := .adequacy
       title := "The frame machine's observation, at the empty row table, on every ghost-admitted tape of a checked program with a closed requirement row is typed and the run has not halted"
       pointer := .witness `Effect4.Program.Typed.obs_typed },
     { id := "m7-results-exit-hasty", concept := "translation-simulation", role := .adequacy
+      place := .beside "m7-admitted"
+        "It states the exit judgment of the meaning, on runs with admitted host answers."
       title := "For a checked program with a closed requirement row, on every ghost-admitted tape, each exit recorded by the frame machine at the empty row table satisfies the meaning layer's exit judgment at its fiber's declared type (T1)"
       pointer := .witness `Effect4.Program.Typed.exits_hasTy },
     { id := "replay-externals", concept := "translation-simulation", role := .preservation
       title := "No replay at the empty row table allocates an external handle"
       pointer := .witness `Effect4.Program.Sched.replay_externals },
     { id := "native-prepared-step", concept := "translation-simulation", role := .compatibility
+      place := .beside "funded-run-replay" "It says that the prepared package takes the same steps."
       title := "A prepared package's step is the native decision step at its program and table, for every fuel, machine and decision, with the full machine and the command-sufficiency flag observed; nothing of admission, progress, a lowering relation or the machine against the tree"
       pointer := .witness `Effect4.Program.Prepared.step_eq },
     { id := "run-controls-replay", concept := "translation-simulation", role := .simulation
+      place := .beside "funded-run-replay"
+        "It is the case in which only the controls of a run are replayed."
       title := "When every added phase progressed, playing journaled control rows gives the raw replay's machine"
       pointer := .witness `Effect4.Run.play_controls_eq_replay },
     { id := "run-tape-replay", concept := "translation-simulation", role := .simulation
       title := "A journal's machine is the raw replay of its tape: the controls that progressed and the reply applications, each as the decision the session hands the machine (machine equality for any run and any journal whose tape reads to its end; no session ledger, no journal that stops at a frontier, no lowered engine; decisions row 254)"
       pointer := .witness `Effect4.Run.tape_replays },
     { id := "funded-run-replay", concept := "translation-simulation", role := .simulation
+      place := .headline "Replaying the decisions of a recorded run that no budget cut gives its \
+        machine exactly."
       title := "The machine of a funded run is the raw replay of its tape's decisions, from the program's own load (any recorded run whose journal has no stopped row; nothing about a run with a stopped row, a session ledger or a generated engine; decisions rows 226 and 254)"
       pointer := .witness `Effect4.Run.funded_replays },
     { id := "view-funded", concept := "translation-simulation", role := .compatibility
+      place := .beside "funded-run-replay"
+        "It says that the view's flag for an uncut run is the premise of the headline."
       title := "The view's funded flag is Run.funded on every live run: the view reads the session's bit and the journal's verdicts, and no replay (a connector to session-eq-ref's premise; it does not say that a run is funded; nothing of a host's budget or of a lowered session)"
       pointer := .witness `Effect4.Live.view_funded },
     { id := "journal-position-replay", concept := "translation-simulation", role := .simulation
+      place := .beside "funded-run-replay"
+        "It gives the machine at each position of the journal, and not only at its end."
       title := "The machine after a position of a journal's tape is the raw replay of the decisions up to it, from the run's own machine (any run, any rows and any position; nothing about a stopped row's machine, a session ledger or a generated engine)"
       pointer := .witness `Effect4.Run.tapeFrom_position_replays },
     { id := "pool-steps-agree", concept := "translation-simulation", role := .simulation
+      place := .headline "On a cell that holds the model's state, each of Pool's six steps gives \
+        what the project's model of Effect's Pool gives. Different requests must have different \
+        handles."
       title := "Each of Pool's six step terms agrees with the abstract model's step on every model state, through an encoding table that is injective for the lease, the withdrawal and the closer's step: the reply, the stored value through the encoding table, and the selected waiters' records (a part of pool-expansion-agrees; the sixth is the closer's step of decisions row 276, point 2; no order of the wake across helpers, no cancellation law, no wait of the close along a run, no liveness, no wrapper and no host; decisions rows 267 to 269 and 276)"
       pointer := .witness `Effect4.Pool.Model.pool_steps_agree },
     { id := "queue-steps-agree", concept := "translation-simulation", role := .simulation
+      place := .headline "On a cell that holds the model's state, each of Queue's six steps gives \
+        what the project's model of Effect's Queue gives. The queue is open and bounded, suspends \
+        when full, and takes one item at a time. No request uses the identity of another waiting \
+        one, and different requests must have different handles."
       title := "Each of the Queue's six step terms agrees with the abstract model's step on the first profile: reply, stored value and ordered signals. Take and offer assume Requested, offer a fresh identity, take and withdrawals an injective table. No delivery, cancellation law, liveness, wrapper or host (part of queue-expansion-agrees; decisions row 255)"
       pointer := .witness `Effect4.Queue.Model.queue_steps_agree },
     { id := "semaphore-steps-agree", concept := "translation-simulation", role := .simulation
+      place := .headline "On a cell that holds the model's state, each of Semaphore's five steps \
+        gives what the project's model of Effect's Semaphore gives. Different requests must have \
+        different handles."
       title := "Each of Semaphore's five step terms agrees with the abstract model's step on every model state: reply, stored value and selected waiter's record; take and withdraw assume an injective encoding table (part of semaphore-expansion-agrees; no wake order across visits, cancellation law, liveness, wrapper or host; decisions rows 259 to 261 and 265)"
       pointer := .witness `Effect4.Semaphore.Model.semaphore_steps_agree },
     { id := "straight-composition-agreement", concept := "translation-simulation", role := .simulation
+      place := .beside "control-tree-congruence"
+        "It says that programs related by an older relation of the straight fragment run alike."
       title := "StraightEq programs run to equal exits and stores at their own sufficient budgets (the straight-fragment composition relation)"
       pointer := .witness `Effect4.Program.Denote.StraightEq.run_agrees },
     { id := "mask-printed-form-profile", concept := "translation-simulation", role := .compatibility
+      place := .beside "saved-mask-restoration"
+        "It gives the type and the printed form of the mask that the library builds."
       title := "The derived mask: its builder is the expansion, typed as its body; restore has no type when the saved type is no subtype of the state's; readable exactly when its body is, then round-trips at a lawful spelling; inside the getter the fiber is masked, then an interruptible caller is interruptible (rows 245, 246; no native or release agreement)"
       pointer := .witness `Effect4.Program.mask_printed_form_profile },
     { id := "step-language-sound", concept := "translation-simulation", role := .simulation
       title := "A stored step translates to a term reading its carrier value from caller terms reading the input encodings and canonical record names; folds require aligned caller value and source scope lengths, and deferred comparisons require DeferredIdentity at the carrier interpretation; captured sources resolve at their original scope; each module separately proves its value equation against an independent model; no optional field, allocation, wrapper, run or host behavior follows (decisions row 330)"
       pointer := .witness `Effect4.Modules.Step.sound },
     { id := "step-frame", concept := "translation-simulation", role := .preservation
+      place := .beside "queue-steps-agree"
+        "It says that a step keeps each field that it does not write, for any record."
       title := "On an update spine of an input, a field that no overwrite of the step names keeps its value, on carriers for any record and on the machine's record frame for ascending names; nothing of a step that is not a spine"
       pointer := .witness `Effect4.Modules.Step.frame },
     { id := "latch-steps-agree", concept := "translation-simulation", role := .simulation
+      place := .headline "On a cell that holds the model's state, each of Latch's four steps \
+        gives what the project's model of Effect's Latch gives."
       title := "Each of the Latch's four steps, written in the step language, agrees in reply and next state with the model of rc.112's Latch class (isOpen, open and release, flushScheduled, closeUnsafe); nothing of await, interruption, the posted flush's fiber or liveness"
       pointer := .witness `Effect4.Latch.Model.latch_steps_agree },
     { id := "latch-registration-agrees", concept := "translation-simulation", role := .simulation
+      place := .beside "latch-steps-agree"
+        "It adds the construction, the registration of a waiter and its withdrawal."
       title := "The Latch's construction, await registration and first-match withdrawal give the independent model's reply and next cell, withdrawal assuming an injective table and aligned scope lengths; no interruption delivery, posted-flush execution, liveness or host behaviour follows"
       pointer := .witness `Effect4.Latch.Model.latch_registration_agrees },
     { id := "partitioned-semaphore-bookkeeping", concept := "translation-simulation", role := .simulation
+      place := .beside "semaphore-steps-agree"
+        "It gives the four steps of PartitionedSemaphore, which is another module."
       title := "PartitionedSemaphore's four scalar step terms read the independent natural-count model: initialization, availability, attempted acquisition, and reservation of the unmet need; reservation assumes insufficient availability and a request within capacity; initialization returns the scalar record, availability returns its count, and attempted acquisition and reservation return their replies with next scalar records, under successful readings of the input images; no waiter registration, identity allocation, wake delivery, cancellation, wrapper, schedule, progress, codec admission or host behavior (decisions rows 330, 331 and 335)"
       pointer := .witness `Effect4.PartitionedSemaphore.Model.bookkeeping_agrees },
     { id := "pubsub-single-steps-agree", concept := "translation-simulation", role := .simulation
+      place := .headline "The initial cell and the five steps of a PubSub of capacity one give \
+        what the project's model gives. The messages are numbers, and each subscription is new."
       title := "Six pure PubSub bookkeeping sources read the independent capacity-one, replay-zero, natural-message model: initial, subscription with a fresh logical name, tryPublish, poll, unsubscribe and slide; input sources read their exact images, and folds require aligned value and source scope lengths; observations contain each reply and next model state; no host subscription-object identity relation, handle allocation, delivery, lifetime, backpressure execution, arbitrary capacity or whole module run (decisions rows 330, 331 and 335)"
       pointer := .witness `Effect4.PubSub.Model.single_steps_agree },
     { id := "channel-batch-transform", concept := "translation-simulation", role := .compatibility
+      place := .beside "stream-array-step-agreement"
+        "It gives the meaning of the batch handler of a Channel."
       title := "The authored Channel batch dispatcher selects the wrapped batch transformation only for an exact Chunk input, selects unchanged completion for End, and propagates input failure with its resulting stores; actual handler elaboration and aligned scopes are premises; the selected handler's complete meaning includes its failure and stores; no execution of stored definition calls, nonempty output, scheduling or host simulation"
       pointer := .witness `Effect4.Channel.Internal.mapEffectOf_protocol },
     { id := "channel-completion-transform", concept := "translation-simulation", role := .compatibility
+      place := .beside "stream-array-step-agreement"
+        "It gives the meaning of the completion handler of a Channel."
       title := "The authored Channel completion dispatcher selects the wrapped completion transformation only for an exact End input, selects unchanged batches for Chunk, and propagates input failure with its resulting stores; actual handler elaboration and aligned scopes are premises; no execution of stored definition calls, nonempty output, scheduling or host simulation"
       pointer := .witness `Effect4.Channel.Internal.mapDoneEffectOf_protocol },
     { id := "pull-protocol-selection", concept := "translation-simulation", role := .compatibility
+      place := .beside "stream-array-step-agreement"
+        "It says that a pull runs exactly one of its three handlers."
       title := "Pull's outcome handler selects exactly one batch, completion or failure branch under the existing denotation: an exact Chunk or End value, or the complete input cause, chooses its branch; aligned source and value scopes and successful elaboration of all handlers are premises; the selected handler receives the input's resulting stores, and its full exit and final stores are the result; no scheduler, whole-stream run, nonempty-batch admission, host Done adapter or mixed-Done correspondence (decisions rows 331 and 335)"
       pointer := .witness `Effect4.Pull.matchEffect_protocol },
     { id := "pull-completion-recovery", concept := "translation-simulation", role := .compatibility
+      place := .beside "stream-array-step-agreement"
+        "It gives the meaning of the recovery of a pull."
       title := "Pull's completion recovery uses the existing bind denotation: after successful elaboration of the input and answer handler, an input failure retains its complete cause and resulting stores, and an input success runs the answer handler at the bound value with those stores; that handler's failure escapes unchanged; exact Chunk and End selection is the helper matchAnswer_meaning, and no scheduler, whole-stream run or host Done correspondence follows (decisions rows 331 and 335)"
       pointer := .witness `Effect4.Pull.catchDone_meaning },
     { id := "stream-array-step-agreement", concept := "translation-simulation", role := .simulation
+      place := .headline "One step of an array stream answers all the pending items of its cell \
+        and leaves none."
       title := "The Stream array source's atomic batch extraction returns the pending list and clears its allocated backing cell, under aligned source and value scopes, a receiver reading the cell handle, and the cell holding the input image; the stored Step callback reads an independent list model and consumes Ref's operation law; no whole pull, stream run, scheduling, scope finalization, host correspondence, codec admission or handle allocation (decisions rows 331 and 335)"
       pointer := .witness `Effect4.Stream.arrayStep_agrees },
     { id := "ref-steps-agree", concept := "translation-simulation", role := .simulation
+      place := .headline "Ref's make, and its twelve other operations on a cell that holds the \
+        model's value, do what the project's model of Effect's Ref does. Where an operation takes \
+        a function, that function must evaluate at this value to what the model's function gives."
       title := "Each of Ref's thirteen effectful operations agrees with the independent model of latest's Ref (Effect 4.0.1): allocation appends the initial value; on one allocated cell holding the encoded value, with a callback that evaluates to the encoded next value, each operation's reply and final stores are the model's; the laws compare replies and final stores under their allocation and callback-evaluation premises, not write events, so they say nothing of whether an operation writes an unchanged value; no scheduling, whole run, host object identity, callback exception or reentrant mutation (decisions row 335)"
       pointer := .witness `Effect4.Ref.ref_steps_agree },
     { id := "run-agrees-model", concept := "translation-simulation", role := .simulation
+      place := .beside "rows-loop-driver"
+        "It reads a checked model as the host, for a program with no loop."
       title := "A reached, funded, at-rest, host-driven StraightRows run whose root exited and that a reference model validates has the exit and stores that the model's host gives its call tree; nothing of runs the model does not validate, or of termination"
       pointer := .witness `Effect4.Run.agrees_hostRun },
     { id := "cas-restore-roots", concept := "translation-simulation", role := .compatibility
+      place := .beside "cas-interrupted-roots" "It says that a restored store keeps the root table."
       title := "Checked restoration into the empty store keeps the exact root table, legacy generations included; no ancestry, generation provenance, hash injectivity, filesystem correctness or host progress claim"
       pointer := .witness `Effect4.Store.restore_roots },
     { id := "cas-restore-closed", concept := "translation-simulation", role := .preservation
+      place := .beside "cas-interrupted-roots"
+        "It says that a restored store is closed under its references."
       title := "Checked restoration into the empty store, through shared admission, gives a store closed under node references; no ancestry, generation provenance, hash injectivity, filesystem correctness or host progress claim"
       pointer := .witness `Effect4.Store.restore_closed },
     { id := "cas-restore-targets", concept := "translation-simulation", role := .preservation
+      place := .beside "cas-interrupted-roots"
+        "It says that each restored root names a node that the store holds."
       title := "After checked restoration, every root resolves to a durable resident of its fixed kind; no ancestry, generation provenance, hash injectivity, filesystem correctness or host progress claim"
       pointer := .witness `Effect4.Store.restore_targets },
     { id := "ref-cache-agrees", concept := "translation-simulation", role := .simulation
+      place := .headline "Making, reading and invalidating the Ref cache do what its model does, \
+        on a cell that holds the model's cached value. This holds for every list of storage \
+        answers whose successes are values of the cached kind."
       title := "The banked Ref cache's code refines its model on every tape of storage's answers: each of the block's three bodies (make, get, invalidate), at its request with the cell holding the image of a cached value and get's loader read as a row of any table (paramsAsRows), observes the model's answer, the cell at the model's next value and the unread tape, under every reply tape whose successes lie in the image; and every recorded run of a fresh cache read once, funded, at rest and driven by a host, observes the model's read at the run's applied replies, through denoteRows_eq_session; the cache has no waiter, so the wake order is empty; nothing of an invocation by Eff.invoke (HO-2's invoke-unfolds, PROC-6), of several calls in one run, of a loader that writes the cell, of any host's storage, of a fiber-sharing schedule, or of progress (decisions row 378 (1) to (6) and (18))"
       pointer := .witness `Effect4.Ref.Cache.cache_agrees },
     { id := "ref-cache-invalidated-reads-through", concept := "translation-simulation", role := .compatibility
+      place := .beside "ref-cache-agrees"
+        "It says that a read after an invalidation asks the storage once."
       title := "An invalidated banked cache reads through to storage: under any host, invalidate and then get, its loader a row of the host's table, at a cell holding the image of any cached value, asks the host once at the row and answers its answer, holding a success in the cell; it is the model's read after the model's invalidate, carried to the block's code by the steps of ref-cache-agrees, and unfolded on an invocation by Eff.invoke under provideContext by denoteBlockB and hostRunBlockB_invoke_get; its first reader is the built service's TodoApp_add then TodoApp_list of the cached to-do (hostRunBlockB), under the reference model; nothing of machine replay agreement before block inlining (PROC-6, row 378 (23)), of an application that skips the invalidation, or of a fiber-sharing schedule (decisions row 378 (2), (8) and (23))"
       pointer := .witness `Effect4.Ref.Cache.invalidate_get }
   ]

@@ -25,7 +25,7 @@ the host state and the waiting row and request (`observeRows_project`).
 
 Placement: concept `translation-simulation` (`docs/core/semantics.md`); the connectors are steps
 of `rows-denotation-straight` and of the loop session claim (`h8_loopedRows`,
-`Laws/Api/SessionMeaningLoop.lean`), requirements R2 and R6. They establish no machine relation,
+`Laws/Api/SessionMeaningBlocks.lean`), requirements R2 and R6. They establish no machine relation,
 no host progress and no table extension.
 -/
 

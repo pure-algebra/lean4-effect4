@@ -331,6 +331,10 @@ Each entry is one row of six columns:
 | **claim** (registry claim) | An entry of the semantics registry: a question with a concept, a role, a title and a pointer. | `Claim` (`tools/ProofGraph/Registry.lean`) | — | — | — |
 | **role** | The proof role of a claim, one of `Role`'s words. A role is never a status and never a scope. | `Role` (`tools/ProofGraph/Registry.lean`) | — | — | — |
 | **pointer** | What a claim points at: a witness or planned goal, a refutation, an absence with its reason, or an assumption with its source. | `Pointer` (`tools/ProofGraph/Registry.lean`) | — | — | — |
+| **place** (of a claim) | Where a claim stands: a headline, a step or beside a headline. The report checks a step and a claim beside a headline in the compiled proofs. | `Place` (`tools/ProofGraph/Registry.lean`), `placeClaims` (`tools/Tools/Semantics.lean`) | — | — | — |
+| **headline** (headline claim) | A claim that states a main result, with a plain sentence. The sentence says no more than the theorem. No check compares the two. | `Place` (`tools/ProofGraph/Registry.lean`) | — | — | — |
+| **step** (of a claim) | A claim whose theorem the proof of a headline uses, or the proof of a claim beside a headline. A step of the machine is a different term. | `Place` (`tools/ProofGraph/Registry.lean`) | — | — | — |
+| **beside** (a headline) | Said of a claim whose theorem no such proof uses. It names a headline and a reason, and both are the author's judgement. | `Place` (`tools/ProofGraph/Registry.lean`) | — | — | — |
 | **concept** | One of the ten semantic concepts of `docs/core/semantics.md`, by its id. | `Concept` (`tools/ProofGraph/Registry.lean`) | — | — | — |
 | **cut** | An applicability decision: what a concept's claims exclude, by decisions row. | `Cut` (`tools/ProofGraph/Registry.lean`) | — | — | — |
 | **literature relation** | How a claim uses a source: definition used, proof technique, adapted result, analogy, excluded feature. | `LiteratureRef` (`tools/ProofGraph/Registry.lean`) | — | — | — |
@@ -802,7 +806,7 @@ Each cut with its decisions row.
 Names with paths, no line numbers.
 
 #### 4. Required properties
-Each: registry claim id, role and pointer. Status is generated, never written here.
+Each: registry claim id, role, place and pointer. Status is generated, never written here.
 ```
 
 ### 6.5 The placement block
