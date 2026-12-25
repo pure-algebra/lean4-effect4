@@ -122,3 +122,14 @@ the replay premise nor `handles_minted`'s conclusion changes.
 
 Likewise interruptAll collects its target handles, but its optional numeric
 interruptor is excluded provenance in both WithFiberAction and ActionName.
+
+
+The step relation (2026-12-25) changes the method of clause 4 and none of its statements.
+Preservation still holds for every command, at every interpreter, machine and evaluator
+(`driveStep_minted_of_evaluator`), and for the replay (`replayEval_minted`). Its proof no longer has
+one lemma for each helper and command. `driveStep_writes` (`src/Effect4/Laws/Machine/Writes.lean`)
+splits a command into one opening and a run of writes, and `Opens.held` and `Write.held` have one
+case for each. So `exitFiber`, `fireObserver`, `launchEntrant`, `linkScope`, `interruptEach` and
+`settle` have no receipt of their own. The evaluator's helpers keep theirs: `spawn`, `start`,
+`injectYield`, `evaluatePrim`, each `withFiber` arm and `forkFinalizers`. The driver chain, from
+`driveState` to `replayEval`, is an instance of `src/Effect4/Laws/Machine/Lift.lean`.
