@@ -111,7 +111,6 @@ import Effect4.Laws.Program.ScopeMarkers
 import Effect4.Laws.Program.StoreComodel
 import Effect4.Laws.Program.Typed.Results
 import Effect4.Laws.Program.TypedRun
-import Effect4.Laws.Program.ValidatedBlocks
 import Effect4.Laws.Run.CallTree
 import Effect4.Laws.Store.Recovery
 

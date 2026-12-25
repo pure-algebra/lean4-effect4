@@ -50,7 +50,7 @@ re-exports:
   lists, renaming and the wrappers' laws.
 - the meaning of a definition block (`Program.BlockMeaning`: `invoke_unfolds_at_limitB`);
 - a run checked against declared protocols and a reference model (`Program.Validated`:
-  `conforms_sat`, `agrees_hostRun`), and the checked replay (`Api.Live`:
+  `conforms_sat_blocks`, `agrees_hostRun_blocks`), and the checked replay (`Api.Live`:
   `replay_at_call_instance`);
 - references moved with a pasted subtree (`Program.AddressMove`: `references_move`), and an
   agent's JSON read exactly modulo its normaliser (`Store.ShapeRead`).

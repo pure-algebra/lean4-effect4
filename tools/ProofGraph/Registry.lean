@@ -1647,10 +1647,10 @@ def registry : Registry where
       title := "At an applied row of a live run, the session held the reply and preflight admitted it, at instanceAt on the program; a success is PreparedSuccess (membership only for a shape-decided answer column) or a member of the call's checked instance; a failure holds no shape defect; nothing of progress (decisions rows 98, 373 (8))"
       pointer := .witness `Effect4.Live.replay_at_call_instance },
     { id := "run-conforms-postcondition", concept := "host-session-protocol", role := .adequacy
-      place := .beside "rows-loop-driver"
+      place := .beside "rows-block-host"
         "It carries a postcondition of the meaning to a run that keeps its host's promises."
-      title := "A reached, funded, at-rest, host-driven StraightRows run that conforms to the declared row protocols meets every postcondition its call tree satisfies under them; nothing of non-conforming runs or of the protocols' demands"
-      pointer := .witness `Effect4.Run.conforms_sat },
+      title := "A reached, funded, at-rest, host-driven BlockRows run that conforms to the declared row protocols, and whose root exited, meets every postcondition that the finished leaves of its budgeted meaning satisfy under them at every budget; nothing of non-conforming runs or of the protocols' demands (on StraightRows, with no budget: conforms_sat)"
+      pointer := .witness `Effect4.Run.conforms_sat_blocks },
     -- 10. translation-simulation
     { id := "recorded-call-tree-prefix", concept := "translation-simulation", role := .inversion
       place := .beside "rows-loop-frontier-host"
@@ -1961,10 +1961,9 @@ def registry : Registry where
       title := "Each of Ref's thirteen effectful operations agrees with the independent model of latest's Ref (Effect 4.0.1): allocation appends the initial value; on one allocated cell holding the encoded value, with a callback that evaluates to the encoded next value, each operation's reply and final stores are the model's; the laws compare replies and final stores under their allocation and callback-evaluation premises, not write events, so they say nothing of whether an operation writes an unchanged value; no scheduling, whole run, host object identity, callback exception or reentrant mutation (decisions row 335)"
       pointer := .witness `Effect4.Ref.ref_steps_agree },
     { id := "run-agrees-model", concept := "translation-simulation", role := .simulation
-      place := .beside "rows-loop-driver"
-        "It reads a checked model as the host, for a program with no loop."
-      title := "A reached, funded, at-rest, host-driven StraightRows run whose root exited and that a reference model validates has the exit and stores that the model's host gives its call tree; nothing of runs the model does not validate, or of termination"
-      pointer := .witness `Effect4.Run.agrees_hostRun },
+      place := .beside "rows-block-host" "It reads a checked model as the host."
+      title := "A reached, funded, at-rest, host-driven BlockRows run whose root exited and that a reference model validates has, past a budget bound, the exit, the stores and the final model state that the model's host gives its budgeted meaning; nothing of runs the model does not validate, or of termination (on StraightRows, with no budget: agrees_hostRun)"
+      pointer := .witness `Effect4.Run.agrees_hostRun_blocks },
     { id := "cas-restore-roots", concept := "translation-simulation", role := .compatibility
       place := .beside "cas-interrupted-roots" "It says that a restored store keeps the root table."
       title := "Checked restoration into the empty store keeps the exact root table, legacy generations included; no ancestry, generation provenance, hash injectivity, filesystem correctness or host progress claim"

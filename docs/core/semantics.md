@@ -1866,9 +1866,11 @@ def allows (source : State) (label : Label) (target : State) : Bool :=
   `git:98a29895b800556365a2edc9924f3ed12787b820:docs/research/2026-10-10-l4-frontiers.md`).
   (`Run.rows_loop_frontier`, `Run.rows_loop_frontier_host`
   (`src/Effect4/Laws/Api/SessionMeaningLoop.lean`)).
-- **A conforming run meets its postconditions (`run-conforms-postcondition`)**: The premises are a reached, funded, at-rest, host-driven `StraightRows` run that `conforms` to the declared row protocols.
-  Let the call tree meet a postcondition under the stores and those protocols. The postcondition then holds of the root's exit.
-  `Run.conforms_sat` states it in `src/Effect4/Laws/Program/Validated.lean`. Its role is adequacy, and it serves R6.
+- **A conforming run meets its postconditions (`run-conforms-postcondition`)**: The premises are a reached, funded, at-rest, host-driven `BlockRows` run that `conforms` to the declared row protocols.
+  Let each finished leaf of the budgeted meaning meet a postcondition, at every budget, under the stores and those protocols.
+  The postcondition then holds of the root's exit. A budget cut meets it vacuously.
+  `Run.conforms_sat_blocks` states it in `src/Effect4/Laws/Program/Validated.lean`. Its role is adequacy, and it serves R6.
+  `Run.conforms_sat` is its form at `StraightRows`, with the call tree in place of the budgeted meaning.
   It does not show that a host conforms, that the root exits, or anything of the protocols' demands on requests.
 - **Divergence at the driver (`rows-divergence-adequate`, planned goal)**: The statement ranges over every budget and every round count.
   Assume a reactor inside the envelope, and a program in the row fragment with loops.
@@ -2129,9 +2131,11 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   Each law takes one fiber and claims no progress.
   None says anything of an interruption, a clock step or a handle row.
   H9 says nothing of a run stopped at a call.
-- **A run that a model validates (`run-agrees-model`)**: take a reached, funded, at-rest, host-driven `StraightRows` run whose root exited.
-  Assume the reference model gives the run's answers from `start` to `finish`. Then its host run of the call tree gives that exit and stores. That run ends at `finish`.
-  `Run.agrees_hostRun` states it in `src/Effect4/Laws/Program/Validated.lean`, with simulation role for R6. It says nothing of another run or of progress.
+- **A run that a model validates (`run-agrees-model`)**: take a reached, funded, at-rest, host-driven `BlockRows` run whose root exited.
+  Assume the reference model gives the run's answers from `start` to `finish`.
+  Past a budget bound, the model's host run of the budgeted meaning then gives that exit and stores. That run ends at `finish`.
+  `Run.agrees_hostRun_blocks` states it in `src/Effect4/Laws/Program/Validated.lean`, with simulation role for R6. It says nothing of another run or of progress.
+  `Run.agrees_hostRun` is its form at `StraightRows`, with no budget.
 - **H8 and H9 on loops (`rows-loop-session`, `rows-loop-host`, `rows-loop-driver`,
   `rows-loop-straight`, `rows-loop-looped`)**: The budgeted row meaning `denoteRowsB` extends
   both meanings.
