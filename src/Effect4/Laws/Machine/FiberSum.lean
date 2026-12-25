@@ -98,7 +98,7 @@ theorem update_bound (m : RunMachine ν σ β ε δ ι α χ St) (next : RunFibe
     exact Nat.le_of_eq changed
 
 /-- Installing an owner counts its returned row at most once, even when its stored row is absent.
-Consumers: source-opportunity installation and writer settlement retain their distinct-id premise. -/
+Consumer: `PlaceFunding.NoPending.install_debit`, which keeps the distinct-id premise. -/
 theorem install_le (m : RunMachine ν σ β ε δ ι α χ St) (owner : FiberId)
     (next : RunFiber ν σ β ε δ ι α χ) (key : next.id = owner)
     (unique : (m.fibers.map RunFiber.id).Nodup) :

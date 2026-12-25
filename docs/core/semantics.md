@@ -599,7 +599,7 @@ in the typed world is governed by `ScopeLive w sc` (World.lean (`src/Effect4/Law
   The proof sums the books of all fibers: each start spends one earlier push of the same finalizer.
   It bounds no source's pushes: a loop can push one frame many times.
   It establishes no progress and no host behavior.
-- **A finalizer frame starts once for each registration (`finalizer-registration-once`)**: A registration is the place in the trace where a fiber pushes an `onExit` frame.
+- **A finalizer frame starts at most once per registration (`finalizer-registration-once`)**: A registration is the place in the trace where a fiber pushes an `onExit` frame.
   `readBook` folds the trace at one fiber: a start spends the frame that the fiber's last pop removed.
   `Program.Registration.reading_accounts` states it in `src/Effect4/Laws/Program/Registration/Run.lean` (R11).
   At every reachable machine the fold has an answer.
@@ -612,7 +612,7 @@ in the typed world is governed by `ScopeLive w sc` (World.lean (`src/Effect4/Law
   The second is a frame whose finalizer an interrupt may skip.
   Both start at most once.
   `Program.Registration.exited_starts_all` states it in the same file.
-- **A scope registration leaves its scope once (`scope-registration-once`)**: A scope finalizer's registration is its key, which the store's supply allocates.
+- **A scope registration leaves its scope at most once (`scope-registration-once`)**: A scope finalizer's registration is its key, which the store's supply allocates.
   A reachable machine holds the key in its scope, and a later machine has lost it.
   Then no still later machine holds it there again.
   `Program.ScopeKeys.leaves_for_good` states it in `src/Effect4/Laws/Program/ScopeKeys.lean`.

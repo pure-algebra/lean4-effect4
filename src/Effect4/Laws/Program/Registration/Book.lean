@@ -62,7 +62,7 @@ inductive Book (id : FiberId) : List REvent → List (Nat × EffName × Bool) �
   | register {word live spent lost} (book : Book id word live [] spent lost) {event : REvent}
       {frame : EffName × Bool} (pushed : registeredBy id event = some frame) :
       Book id (word ++ [event]) ((word.length, frame) :: live) [] spent lost
-  | remove {word live spent lost place frame} 
+  | remove {word live spent lost place frame}
       (book : Book id word ((place, frame) :: live) [] spent lost)
       {event : REvent} (popped : removedBy id event = some frame) :
       Book id (word ++ [event]) live [(place, frame)] spent lost

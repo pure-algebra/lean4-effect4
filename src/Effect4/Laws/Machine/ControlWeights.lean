@@ -4,7 +4,7 @@ import Effect4.Laws.Machine.ControlSteps
 # Weights when a command replaces one keyed record
 
 Concept: scope-lifetime-finalization, R11, at most once per registration counted by identity.
-Question: helper of the registration command custody clause of `Workers.Assertions.releases_step`.
+Question: helper of the fiber sums (`FiberSum`) and of `ReleaseCustody.Execution.history`.
 Reach: one existing record, equal old/new keys, and distinct keys in the actual list.
 The equality transports a natural-number projection through the machine's keyed update.
 It establishes no invariant, source identity, progress or host behavior.
@@ -15,7 +15,7 @@ namespace Effect4.Machine.ControlWeights
 universe u v
 
 /-- The keyed replacement changes the weight of exactly the selected record.
-Consumer: `ReleaseCustody.Control.update_credits` and source opportunity installation. -/
+Consumers: `ReleaseCustody.Control.update_credits` and `FiberSum.install`. -/
 @[semantics "scope-lifetime-finalization" (requirement := R11)]
 theorem replace_sum {α : Type u} {K : Type v} [DecidableEq K]
     (key : α → K) (weight : α → Nat) (old next : α) (sameKey : key next = key old) :
@@ -44,7 +44,7 @@ theorem replace_sum {α : Type u} {K : Type v} [DecidableEq K]
       omega
 
 /-- Removing one uniquely keyed weight partitions the original sum.
-Consumer: ReleaseCustody.Control.outside_split and source opportunity accounting. -/
+Consumer: `FiberSum.split`. -/
 theorem omit_sum {α : Type u} {K : Type v} [DecidableEq K] (key : α → K) (weight : α → Nat)
     (old : α) : ∀ rows : List α, (rows.map key).Nodup → old ∈ rows →
     (rows.map (fun row => if key row = key old then 0 else weight row)).sum + weight old =
@@ -75,7 +75,7 @@ def omitted {α : Type u} {K : Type v} [DecidableEq K]
   if key row = owner then 0 else weight row
 
 /-- Replacing the selected row leaves the omitted projection unchanged.
-Consumer: ReleaseCustody.Control.outside_update and source opportunity installation. -/
+Consumer: `FiberSum.outside_update`. -/
 theorem replace_omitted {α : Type u} {K : Type v} [DecidableEq K]
     (key : α → K) (weight : α → Nat) (owner : K) (next : α)
     (selected : key next = owner) (rows : List α) :
@@ -93,7 +93,7 @@ theorem replace_omitted {α : Type u} {K : Type v} [DecidableEq K]
   rw [same]
 
 /-- A non-increasing replacement also decreases the omitted projection.
-Consumer: ReleaseCustody.Control.outside_update_le and source opportunity interruption. -/
+Consumer: `FiberSum.outside_update_le`. -/
 theorem replace_omitted_le {α : Type u} {K : Type v} [DecidableEq K]
     (key : α → K) (weight : α → Nat) (owner : K) (old next : α)
     (sameKey : key next = key old) (bounded : weight next ≤ weight old)
@@ -110,7 +110,7 @@ theorem replace_omitted_le {α : Type u} {K : Type v} [DecidableEq K]
   omega
 
 /-- Installing a uniquely keyed owner spends at most its new weight.
-Consumer: source opportunity settlement across every scheduler outcome. -/
+Consumer: `FiberSum.install_le`. -/
 @[semantics "scope-lifetime-finalization" (requirement := R11)]
 theorem replace_sum_le_omitted {α : Type u} {K : Type v} [DecidableEq K]
     (key : α → K) (weight : α → Nat) (owner : K) (next : α)

@@ -74,7 +74,7 @@ theorem NativeFlow.decision_lift {World : Type w} {root : NativeEff} {table : Ro
   exact facts.local_facts.decision_lift (reply_decision_lift root fragment table)
 
 /-- The existing answer-flow producer retains the driver's actual queue and snapshot premises.
-Consumer: the four application flow instances named in the module placement.
+Consumer: `NativeFlow.history`.
 Reach: every native admitted history and supplied decision invariant; no source-only guard is substituted. -/
 theorem NativeFlow.history_of_lift {W : Type w} {World : Type v}
     (b : Api.Built) (order : Effect4.Laws.Effects.WorldOrder W)
@@ -105,9 +105,8 @@ theorem NativeFlow.history_of_lift {W : Type w} {World : Type v}
   exact ⟨next, moved⟩
 
 /-- **The flow holds along every admitted history** of a direct-fragment program, from a load that
-holds it. Placement: the claim `answer-flow-history`, role preservation; a step of the crews'
-writer ledgers (`LocalOn.history_funded`). It establishes no progress, release order or host
-observation. -/
+holds it. Placement: the claim `answer-flow-history`, role preservation. It has no other
+consumer now. It establishes no progress, release order or host observation. -/
 theorem NativeFlow.history {World : Type w} (b : Api.Built)
     {G : World → FiberId → FrameFiber EffName EffThunk Val Err Defect FiberId Ann → Prop}
     {worldOf : Stores → FiberId → World} (facts : NativeFlow b.program b.table G worldOf)
@@ -125,9 +124,10 @@ theorem NativeFlow.history {World : Type w} (b : Api.Built)
 
 /-! ## Place funding over a carried invariant -/
 
-/-- **The local facts of a place ledger over a carried invariant `Q`**: `Local`'s facts, with the
-evaluator debit and the imported-code permission read under source ownership and `Q`. A writer
-ledger whose debit reads an environment value carries the flow as `Q`. -/
+/-- **The local facts of a place ledger over a carried invariant `Q`.** They are the facts of its
+row edits, its events, the store hooks, the administrative codes, the clock and a reply's
+preparation. The evaluator debit and the imported-code permission read source ownership and `Q`.
+A ledger whose debit reads an environment value carries the flow as `Q`. -/
 structure LocalOn (L : Ledger) (Free : NCode → Prop) (root : NativeEff) (table : RowTable)
     (Q : NativeMachine → Prop) : Prop where
   control : Control L Free
@@ -161,7 +161,7 @@ theorem LocalOn.command {L : Ledger} {Free : NCode → Prop} {root : NativeEff} 
   exact after
 
 /-- The writer ledger uses the carried driver's queue, including its overwrite demands.
-Consumer: the two crews' release-log funding proofs.
+Consumer: `LocalOn.decision_lift`.
 Reach: native commands and accepted decisions under the supplied invariant; no application instance is assumed proved. -/
 theorem LocalOn.guarded_decision_lift {W : Type w}
     {L : Ledger} {Free : NCode → Prop} {root : NativeEff} {table : RowTable}

@@ -5,7 +5,7 @@ import Effect4.Laws.Program.Guard.Core
 import Effect4.Laws.Auto.Semantics
 
 /-!
-# A scope registration leaves its scope once
+# A scope registration leaves its scope at most once
 
 A registration of a scope finalizer is its key, which the store's supply allocates
 (E4-CHECK-CE-016). Every store operation gives a later store with no old key back (`later_law`). A
@@ -253,8 +253,8 @@ theorem key_below (root : NativeEff) (table : RowTable) (compileFuel : Nat) (m :
   obtain ⟨entry, member, _, inside⟩ := held
   exact rows.2.2 entry member key inside
 
-/-- **A scope registration leaves its scope once.** A reachable machine holds the key in its scope.
-A later machine has lost it. Then no still later machine holds it there again. -/
+/-- **A scope registration leaves its scope at most once.** A reachable machine holds the key in its
+scope. A later machine has lost it. Then no still later machine holds it there again. -/
 @[semantics "scope-lifetime-finalization" (requirement := R11)]
 theorem leaves_for_good (root : NativeEff) (table : RowTable) (compileFuel : Nat)
     (m : NativeMachine) (reached : Guard.Reachable root table compileFuel m) {scope key : Nat}

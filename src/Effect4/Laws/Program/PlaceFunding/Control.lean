@@ -4,7 +4,7 @@ import Effect4.Laws.Program.Guard.ForkLedger
 
 /-!
 Concept: scope-lifetime-finalization, R11, and reactive-scheduling.
-Question: shared place funding serves Atomic.Cleanup.log_debits and the existing stack ledger run claim.
+Question: shared place funding serves the claim `ledger-run`.
 Reach: actual machine rows, source permissions for imported code, and local evaluator debit.
 The command instance assigns zero weight to races, pending commands, and detached tasks.
 External step allowances remain explicit. The saved-stack instance uses zero allowance and unrestricted code.

@@ -4,8 +4,8 @@ import Effect4.Laws.Machine.Lift
 
 /-!
 Concept: store-typing R4 and scope-lifetime-finalization R11.
-Question: actual code-location transport serves lexical ownership and full finalizer source funding.
-Consumer: both configuration instances and their existing decision lifts.
+Question: actual code-location transport serves lexical source ownership.
+Consumer: the one instance, `SourceScope.configurationModel`, and its decision lift.
 The existing command census consumes supplied local evaluation and administrative facts.
 The local facts remain premises; this theorem alone establishes no history funding or release custody.
 -/

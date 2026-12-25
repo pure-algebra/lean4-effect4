@@ -3,7 +3,7 @@ import Effect4.Laws.Machine.DispatcherPredicate
 
 /-!
 Concept: store-typing R4 and scope-lifetime-finalization R11.
-Question: code-location closure serves full finalizer source funding and existing lexical ownership.
+Question: code-location closure serves lexical source ownership.
 Consumer: the parameterized native command and decision transports.
 This predicate reads existing machine locations and stores no new program representation.
 Local transport establishes neither complete history funding nor release custody.
@@ -23,7 +23,7 @@ abbrev FrameAt (model : Model) (frame : FrameFiber EffName EffThunk Val Err Defe
   model.code frame.current ∧ ∀ code ∈ frame.stack, model.code code
 
 /-- Native countdown producers use only exit values or void answers.
-Consumer: source ownership and source-use accounting through actual countdown resumes. -/
+Consumer: source ownership through actual countdown resumes. -/
 abbrev ResumeAt (_model : Model) : Resume EffName → Prop
   | .continueWith _ => False
   | _ => True

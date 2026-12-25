@@ -96,12 +96,12 @@ def NextAt (root : NativeEff) (p : Point) (i added : Nat) : Prop :=
   levelAt (.eff root) 0 (p.path ++ [i]) = some (p.env.length + added)
 
 /-- A captured registration retains the actual acquisition head that creates it.
-Consumer: captured-finalizer source ownership and application source-use counts. -/
+Consumer: source ownership of a captured finalizer. -/
 def AcquisitionAt (root : NativeEff) (path : List Nat) : Prop :=
   ∃ acquire release, Node.at_ (.eff root) path = some (.eff (.acquireRelease acquire release))
 
 /-- An authored finalizer callback retains the actual onExit head that creates it.
-Consumer: native finalizer source ownership and application source-use counts. -/
+Consumer: source ownership of a native finalizer. -/
 def ExitAt (root : NativeEff) (path : List Nat) : Prop :=
   ∃ body finalizer, Node.at_ (.eff root) path = some (.eff (.onExit body finalizer))
 
@@ -205,7 +205,7 @@ def ThunkAt (root : NativeEff) : EffThunk → Prop
   | _ => True
 
 /-- Native Async producers use represented deferred or timer cancellation names.
-Consumer: source ownership through actual Async parking and source-use accounting. -/
+Consumer: source ownership where an async operation parks. -/
 def AsyncCancelAt : EffName → Prop
   | .cancelAwait _ | .store (.cancelAwait _) | .store .cancelSleep => True
   | _ => False

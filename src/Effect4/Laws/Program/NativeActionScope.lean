@@ -306,7 +306,7 @@ structure ActionClosure (root : NativeEff) (R S : Prop) (T : EffThunk → Prop) 
   restore : ∀ body flag, T (.restoreRegion body flag) → P (regionCode root body)
 
 /-- The actual action result has one supplied assertion for every interpreter leaf.
-Consumer: program closure and the parallel-close source debit. -/
+Consumer: program closure (`ActionClosure.results`). -/
 structure ActionResults (root : NativeEff) (T : EffThunk → Prop) (A : NAction → Prop) : Prop where
   source : ∀ point action, T (.act point) → actionAt root point = some action → A action
   scopedFork : ∀ point scope action, T (.forkInAt point scope) → forkScopedAt root point scope = some action → A action
