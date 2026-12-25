@@ -27,49 +27,6 @@ set_option autoImplicit false
 namespace Effect4.Program.Typed
 open Effect4.Machine Effect4.Program.Sched
 
-/-! ## A table within the world's
-
-The term typer reads the program's table, and membership reads the world's. They agree when each
-name the program's table declares, the world's declares at the same body (`TyDecls.Within`): the
-empty table is within every table (a native signature at every world), and a table is within
-itself (a source at a world tied to it). -/
-
-/-- **A table within another**: each name it declares, the other declares at the same body. -/
-def _root_.Effect4.Program.TyDecls.Within (decls outer : TyDecls) : Prop :=
-  ∀ name body, decls.body? name = some body → outer.body? name = some body
-
-/-- The empty table is within every table. -/
-theorem _root_.Effect4.Program.TyDecls.within_nil (outer : TyDecls) :
-    TyDecls.Within [] outer :=
-  fun _ _ h => by cases h
-
-/-- A table is within itself. -/
-theorem _root_.Effect4.Program.TyDecls.within_refl (decls : TyDecls) : decls.Within decls :=
-  fun _ _ h => h
-
-/-- An empty table is within every table. -/
-theorem _root_.Effect4.Program.TyDecls.within_of_nil {decls outer : TyDecls} (h : decls = []) :
-    decls.Within outer :=
-  h ▸ TyDecls.within_nil outer
-
-/-- A table equal to the world's is within it. -/
-theorem _root_.Effect4.Program.TyDecls.within_of_eq {decls outer : TyDecls} (h : decls = outer) :
-    decls.Within outer :=
-  h ▸ TyDecls.within_refl decls
-
-/-- An unfolding under a table is an unfolding under every table it is within. -/
-theorem _root_.Effect4.Program.TyDecls.Within.unfold? {decls outer : TyDecls}
-    (hw : decls.Within outer) {t : Ty} {name : String} {body : Ty} (hu : decls.unfold? t = some (name, body)) :
-    outer.unfold? t = some (name, body) := by
-  obtain ⟨n, args, rfl⟩ := TyDecls.ref_of_unfold? hu
-  have hb := TyDecls.body?_of_unfold? hu
-  have hn : n = name := by
-    simp only [TyDecls.unfold?, Ty.refName?, Option.bind_some, Option.map_eq_some_iff] at hu
-    obtain ⟨_, _, he⟩ := hu
-    exact (Prod.mk.inj he).1
-  subst hn
-  simp only [TyDecls.unfold?, Ty.refName?, Option.bind_some, hw _ _ hb, Option.map_some]
-
 /-! ## Chains through members and unfoldings
 
 A chain runs from a type through a union member, and from a reference to a declared name through
@@ -340,20 +297,8 @@ refuses. So a member at the empty table is a member at every table (`MemberIn.of
 no reference: the shape check refuses a reference, so a reference's questions are refused. -/
 theorem _root_.Effect4.Program.MemberIn.of_nil
     {decls : TyDecls} {allocated : List String} {v : Val} {t : Ty}
-    (h : MemberIn [] allocated v t) : MemberIn decls allocated v t := by
-  induction h with
-  | left _ ih => exact .left ih
-  | right _ ih => exact .right ih
-  | unfold hu _ _ =>
-    rw [TyDecls.unfold?_nil] at hu
-    cases hu
-  | @step v t ps _ hobl _ ih =>
-    refine .step ?_ hobl ih
-    cases hd : decls.unfold? t with
-    | none => rfl
-    | some x =>
-      obtain ⟨n, args, rfl⟩ := TyDecls.ref_of_unfold? hd
-      cases hobl
+    (h : MemberIn [] allocated v t) : MemberIn decls allocated v t :=
+  h.map (TyDecls.within_nil _) (fun _ _ h => h) fun _ _ _ => trivial
 
 /-- The shape check implies membership under every table (`MemberIn.of_nil`). -/
 theorem _root_.Effect4.Program.Val.memberIn_of_hasTy
@@ -364,11 +309,7 @@ theorem _root_.Effect4.Program.Val.memberIn_of_hasTy
 /-- **`never` has a member at no table.** -/
 theorem _root_.Effect4.Program.not_memberIn_never
     {decls : TyDecls} {allocated : List String} {v : Val} :
-    ¬ MemberIn decls allocated v .never := by
-  intro h
-  cases h with
-  | unfold hu _ => cases hu
-  | step _ hobl _ => cases hobl
+    ¬ MemberIn decls allocated v .never := member_never
 
 /-- The decider refuses every value at `never`, at every table. -/
 theorem _root_.Effect4.Program.Val.memberIn_never

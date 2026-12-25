@@ -126,6 +126,7 @@ import Effect4.Laws.Auto.KernelRfl
 import Effect4.Laws.Machine.Clock
 import Effect4.Laws.Library.Stream.Model
 import Effect4.Laws.Program.FinalizerRun
+import Effect4.Laws.Program.MemberFits
 
 /-!
 # Effect4 proof graph

@@ -1,3 +1,4 @@
+import Effect4.Laws.Program.Member
 import Effect4.Laws.Program.Typed.Validity
 import Effect4.Laws.Program.Handles.Layer
 import Effect4.Laws.Program.Typed.RecordValues
@@ -170,13 +171,6 @@ theorem entriesLive_addV {w : World} {s : Env.Ctx} {key : ServiceKey} {v : Val} 
   · exact hv x new
   · exact flatMap_live hs x old
 
-/-- Every typed failure of a cause has an image satisfying `member`; defects and interruptions
-are outside the error column (`reasonAdmits`, `Program/ErrorImage.lean:31`). -/
-def CauseFits (member : Val → Prop) (c : CauseV) : Prop :=
-  ∀ r ∈ c.reasons, match r with
-  | .fail e _ => ∃ v, valOfErr e = some v ∧ member v
-  | .die _ _ | .interrupt _ _ => True
-
 /-- No reason of a cause dies with a defect of the machine (`machineDie`): a wrong shape, an
 unimplemented arm or a missing service, the defects a checked closed program never produces
 (decisions rows 107 and 117; `NoShapeDefect`'s failure arm, `Typed/Admission.lean`, is this
@@ -185,18 +179,6 @@ first two only (row 191). Membership at an exit type reads it (row 152), so an e
 value keeps the exclusion its typed position had. -/
 def ShapeFree (c : CauseV) : Prop :=
   ∀ r ∈ c.reasons, machineDie r = false
-
-/-- A tuple's items, one for one (decisions row 159). -/
-def ItemsFit : List (Val → Prop) → List Val → Prop
-  | [], [] => True
-  | P :: ps, x :: xs => P x ∧ ItemsFit ps xs
-  | _, _ => False
-
-/-- The entries of a map value: sorted pairs whose keys and values fit (decisions row 125). -/
-def EntriesFit (PK PV : Val → Prop) (es : List Val) : Prop :=
-  sortedEntries es = true ∧ ∀ e ∈ es, match e with
-    | .pair a x => PK a ∧ PV x
-    | _ => False
 
 mutual
 /-- **One level of membership under a declaration table.** The arms and value shapes are

@@ -1,7 +1,4 @@
-import Effect4.Program.TyDecls
-import Effect4.Laws.Program.Admits
-import Effect4.Laws.Program.TypeAlgebra
-import Effect4.Laws.Auto.Semantics
+import Effect4.Laws.Program.Member
 
 /-!
 # Laws of the declaration table: membership as a least fixed point
@@ -49,20 +46,17 @@ open Effect4 Effect4.Machine
 
 /-! ## Membership under a table, as an inductive predicate -/
 
-/-- **Membership under a declaration table**: the least relation closed under four rules. -/
-inductive MemberIn (decls : TyDecls) (allocated : List String) : Val → Ty → Prop
-  /-- A member of a union's left side is a member of the union. -/
-  | left {v : Val} {l r : Ty} : MemberIn decls allocated v l → MemberIn decls allocated v (.union l r)
-  /-- A member of a union's right side is a member of the union. -/
-  | right {v : Val} {l r : Ty} : MemberIn decls allocated v r → MemberIn decls allocated v (.union l r)
-  /-- A member of a declared name's body is a member of every reference to the name. -/
-  | unfold {v : Val} {t : Ty} {name : String} {body : Ty} :
-      decls.unfold? t = some (name, body) → MemberIn decls allocated v body →
-      MemberIn decls allocated v t
-  /-- A value whose shape fits a head, with every question of the step answered. -/
-  | step {v : Val} {t : Ty} {ps : List (Val × Ty)} :
-      decls.unfold? t = none → Val.obligations v t allocated = some ps →
-      (∀ p ∈ ps, MemberIn decls allocated p.1 p.2) → MemberIn decls allocated v t
+/-- **Membership under a declaration table**: the one judgment (`Member`) at the reading that asks
+nothing of a handle. -/
+abbrev MemberIn (decls : TyDecls) (allocated : List String) : Val → Ty → Prop :=
+  Member (.shape decls allocated)
+
+/-- A value whose shape fits a head, with every question of the step answered. -/
+theorem MemberIn.step {decls : TyDecls} {allocated : List String} {v : Val} {t : Ty}
+    {ps : List (Val × Ty)} (hu : decls.unfold? t = none)
+    (ho : Val.obligations v t allocated = some ps)
+    (h : ∀ p ∈ ps, MemberIn decls allocated p.1 p.2) : MemberIn decls allocated v t :=
+  Member.step hu ho h Reading.shape_asks
 
 /-! ## The heads: a union's members -/
 
@@ -81,20 +75,6 @@ theorem Val.isMember_of_obligations {v : Val} {t : Ty} {allocated : List String}
   case never => cases h
   case union => cases h
   all_goals rfl
-
-/-- Membership at a union member is membership at the union. -/
-theorem MemberIn.of_mem_members {decls : TyDecls} {allocated : List String} {v : Val} {t m : Ty}
-    (hm : m ∈ t.members) (h : MemberIn decls allocated v m) : MemberIn decls allocated v t := by
-  induction t with
-  | union l r ihl ihr =>
-    rcases List.mem_append.mp hm with hm | hm
-    · exact .left (ihl hm)
-    · exact .right (ihr hm)
-  | never => exact absurd hm List.not_mem_nil
-  | _ =>
-    simp only [Ty.members, List.mem_singleton] at hm
-    subst hm
-    exact h
 
 /-! ## The checker's step -/
 
@@ -166,10 +146,10 @@ theorem memberIn_of_hasTyIn {decls : TyDecls} {allocated : List String} :
   | case1 seen v t ihu ihs =>
     intro h
     obtain ⟨m, hm, hcase⟩ := hasTyIn_eq_true_iff.mp h
-    refine MemberIn.of_mem_members hm ?_
+    refine (member_members t).mp ⟨m, hm, ?_⟩
     rcases hcase with ⟨name, body, hu, hs, hb⟩ | ⟨hu, ps, hps, hall⟩
     · exact .unfold hu (ihu m name body hu (by rw [hs]; exact Bool.false_ne_true) hb)
-    · exact .step hu hps fun p hp => ihs m ps hps p hp (hall p hp)
+    · exact MemberIn.step hu hps fun p hp => ihs m ps hps p hp (hall p hp)
 
 /-- Fewer unfolded names accept more: the checker is antitone in `seen`. -/
 theorem hasTyIn_antitone {decls : TyDecls} {allocated : List String} :
@@ -252,7 +232,7 @@ theorem hasTyIn_of_memberIn {decls : TyDecls} {allocated : List String} {v : Val
     have hrec := (hasTyIn_absorb (TyDecls.body?_of_unfold? hu) [] _ _ ih).elim id id
     exact hasTyIn_eq_true_iff.mpr ⟨_, by rw [hmem]; exact List.mem_singleton_self _,
       Or.inl ⟨_, _, hu, rfl, hrec⟩⟩
-  | step hu hps _ ih =>
+  | step hu hps _ _ ih =>
     have hmem := Ty.members_atom (Val.isMember_of_obligations hps)
     exact hasTyIn_eq_true_iff.mpr ⟨_, by rw [hmem]; exact List.mem_singleton_self _,
       Or.inr ⟨hu, _, hps, ih⟩⟩
@@ -269,20 +249,8 @@ no others. -/
 @[semantics "store-typing" (requirement := R3)]
 theorem memberIn_unfold_iff {decls : TyDecls} {allocated : List String} {v : Val} {t : Ty}
     {name : String} {body : Ty} (hu : decls.unfold? t = some (name, body)) :
-    MemberIn decls allocated v t ↔ MemberIn decls allocated v body := by
-  constructor
-  · intro h
-    cases h with
-    | left _ => cases hu
-    | right _ => cases hu
-    | unfold hu' hb =>
-      rw [hu] at hu'
-      cases hu'
-      exact hb
-    | step hu' _ _ =>
-      rw [hu] at hu'
-      cases hu'
-  · exact .unfold hu
+    MemberIn decls allocated v t ↔ MemberIn decls allocated v body :=
+  member_unfold hu
 
 /-! ## The step reads `Val.hasTy`'s arms -/
 
@@ -403,18 +371,6 @@ def declAlg (decls : TyDecls) (o : String → Adm) : TyAlgebra AdmCarrier :=
 
 /-- On the empty table the fold reads no oracle: it is `Val.hasTy`'s. -/
 theorem declAlg_nil (o : String → Adm) : declAlg [] o = Val.hasTy.alg := rfl
-
-/-- **The fold with any oracle satisfies the order's condition**: a declared reference reads one
-admission at both ends of the order, and every other arm is `Val.hasTy`'s. -/
-theorem declAlg_admitsSub (decls : TyDecls) (o : String → Adm) : AdmitsSub (declAlg decls o) :=
-  { Val.hasTy_admitsSub with
-    app := fun name ps qs hlen hvar => by
-      show Adm.le ((declAlg decls o).ty_app name ps).2 ((declAlg decls o).ty_app name qs).2
-      unfold declAlg
-      dsimp only
-      split
-      · exact Adm.le_refl _
-      · exact Val.hasTy_admitsSub.app name ps qs hlen hvar }
 
 /-- A step's verdict under a reading of its questions. -/
 def obligationsAll (f : Val → Ty → Bool) (v : Val) (t : Ty) (allocated : List String) : Bool :=
@@ -695,7 +651,7 @@ theorem cata_of_memberIn {decls : TyDecls} {allocated : List String} {v : Val} {
     rw [TyDecls.body?_of_unfold? hu]
     exact (hasTyIn_absorb (TyDecls.body?_of_unfold? hu) [] v body (hasTyIn_of_memberIn hb)).elim
       id id
-  | step hu hps _ ih =>
+  | step hu hps _ _ ih =>
     rw [cata_declAlg_step decls _ (Val.isMember_of_obligations hps), hu]
     show obligationsAll _ _ _ allocated = true
     unfold obligationsAll
@@ -708,7 +664,7 @@ theorem memberIn_of_cata {decls : TyDecls} {allocated : List String} (v : Val) (
     MemberIn decls allocated v t := by
   rw [cata_declAlg_members] at h
   obtain ⟨m, hm, hmv⟩ := List.any_eq_true.mp h
-  refine MemberIn.of_mem_members hm ?_
+  refine (member_members t).mp ⟨m, hm, ?_⟩
   rw [cata_declAlg_step decls _ (Ty.members_isMember hm)] at hmv
   split at hmv
   · rename_i name body hu
@@ -719,7 +675,7 @@ theorem memberIn_of_cata {decls : TyDecls} {allocated : List String} (v : Val) (
     unfold obligationsAll at hmv
     split at hmv
     · rename_i ps hps
-      exact .step hu hps fun p hp => memberIn_of_cata p.1 p.2 (List.all_eq_true.mp hmv p hp)
+      exact MemberIn.step hu hps fun p hp => memberIn_of_cata p.1 p.2 (List.all_eq_true.mp hmv p hp)
     · cases hmv
 termination_by sizeOf v
 decreasing_by exact Val.sizeOf_obligation (by assumption) hp
@@ -739,8 +695,7 @@ bodies. -/
 @[semantics "store-typing" (requirement := R3)]
 theorem memberIn_sub {decls : TyDecls} {allocated : List String} {v : Val} {a b : Ty}
     (hsub : Ty.sub a b = true) (h : MemberIn decls allocated v a) : MemberIn decls allocated v b :=
-  memberIn_iff_cata.mpr
-    (cata_admits_sub (declAlg_admitsSub decls _) hsub v allocated (memberIn_iff_cata.mp h))
+  h.sub Reading.shape_lawful hsub
 
 /-! ## Inhabitance: the least fixed point, sound against membership -/
 
@@ -884,29 +839,6 @@ reads `body?`). On a table with a repeated name, reading every entry made inhabi
 `true` at `[("A", never), ("A", unit)]`, where no value is a member of `A`. The battery keeps that
 table as a control. -/
 
-/-- A step asks the same questions at a larger allocation table: only a leaf reads the table,
-through `Val.hasTy` (`hasTy_mono`). A step of `memberIn_mono`. -/
-theorem Val.obligations_mono {v : Val} {t : Ty} {a b : List String} (ext : Extends a b)
-    {ps : List (Val × Ty)} (h : Val.obligations v t a = some ps) :
-    Val.obligations v t b = some ps := by
-  have hleaf : ∀ {u : Ty}, Val.obligations v u a = (if Val.hasTy v u a then some [] else none) →
-      Val.obligations v u b = (if Val.hasTy v u b then some [] else none) →
-      Val.obligations v u a = some ps → Val.obligations v u b = some ps := by
-    intro u ha hb h
-    rw [ha] at h
-    rw [hb]
-    cases hv : Val.hasTy v u a with
-    | true =>
-      rw [hv, ite_eq_left rfl] at h
-      rw [ite_eq_left (hasTy_mono u v a b ext hv)]
-      exact h
-    | false =>
-      rw [hv] at h
-      cases h
-  cases t
-  case option | list | prod | except | exitOf | causeOf | union | record | map | tuple => exact h
-  all_goals exact hleaf rfl rfl h
-
 /-- **Membership survives the growth of the allocation table.** Placement: concept
 `store-typing`, R3; a step of the claim `recursive-types-inhabited`, and the shape the world order
 needs when the table enters the world. Route: induct on the derivation. A step's questions read
@@ -916,11 +848,7 @@ earlier part's member past a later part's allocation. -/
 @[semantics "store-typing" (requirement := R3)]
 theorem memberIn_mono {decls : TyDecls} {a b : List String} (ext : Extends a b) {v : Val}
     {t : Ty} (h : MemberIn decls a v t) : MemberIn decls b v t := by
-  induction h with
-  | left _ ih => exact .left ih
-  | right _ ih => exact .right ih
-  | unfold hu _ ih => exact .unfold hu ih
-  | step hu hps _ ih => exact .step hu (Val.obligations_mono ext hps) ih
+  exact h.map (TyDecls.within_refl _) ext fun _ _ _ => trivial
 
 /-- The names of `known` whose declarations have a member at an extension of every allocation
 table: the invariant of the iteration's rounds. -/
@@ -934,7 +862,7 @@ theorem memberIn_of_hasTy {decls : TyDecls} {allocated : List String} {v : Val} 
     (hu : decls.unfold? t = none)
     (hl : Val.obligations v t allocated = if Val.hasTy v t allocated then some [] else none)
     (hv : Val.hasTy v t allocated = true) : MemberIn decls allocated v t :=
-  .step hu (by rw [hl, ite_eq_left hv]) fun _ hp => absurd hp List.not_mem_nil
+  MemberIn.step hu (by rw [hl, ite_eq_left hv]) fun _ hp => absurd hp List.not_mem_nil
 
 /-- A handle at a spelling some kind owns has a member at an extension of any allocation table:
 an external handle at the fresh index `allocated.length`, or the scope, the context, the memo map
@@ -1087,270 +1015,7 @@ theorem exists_memberIn_ref {decls : TyDecls} {known : List String} (hk : decls.
     hk name (List.contains_iff_mem.mp hc) body (TyDecls.body?_of_unfold? hu) allocated
   ⟨v, al', e, .unfold hu hv⟩
 
-/-! ### Normalization: its part -/
-
-/-- The fold reads a list of members joined by `Ty.ofMembers` as their disjunction. -/
-theorem cata_declAlg_ofMembers (decls : TyDecls) (o : String → Adm) (v : Val)
-    (allocated : List String) : ∀ xs : List Ty,
-    (cata_ty (declAlg decls o) (Ty.ofMembers xs)).2 v allocated =
-      xs.any fun t => (cata_ty (declAlg decls o) t).2 v allocated
-  | [] => rfl
-  | [x] => by simp only [Ty.ofMembers, List.any_cons, List.any_nil, Bool.or_false]
-  | x :: y :: ys => by
-    change ((cata_ty (declAlg decls o) x).2 v allocated ||
-      (cata_ty (declAlg decls o) (Ty.ofMembers (y :: ys))).2 v allocated) = _
-    rw [cata_declAlg_ofMembers decls o v allocated (y :: ys)]
-    rfl
-
-/-- A union row's normal form keeps a member above each one it drops (`cata_admits_sub` at
-`declAlg_admitsSub`), so the fold admits the same values. -/
-theorem cata_declAlg_normalizeRow (decls : TyDecls) (o : String → Adm) (v : Val)
-    (allocated : List String) (xs : List Ty) :
-    (Ty.normalizeRow xs).elems.any (fun t => (cata_ty (declAlg decls o) t).2 v allocated) =
-      xs.any fun t => (cata_ty (declAlg decls o) t).2 v allocated := by
-  rw [← any_row_normalize xs (fun t => (cata_ty (declAlg decls o) t).2 v allocated)]
-  apply Bool.eq_iff_iff.mpr
-  simp only [Ty.normalizeRow, List.any_eq_true]
-  constructor
-  · rintro ⟨t, ht, hv⟩
-    exact ⟨t, Effect4.Row.antichain_subset Ty.sub ht, hv⟩
-  · rintro ⟨t, ht, hv⟩
-    obtain ⟨u, hu, htu⟩ := Effect4.Row.antichain_coverage Ty.sub Ty.sub_refl
-      Ty.sub_trans (Effect4.Row.normalize xs).elems t ht
-    exact ⟨u, hu, cata_admits_sub (declAlg_admitsSub decls o) htu v allocated hv⟩
-
-/-- The fold at a product: a pair whose sides the two factors admit. -/
-theorem cata_declAlg_prod (decls : TyDecls) (o : String → Adm) (a b : Ty) (v : Val)
-    (allocated : List String) :
-    (cata_ty (declAlg decls o) (.prod a b)).2 v allocated =
-      match v with
-      | .list [x, y] =>
-        (cata_ty (declAlg decls o) a).2 x allocated && (cata_ty (declAlg decls o) b).2 y allocated
-      | _ => false := rfl
-
-/-- The fold reads a type by its factors. -/
-theorem cata_declAlg_factors (decls : TyDecls) (o : String → Adm) (v : Val)
-    (allocated : List String) (t : Ty) :
-    t.factors.any (fun u => (cata_ty (declAlg decls o) u).2 v allocated) =
-      (cata_ty (declAlg decls o) t).2 v allocated := by
-  cases t with
-  | never => rfl
-  | _ => exact (cata_declAlg_members decls o _ v allocated).symm
-
-/-- The fold reads a product by the products of its factors. -/
-theorem cata_declAlg_productMembers (decls : TyDecls) (o : String → Adm) (v : Val)
-    (allocated : List String) (a b : Ty) :
-    (Ty.productMembers a b).any (fun t => (cata_ty (declAlg decls o) t).2 v allocated) =
-      (cata_ty (declAlg decls o) (.prod a b)).2 v allocated := by
-  simp only [Ty.productMembers, List.any_flatMap, List.any_map, Function.comp_def,
-    cata_declAlg_prod]
-  split
-  · rename_i x y
-    apply Bool.eq_iff_iff.mpr
-    simp only [List.any_eq_true, Bool.and_eq_true]
-    constructor
-    · rintro ⟨ta, hta, tb, htb, hx, hy⟩
-      exact ⟨(Bool.eq_iff_iff.mp (cata_declAlg_factors decls o x allocated a)).mp
-          (List.any_eq_true.mpr ⟨ta, hta, hx⟩),
-        (Bool.eq_iff_iff.mp (cata_declAlg_factors decls o y allocated b)).mp
-          (List.any_eq_true.mpr ⟨tb, htb, hy⟩)⟩
-    · rintro ⟨hx, hy⟩
-      obtain ⟨ta, hta, hx⟩ := List.any_eq_true.mp
-        ((Bool.eq_iff_iff.mp (cata_declAlg_factors decls o x allocated a)).mpr hx)
-      obtain ⟨tb, htb, hy⟩ := List.any_eq_true.mp
-        ((Bool.eq_iff_iff.mp (cata_declAlg_factors decls o y allocated b)).mpr hy)
-      exact ⟨ta, hta, tb, htb, hx, hy⟩
-  · apply Bool.eq_false_iff.mpr
-    intro h
-    obtain ⟨_, _, hx⟩ := List.any_eq_true.mp h
-    obtain ⟨_, _, hy⟩ := List.any_eq_true.mp hx
-    exact Bool.false_ne_true hy
-
-/-- Normalization of a product keeps the fold's admission, given it at both factors. -/
-theorem cata_declAlg_normalize_prod (decls : TyDecls) (o : String → Adm) (a b : Ty) (v : Val)
-    (allocated : List String)
-    (iha : ∀ v allocated, (cata_ty (declAlg decls o) a.normalize).2 v allocated =
-      (cata_ty (declAlg decls o) a).2 v allocated)
-    (ihb : ∀ v allocated, (cata_ty (declAlg decls o) b.normalize).2 v allocated =
-      (cata_ty (declAlg decls o) b).2 v allocated) :
-    (cata_ty (declAlg decls o) (Ty.prod a b).normalize).2 v allocated =
-      (cata_ty (declAlg decls o) (.prod a b)).2 v allocated := by
-  show (cata_ty (declAlg decls o) (Ty.ofMembers (Ty.normalizeRow
-    (Ty.productMembers a.normalize b.normalize)).elems)).2 v allocated = _
-  rw [cata_declAlg_ofMembers, cata_declAlg_normalizeRow, cata_declAlg_productMembers,
-    cata_declAlg_prod, cata_declAlg_prod]
-  split
-  · rw [iha, ihb]
-  · rfl
-
-/-- The fold at a tuple: a list read item by item. -/
-theorem cata_declAlg_tuple (decls : TyDecls) (o : String → Adm) (ts : List Ty) (v : Val)
-    (allocated : List String) :
-    (cata_ty (declAlg decls o) (.tuple ts)).2 v allocated =
-      match v with
-      | .list xs => itemsHasTy (ts.map fun u x => (cata_ty (declAlg decls o) u).2 x allocated) xs
-      | _ => false := by
-  show (Val.hasTy.alg.ty_tuple (cata_pos_list_ty (declAlg decls o) ts)).2 v allocated = _
-  dsimp only [Val.hasTy.alg]
-  cases v
-  case list xs =>
-    rw [itemCheckers_foldr, cata_pos_list_ty_eq, List.map_map]
-    rfl
-  all_goals rfl
-
-/-- A pair tuple and a product have the fold's same admission. -/
-theorem cata_declAlg_tuple_pair (decls : TyDecls) (o : String → Adm) (a b : Ty) (v : Val)
-    (allocated : List String) :
-    (cata_ty (declAlg decls o) (.tuple [a, b])).2 v allocated =
-      (cata_ty (declAlg decls o) (.prod a b)).2 v allocated := by
-  rw [cata_declAlg_tuple, cata_declAlg_prod]
-  cases v
-  case list xs =>
-    match xs with
-    | [] => rfl
-    | [_] => simp only [List.map_cons, List.map_nil, itemsHasTy, Bool.and_false]
-    | [_, _] => simp only [List.map_cons, List.map_nil, itemsHasTy, Bool.and_true]
-    | _ :: _ :: _ :: _ => simp only [List.map_cons, List.map_nil, itemsHasTy, Bool.and_false]
-  all_goals rfl
-
-/-- The fold at a record: the canonical fields read by name. -/
-theorem cata_declAlg_record (decls : TyDecls) (o : String → Adm) (fs : List (String × Bool × Ty))
-    (v : Val) (allocated : List String) :
-    (cata_ty (declAlg decls o) (.record fs)).2 v allocated =
-      match recordParts? v with
-      | some (ns, xs) => namedHasTy ((Ty.canon fs).map fun c =>
-          (c.1, c.2.1, fun x => (cata_ty (declAlg decls o) c.2.2).2 x allocated)) ns xs
-      | none => false := by
-  show (Val.hasTy.alg.ty_record (cata_pos_list_prod_string_prod_bool_ty (declAlg decls o) fs)).2 v
-    allocated = _
-  dsimp only [Val.hasTy.alg]
-  cases recordParts? v with
-  | some parts =>
-    obtain ⟨ns, xs⟩ := parts
-    dsimp only
-    rw [fieldCheckers_foldr, cata_pos_list_prod_string_prod_bool_ty_eq, List.map_map]
-    have hmap : ((fun q => (q.1, admChecker allocated q.2)) ∘
-        prodMapSnd (prodMapSnd (cata_ty (declAlg decls o)))) =
-        fun c : String × Bool × Ty =>
-          (c.1, c.2.1, fun x => (cata_ty (declAlg decls o) c.2.2).2 x allocated) := rfl
-    rw [hmap]
-    have hcanon := Field.canonBy_map (key := Field.bytesKey)
-      (fun c : Bool × Ty => (c.1, fun x => (cata_ty (declAlg decls o) c.2).2 x allocated)) fs
-    rw [Ty.canon, hcanon, ← Ty.canon]
-  | none => rfl
-
-/-- The fold at a reference reads its name alone: the oracle at a declared name, and no member at
-any other (decisions row 406 (1)). -/
-theorem cata_declAlg_app (decls : TyDecls) (o : String → Adm) (name : String) (args : List Ty)
-    (v : Val) (allocated : List String) :
-    (cata_ty (declAlg decls o) (.app name args)).2 v allocated =
-      match decls.body? name with
-      | some _ => o name v allocated
-      | none => false := by
-  show ((declAlg decls o).ty_app name _).2 v allocated = _
-  unfold declAlg
-  dsimp only
-  cases decls.body? name with
-  | some _ => rfl
-  | none => exact (Val.hasTy.eq_cata v (.app name args) allocated).symm
-
-/-- **The fold under any oracle is invariant under normalization.** Placement: concept
-`store-typing`, R3, the step of the claim `recursive-types-normalize`. Route: `hasTy_normalize`'s
-induction, arm by arm, over the fold. `declAlg`'s arms are `Val.hasTy.alg`'s except at a
-reference, which reads its name alone (`cata_declAlg_app`). A union's normal form keeps a member above each one it drops
-(`cata_declAlg_normalizeRow`), and the congruence arms are `AdmitsNormalize`'s
-(`Val.hasTy_admitsNormalize`). At the empty table it is `hasTy_normalize` (`declAlg_nil`).
-Consumer: `memberIn_normalize`. -/
-@[semantics "store-typing" (requirement := R3)]
-theorem cata_declAlg_normalize (decls : TyDecls) (o : String → Adm) (t : Ty) (v : Val)
-    (allocated : List String) :
-    (cata_ty (declAlg decls o) t.normalize).2 v allocated =
-      (cata_ty (declAlg decls o) t).2 v allocated := by
-  induction t generalizing v allocated with
-  | never | unknown | unit | nat | int | string | bool | handle | lit | var | null | undefined
-  | number | bytes | contextOf => rfl
-  | fiberOf _ _ _ _ | refOf _ _ | deferredOf _ _ _ _ => rfl
-  | option t ih =>
-    show (Val.hasTy.alg.ty_option (cata_ty (declAlg decls o) t.normalize)).2 v allocated =
-      (Val.hasTy.alg.ty_option (cata_ty (declAlg decls o) t)).2 v allocated
-    rw [Val.hasTy_admitsNormalize.option _ _ (funext fun x => funext fun a => ih x a)]
-  | list t ih =>
-    show (Val.hasTy.alg.ty_list (cata_ty (declAlg decls o) t.normalize)).2 v allocated =
-      (Val.hasTy.alg.ty_list (cata_ty (declAlg decls o) t)).2 v allocated
-    rw [Val.hasTy_admitsNormalize.list _ _ (funext fun x => funext fun a => ih x a)]
-  | except e a ihe iha =>
-    show (Val.hasTy.alg.ty_except (cata_ty (declAlg decls o) e.normalize)
-      (cata_ty (declAlg decls o) a.normalize)).2 v allocated =
-      (Val.hasTy.alg.ty_except (cata_ty (declAlg decls o) e) (cata_ty (declAlg decls o) a)).2 v
-        allocated
-    rw [Val.hasTy_admitsNormalize.except _ _ _ _ (funext fun x => funext fun al => ihe x al)
-      (funext fun x => funext fun al => iha x al)]
-  | exitOf a e iha ihe =>
-    show (Val.hasTy.alg.ty_exitOf (cata_ty (declAlg decls o) a.normalize)
-      (cata_ty (declAlg decls o) e.normalize)).2 v allocated =
-      (Val.hasTy.alg.ty_exitOf (cata_ty (declAlg decls o) a) (cata_ty (declAlg decls o) e)).2 v
-        allocated
-    rw [Val.hasTy_admitsNormalize.exitOf _ _ _ _ (funext fun x => funext fun al => iha x al)
-      (funext fun x => funext fun al => ihe x al)]
-  | causeOf e ih =>
-    show (Val.hasTy.alg.ty_causeOf (cata_ty (declAlg decls o) e.normalize)).2 v allocated =
-      (Val.hasTy.alg.ty_causeOf (cata_ty (declAlg decls o) e)).2 v allocated
-    rw [Val.hasTy_admitsNormalize.causeOf _ _ (funext fun x => funext fun a => ih x a)]
-  | map k t ihk iht =>
-    have hk : (cata_ty (declAlg decls o) k.normalize).2 = (cata_ty (declAlg decls o) k).2 :=
-      funext fun x => funext fun a => ihk x a
-    have ht : (cata_ty (declAlg decls o) t.normalize).2 = (cata_ty (declAlg decls o) t).2 :=
-      funext fun x => funext fun a => iht x a
-    show (Val.hasTy.alg.ty_map (cata_ty (declAlg decls o) k.normalize)
-      (cata_ty (declAlg decls o) t.normalize)).2 v allocated =
-      (Val.hasTy.alg.ty_map (cata_ty (declAlg decls o) k) (cata_ty (declAlg decls o) t)).2 v
-        allocated
-    dsimp only [Val.hasTy.alg]
-    rw [hk, ht]
-  | union a b iha ihb =>
-    show (cata_ty (declAlg decls o) (Ty.ofMembers (Ty.normalizeRow
-      (a.normalize.members ++ b.normalize.members)).elems)).2 v allocated = _
-    rw [cata_declAlg_ofMembers, cata_declAlg_normalizeRow, List.any_append,
-      ← cata_declAlg_members, ← cata_declAlg_members, iha, ihb]
-    rfl
-  | prod a b iha ihb => exact cata_declAlg_normalize_prod decls o a b v allocated iha ihb
-  | tuple ts ih =>
-    cases Nat.decEq ts.length 2 with
-    | isTrue h2 =>
-      match ts, h2, ih with
-      | [a, b], _, ih =>
-        rw [cata_declAlg_tuple_pair]
-        exact cata_declAlg_normalize_prod decls o a b v allocated (ih a List.mem_cons_self)
-          (ih b (List.mem_cons_of_mem _ List.mem_cons_self))
-    | isFalse h2 =>
-      rw [Ty.normalize_tuple_of_ne ts h2, Ty.normalizeItems_eq_map, cata_declAlg_tuple,
-        cata_declAlg_tuple]
-      split
-      · rw [List.map_map]
-        congr 1
-        apply List.map_congr_left
-        intro u hu
-        funext x
-        exact ih u hu x allocated
-      · rfl
-  | record fs ih =>
-    rw [Ty.normalize_record, cata_declAlg_record, cata_declAlg_record]
-    split
-    · rename_i ns xs _
-      rw [Ty.canon, Field.canonBy_of_ascending _
-        (Field.ascending_map Ty.normPayload (Field.canonBy_ascending fs)), List.map_map,
-        ← Ty.canon]
-      congr 1
-      apply List.map_congr_left
-      intro q hq
-      have hfun : (fun x => (cata_ty (declAlg decls o) (Ty.normPayload q.2).2).2 x allocated) =
-          fun x => (cata_ty (declAlg decls o) q.2.2).2 x allocated :=
-        funext fun x => ih q (Ty.mem_canon hq) x allocated
-      simp only [Function.comp_apply]
-      rw [← hfun]
-      rfl
-    · rfl
-  | app name args _ => rw [Ty.normalize_app name _, cata_declAlg_app, cata_declAlg_app]
+/-! ### Normalization -/
 
 /-- **Membership under the table is invariant under normalization** (claim
 `recursive-types-normalize`). It is what the checker's order needs: `Ty.subN` compares normal
@@ -1360,7 +1025,7 @@ world's `fits_normalize` once the table enters the world. It establishes nothing
 @[semantics "store-typing" (requirement := R3)]
 theorem memberIn_normalize (decls : TyDecls) (allocated : List String) (v : Val) (t : Ty) :
     MemberIn decls allocated v t.normalize ↔ MemberIn decls allocated v t := by
-  rw [memberIn_iff_cata, memberIn_iff_cata, cata_declAlg_normalize]
+  exact member_normalize Reading.shape_lawful t v
 
 /-! ### The guarded fixed point: its parts -/
 

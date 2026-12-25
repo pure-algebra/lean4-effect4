@@ -322,7 +322,7 @@ theorem hasTy_of_memberIn_shapeDecides {decls : TyDecls} {allocated : List Strin
   | unfold hu _ _ =>
     obtain ⟨n, args, rfl⟩ := TyDecls.ref_of_unfold? hu
     exact Bool.noConfusion hs
-  | @step v t ps _ hobl _ ih =>
+  | @step v t ps _ hobl _ _ ih =>
     rw [hasTy_eq_obligationsAll (Val.isMember_of_obligations hobl)]
     unfold obligationsAll
     rw [hobl]
