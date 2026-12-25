@@ -18,8 +18,9 @@ lawful source, with no premise.
   program denotes, its rows, its declared services and its named types, and M6's consequence for
   it, at every declaration table (the audit's D3).
 * `m7_admitted` (proved): at the empty row table, a program the API admits, with a closed
-  requirement row and an answer-free tape, never goes wrong. One world types the run at each tape
-  (`TypedAt`), and a later world extends an earlier one. Its named types may be declared.
+  requirement row and an answer-free tape, never goes wrong. One family of worlds types the whole
+  run, a world after each decision (`TypedAt`), and a later world extends an earlier one. Its named
+  types may be declared.
 
 Placement (`AGENTS.md`). Concepts: `translation-simulation` (M7) and `residual-program-typing`
 (admission). Claims: `m7-admitted` and `admitted-source-lawful`, in R9 and R1. Reach: any
@@ -75,30 +76,26 @@ structure TypedAt {program : NativeEff} {app : SigApp} (a : AdmittedProgram prog
   running : (Api.replay program fuel tape [] compileFuel).machine.stuck = none
 
 /-- **M7 for a program the API admits** at the empty row table (R9 at the API's admission): with a
-closed requirement row and no host answer, one world types the run at each tape (`TypedAt`). Where
-the tape goes on, the later world extends the earlier one, so each fiber, promise and cell keeps
-its type. The command budget and the compile budget are free. M7a–c at one tape (`M7Exits`,
-`M7Stores`, `M7NoHalt`) are its three fields at the empty continuation. It does not say that a type
-in the world is the one that the checker gave a fork or an allocation. -/
+closed requirement row and no host answer, one family of worlds types the run, one world after each
+decision (`TypedAt`). A later world extends an earlier one, so each fiber, promise and cell has one
+type for the whole run. The command budget and the compile budget are free. M7a–c at one tape
+(`M7Exits`, `M7Stores`, `M7NoHalt`) are the three fields at the tape's length. It does not say that
+a type in a world is the one that the checker gave a fork or an allocation. -/
 theorem m7_admitted {program : NativeEff} {app : SigApp} (a : AdmittedProgram program app)
     (closedRow : a.ty.requires = Env.Requirement.empty) (fuel compileFuel : Nat)
-    (tape later : List Api.Decision) (answerFree : ∀ d ∈ tape ++ later, NoHostAnswer d) :
-    ∃ w w', hostOrder.le w w' ∧ TypedAt a fuel compileFuel w tape ∧
-      TypedAt a fuel compileFuel w' (tape ++ later) := by
-  have typedAt : ∀ {w : World} {t : List Api.Decision},
-      MachineTyped a.source a.ty w (replayR program fuel t compileFuel).machine →
-        TypedAt a fuel compileFuel w t := fun {w t} typed => by
-    refine ⟨typed, ?_, ?_, ?_⟩
-    · rw [replay_obs_eq program fuel t compileFuel]
-      exact (obsTyped_of_machineTyped typed).1
-    · rw [replay_obs_eq program fuel t compileFuel]
-      exact (obsTyped_of_machineTyped typed).2
-    · rw [replay_stuck_eq program fuel t compileFuel]
-      exact typed.live.running
-  obtain ⟨w, w', le, now, after⟩ := noHostAnswer_typed_along a.source a.ty fuel
-    (load_typed a.source a.ty fuel compileFuel a.typed closedRow)
-    (decision_preserves a.source a.ty fuel) tape later answerFree
-  exact ⟨w, w', le, typedAt now, typedAt after⟩
+    (tape : List Api.Decision) (answerFree : ∀ d ∈ tape, NoHostAnswer d) :
+    ∃ worlds : Nat → World, (∀ i j, i ≤ j → hostOrder.le (worlds i) (worlds j)) ∧
+      ∀ i, TypedAt a fuel compileFuel (worlds i) (tape.take i) := by
+  obtain ⟨w, loaded⟩ := load_typed a.source a.ty fuel compileFuel a.typed closedRow
+  obtain ⟨worlds, _, grows, held⟩ := noHostAnswer_typed_along a.source a.ty fuel
+    (decision_preserves a.source a.ty fuel) tape [] w answerFree loaded
+  refine ⟨worlds, grows, fun i => ⟨held i, ?_, ?_, ?_⟩⟩
+  · rw [replay_obs_eq program fuel (tape.take i) compileFuel]
+    exact (obsTyped_of_machineTyped (held i)).1
+  · rw [replay_obs_eq program fuel (tape.take i) compileFuel]
+    exact (obsTyped_of_machineTyped (held i)).2
+  · rw [replay_stuck_eq program fuel (tape.take i) compileFuel]
+    exact (held i).live.running
 
 /-- **An admitted closed program never dies of a missing service** (R9; decisions row 117, part
 two). Its requirement row is empty, so no fiber of its run records a failure that names a service

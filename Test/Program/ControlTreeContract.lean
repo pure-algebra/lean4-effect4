@@ -11,6 +11,7 @@ Readers of the claims `control-tree-congruence`, `control-tree-blocks`, `control
 `E4-DEN-CE-006` is the first control. `E4-DEN-CE-007` and `E4-DEN-CE-008` show where equality of
 control trees stops: a layer reference, and a yield. `E4-DEN-CE-009` shows a law that is false.
 `E4-DEN-CE-010` shows where the transparency of a mask stops: a read of the mask flag.
+`loop_text_apart` shows that a loop's test stands in the tree as text.
 -/
 
 set_option autoImplicit false
@@ -20,6 +21,35 @@ namespace Test.Program.ControlTreeContract
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote Effect4.Program.Control
 
 private def value (n : Nat) : NativeEff := .succeed (.lit (.nat n))
+
+/-! ## What a loop node holds, and what `BlockRows` admits of scopes and the clock -/
+
+/-- A loop that never runs its body, with this test. -/
+private def neverRuns (test : Term) : NativeEff :=
+  .iterate none (.lit .unit) test (.lit .unit) (.lit (.nat 1)) (value 1)
+
+/-- The test of the loop at the head of a tree. -/
+private def testAtHead : ControlTree [] → Option Term
+  | .ctl (.loop header _) _ _ => some header.test
+  | _ => none
+
+/-- Two loops whose tests both answer `false` have different control trees: a loop node holds the
+test as text. Both are in `BlockRows`, so `SameTree.completed_blocks` says nothing of this pair. -/
+theorem loop_text_apart : ¬ SameTree [] (neverRuns (.lit (.bool false)))
+    (neverRuns (.app "not" (.cons (.lit (.bool true)) .nil))) := by
+  intro same
+  have tests : some (Term.lit (.bool false)) =
+      some (Term.app "not" (.cons (.lit (.bool true)) .nil)) :=
+    congrArg testAtHead (congrFun same [])
+  cases tests
+
+#guard BlockRows [] (neverRuns (.lit (.bool false))) &&
+  BlockRows [] (neverRuns (.app "not" (.cons (.lit (.bool true)) .nil)))
+
+-- a program of the fragment can make a scope and read the clock, but not sleep or open a region
+#guard BlockRows [] (.perform (.scopeMake .sequential) (.lit .unit)) &&
+  BlockRows [] (.perform .clockNow (.lit .unit))
+#guard !BlockRows [] (.perform .sleep (.lit (.nat 1))) && !BlockRows [] (.scoped (value 1))
 
 /-! ## `E4-DEN-CE-006`: the call trees answer one exit for two different scopes -/
 

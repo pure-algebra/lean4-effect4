@@ -6,8 +6,9 @@ import Effect4.Laws.Program.Folds.DenoteRowsB
 Concept: translation-simulation. Claim: rows-block-host, a simulation serving R6 and R10.
 The fragment admits a plain program or one root block, with loops, host rows, calls and program
 parameters.
-It admits context reads, services, supplied contexts, masks and the read of the mask flag. It
-excludes nested blocks, layers, scopes, forks and interruption.
+It admits context reads, services, supplied contexts, masks and the read of the mask flag. It admits
+each `.sync` operation, so a program can make a scope and read the clock. It excludes nested blocks,
+layers, scoped regions, the actions on a scope, forks and interruption.
 The goals serve `compilesBlk` and `PlainHooks.of_blockRows`; they establish no progress.
 -/
 

@@ -207,12 +207,13 @@ def childReadsAdmitted : AdmittedProgram childReads (.ofTable []) where
   signature := by decide +kernel
   columnsType := by decide +kernel
 
-/-- One world types that run after its evaluation, and a later world types it after a flush too. The
-two budgets are free. -/
-example (fuel compileFuel : Nat) : ∃ w w', hostOrder.le w w' ∧
-    TypedAt childReadsAdmitted fuel compileFuel w [.evaluate Api.root] ∧
-      TypedAt childReadsAdmitted fuel compileFuel w' [.evaluate Api.root, .flush] :=
-  m7_admitted childReadsAdmitted rfl fuel compileFuel [.evaluate Api.root] [.flush]
+/-- One family of worlds types that run after its load, after its evaluation and after a flush, and
+each world extends the ones before it. The two budgets are free. -/
+example (fuel compileFuel : Nat) : ∃ worlds : Nat → Typed.World,
+    (∀ i j, i ≤ j → hostOrder.le (worlds i) (worlds j)) ∧
+      ∀ i, TypedAt childReadsAdmitted fuel compileFuel (worlds i)
+        ([.evaluate Api.root, .flush].take i) :=
+  m7_admitted childReadsAdmitted rfl fuel compileFuel [.evaluate Api.root, .flush]
     fun _ member => by
       rcases List.mem_cons.mp member with rfl | member
       · trivial

@@ -1433,21 +1433,14 @@ theorem admitted_typed (root : ProgramSource) (rootTy : EffTy) (fuel : Nat) {com
     (loadR root.program fuel compileFuel) loaded admitted
   exact ⟨w, typed⟩
 
-/-- **`J` along a run with no host answer**: where a tape goes on, the later machine is typed at a
-later world. The world order keeps the type of each fiber, promise and cell, so the two machines
-are typed with the same types. A step of `m7_admitted`. -/
-theorem noHostAnswer_typed_along (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
-    {compileFuel : Nat}
-    (load : ∃ w, MachineTyped root rootTy w (loadR root.program fuel compileFuel))
-    (decisions : ∀ d, DecisionKeeps root rootTy fuel d) (tape later : List Api.Decision)
-    (free : ∀ d ∈ tape ++ later, NoHostAnswer d) :
-    ∃ w w', hostOrder.le w w' ∧
-      MachineTyped root rootTy w (replayR root.program fuel tape compileFuel).machine ∧
-      MachineTyped root rootTy w'
-        (replayR root.program fuel (tape ++ later) compileFuel).machine := by
-  obtain ⟨w, typed⟩ := admitted_typed root rootTy fuel load decisions tape
-    (admittedTape_of_noHostAnswer root rootTy fuel tape
-      fun d hd => free d (List.mem_append_left later hd))
+/-- **`J` at a longer tape with no host answer**: a machine typed at a world, and a tape that goes
+on, give a later world that types the later machine. A step of `noHostAnswer_typed_along`. -/
+theorem noHostAnswer_typed_step (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
+    {compileFuel : Nat} (decisions : ∀ d, DecisionKeeps root rootTy fuel d)
+    (tape later : List Api.Decision) (free : ∀ d ∈ later, NoHostAnswer d) {w : World}
+    (typed : MachineTyped root rootTy w (replayR root.program fuel tape compileFuel).machine) :
+    ∃ w', hostOrder.le w w' ∧ MachineTyped root rootTy w'
+      (replayR root.program fuel (tape ++ later) compileFuel).machine := by
   letI := termEvaluatorFor root.program
   -- the suffix runs from the machine that the first tape reached, or the first tape was cut
   have resumed : (replayR root.program fuel (tape ++ later) compileFuel).machine =
@@ -1466,13 +1459,42 @@ theorem noHostAnswer_typed_along (root : ProgramSource) (rootTy : EffTy) (fuel :
     | finished m => exact .inr rfl
     | stuck why m => exact .inr rfl
   rcases resumed with same | same
-  · exact ⟨w, w, hostOrder.refl w, typed, same ▸ typed⟩
+  · exact ⟨w, hostOrder.refl w, same ▸ typed⟩
   · obtain ⟨w', le, typed'⟩ := Machine.Lift.replayEval_lift hostOrder (MachineTyped root rootTy)
       (fun w m d => AnswerOk w m d) (interpR root.program) fuel
       (fun w m d _ held admitted => decisions d w m held admitted) later w _ typed
-      (admittedReplay_noHostAnswer root (MachineTyped root rootTy) fuel later
-        (fun d hd => free d (List.mem_append_right tape hd)) _)
-    exact ⟨w, w', le, typed, same ▸ typed'⟩
+      (admittedReplay_noHostAnswer root (MachineTyped root rootTy) fuel later free _)
+    exact ⟨w', le, same ▸ typed'⟩
+
+/-- **`J` along a run with no host answer**: from a machine typed at a world, one family of worlds
+types the machine after each decision that follows. Each world extends the ones before it, so each
+fiber, promise and cell has one type for the whole run. A step of `m7_admitted`. -/
+theorem noHostAnswer_typed_along (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
+    {compileFuel : Nat} (decisions : ∀ d, DecisionKeeps root rootTy fuel d) :
+    ∀ (later tape : List Api.Decision) (w : World), (∀ d ∈ later, NoHostAnswer d) →
+      MachineTyped root rootTy w (replayR root.program fuel tape compileFuel).machine →
+      ∃ worlds : Nat → World, worlds 0 = w ∧
+        (∀ i j, i ≤ j → hostOrder.le (worlds i) (worlds j)) ∧
+        ∀ i, MachineTyped root rootTy (worlds i)
+          (replayR root.program fuel (tape ++ later.take i) compileFuel).machine
+  | [], tape, w, _, typed =>
+    ⟨fun _ => w, rfl, fun _ _ _ => hostOrder.refl w, fun i => by
+      rw [List.take_nil, List.append_nil]; exact typed⟩
+  | d :: later, tape, w, free, typed => by
+    obtain ⟨w', le, next⟩ := noHostAnswer_typed_step root rootTy fuel decisions tape [d]
+      (fun e member => free e (List.mem_cons.mpr (.inl (List.mem_singleton.mp member)))) typed
+    obtain ⟨worlds, first, grows, held⟩ := noHostAnswer_typed_along root rootTy fuel decisions later
+      (tape ++ [d]) w' (fun e member => free e (List.mem_cons_of_mem d member)) next
+    refine ⟨fun | 0 => w | i + 1 => worlds i, rfl, fun i j le' => ?_, fun i => ?_⟩
+    · match i, j, le' with
+      | 0, 0, _ => exact hostOrder.refl w
+      | 0, j + 1, _ => exact hostOrder.trans (first.symm ▸ le) (grows 0 j (Nat.zero_le j))
+      | i + 1, j + 1, le' => exact grows i j (Nat.le_of_succ_le_succ le')
+    · match i with
+      | 0 => rw [List.take_zero, List.append_nil]; exact typed
+      | i + 1 =>
+        rw [List.take_succ_cons, List.append_cons]
+        exact held i
 
 /-- **M6c from M5 and M6b**: the answer-free case of `admitted_typed`. -/
 theorem reachable_of_ledger (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
