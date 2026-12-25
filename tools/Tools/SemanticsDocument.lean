@@ -127,9 +127,10 @@ private def placeCell (c : ClaimEntry) : Line :=
       .text "step of " :: claimRefs (c.serves.take 2) ++
         (if c.serves.length > 2 then [.text s!" and {c.serves.length - 2} more"] else [])
 
-/-- **The headlines**: one row for each, its sentence first. The steps are counted, since each
-step's own row names what it serves, and the claims beside a headline are named. -/
-private def headlinesPart (claims : List ClaimEntry) : Block :=
+/-- **The headlines**: the terms that their sentences share, then one row for each, its sentence
+first. The steps are counted, since each step's own row names what it serves, and the claims beside
+a headline are named. -/
+private def headlinesPart (terms : List Term) (claims : List ClaimEntry) : Block :=
   let serving (h : String) (beside : Bool) := claims.filter fun c =>
     c.serves.contains h && (c.claim.place matches .beside _ _) == beside
   let rows := claims.filterMap fun c => match c.claim.place with
@@ -137,9 +138,16 @@ private def headlinesPart (claims : List ClaimEntry) : Block :=
         [.status c.evidence.tag], [.text (toString (serving c.claim.id false).length)],
         claimRefs ((serving c.claim.id true).map (·.claim.id))]
     | _ => none
-  .part "headlines" "Headlines" [
+  let shared : List Block := if terms.isEmpty then [] else [
+    .para [.text "The sentences share these terms. Each has one meaning, that of its Lean ",
+      .text "definitions."],
+    .table ["Term", "Definition", "In Lean"] (terms.map fun t =>
+      [[.text t.word], [.text t.definition],
+       List.intercalate [.text ", "] (t.stands.map fun n => [code n])])]
+  .part "headlines" "Headlines" <| [
     .para [.text s!"{rows.length} headlines state the main results in plain words. ",
-      .text "Each other claim whose witness is a theorem is a step or stands beside a headline."],
+      .text "Each other claim whose witness is a theorem is a step or stands beside ",
+      .text "a headline."]] ++ shared ++ [
     .para [.text "The report checks two things in the compiled proofs. ",
       .text "The proof of a headline, or of a claim beside one, uses the theorem of each step. ",
       .text "No such proof uses the theorem of a claim beside a headline. ",
@@ -153,14 +161,19 @@ private def headlinesPart (claims : List ClaimEntry) : Block :=
 private def recordBlocks (r : RegisterRow) : List Block :=
   [.para [.text "Register record ", .code r.id, .text s!" ({r.registerStatus})"], .code "text" r.record]
 
-/-- A claim's own part: its title, what its table row leaves out (a headline's sentence, the reason
-of a claim beside one, the evidence's module, an assumption's reason, the literature), its
-statement and the register records it cites. -/
-private def claimPart (c : ClaimEntry) : Block :=
+/-- A claim's own part: its title, what its table row leaves out (a headline's sentence with the
+terms that it uses, the reason of a claim beside one, the evidence's module, an assumption's
+reason, the literature), its statement and the register records it cites. -/
+private def claimPart (terms : List Term) (c : ClaimEntry) : Block :=
   let e := c.evidence
+  let used := match c.claim.place with
+    | .headline sentence => (terms.filter (usesTerm sentence ·)).map (·.word)
+    | _ => []
   let fields : List (String × Line) :=
     (match c.claim.place with
-      | .headline sentence => [("Headline", [.text sentence])]
+      | .headline sentence => ("Headline", [.text sentence]) ::
+          (if used.isEmpty then [] else [("Terms", [.text (", ".intercalate used ++ ". "),
+            .ref "headlines" "The headlines", .text " come with the definitions."])])
       | .beside h why => [("Beside", claimRefs [h] ++ [.text s!". {why}"])]
       | .step => []) ++
     (e.declaration?.map fun d => ("Module", [code d.module])).toList ++
@@ -193,7 +206,8 @@ private def statusCounts (claims : List ClaimEntry) (noun : String := "claims") 
 it, its description and its claims by status, which the site's list of concepts shows; its
 claims' table, with a column of contesting records only when a record contests one; then each
 claim's part. -/
-private def conceptPart (concept : Concept) (claims : List ClaimEntry) : Block :=
+private def conceptPart (terms : List Term) (concept : Concept) (claims : List ClaimEntry) :
+    Block :=
   let (name, description) := nameAndDescription concept.title
   let contested := claims.any (!·.contestedBy.isEmpty)
   .part ("concept:" ++ concept.id) name <|
@@ -204,7 +218,7 @@ private def conceptPart (concept : Concept) (claims : List ClaimEntry) : Block :
          [[.ref (claimKey c.claim.id) c.claim.id], [.text (roleName c.claim.role)], placeCell c,
           [.status c.evidence.tag], evidenceCell c.evidence] ++
             (if contested then [codes id (c.contestedBy.map (·.id))] else []))] ++
-    claims.map claimPart
+    claims.map (claimPart terms)
 
 private def applicabilityPart (cuts : List CutEntry) : Block :=
   .part "applicability" "Applicability decisions"
@@ -446,7 +460,7 @@ def Report.document (r : Report) : Document :=
   let byConcept : Std.HashMap String (Array ClaimEntry) :=
     r.claims.foldl (fun m c => m.insert c.claim.concept ((m.getD c.claim.concept #[]).push c)) {}
   { title := "Semantics evidence"
-    producer := [producer, "format: effect4-semantics-report v9", s!"command: {command}",
+    producer := [producer, "format: effect4-semantics-report v10", s!"command: {command}",
       s!"inputs: {", ".intercalate inputs}"]
     body :=
       [.para ([.text "Effect4 makes "] ++ statusCounts r.claims "claims about Effect's runtime"),
@@ -468,8 +482,8 @@ def Report.document (r : Report) : Document :=
            [.status "absent", .text ": no declaration states the claim yet; its row gives the reason."],
            [.status "assumed", .text ": the claim is taken from an outside source, with its reason."],
            [.status "missing", .text ": in the plan, a name that no node holds."]]],
-       headlinesPart r.claims, openPart r.plan r.claims] ++
-      r.concepts.map (fun c => conceptPart c (byConcept.getD c.id #[]).toList) ++
+       headlinesPart r.terms r.claims, openPart r.plan r.claims] ++
+      r.concepts.map (fun c => conceptPart r.terms c (byConcept.getD c.id #[]).toList) ++
       [applicabilityPart r.cuts, placementPart r.placement,
        planPart r.plan r.concepts (r.claims.foldl (init := {}) fun m c =>
          match c.evidence.declaration? with

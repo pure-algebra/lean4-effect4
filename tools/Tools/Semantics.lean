@@ -251,9 +251,11 @@ structure Report where
   plan : PlanEntry
   acceptance : List AcceptanceEntry
   placement : PlacementEntry
+  /-- the words that the headline sentences share -/
+  terms : List Term := []
   deriving Inhabited
 
-/-! ## Its JSON (schema nine: eight with each claim's place) -/
+/-! ## Its JSON (schema ten: nine with the shared terms of the headlines) -/
 
 private def text (s : String) : Json := Lean.toJson s
 private def names (ns : List Name) : Json := Lean.toJson (ns.map Name.toString)
@@ -342,7 +344,7 @@ def placementUniverse : String :=
   "theorems of the registry's concept-named modules; auxiliary names and planned goals excluded"
 
 def Report.toJson (r : Report) : Json := obj [
-  ("format", text "effect4-semantics-report"), ("schemaVersion", Lean.toJson (9 : Nat)),
+  ("format", text "effect4-semantics-report"), ("schemaVersion", Lean.toJson (10 : Nat)),
   ("producer", text producer), ("command", text command), ("inputs", Lean.toJson inputs),
   ("provenance", obj [("toolchain", text r.toolchain), ("roots", names r.roots),
     ("policy", obj [("gate", text "Test/Audit/AxiomGate.lean"),
@@ -354,6 +356,8 @@ def Report.toJson (r : Report) : Json := obj [
       ("counts", obj (("claims", Lean.toJson members.length) :: evidenceTags.map fun tag =>
         (tag, Lean.toJson (members.filter (·.evidence.tag == tag)).length)))])),
   ("claims", Lean.toJson (r.claims.map ClaimEntry.toJson)),
+  ("terms", Lean.toJson (r.terms.map fun t => obj [("word", text t.word),
+    ("definition", text t.definition), ("stands", names t.stands)])),
   ("cuts", Lean.toJson (r.cuts.map fun c => obj [("concept", text c.cut.concept),
     ("decisionRow", Lean.toJson c.cut.decisionRow), ("excluded", text c.cut.excluded),
     ("reason", text c.cut.reason), ("who", text c.who)])),
@@ -521,6 +525,43 @@ def placeClaims (plan : ProofGraph.Plan) (claims : List Claim) :
         errors := errors.push
           s!"{location}: no proof of a headline or beside one uses its theorem; put it beside one"
   return (errors, serves)
+
+/-- The words of a sentence, in lower case and with no punctuation. A hyphen and an apostrophe are
+parts of a word. -/
+private def wordsOf (s : String) : List String :=
+  let plain := s.toLower.map fun c => if c.isAlphanum || c == '-' || c == '\'' then c else ' '
+  (plain.splitOn " ").filter (!·.isEmpty)
+
+/-- Whether a sentence uses a term: its words stand in the sentence in order, and each can be a
+plural in `s`. -/
+def usesTerm (sentence : String) (term : Term) : Bool :=
+  let parts := wordsOf term.word
+  let words := wordsOf sentence
+  (List.range words.length).any fun start =>
+    let rest := words.drop start
+    parts.length ≤ rest.length &&
+      (rest.zip parts).all fun (word, part) => word == part || word == part ++ "s"
+
+/-- What is wrong with the shared terms: a blank or repeated word, a blank definition, a term with
+no Lean name or with a name that is no constant, and a term that no headline uses. -/
+def termErrors (env : Environment) (registry : Registry) : Array String := Id.run do
+  let sentences := registry.claims.filterMap fun c => match c.place with
+    | .headline sentence => some sentence
+    | _ => none
+  let mut errors : Array String := #[]
+  let mut seen : List String := []
+  for term in registry.terms do
+    let location := s!"term {term.word}"
+    if (wordsOf term.word).isEmpty then errors := errors.push s!"{location}: blank word"
+    if seen.contains term.word then errors := errors.push s!"{location}: duplicate word"
+    seen := term.word :: seen
+    unless nonblank term.definition do errors := errors.push s!"{location}: blank definition"
+    if term.stands.isEmpty then errors := errors.push s!"{location}: no Lean name"
+    for name in term.stands do
+      unless env.contains name do errors := errors.push s!"{location}: unknown constant {name}"
+    unless sentences.any (usesTerm · term) do
+      errors := errors.push s!"{location}: no headline uses it"
+  return errors
 
 /-- The names of `among` whose types speak of `target`, also behind the definitions that they use.
 A definition gives its type and its body, and an inductive type gives its constructors. A theorem
@@ -740,6 +781,7 @@ def buildReport (registry : Registry) (registers : Registers) (toolchain : Strin
       if speaks.contains w && !title.contains words then
         errors := errors.push s!"{location}: the statement of {w} speaks of {name}, \
           and the title does not say \"{words}\""
+  errors := errors ++ termErrors env registry
   -- The plan (`ProofGraph.Plan`): the requirements' top and placed nodes, the claims' witnesses
   -- and every planned goal of the plan scope are the nodes; the edges are read from their proofs.
   let mut plan : PlanEntry := default
@@ -766,6 +808,7 @@ def buildReport (registry : Registry) (registers : Registers) (toolchain : Strin
   return .ok {
     toolchain, roots := registry.roots, concepts := registry.concepts,
     claims := claims.toList, cuts := cuts.toList, plan, acceptance := acceptance.toList,
+    terms := registry.terms,
     placement := {
       declarations := placements.toList,
       unplacedByModule := (unplaced.qsort (·.1.toString < ·.1.toString)).toList } }

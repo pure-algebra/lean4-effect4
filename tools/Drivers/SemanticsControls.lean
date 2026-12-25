@@ -183,6 +183,20 @@ private def negativeCases : Array ReportCase := #[
   { label := "unknown stand-in"
     registry := { base with standIns := [(fixtureName `missingStandIn, "bare fixture")] }
     expected := #[#["stand-in", "missingStandIn", "unknown constant"]] },
+  { label := "term that no headline uses"
+    registry := { base with terms := [{ word := "idle word", definition := "A definition.",
+                                        stands := [fixtureName `semantics] }] }
+    expected := #[#["term idle word", "no headline uses it"]] },
+  { label := "term that stands for no constant"
+    registry := { base with terms := [{ word := "sentence", definition := "A definition.",
+                                        stands := [fixtureName `missingTerm] }] }
+    expected := #[#["term sentence", "missingTerm", "unknown constant"]] },
+  { label := "blank and repeated terms"
+    registry := { base with terms := [{ word := "sentence", definition := " ", stands := [] },
+                                      { word := "sentence", definition := "A definition.",
+                                        stands := [fixtureName `semantics] }] }
+    expected := #[#["term sentence", "blank definition"], #["term sentence", "no Lean name"],
+                  #["term sentence", "duplicate word"]] },
   { label := "missing decision", registry := { base with cuts := [cut "fixture-one" 999] }
     expected := #[#["999", "unknown decision row"]] },
   { label := "requirement without evidence or open part"
@@ -260,6 +274,11 @@ private def checkPositive : MetaM Unit := do
     claims := [{ (claim "named" (.witness (fixtureName `standInWitness))) with
                  title := "Fixture claim of the bare fixture" },
                claim "proof" (.witness (fixtureName `standInProof))] }
+  -- a term is found as words, a plural included, and never inside another word
+  for (sentence, used) in [("Take two fixture words.", true), ("A Fixture word, so.", true),
+      ("A fixture wording.", false), ("A word of the fixture.", false)] do
+    unless usesTerm sentence { word := "fixture word", definition := "", stands := [] } == used do
+      throwError "semantics controls: the use of a term in \"{sentence}\" is not {used}"
   let report ← accepted "all statuses" { base with
     claims := [claim "plain" (.witness (fixtureName `firstWitness)),
                claim "resting" (.witness (fixtureName `restingWitness)),
