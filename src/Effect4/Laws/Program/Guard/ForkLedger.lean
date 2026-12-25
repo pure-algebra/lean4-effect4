@@ -1,4 +1,5 @@
 import Effect4.Laws.Machine.ForkLedgerInvariant
+import Effect4.Laws.Machine.Writes
 import Effect4.Laws.Program.Guard.Core
 import Effect4.Laws.Program.Interference
 
@@ -42,32 +43,6 @@ theorem births_ok {m n : NativeMachine} (births : Moves.Births m n) (h : Ok m) :
     simpa only [Moves.birthRows, List.map_cons, named, List.append_assoc, List.singleton_append,
       List.length_cons, Nat.add_assoc, Nat.add_comm 1] using grown
 
-theorem linkScope_ok (interp : NInterp) (m : NativeMachine) (mode : Supervision.ScopeMode)
-    (scope : Nat) (target : FiberId) (who : Option FiberId) (extra : ReasonAnnotations Ann)
-    (h : Ok m) : Ok (linkScope interp m mode scope target who extra).1 :=
-  fiberEdits_ok _ (births_ok (.linkScopeEdits interp m mode scope target who extra) h)
-
-theorem interruptEach_ok (interp : NInterp) (who : FiberId) (extra : ReasonAnnotations Ann)
-    (targets : List FiberId) (acc : NativeMachine × List NCmd) (h : Ok acc.1) :
-    Ok (interruptEach interp who extra targets acc).1 := by
-  unfold interruptEach
-  induction targets generalizing acc with
-  | nil => exact h
-  | cons target rest ih =>
-    rw [List.foldl_cons]
-    split
-    · exact ih acc h
-    · exact ih _ (emit_ok (update_ok h _) _)
-
-theorem interruptEach_result_ok (interp : NInterp) (who : FiberId)
-    (extra : ReasonAnnotations Ann) (targets : List FiberId)
-    (acc : NativeMachine × List NCmd) (after : NativeMachine) (nested : List NCmd)
-    (h : Ok acc.1) (step : interruptEach interp who extra targets acc = (after, nested)) :
-    Ok after := by
-  have kept := interruptEach_ok interp who extra targets acc h
-  rw [step] at kept
-  exact kept
-
 theorem evaluateNative_ok (p : NativeEff) (table : RowTable) (m : NativeMachine)
     (f : NFiber) (yielding : Bool) (h : Ok m) :
     Ok (Effect4.Program.evaluateNative p m f yielding table).machine :=
@@ -79,35 +54,35 @@ theorem iteration_ok (p : NativeEff) (table : RowTable) (m : NativeMachine)
     Ok (Effect4.Machine.iteration (interpOf p table) m f yielding).machine :=
   births_ok (Moves.iteration_births p table (interpOf p table) m f yielding) h
 
-theorem exitFiber_ok (interp : NInterp) (m : NativeMachine) (f : NFiber)
-    (exit : ExitV) (h : Ok m) : Ok (exitFiber interp m f exit).1 := by
-  unfold exitFiber exitFiber.exitInterruptChildren exitFiber.exitStore
-  repeat' split
-  all_goals aesop (rule_sets := [Effect4.StepInv])
+/-- **Every write keeps the allocation view**: none adds a fiber or a record. -/
+theorem write_ok {interp : NInterp}
+    {x y : StepPlace EffName EffThunk Val Err Defect FiberId Ann Ctx Stores
+      (Prim EffName EffThunk Val Err Defect FiberId Ann)
+          (FrameFiber EffName EffThunk Val Err Defect FiberId Ann)
+      (FrameEvent EffName EffThunk Val Err Defect FiberId Ann)} (write : Write interp x y)
+          (h : Ok x.1) : Ok y.1 := by
+  cases write with
+  | row | interrupt | post | clear => exact update_ok h _
+  | dropToken => exact mapFibers_ok h _ fun _ => rfl
+  | _ => exact h
 
-theorem fireObserver_ok (interp : NInterp) (fiber : FiberId) (exit : ExitV)
-    (acc : NativeMachine × List NCmd) (observer : Observer) (h : Ok acc.1) :
-    Ok (fireObserver interp fiber exit acc observer).1 := by
-  cases observer <;> simp only [fireObserver]
-  all_goals repeat' split
-  all_goals dsimp (failIfUnchanged := false) only at *
-  all_goals
-    aesop (config := {enableSimp := false}) (rule_sets := [Effect4.StepInv])
-      (add safe apply [interruptEach_ok, fiberEdit_ok, emit_ok, update_ok, modify_ok, updateRace_ok, halt_ok])
-      (add safe forward [interruptEach_result_ok])
-
-/-- All 18 command constructors; no command is abstracted into an extra premise. -/
+/-- Every command keeps the allocation view: a launch and an evaluation are births, and no other
+opening adds a fiber. -/
 theorem driveStep_ok (p : NativeEff) (table : RowTable) (m : NativeMachine)
     (cmd : NCmd) (rest : List NCmd) (h : Ok m) :
     letI := evaluatorFor p table
     Ok (Effect4.Machine.driveStep (interpOf p table) m cmd rest).1 := by
   letI := evaluatorFor p table
-  cases cmd <;> simp only [Effect4.Machine.driveStep]
-  all_goals repeat' split
-  all_goals
-    aesop (rule_sets := [Effect4.StepInv])
-      (add safe apply [iteration_ok, evaluateNative_ok, fireObserver_ok,
-        linkScope_ok, launchEntrant_ok, settle_ok, exitFiber_ok, drainOwed_ok])
+  obtain ⟨_, _, _, first, run⟩ := driveStep_writes (interpOf p table) m cmd rest
+  refine run.keeps (I := fun x => Ok x.1) (fun _ _ => write_ok) ?_
+  cases first with
+  | command => exact h
+  | launch _ _ _ record named =>
+    simpa only [Ok, RunMachine.updateRace, List.map_append, List.map_cons, List.map_nil, named,
+        RunFiber.make] using ViewOk.spawn h
+  | loop _ ran => exact ran ▸ update_ok (iteration_ok p table m _ _ h) _
+  | deliver _ ran => exact ran ▸ update_ok (evaluateNative_ok p table m _ _ h) _
+  | _ => exact update_ok h _
 
 theorem steppedBy_ok (p : NativeEff) (table : RowTable) (fuel : Nat)
     (m : NativeMachine) (decision : NativeDecision) (h : Ok m) :

@@ -802,6 +802,8 @@ inductive RunDecision ...
   A live successor had a live predecessor.
   An `exitDone` of a live fiber needs `allowClear`; without it, a live successor's word clears no stack.
   `Moves.driveStep_transports` states it in `src/Effect4/Laws/Program/CommandFrames.lean` (R11).
+  Its proof has one case for each write of a command (`driveStep_writes`, `src/Effect4/Laws/Machine/Writes.lean`).
+  The handles, the fork ledger and the stack ledgers read the same relation.
   It establishes nothing of stores, queues, races, source ownership or which command runs.
 - **Wake, launch and registration keep typing (`step-wake-preserves`, `step-launch-preserves`, `step-registration-done-preserves`)**: Each law gives `StepPreserves` for one command: `wake`, `launch` or `registrationDone`.
   From `m.stuck = none` and `ConfigTyped` with that command at the queue's head, one `driveStep` is typed at a later world.
