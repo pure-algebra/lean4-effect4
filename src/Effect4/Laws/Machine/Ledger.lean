@@ -27,8 +27,7 @@ definition. This module holds the reading and two bridges:
   `Balanced`).
 
 The command loop, the run lift and the local debit from the labelled frame moves are
-`Laws/Program/LedgerRun.lean`. The finalizer credits are the first instance
-(`Laws/Machine/FinalizerBookkeeping.lean`, `Laws/Program/FinalizerMoves.lean`).
+`Laws/Program/LedgerRun.lean`. The tree holds no instance now.
 
 Placement (AGENTS.md, Trust): concept `scope-lifetime-finalization`, R11 (at most once per
 registration), and `reactive-scheduling` (invariants over execution traces). Reach: every

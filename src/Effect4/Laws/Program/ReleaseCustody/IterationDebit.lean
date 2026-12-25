@@ -38,7 +38,7 @@ theorem install_funded (q : List Nat) (before : NativeMachine) (fiber : RuntimeS
       outsideFiber q fiber.id := rfl
   have localDebit : (PlaceLedgerConnect.custody q).IterDebit before fiber it := by
     simpa only [PlaceLedger.IterDebit, PlaceLedger.spent, PlaceLedger.issued, PlaceLedger.outside,
-      PlaceLedgerConnect.custody, FinalizerCredits.indicator_sum, List.map_nil, List.sum_nil,
+      PlaceLedgerConnect.custody, PlaceLedgerConnect.indicator_sum, List.map_nil, List.sum_nil,
       Nat.zero_add, Nat.add_zero, IterDebit, outsideCredits, FiberSum.outside, FiberSum.total,
       omitted, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm] using debit
   have balanced := (PlaceLedgerConnect.custody q).install_balanced before fiber it rest []

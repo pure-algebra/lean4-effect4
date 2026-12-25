@@ -4,7 +4,6 @@ import Effect4.Laws.Program.NativeInterpScope
 # Source scope of forked and raced native programs
 
 Concept: store-typing R4, serving `HeapSites.heap_sites_keep`.
-The exact child producer also serves Timeout.cleanup_keeps, Timeout.retries_declared and FinalizerRun.once_placed_outside_census.
 It retains constructor roles and captured points; it issues no active generation permission.
 The laws inspect actual native fiber actions and their existing program slots.
 Race entrants retain the source spine's child addresses and lexical lengths.

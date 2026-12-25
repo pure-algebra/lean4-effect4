@@ -531,11 +531,8 @@ def registry : Registry where
     { id := "scope-registration-once", concept := "scope-lifetime-finalization", role := .preservation
       title := "A finalizer's key leaves its scope once: when a reachable native machine holds the key in its scope and a later machine has lost it, no still later machine holds it there, at every program, table, budget and history; a close takes the scope's registrations last first and leaves none (close_takes); it says nothing of the close walk, which carries no keys: not that it starts each finalizer, nor that it starts one once"
       pointer := .witness `Effect4.Program.ScopeKeys.leaves_for_good },
-    { id := "once-placed-finalizer", concept := "scope-lifetime-finalization", role := .preservation
-      title := "A once-placed source has its finalizer frame pushed at most once across all fibers of every reachable native machine; no progress or log-writer claim"
-      pointer := .witness `Effect4.Program.FinalizerRun.once_placed_pushes_once },
     { id := "ledger-run", concept := "scope-lifetime-finalization", role := .preservation
-      title := "For every stack ledger that each native evaluation keeps and whose weight the command loop's two pushed frames do not raise (Kept), a load that satisfies Funded under a cap gives Funded at every reachable machine: consumed plus held is at most produced plus the cap (every program, row table, compile budget and history; it does not prove any ledger's Kept, progress or host agreement)"
+      title := "For every stack ledger that each native evaluation keeps and whose weight the command loop's two pushed frames do not raise (Kept), a load that satisfies Funded under a cap gives Funded at every reachable machine: consumed plus held is at most produced plus the cap (every program, row table, compile budget and history; it does not prove any ledger's Kept, and the tree holds no instance; no progress or host agreement)"
       pointer := .witness `Effect4.Machine.StackLedger.funded_reachable },
     { id := "close-idempotent", concept := "scope-lifetime-finalization", role := .preservation
       title := "Closing an already-closed scope returns void without re-running finalizers"

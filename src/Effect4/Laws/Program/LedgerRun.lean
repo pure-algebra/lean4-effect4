@@ -24,8 +24,9 @@ consumes the shared place-funding fold:
 * every decision under every command budget (`stepped`), and so every reachable machine
   (`funded_reachable`).
 
-Its instance is the finalizer ledger (`FinalizerCredits.ledger_kept`,
-`Laws/Program/FinalizerMoves.lean`).
+The tree holds no instance. The finalizer ledger was the only one
+(`git:4df2dbe:src/Effect4/Laws/Program/FinalizerMoves.lean`). The books of `Program.Registration`
+now give the bound that it gave (`FinalizerRun.starts_le_pushes`).
 
 Placement (AGENTS.md, Trust): concept `scope-lifetime-finalization`, R11; claim `ledger-run`,
 role preservation, of the machine-models note. Reach: every native program, row table,

@@ -596,8 +596,9 @@ in the typed world is governed by `ScopeLive w sc` (World.lean (`src/Effect4/Law
 - **Finalizer starts spend registrations (`finalizer-starts-bounded`)**: Every native decision prefix starts each source's finalizer no more often than it pushes that finalizer's frame.
   `Program.FinalizerRun.starts_le_pushes` states the bound in `src/Effect4/Laws/Program/FinalizerRun.lean`.
   The program, row table and compile budget remain arbitrary.
-  The proof counts retained finalizer frames through every command and decision edit.
-  It establishes no source uniqueness, cleanup-log provenance, progress or host behavior.
+  The proof sums the books of all fibers: each start spends one earlier push of the same finalizer.
+  It bounds no source's pushes: a loop can push one frame many times.
+  It establishes no progress and no host behavior.
 - **A finalizer frame starts once for each registration (`finalizer-registration-once`)**: A registration is the place in the trace where a fiber pushes an `onExit` frame.
   `readBook` folds the trace at one fiber: a start spends the frame that the fiber's last pop removed.
   `Program.Registration.reading_accounts` states it in `src/Effect4/Laws/Program/Registration/Run.lean` (R11).
@@ -622,17 +623,12 @@ in the typed world is governed by `ScopeLive w sc` (World.lean (`src/Effect4/Law
   The record holds the new fiber, its parent, its daemon flag and the site that the program names.
   `supervision_static_origins` states it in `src/Effect4/Laws/Api/Supervision.lean`.
   It establishes nothing of a `forkScoped` with no scope, or of the child's run.
-- **Source uniqueness for finalizers (`once-placed-finalizer`)**: A once-placed source pushes its finalizer frame at most once across all fibers.
-  `Program.FinalizerRun.once_placed_pushes_once` states it in `src/Effect4/Laws/Program/FinalizerRun.lean`.
-  The census case is proved (`census_pushes_once`).
-  The rest is the planned goal `once_placed_outside_census`, so the theorem is proved modulo that goal.
-  Its premise is `OncePlaced` and native reachability.
-  It serves the original Atomic cleanup bound and establishes no progress or log-writer provenance.
 - **A stack ledger along a run (`ledger-run`)**: Assume a stack ledger satisfies `Kept` at the program and row table.
   Assume the loaded machine satisfies `Funded` under a cap.
   Then every reachable machine satisfies it: consumed plus held is at most produced plus the cap.
   `StackLedger.funded_reachable` states it in `src/Effect4/Laws/Program/LedgerRun.lean` (R11); its role is preservation.
   It proves no ledger's `Kept`, no progress and no host agreement.
+  The tree holds no instance of it.
 - **Close idempotence (`close-idempotent`)**: Closing an already closed scope is a no-op.
   (`close_idempotent` (`src/Effect4/Machine/Scope.lean`)).
 - **Consecutive close idempotence (`close-twice`)**: Applying close twice produces void.

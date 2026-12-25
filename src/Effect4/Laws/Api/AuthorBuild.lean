@@ -6,8 +6,8 @@ import Batteries.Tactic.OpenPrivate
 # Successful author builds retain the elaborated program
 
 Placement: `translation-simulation`, requirements R10 and R11.
-These helpers serve the scenario claims `Workers.releases_once` and
-`QueueWorkers.releases_once`. Their consumers read static sites from a built program.
+These helpers read static sites from a built program. The scenario claims that they served are
+retired (decisions rows 410 and 446).
 The premise is successful `Author.build` admission at the module's table.
 The conclusion identifies stored syntax and metadata. It establishes no runtime observation,
 progress, finalization, or host agreement. Decisions rows 254 and 275 bound the consumers.

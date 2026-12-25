@@ -3,7 +3,7 @@ import Effect4.Laws.Machine.PopTrace
 /-!
 Concept: scope-lifetime-finalization R11 and reactive-scheduling R2.
 Question: actual continuation pops retain current code for frame debit.
-Consumers: WriterWeights.getCont_frame_le and SourceScope.getCont_frame_at.
+Consumer: SourceScope.getCont_frame_at.
 The shared pop trace supplies the recursive structure.
 These field equalities establish no callback closure or history invariant.
 -/

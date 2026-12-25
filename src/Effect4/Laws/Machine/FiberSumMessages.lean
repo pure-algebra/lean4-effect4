@@ -4,7 +4,7 @@ import Effect4.Laws.Machine.EditWords
 /-!
 Concept: reactive-scheduling and scope-lifetime-finalization, R11.
 Question: deferred messages retain the accounting bound at settlement.
-Consumers: WriterWeights.settle_bound and ReleaseCustody.settle_funded.
+Consumer: `PlaceLedger.settle_funded`.
 Reach: unique stored identities, observer-neutral weights, and nonincreasing interruption weights.
 The actual edit path supplies current lookup premises. No evaluator debit or progress follows.
 -/
