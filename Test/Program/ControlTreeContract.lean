@@ -1,4 +1,5 @@
 import Effect4.Laws.Api.ControlTreeRuns
+import Effect4.Laws.Api.HostDrive
 import Effect4.Api
 import Effect4.Run
 
@@ -9,6 +10,7 @@ Readers of the claims `control-tree-congruence`, `control-tree-blocks`, `control
 `call-chain-equivalence` at real programs, and the controls that show why each premise stands.
 `E4-DEN-CE-006` is the first control. `E4-DEN-CE-007` and `E4-DEN-CE-008` show where equality of
 control trees stops: a layer reference, and a yield. `E4-DEN-CE-009` shows a law that is false.
+`E4-DEN-CE-010` shows where the transparency of a mask stops: a read of the mask flag.
 -/
 
 set_option autoImplicit false
@@ -155,6 +157,165 @@ private def completes (e : NativeEff) (n : Nat) : Bool :=
 -- `suspend_remove` at a root block relates a program that types and one that dies at its call.
 #guard (Api.typeOf (calling celled)).isSome && (Api.typeOf (.suspend (calling celled))).isNone
 #guard (Api.run (.suspend (calling celled)) 60).exit = some (.failure (Cause.die Defect.badName))
+
+/-! ## Masks -/
+
+/-- `uninterruptibleMask`: the flag is saved, the body is masked, and `restore` runs its part under
+the saved flag. The environment holds `depth` values. -/
+private def saving (depth : Nat) (e : NativeEff) : NativeEff :=
+  .bind (.withFiber .getInterruptible) (.uninterruptible (.restore (.var depth) e))
+
+/-- **A reader of the mask equations of the block meaning**: under `uninterruptibleMask`, `restore`
+gives its part the flag of the caller. -/
+theorem restored_flag (table : RowTable) (bodies : List NativeEff) (k : Nat)
+    (params : List (ParamTreeB table)) (e : NativeEff) (here : Ambient) (env : List Val) :
+    denoteBlockB table bodies k params (saving env.length e) here env =
+      denoteBlockB table bodies k params e here (env ++ [Val.savedMask here.interruptible]) := by
+  have saved : (evalTerm (env ++ [Val.savedMask here.interruptible]) (.var env.length)).bind
+      Val.savedMask? = some here.interruptible := by
+    change ((env ++ [_])[env.length]?).bind _ = _
+    rw [List.getElem?_concat_length]
+    exact Val.savedMask?_savedMask _
+  unfold saving
+  rw [denoteBlockB_bind, denoteBlockB_getInterruptible]
+  refine (denoteBlockB_uninterruptible ..).trans ?_
+  rw [denoteBlockB_restore, saved]
+  obtain ⟨ctx, _ | _⟩ := here <;> rfl
+
+/-- **A reader of `control-tree-runs` under a mask**: a suspension in a masked body changes no
+completed run. -/
+theorem suspension_in_mask {e : NativeEff} (block : BlockRows [] (calling (saving 1 e)) = true)
+    {σ : Type} {host : Effects.Comodel (RowSig []) σ} {start : σ} {s t : Run}
+    {exitA exitB : ExitV} {finishA finishB : σ}
+    (runA : Run.Completed host (calling (saving 1 (.suspend e))) start s exitA finishA)
+    (runB : Run.Completed host (calling (saving 1 e)) start t exitB finishB) :
+    exitA = exitB ∧ s.machine.state = t.machine.state ∧ finishA = finishB :=
+  ((SameTree.suspend_remove e).replaceAt (root := calling (saving 1 e)) (path := [0, 0, 1, 0, 0])
+    rfl rfl rfl).completed_blocks block block runA runB
+
+/-- **A reader of `Run.Completed.agree`**: a mask around the main program changes no completed run,
+when the main program and the definitions read no flag. The two trees differ, so `SameTree` does not
+relate them. -/
+theorem masked_main_runs_alike {decls : List DefDecl} {bodies : Effs NativeOp} {main : NativeEff}
+    {table : RowTable} (defined : ∀ j v, Flagless (definitions table bodies.toList j v))
+    (flagless : Flagless (treeOf table main []))
+    (masked : BlockRows table (.defs decls bodies (.uninterruptible main) .nil) = true)
+    {σ : Type} {host : Effects.Comodel (RowSig table) σ} {start : σ} {s t : Run}
+    {exitA exitB : ExitV} {finishA finishB : σ}
+    (runA : Run.Completed host (.defs decls bodies (.uninterruptible main) .nil) start s exitA
+      finishA)
+    (runB : Run.Completed host (.defs decls bodies main .nil) start t exitB finishB) :
+    exitA = exitB ∧ s.machine.state = t.machine.state ∧ finishA = finishB :=
+  runA.agree runB masked masked fun k => by
+    rw [denoteBlockB_defs, denoteBlockB_defs]
+    exact denoteBlockB_mask defined flagless k .root
+
+/-- The same reader at a plain program: a mask around the whole program changes no completed run. -/
+theorem masked_program_runs_alike {program : NativeEff} {table : RowTable}
+    (rows : BodyRows table program = true) (flagless : Flagless (treeOf table program []))
+    {σ : Type} {host : Effects.Comodel (RowSig table) σ} {start : σ} {s t : Run}
+    {exitA exitB : ExitV} {finishA finishB : σ}
+    (runA : Run.Completed host (.uninterruptible program) start s exitA finishA)
+    (runB : Run.Completed host program start t exitB finishB) :
+    exitA = exitB ∧ s.machine.state = t.machine.state ∧ finishA = finishB :=
+  runA.agree runB (blockRows_of_bodyRows (e := .uninterruptible program) rows)
+    (blockRows_of_bodyRows rows) fun k => by
+      rw [show bodiesOf program = [] by
+        cases program with | defs _ _ _ _ => cases rows | _ => rfl]
+      exact denoteBlockB_mask (bodies := []) (fun _ _ => trivial) flagless k .root
+
+/-- `calling (value 7)`, with a mask around the call of the definition. -/
+private def maskedCall : NativeEff :=
+  .defs [unitDef] (.cons (value 7) .nil) (.uninterruptible (.perform (.call 0) (.lit .unit))) .nil
+
+-- The premises of `masked_main_runs_alike` at a main program that calls a definition.
+example : (∀ j v, Flagless (definitions [] [value 7] j v)) ∧
+    Flagless (treeOf [] (.perform (.call 0) (.lit .unit)) []) := by
+  refine ⟨fun j v => by cases j <;> trivial, nofun, ?_, fun _ => trivial⟩
+  rintro ⟨_ | _, _⟩ <;> trivial
+
+/-- A host with no answer. -/
+private def quiet : Run.Reactor Unit := fun _ _ _ => none
+
+private def maskedApp : Option Api.Built := (Api.Built.ofProgram (.ofTable []) maskedCall).toOption
+
+private theorem maskedApp_isSome : maskedApp.isSome = true := by decide +kernel
+
+private def maskedBuilt : Api.Built := maskedApp.get maskedApp_isSome
+
+private theorem maskedBuilt_program : maskedBuilt.program = maskedCall := by
+  have found : maskedApp = some maskedBuilt := (Option.some_get maskedApp_isSome).symm
+  generalize maskedBuilt = app at found
+  unfold maskedApp Api.Built.ofProgram at found
+  split at found
+  · cases found
+  · cases found; rfl
+
+private def maskedRun := Run.runWith maskedBuilt quiet () "masked"
+
+/-- The control against a vacuous `rows-block-host` under a mask: `Run.Completed` has an instance
+at a masked block, with every field proved. -/
+theorem masked_run_completes : Run.Completed (table := maskedBuilt.table)
+    (Run.reactorHost maskedBuilt.table quiet) maskedCall () maskedRun.1 (.success (.nat 7))
+      maskedRun.2 := by
+  have funded : Run.funded maskedRun.1 = true := by decide +kernel
+  have within : quiet.Envelops maskedBuilt.app := by
+    intro _ _ _ _ _ _ _ _ _ _ _ answered; cases answered
+  obtain ⟨reached, atBuilt, atBudget, answered, driven⟩ :=
+    Run.runWith_session maskedBuilt quiet () "masked" {} 64 within funded
+  have built : maskedRun.1.built = maskedBuilt := atBuilt
+  have budget : maskedRun.1.budget = {} := atBudget
+  rw [maskedBuilt_program] at answered
+  exact ⟨by rw [built], by rw [built]; exact maskedBuilt_program, reached, funded,
+    by decide +kernel, driven, by rw [budget]; exact answered, by decide +kernel⟩
+
+#guard BlockRows [] (calling (saving 1 celled))
+#guard (Api.typeOf (calling (saving 1 (value 7)))).isSome
+#guard completes (calling (.uninterruptible (.interruptible (value 7)))) 7
+#guard completes (calling (saving 1 (value 7))) 7
+
+-- A plain masked program is in the fragment, and its run is a completed run.
+#guard BlockRows [] (saving 0 celled) && BlockRows [] (.withFiber .getInterruptible)
+#guard completes (saving 0 (value 7)) 7
+
+/-- `E4-DEN-CE-010`, the control for `denoteBlockB_mask`: the read of the flag sees the mask, in the
+meaning and in the machine. -/
+theorem getter_sees_mask :
+    denoteBlockB [] [] 0 [] (.uninterruptible (.withFiber .getInterruptible)) .root [] ≠
+      denoteBlockB [] [] 0 [] (.withFiber .getInterruptible) .root [] := by
+  intro h
+  injection h with exits
+  injection exits with same
+  exact absurd same (by decide)
+
+#guard (Api.run (.withFiber .getInterruptible) 60).exit = some (.success (Val.savedMask true))
+#guard (Api.run (.uninterruptible (.withFiber .getInterruptible)) 60).exit =
+  some (.success (Val.savedMask false))
+
+/-- A cell and two writes. The fiber yields inside, and an interruption arrives there. -/
+private def interruptedCell (body : NativeEff → NativeEff) (budget : Nat) : List Val :=
+  let write (n : Nat) : NativeEff := .perform .refSet (app' "pair" [.var 0, .lit (.nat n)])
+  (Api.replay (.provideService Env.maxOpsKey (.lit (.nat budget))
+      (.bind (.perform .refMake (.lit (.nat 0))) (body (.bind (write 1) (write 2))))) 400
+    [Api.evaluate, .interruptFrom none ReasonAnnotations.empty Api.root,
+      Api.flush]).machine.state.refs
+where app' (atom : String) (args : List Term) : Term := .app atom (args.foldr .cons .nil)
+
+-- The control for `Run.Completed.driven`: an interruption between the writes stops the second one,
+-- and a mask lets it run. No statement of this file covers a run with an interruption.
+#guard (List.range 40).any fun budget => interruptedCell id budget = [.nat 1]
+#guard (List.range 40).all fun budget => interruptedCell .uninterruptible budget != [.nat 1]
+
+/-! ## What follows a block -/
+
+/-- A block at the head of a bind. The block is not the root, so `BlockRows` refuses the program. -/
+private def blockThenTail : NativeEff := .bind (.defs [] .nil (value 1) .nil) (value 9)
+
+/-- The control for `flatProgram`: it reads the program after the block, as the machine does. -/
+theorem tail_after_block (k : Nat) : flatProgram k (treeOf [] blockThenTail []) .root =
+    pure (some (.success (.nat 9))) := rfl
+
+#guard (Api.run blockThenTail 60).exit = some (.success (.nat 9))
 
 /-! ## Where equality of control trees stops -/
 

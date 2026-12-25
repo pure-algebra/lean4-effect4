@@ -85,6 +85,46 @@ theorem thenOpt_map_some (p : Effects.Program S ExitV)
   unfold thenOpt
   rw [bind_map_left]
 
+/-- An exit that nothing follows is the first part alone. Consumer: `Follows.leave`. -/
+theorem thenOpt_done (p : Effects.Program S (Option ExitV)) :
+    thenOpt p (fun ex => pure (some ex)) = p := by
+  unfold thenOpt
+  conv => rhs; rw [← bind_pure p]
+  congr 1; funext o; cases o <;> rfl
+
+/-- **One turn of a loop** at a budget: its test, its body, its step, and the rest of the turns with
+one unit less. Consumer: `iterate_eq_turns`. -/
+theorem iterate_turn (body : List Val → Effects.Program S (Option ExitV)) (env : List Val)
+    (test step result : Term) (j : Nat) (c : Val) :
+    Option.join <$> iter (loopStep body env test step result) (j + 1) c =
+      match evalTerm (env ++ [c]) test with
+      | some (Val.bool true) => thenOpt (body (env ++ [c])) fun
+        | .failure cause => pure (some (.failure cause))
+        | .success a => match evalTerm (env ++ [c, a]) step with
+          | some next => Option.join <$> iter (loopStep body env test step result) j next
+          | none => pure (some badShapeExit)
+      | some (Val.bool false) => match evalTerm (env ++ [c]) result with
+        | some v => pure (some (.success v))
+        | none => pure (some badShapeExit)
+      | _ => pure (some badShapeExit) := by
+  rw [iter_succ, map_bind]
+  unfold loopStep
+  rcases evalTerm (env ++ [c]) test with _ | tested
+  · rfl
+  cases tested with
+  | bool flag =>
+    cases flag with
+    | false => dsimp only; cases evalTerm (env ++ [c]) result <;> rfl
+    | true =>
+      unfold thenOpt
+      rw [bind_assoc]
+      congr 1; funext o
+      rcases o with _ | a | cause
+      · rfl
+      · dsimp only; cases evalTerm (env ++ [c, a]) step <;> rfl
+      · rfl
+  | _ => rfl
+
 /-! ### The approximation order across budgets -/
 
 /-- Approximation is a congruence for a bind whose continuation keeps a cut a cut. A step of
@@ -251,19 +291,6 @@ theorem meaningUnderB_eq_hostRunB {σ : Type} {table : RowTable}
     meaningUnderB host k e env s st =
       (hostRunB host k e env s st).map fun r => ((r.1, r.2.1), r.2.2) :=
   interpret_rowsHandler host.handler (denoteRowsB table k e env) s st
-
-/-- **A finished approximant stays finished at every larger budget** (Q2): the same exit, stores
-and host state. A step of the loop closing step (`meaning_settledB`,
-`Agreement/HostedLoop.lean`), which turns one finishing budget into H8's eventual bound. It says
-nothing of an unfinished approximant. The route: the tree at `k` approximates the tree at
-`k'` (`Effects.Program.Approx`), and an approximant that finishes against a host finishes the same
-way as what it approximates (`Effects.Comodel.run_approx`). -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem hostRunB_stable {σ : Type} {table : RowTable} (host : Effects.Comodel (RowSig table) σ)
-    {k k' : Nat} (hk : k ≤ k') (e : NativeEff) (env : List Val) (s : Stores) (st : σ)
-    {ex : ExitV} {r : Stores × σ} (h : hostRunB host k e env s st = some (some ex, r)) :
-    hostRunB host k' e env s st = some (some ex, r) :=
-  Effects.Comodel.run_approx (rowsHost host) (denoteRowsB_approx table hk e env) h
 
 /-- **The coarse observation of H8 on loops**: a finished program's exit, stores and unread
 reply tape, and `none` for every unfinished one, budget cut or wait alike. -/

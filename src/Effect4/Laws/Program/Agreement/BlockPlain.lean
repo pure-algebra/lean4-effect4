@@ -2,7 +2,7 @@ import Effect4.Laws.Program.Agreement.Machine
 import Effect4.Laws.Program.FragmentBlock
 
 /-!
-# Plain hooks for a block root
+# Plain hooks for a root of the block fragment
 
 Concept: translation-simulation. Claim: rows-block-host, a simulation serving R6.
 These goals supply `session_settled` with plain hooks on `BlockRows`.
@@ -139,16 +139,28 @@ theorem plainCode_compileEff_bodyRows {table : RowTable} : ∀ (e : NativeEff) (
     rcases hf : p.fuel with _ | k
     · rw [compileEff_at_zero _ hf]; rfl
     · rw [compileEff_iterate c i t st r b hf]; rfl
+  | .uninterruptible b, p, _ => by
+    rcases hf : p.fuel with _ | k
+    · rw [compileEff_at_zero _ hf]; rfl
+    · rw [compileEff_uninterruptible b hf]; rfl
+  | .interruptible b, p, _ => by
+    rcases hf : p.fuel with _ | k
+    · rw [compileEff_at_zero _ hf]; rfl
+    · rw [compileEff_interruptible b hf]; rfl
+  | .restore saved b, p, hpl => by
+    rcases hf : p.fuel with _ | k
+    · rw [compileEff_at_zero _ hf]; rfl
+    · rw [compileEff_restore saved b hf]
+      rcases (evalTerm p.env saved).bind Val.savedMask? with _ | _ | _
+      · rfl
+      · exact plainCode_compileEff_bodyRows b (p.child 0) hpl
+      · rfl
   | .gen _, _, hpl
-  | .uninterruptible _, _, hpl
-  | .interruptible _, _, hpl
   | .yieldNow _, _, hpl
   | .awaitFiber _ _, _, hpl
   | .scoped _, _, hpl
   | .acquireRelease _ _, _, hpl
-  | .provideLayer _ _ _, _, hpl
-  | .restore _ _, _, hpl => by cases hpl
-
+  | .provideLayer _ _ _, _, hpl => by cases hpl
   | .defs _ _ _ _, _, hpl => by cases hpl
   | .invoke j r args, p, _ => by
     rcases hf : p.fuel with _ | k
@@ -160,6 +172,10 @@ theorem plainCode_compileEff_bodyRows {table : RowTable} : ∀ (e : NativeEff) (
       rcases hf : p.fuel with _ | k
       · rw [compileEff_at_zero _ hf]; rfl
       · rw [compileEff_withFiber (.context keys) hf (by intros; intro h; cases h)]; rfl
+    case getInterruptible =>
+      rcases hf : p.fuel with _ | k
+      · rw [compileEff_at_zero _ hf]; rfl
+      · rw [compileEff_withFiber .getInterruptible hf (by intros; intro h; cases h)]; rfl
     all_goals cases hpl
   | .service key, p, _ => by
     rcases hf : p.fuel with _ | k
@@ -232,6 +248,7 @@ private theorem blockNode_child {table : RowTable} {n m : Node NativeOp} {i : Na
   | action action =>
     cases action
     case context keys => cases i <;> cases hc
+    case getInterruptible => cases i <;> cases hc
     all_goals exact False.elim (Bool.noConfusion hn)
   | layer _ => exact False.elim hn
 
@@ -264,16 +281,16 @@ private theorem block_plain_compile {table : RowTable} {e : NativeEff}
     PlainCode (compileEff e p) = true := by
   rcases h with h | h
   · exact plainCode_compileEff_bodyRows e p h
-  · cases e <;> simp only [BlockRows, Bool.false_eq_true] at h
-    rename_i decls bodies main layers
-    cases layers <;> simp only [Bool.false_eq_true] at h
-    have hs : cata_effs (bodyRowsAlg table) bodies = true ∧ BodyRows table main = true := by
-      simpa only [Bool.and_eq_true] using h
-    have hm := hs.2
-    rcases hf : p.fuel with _ | k
-    · rw [compileEff_at_zero _ hf]; rfl
-    · rw [compileEff_defs decls bodies main .nil hf]
-      exact plainCode_compileEff_bodyRows main (p.child 1) hm
+  · cases e with
+    | defs decls bodies main layers =>
+      cases layers with
+      | cons _ _ => cases h
+      | nil =>
+        rcases hf : p.fuel with _ | k
+        · rw [compileEff_at_zero _ hf]; rfl
+        · rw [compileEff_defs decls bodies main .nil hf]
+          exact plainCode_compileEff_bodyRows main (p.child 1) (Bool.and_eq_true_iff.mp h).2
+    | _ => exact plainCode_compileEff_bodyRows _ p h
 
 /-- Step of rows-block-host (R6), consumed by `PlainHooks.of_blockRows`.
 The resolver compiles only admitted root or body nodes. -/
@@ -358,14 +375,15 @@ private theorem block_plain_suspend {table : RowTable} {root : NativeEff}
       all_goals rw [suspendBodyAt_other hf h (fun _ h => by cases h)]; rfl
 
 /-- Step of rows-block-host (R6), consumed by `PlainHooks.of_blockRows`.
-Every reachable source action reads the context; no progress claim follows. -/
+Every reachable source action reads the context or the mask flag, or it is a mask around plain
+code; no progress claim follows. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem block_context_action {table : RowTable} {root : NativeEff}
     (hroot : BlockRows table root = true) (p : Point) :
-    actionAt root p = none ∨ actionAt root p = some WithFiberAction.getContext := by
+    PlainAction true (actionAt root p) := by
   unfold actionAt
   cases h : Node.at_ (.eff root) p.path with
-  | none => exact Or.inl rfl
+  | none => exact .absent
   | some n =>
     have hn := block_node_at p.path (.eff root) n (Or.inr hroot) h
     cases n
@@ -373,13 +391,17 @@ theorem block_context_action {table : RowTable} {root : NativeEff}
       cases e
       case withFiber action =>
         cases action
-        case context keys => exact Or.inr rfl
+        case context keys => exact .getContext
+        case getInterruptible => exact .getInterruptible
         all_goals change false = true ∨ false = true at hn
         all_goals rcases hn with hn | hn <;> cases hn
+      case uninterruptible => exact .mask false (block_plain_resolve hroot _)
+      case interruptible => exact .mask true (block_plain_resolve hroot _)
+      case restore => exact .mask true (block_plain_resolve hroot _)
       all_goals simp only [BlockNode, BodyRows, BlockRows, cata_eff, bodyRowsAlg,
         Bool.false_eq_true, or_self] at hn
-      all_goals exact Or.inl rfl
-    all_goals exact Or.inl rfl
+      all_goals exact .absent
+    all_goals exact .absent
 
 /-- Step of rows-block-host (R6), consumed by `PlainHooks.of_blockRows`.
 The fragment excludes native scope interception at every source address. -/

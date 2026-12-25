@@ -1835,7 +1835,7 @@ def allows (source : State) (label : Label) (target : State) : Bool :=
   `Live.replay_at_call_instance` states it in `src/Effect4/Laws/Api/Live.lean`. Its role is `preservation`, and it serves R6.
   It states no membership in the call's instance for a reply admitted at the row's columns, no host progress and no funded run.
 - **A waiting run names its wait (`rows-loop-frontier`, `rows-loop-frontier-host`)**: Each law
-  takes a recorded run of a `LoopedRows` program in `LoopedDataRows`.
+  takes a recorded run of a `LoopedDataRows` program.
   That fragment is the row fragment with loops, and the run is funded, at rest and driven by a
   host.
   Every call that the machine waits on is a host row.
@@ -2041,15 +2041,22 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
 - **The control tree at one fiber (`control-tree-blocks`)**: The control tree (`treeOf`) is the one meaning of a program (owner, 2026-12-25).
   It is one fold over all 29 constructors of `Eff`. Each older meaning is a reading of it on a fragment.
   A control node holds the meanings of its own bodies. A definition block holds the trees of its definitions.
-  On `BlockRows`, the reading of a block's tree at one fiber is its block meaning, at every budget, context and environment.
+  The reading at one fiber is `Control.flat` (`src/Effect4/Laws/Program/ControlTree/OneFiber.lean`). The block meaning `denoteBlockB` is that reading by definition.
+  `Control.flatProgram` takes the definitions from the head of the tree and reads the whole tree with them.
+  `BlockRows` holds a definition block at the root with no layers, and a plain program.
+  There `flatProgram` is the block meaning of the program, at every budget, context, mask flag and environment.
   `Control.flatProgram_treeOf` states it in `src/Effect4/Laws/Program/ControlTree/Blocks.lean` (R6); its role is simulation.
-  `Control.flat_treeOf` states it for each part of a block, on `BodyRows`.
-  A scope, a mask, a layer, a generator and a second fiber read as a cut there. No theorem connects their trees to a run yet.
+  The reading carries what a program on one fiber can read of its place (`Ambient`): the context and the mask flag.
+  A mask runs its body at the mask's flag. A finalizer runs masked. `getInterruptible` answers the flag.
+  `denoteBlockB_mask` states that a mask is transparent around a program whose trees read no flag (`Flagless`), its definitions included.
+  It can fail around a program that reads the flag (`E4-DEN-CE-010`).
+  A scope, a layer, a generator and a second fiber read as a cut there. No theorem connects their trees to a run yet.
   `Control.SameTree.effEquiv` gives `EffEquiv` from equal control trees, on the row fragment with loops.
-- **Equal trees, equal completed runs (`control-tree-runs`)**: The claim is about two definition blocks of `BlockRows` with one control tree, and a completed run of each.
+- **Equal trees, equal completed runs (`control-tree-runs`)**: The claim is about two programs of `BlockRows` with one control tree, and a completed run of each.
   One host alone drove both runs and answered them from one state. Then the exits, the final stores and the final host states are equal.
   The budgets, the host-driven tapes and the step counts of the two runs are free.
   A run with a clock step or an interruption is outside (`E4-DEN-CE-008`).
+  `Run.Completed.agree` states the same from equal block meanings. It relates a masked and an unmasked main program, whose trees differ.
   `Control.SameTree.completed_blocks` states it in `src/Effect4/Laws/Api/ControlTreeRuns.lean` (R10); its role is simulation.
   It does not say that a run completes.
 - **The tools' call tree is the meaning (`run-tree-meaning`)**: On `LoopedRows`, the call tree `ofProgram` is `denoteRowsB`'s, node for node.
@@ -2118,7 +2125,7 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   On `Looped` it is `denoteB` injected on the left of the coproduct, at the same budget
   (`Denote.denoteRowsB_looped`).
   Both laws are in `src/Effect4/Laws/Program/DenoteRowsB.lean`.
-  Take a recorded run of a `LoopedRows` program in `LoopedDataRows`, funded, at rest and driven
+  Take a recorded run of a `LoopedDataRows` program, funded, at rest and driven
   by a host.
   Past a budget bound, the coarse observation of the budgeted meaning under the run's reply tape
   is the root's exit with the stores, or none.
@@ -2126,6 +2133,7 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   For a finished run, take any host whose answers are the run's.
   Past a budget bound, the budgeted meaning under that host is the root's exit with the stores.
   The host ends where the answers left it (`Run.denoteRowsB_eq_session_host`).
+  This is `Run.h9_blocks` at a program with no block, read through `denoteBlockB_loopedDataRows`.
   At the driver, the reactor read as a host runs the budgeted call tree to the root's exit with
   the stores.
   That holds past a budget bound (`Run.runWith_denotesB`).
@@ -2135,14 +2143,17 @@ structure M7Fragment (root : ProgramSource) (rootTy : EffTy) (tape : List Api.De
   Each claims no progress.
   None says anything of a waiting position's stores or request, a scope, a handle allocation, a
   fork or an interruption (slice L1).
-- **A block's meaning grows with its budget (`block-handler-monotone`)**: the premises are parameter lists of equal length that approximate pointwise at every context and request.
-  Then `denoteBlockB` at budget `k` approximates it at `k + 1`, at every program, context and environment (`denoteBlockB_approx`, `src/Effect4/Laws/Program/BlockMeaning.lean`).
+- **A block's meaning grows with its budget (`block-handler-monotone`)**: the premises are two parameter lists of equal length. They approximate pointwise at every context, mask flag and request.
+  Then `denoteBlockB` at budget `k` approximates it at `k + 1`, at every program, context, mask flag and environment (`denoteBlockB_approx`, `src/Effect4/Laws/Program/BlockMeaning.lean`).
+  `Control.flat_approx` proves it once, for the reading of any control tree.
   Its role is monotonicity, for R10. A budget cut supplies no progress.
-- **An invocation unfolds (`block-handler-unfolds`)**: fix a host, context, stores, a present body and a request term that evaluates.
+- **An invocation unfolds (`block-handler-unfolds`)**: fix a host, context, mask flag, stores, a present body and a request term that evaluates.
   The invocation reaches an exit at some budget exactly when the body does, with the argument trees one budget higher (`invoke_unfolds_at_limitB`, the same file).
   Its role is compatibility, for R10. It establishes no progress and no machine agreement.
-- **H9 on definition blocks (`rows-block-host`)**: the premises are a reached, funded, at-rest, host-driven `BlockRows` run whose root exited, and a host with the run's answers.
-  Past a budget bound, the budgeted meaning from empty stores and context has that exit, the run's stores and the host's final state.
+- **H9 on `BlockRows` (`rows-block-host`)**: the premises are a reached, funded, at-rest, host-driven `BlockRows` run whose root exited, and a host with the run's answers.
+  Past a budget bound, the budgeted meaning has that exit, the run's stores and the host's final state.
+  It starts from empty stores, with an empty context and no mask (`Ambient.root`).
+  `BlockRows` admits the three mask forms and the read of the mask flag. An interruption stays outside: `hostDriven` admits none.
   `Run.h9_blocks` states it in `src/Effect4/Laws/Api/SessionMeaningBlocks.lean`, with simulation role for R6. It claims no progress or target agreement.
 - **M7 conditional route (`m7-route`)**: Derivation of M7 conditionally from M5 and M6 ledger components
   (`m7_of_ledger` (`src/Effect4/Laws/Program/Typed/Assembly.lean`)).

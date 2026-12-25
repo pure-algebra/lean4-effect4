@@ -1,5 +1,6 @@
 import Effect4.Laws.Api.HostDrive
 import Effect4.Laws.Program.Agreement.HostedLoop
+import Effect4.Laws.Api.SessionMeaningBlocks
 
 /-!
 # Api.SessionMeaningLoop — H8 and H9 on loops, and their detailed frontier
@@ -7,8 +8,9 @@ import Effect4.Laws.Program.Agreement.HostedLoop
 Slice L1 of `git:9455bff50:docs/research/2026-10-10-host-meaning-widening/README.md` (§1.3, §1.4, §5.1 Q7 and
 Q8). `denoteRows_eq_session` and `denoteRows_eq_session_host` (`Laws/Api/SessionMeaning.lean`)
 hold on `StraightRows`. Here the same session prefix (`session_settled`) closes with the loop
-closing step (`meaning_settledB_tape`, `hostRunB_exits`, `Laws/Program/Agreement/HostedLoop.lean`),
-on programs of `LoopedRows` that the row fragment with loops admits (`LoopedDataRows`).
+closing step (`meaning_settledB_tape`, `Laws/Program/Agreement/HostedLoop.lean`), on the row
+fragment with loops (`LoopedDataRows`). H9 there is H9 on `BlockRows` (`h9_blocks`), at a program
+with no block.
 
 The bound on the budget is existential: a loop's count depends on the replies and the branches.
 No global compile-depth premise enters. A finite budget cut is never a typed failure and never a
@@ -23,10 +25,16 @@ namespace Effect4.Run
 
 open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Denote Effect4.Program.Agreement
 
+/-- What the machine half needs of the program: the row fragment with loops compiles to plain code.
+Consumers: `h8_loopedRows` and the two frontier laws. -/
+theorem plainHooks_of_loopedDataRows {table : RowTable} {program : NativeEff}
+    (h : LoopedDataRows table program = true) : PlainHooks program :=
+  .of_blockRows (blockRows_of_bodyRows (bodyRows_of_loopedDataRows program h))
+
 /-- The proposition of `h8_loopedRows`: H8 on the row fragment with loops, past a budget bound. -/
 def H8LoopedRows : Prop :=
   ∀ (s : Run), Run.Reached s → funded s = true → atRest s = true → hostDriven s = true →
-    LoopedRows s.built.program = true → LoopedDataRows s.built.table s.built.program = true →
+    LoopedDataRows s.built.table s.built.program = true →
     ∃ lower, ∀ k, lower ≤ k →
       coarseRowsB s.built.table k s.built.program [] Stores.empty (appliedExits s) =
         s.exit.map fun ex => ((ex, s.machine.state), [])
@@ -35,7 +43,7 @@ def H8LoopedRows : Prop :=
 finished run, past a budget bound. -/
 def H9LoopedRows : Prop :=
   ∀ (s : Run), Run.Reached s → funded s = true → atRest s = true → hostDriven s = true →
-    LoopedRows s.built.program = true → LoopedDataRows s.built.table s.built.program = true →
+    LoopedDataRows s.built.table s.built.program = true →
     ∀ {σ : Type} (host : Effects.Comodel (RowSig s.built.table) σ) (st st' : σ),
       HostAnswered s.built.table host s.built.program s.budget.fuel (tapeOf s)
         (Api.load s.built.program s.budget.compileFuel) st st' →
@@ -52,9 +60,10 @@ driver theorem on loops. It establishes no scope, external handle allocation, in
 progress or target claim, and no waiting position's stores or request. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem h8_loopedRows : H8LoopedRows := by
-  intro s hreach hfund hrest hhost hroot hfrag
-  obtain ⟨p, hS, harmed, hL, hexit⟩ := session_settled s hreach hfund hrest hhost (PlainHooks.of_loopedRows hroot)
-    (tapeHost s.built.table) _ _ (session_tapeAnswered s hfund hhost)
+  intro s hreach hfund hrest hhost hfrag
+  obtain ⟨p, hS, harmed, hL, hexit⟩ := session_settled s hreach hfund hrest hhost
+    (plainHooks_of_loopedDataRows hfrag) (tapeHost s.built.table) _ _
+    (session_tapeAnswered s hfund hhost)
   rw [hexit]
   exact meaning_settledB_tape s.built.program hfrag s.budget.compileFuel (appliedExits s) hS harmed hL
 
@@ -66,20 +75,15 @@ finished run is its instance at the reply host. Concept `translation-simulation`
 does not establish that a host's drive finishes, nor anything of a run that stopped at a call. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem denoteRowsB_eq_session_host : H9LoopedRows := by
-  intro s hreach hfund hrest hhost hroot hfrag σ host st st' hA ex hex
-  obtain ⟨p, hS, -, hL, hexit⟩ := session_settled s hreach hfund hrest hhost (PlainHooks.of_loopedRows hroot) host st st' hA
-  rcases hS with ⟨cur, K, i, s', n, tr, t, ctx, hm, -, -⟩ | ⟨cur, K, i, s', n, tr, t, ctx, hm, -, -⟩ |
-    ⟨ex', fr, s', n, tr, nt, ctx, hm, rfl, -⟩
-  · rw [hexit, hm, Myield_fiber?] at hex
-    cases hex
-  · rw [hexit, hm, Mcall_fiber?] at hex
-    cases hex
-  · rw [hexit, hm, Mexit_exit] at hex
-    cases hex
-    obtain ⟨lower, hlow⟩ := hostRunB_exits host s.built.program hfrag s.budget.compileFuel st st' hL
-    refine ⟨lower, fun k hk => ?_⟩
-    rw [meaningUnderB_eq_hostRunB, hlow k hk, hm]
-    rfl
+  intro s hreach hfund hrest hhost hfrag σ host st st' hA ex hex
+  obtain ⟨lower, exits⟩ := h9_blocks s hreach hfund hrest hhost
+    (blockRows_of_bodyRows (bodyRows_of_loopedDataRows _ hfrag)) host st st' hA ex hex
+  refine ⟨lower, fun k hk => ?_⟩
+  have finished := exits k hk
+  rw [denoteBlockB_loopedDataRows _ _ k [] _ .root [] hfrag] at finished
+  rw [meaningUnderB_eq_hostRunB, show hostRunB host k s.built.program [] Stores.empty st = _ from
+    finished]
+  rfl
 
 /-! ## The detailed frontier (slice L4, Q4)
 
@@ -122,7 +126,7 @@ theorem awaits_Mcall_call (j : Nat) (v : Val) (w : List Nat) (K : List NCode) (i
 /-- The proposition of `rows_loop_frontier`: H8's detailed frontier on loops. -/
 def H8FrontierLoopedRows : Prop :=
   ∀ (s : Run), Run.Reached s → funded s = true → atRest s = true → hostDriven s = true →
-    LoopedRows s.built.program = true → LoopedDataRows s.built.table s.built.program = true →
+    LoopedDataRows s.built.table s.built.program = true →
     ∀ a ∈ Program.awaits s.machine, ∃ row, a.op = .external row ∧ ∃ lower, ∀ k, lower ≤ k →
       observeRows (tapeHost s.built.table) (denoteRowsB s.built.table k s.built.program [])
         Stores.empty (appliedExits s) = ⟨.waiting row a.request, s.machine.state, []⟩
@@ -138,9 +142,10 @@ the resource prefix (slices S1 and S2). It establishes no progress: a wait is a 
 failure, and nothing says the host answers; nothing of a fork, a scope or an interruption. -/
 @[semantics "host-session-protocol" (requirement := R12)]
 theorem rows_loop_frontier : H8FrontierLoopedRows := by
-  intro s hreach hfund hrest hhost hroot hfrag a ha
-  obtain ⟨p, hS, harmed, hL, -⟩ := session_settled s hreach hfund hrest hhost (PlainHooks.of_loopedRows hroot)
-    (tapeHost s.built.table) _ _ (session_tapeAnswered s hfund hhost)
+  intro s hreach hfund hrest hhost hfrag a ha
+  obtain ⟨p, hS, harmed, hL, -⟩ := session_settled s hreach hfund hrest hhost
+    (plainHooks_of_loopedDataRows hfrag) (tapeHost s.built.table) _ _
+    (session_tapeAnswered s hfund hhost)
   rcases hS with ⟨cur, K, i, s', n, tr, t, ctx, hm, -, -⟩ | ⟨cur, K, i, s', n, tr, t, ctx, hm, hp, hc, -⟩ |
     ⟨ex, fr, s', n, tr, nt, ctx, hm, -, -⟩
   · rw [hm] at harmed
@@ -161,7 +166,7 @@ theorem rows_loop_frontier : H8FrontierLoopedRows := by
 /-- The proposition of `rows_loop_frontier_host`: H9's detailed frontier on loops. -/
 def H9FrontierLoopedRows : Prop :=
   ∀ (s : Run), Run.Reached s → funded s = true → atRest s = true → hostDriven s = true →
-    LoopedRows s.built.program = true → LoopedDataRows s.built.table s.built.program = true →
+    LoopedDataRows s.built.table s.built.program = true →
     ∀ {σ : Type} (host : Effects.Comodel (RowSig s.built.table) σ) (st st' : σ),
       HostAnswered s.built.table host s.built.program s.budget.fuel (tapeOf s)
         (Api.load s.built.program s.budget.compileFuel) st st' →
@@ -179,8 +184,9 @@ and the host where the answers left it. Concept `host-session-protocol`, claim
 host leaves the call unanswered: that is the premise. -/
 @[semantics "host-session-protocol" (requirement := R12)]
 theorem rows_loop_frontier_host : H9FrontierLoopedRows := by
-  intro s hreach hfund hrest hhost hroot hfrag σ host st st' hA a ha
-  obtain ⟨p, hS, harmed, hL, -⟩ := session_settled s hreach hfund hrest hhost (PlainHooks.of_loopedRows hroot) host st st' hA
+  intro s hreach hfund hrest hhost hfrag σ host st st' hA a ha
+  obtain ⟨p, hS, harmed, hL, -⟩ := session_settled s hreach hfund hrest hhost
+    (plainHooks_of_loopedDataRows hfrag) host st st' hA
   rcases hS with ⟨cur, K, i, s', n, tr, t, ctx, hm, -, -⟩ | ⟨cur, K, i, s', n, tr, t, ctx, hm, hp, hc, -⟩ |
     ⟨ex, fr, s', n, tr, nt, ctx, hm, -, -⟩
   · rw [hm] at harmed
@@ -228,7 +234,7 @@ R6. Consumer: the run interface's hosts on stream and paging modules. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem runWith_denotesB {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (id : String)
     (budget : Api.Budget) (rounds : Nat) (henv : r.Envelops b.app)
-    (hroot : LoopedRows b.program = true) (hfrag : LoopedDataRows b.table b.program = true)
+    (hfrag : LoopedDataRows b.table b.program = true)
     (hfund : funded (Run.runWith b r st id budget rounds).1 = true)
     (hrest : atRest (Run.runWith b r st id budget rounds).1 = true)
     (ex : ExitV) (hex : (Run.runWith b r st id budget rounds).1.exit = some ex) :
@@ -241,14 +247,14 @@ theorem runWith_denotesB {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) 
   have h := denoteRowsB_eq_session_host (Run.runWith b r st id budget rounds).1 hreach hfund hrest
     hhost
   rw [hbuilt, hbudget] at h
-  obtain ⟨lower, hlow⟩ := h hroot hfrag (reactorHost b.table r) st _ hA ex hex
+  obtain ⟨lower, hlow⟩ := h hfrag (reactorHost b.table r) st _ hA ex hex
   exact ⟨lower, fun k hk => hostRunB_of_meaningUnderB _ k _ _ _ _ (hlow k hk)⟩
 
 /-- **H9 at the driver on loops, for any reactor behind its rows' types**: `runWith_denotesB` with
 the envelope supplied by the guard (`runWith_guarded_denotes` on loops). -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem runWith_guarded_denotesB {σ : Type} (b : Api.Built) (r : Reactor σ) (st : σ) (id : String)
-    (budget : Api.Budget) (rounds : Nat) (hroot : LoopedRows b.program = true)
+    (budget : Api.Budget) (rounds : Nat)
     (hfrag : LoopedDataRows b.table b.program = true)
     (hfund : funded (Run.runWith b (r.guardRows b.app.types) st id budget rounds).1 = true)
     (hrest : atRest (Run.runWith b (r.guardRows b.app.types) st id budget rounds).1 = true)
@@ -258,7 +264,7 @@ theorem runWith_guarded_denotesB {σ : Type} (b : Api.Built) (r : Reactor σ) (s
         some (some ex, ((Run.runWith b (r.guardRows b.app.types) st id budget rounds).1.machine.state,
           (Run.runWith b (r.guardRows b.app.types) st id budget rounds).2)) :=
   runWith_denotesB b (r.guardRows b.app.types) st id budget rounds (guardRows_envelops r b.app)
-    hroot hfrag hfund hrest ex hex
+    hfrag hfund hrest ex hex
 
 /-- **H9 at the driver on loops, for any host**: a host of the row signature read as a reactor
 behind its rows' types, at a table with distinct keys (`runWith_host_denotes` on loops). The
@@ -267,7 +273,7 @@ exit with the run's stores, and ends at the drive's state. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem runWith_host_denotesB {σ : Type} (b : Api.Built)
     (host : Effects.Comodel (RowSig b.table) σ) (st : σ) (id : String) (budget : Api.Budget)
-    (rounds : Nat) (hkeys : (b.table.map rowKey).Nodup) (hroot : LoopedRows b.program = true)
+    (rounds : Nat) (hkeys : (b.table.map rowKey).Nodup)
     (hfrag : LoopedDataRows b.table b.program = true)
     (hfund : funded (Run.runWith b ((Reactor.ofHost b.table host).guardRows b.app.types) st id budget rounds).1
       = true)
@@ -282,7 +288,7 @@ theorem runWith_host_denotesB {σ : Type} (b : Api.Built)
           rounds).1.machine.state,
           (Run.runWith b ((Reactor.ofHost b.table host).guardRows b.app.types) st id budget rounds).2)) := by
   rw [← reactorHost_ofHost b.app.types b.table hkeys host]
-  exact runWith_guarded_denotesB b (Reactor.ofHost b.table host) st id budget rounds hroot hfrag
+  exact runWith_guarded_denotesB b (Reactor.ofHost b.table host) st id budget rounds hfrag
     hfund hrest ex hex
 
 end Effect4.Run

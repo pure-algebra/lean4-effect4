@@ -1,5 +1,5 @@
+import Effect4.Laws.Program.ControlTree.OneFiber
 import Effect4.Laws.Program.FragmentBlock
-import Batteries.Data.List.Basic
 import Effect4.Laws.Program.Agreement
 
 /-!
@@ -7,17 +7,19 @@ import Effect4.Laws.Program.Agreement
 
 Concept: translation-simulation. Claims: rows-block-host (R6), block-handler-monotone and
 block-handler-unfolds (R10). Decisions row 379 fixes the meaning and its observation.
-The fold reads the current context. Calls consume budget; argument closures retain the caller's budget.
+The block meaning is the control tree, read at one fiber (`denoteBlockB`, over `flat`). It holds no
+fold of its own. Each program form has one equation below, and the agreement reads no other fact.
+Calls consume budget; argument closures retain the caller's budget.
 A budget cut is `none`; an unanswered host call remains the outer frontier of `hostRunBlockB`.
-These goals serve block agreement and the cached application claim. They establish no machine progress.
-The context definitions precede their fragment admission, which belongs to stage 4.
+These laws serve block agreement and the cached application claim. They establish no machine
+progress.
 -/
 
 set_option autoImplicit false
 
 namespace Effect4.Program.Denote
 
-open Effect4 Effect4.Machine Effect4.Program
+open Effect4 Effect4.Machine Effect4.Program Effect4.Program.Control
 
 /-- Rename each operation through the identity algebra. The cache uses this fold for parameter rows. -/
 def mapOps (f : NativeOp → NativeOp) : NativeEff → NativeEff :=
@@ -28,454 +30,437 @@ def blockOf? : NativeEff → Option (List DefDecl × List NativeEff × NativeEff
   | .defs decls bodies main _ => some (decls, bodies.toList, main)
   | _ => none
 
-/-- A block tree reads the current context and the term environment. -/
-abbrev TreeB (table : RowTable) : Type :=
-  Ctx → List Val → Effects.Program (RowsSig table) (Option ExitV)
+/-- The tree of definition `j` at its request, for a definition that the block holds. -/
+def definitions (table : RowTable) (bodies : List NativeEff) (j : Nat) (v : Val) :
+    ControlTree table :=
+  nthTree (bodies.map (treeOf table)) j [v]
 
-/-- A passed program reads the context at its invocation and its request. -/
-abbrev ParamTreeB (table : RowTable) : Type :=
-  Ctx → Val → Effects.Program (RowsSig table) (Option ExitV)
-
-/-- The fold keeps trees, argument lists and the optional context action. -/
-abbrev BlockCarrierB (table : RowTable) : EffFam → Type
-  | .eff => TreeB table
-  | .effs => List (TreeB table)
-  | .action => Option (TreeB table)
-  | _ => Unit
-
-/-- The context update follows `updateThenK`, including its identity case. -/
-def provided (u : Env.ContextUpdate) (ctx : Ctx) : Ctx :=
-  if updateKeepsIdentity u ctx.services then ctx else Ctx.withServices (u.apply ctx.services)
-
-/-- One call depth of the block meaning; control constructors lift the row meaning equations. -/
-def blockAlgB (table : RowTable) (k : Nat) (params : List (ParamTreeB table))
-    (call : Nat → Val → List (ParamTreeB table) → Ctx →
-      Effects.Program (RowsSig table) (Option ExitV)) :
-    EffAlgebra NativeOp (BlockCarrierB table) where
-  eff_succeed t := fun _ env => some <$> (denoteRows.alg table).eff_succeed t env
-  eff_fail t := fun _ env => some <$> (denoteRows.alg table).eff_fail t env
-  eff_failCause t := fun _ env => some <$> (denoteRows.alg table).eff_failCause t env
-  eff_sync t := fun _ env => some <$> (denoteRows.alg table).eff_sync t env
-  eff_suspend body := body
-  eff_perform op r := fun ctx env => match op with
-    | .call j => match evalTerm env r with
-      | some v => call j v [] ctx
-      | none => pure (some badShapeExit)
-    | .param j => match evalTerm env r, params[j]? with
-      | some w, some f => f ctx w
-      | _, _ => pure (some badShapeExit)
-    | _ => some <$> (denoteRows.alg table).eff_perform op r env
-  eff_bind a b := fun ctx env => thenOpt (a ctx env) fun
-    | .success v => b ctx (env ++ [v])
-    | .failure cause => pure (some (.failure cause))
-  eff_gen _ := fun _ _ => pure (some outsideExit)
-  eff_catchCause a b := fun ctx env => thenOpt (a ctx env) fun
-    | .success v => pure (some (.success v))
-    | .failure cause => b ctx (env ++ [Val.exitErr cause])
-  eff_matchCause a b c := fun ctx env => thenOpt (a ctx env) fun
-    | .success v => b ctx (env ++ [v])
-    | .failure cause => c ctx (env ++ [Val.exitErr cause])
-  eff_onExit a b := fun ctx env => thenOpt (a ctx env) fun ex =>
-    thenOpt (b ctx (env ++ [reifyExitVal ex])) fun fex =>
-      pure (some (Exit.restoreAfterFinalizer ex (finVoid fex)))
-  eff_exit body := fun ctx env => thenOpt (body ctx env) fun ex =>
-    pure (some (.success (reifyExitVal ex)))
-  eff_uninterruptible _ := fun _ _ => pure (some outsideExit)
-  eff_interruptible _ := fun _ _ => pure (some outsideExit)
-  eff_yieldNow _ := fun _ _ => pure (some outsideExit)
-  eff_awaitFiber _ _ := fun _ _ => pure (some outsideExit)
-  eff_withFiber a := fun ctx env => match a with
-    | some t => t ctx env
-    | none => pure (some outsideExit)
-  eff_scoped _ := fun _ _ => pure (some outsideExit)
-  eff_acquireRelease _ _ := fun _ _ => pure (some outsideExit)
-  eff_provideLayer _ _ _ := fun _ _ => pure (some outsideExit)
-  eff_service key := fun ctx _ => match ctx.services.getV key with
-    | some v => pure (some (.success v))
-    | none => pure (some (.failure (Cause.die (Defect.missingService key))))
-  eff_provideService key value body := fun ctx env => match evalTerm env value with
-    | some v => body (provided (.provideService key v) ctx) env
-    | none => pure (some badShapeExit)
-  eff_catchIf t a b := fun ctx env => thenOpt (a ctx env) fun
-    | .success v => pure (some (.success v))
-    | .failure cause => match caughtErrorValue? env t cause with
-      | some value => b ctx (env ++ [value])
-      | none => pure (some (.failure cause))
-  eff_select t d a b := fun ctx env => match (evalTerm env t).bind d.decide with
-    | some (true, bound) => a ctx (env ++ bound.toList)
-    | some (false, bound) => b ctx (env ++ bound.toList)
-    | none => pure (some badShapeExit)
-  eff_iterate _ initial test step result body := fun ctx env => match evalTerm env initial with
-    | some initialValue => Option.join <$> iter (loopStep (body ctx) env test step result) k initialValue
-    | none => pure (some badShapeExit)
-  eff_restore _ _ := fun _ _ => pure (some outsideExit)
-  eff_defs _ _ main _ := main
-  eff_invoke j r args := fun ctx env => match evalTerm env r with
-    | some v => call j v (args.map fun a ctx' w => a ctx' (env ++ [w])) ctx
-    | none => pure (some badShapeExit)
-  eff_provideContext c body := fun ctx env => match (evalTerm env c).bind Val.context? with
-    | some built => body (provided (.provide built.services) ctx) env
-    | none => pure (some badShapeExit)
-  stmt_bindYield _ := ()
-  stmt_yieldDiscard _ := ()
-  stmt_ret _ := ()
-  stmt_ifElse _ _ _ := ()
-  stmt_whileTrue _ := ()
-  stmt_breakLoop := ()
-  stmts_nil := ()
-  stmts_cons _ _ := ()
-  effs_nil := []
-  effs_cons head tail := head :: tail
-  action_fork _ _ := none
-  action_forkIn _ _ _ := none
-  action_forkScoped _ _ := none
-  action_runIn _ _ := none
-  action_interrupt _ := none
-  action_interruptScoped _ := none
-  action_interruptAll _ _ := none
-  action_awaitAll _ := none
-  action_awaitAllFailFast _ := none
-  action_snapshotChildren := none
-  action_awaitNewChildren _ := none
-  action_raceAll _ := none
-  action_getId := none
-  action_closeScope _ _ := none
-  action_getInterruptible := none
-  action_raceAllFirst _ := none
-  action_context _ := some fun ctx _ => pure (some (.success (Val.context ctx)))
-  layer_succeed _ _ := ()
-  layer_effect _ _ := ()
-  layer_effectDiscard _ := ()
-  layer_provide _ _ := ()
-  layer_provideMerge _ _ := ()
-  layer_merge _ _ := ()
-  layer_fresh _ := ()
-  layer_orDie _ := ()
-  layer_ref _ := ()
-  layer_mergeAll _ := ()
-  layers_nil := ()
-  layers_cons _ _ := ()
-
-/-- The block fold at a budget, with lexical program parameters and the current context. -/
-def denoteBlockB (table : RowTable) (bodies : List NativeEff) :
-    Nat → List (ParamTreeB table) → NativeEff → TreeB table
-  | 0, params, e => cata_eff (blockAlgB table 0 params fun _ _ _ _ => pure none) e
-  | k + 1, params, e =>
-    cata_eff (blockAlgB table (k + 1) params fun j v args ctx =>
-      match bodies[j]? with
-      | some body => denoteBlockB table bodies k args body ctx [v]
-      | none => pure (some badShapeExit)) e
+/-- **The meaning of a program of a block at a budget**: its control tree, read at one fiber, with
+the block's definitions, its lexical program parameters and the current context. -/
+def denoteBlockB (table : RowTable) (bodies : List NativeEff) (k : Nat)
+    (params : List (ParamTreeB table)) (e : NativeEff) (here : Ambient) (env : List Val) :
+    CallTree table :=
+  flatBlock (definitions table bodies) k params (treeOf table e env) here
 
 /-- The host observes an exit or budget cut, the stores and its own state. -/
 def hostRunBlockB {σ : Type} {table : RowTable} (host : Effects.Comodel (RowSig table) σ)
     (bodies : List NativeEff) (k : Nat) (params : List (ParamTreeB table))
-    (e : NativeEff) (ctx : Ctx) (env : List Val) (s : Stores) (st : σ) :
+    (e : NativeEff) (here : Ambient) (env : List Val) (s : Stores) (st : σ) :
     Option (Option ExitV × (Stores × σ)) :=
-  runRowsH host (denoteBlockB table bodies k params e ctx env) s st
+  runRowsH host (denoteBlockB table bodies k params e here env) s st
 
-/-- Step of `rows-block-host`, R6. Consumer: `denoteBlockB_loopedDataRows`.
-The fold agrees on the loop fragment for any call handler, at each context.
-This equation establishes no machine progress. -/
+/-! ## One equation for each program form
+
+Consumers: the arms of `compilesBlk` (`src/Effect4/Laws/Program/Agreement/Blocks.lean`), R6, and the
+connection to the row fragment below. -/
+
+section equations
+
+variable (table : RowTable) (bodies : List NativeEff) (k : Nat) (params : List (ParamTreeB table))
+  (a b c : NativeEff) (here : Ambient) (env : List Val)
+
+theorem denoteBlockB_suspend : denoteBlockB table bodies k params (.suspend a) here env =
+    denoteBlockB table bodies k params a here env := rfl
+
+/-- Sequencing retains the outer context and propagates cuts. -/
+@[semantics "translation-simulation" (requirement := R10)]
+theorem denoteBlockB_bind : denoteBlockB table bodies k params (.bind a b) here env =
+    thenOpt (denoteBlockB table bodies k params a here env) (fun ex => match ex with
+      | .success v => denoteBlockB table bodies k params b here (env ++ [v])
+      | .failure cause => pure (some (.failure cause))) :=
+  (flat_bind k params _ (treeOf table a env) _ here).trans
+    (congrArg _ (funext fun ex => by cases ex <;> rfl))
+
+theorem denoteBlockB_catchCause : denoteBlockB table bodies k params (.catchCause a b) here env =
+    thenOpt (denoteBlockB table bodies k params a here env) (fun
+      | .success v => pure (some (.success v))
+      | .failure cause => denoteBlockB table bodies k params b here (env ++ [Val.exitErr cause])) :=
+  (flat_guarded k params _ .onFailure (treeOf table a env) _ here).trans
+    (congrArg _ (funext fun ex => by cases ex <;> rfl))
+
+theorem denoteBlockB_catchIf (t : Term) :
+    denoteBlockB table bodies k params (.catchIf t a b) here env =
+      thenOpt (denoteBlockB table bodies k params a here env) (fun
+        | .success v => pure (some (.success v))
+        | .failure cause => match caughtErrorValue? env t cause with
+          | some value => denoteBlockB table bodies k params b here (env ++ [value])
+          | none => pure (some (.failure cause))) := by
+  refine (flat_guarded k params _ .onFailure (treeOf table a env) _ here).trans
+    (congrArg _ (funext fun ex => ?_))
+  cases ex with
+  | success v => rfl
+  | failure cause => dsimp only; cases caughtErrorValue? env t cause <;> rfl
+
+theorem denoteBlockB_matchCause : denoteBlockB table bodies k params (.matchCause a b c) here env =
+    thenOpt (denoteBlockB table bodies k params a here env) (fun
+      | .success v => denoteBlockB table bodies k params b here (env ++ [v])
+      | .failure cause => denoteBlockB table bodies k params c here (env ++ [Val.exitErr cause])) :=
+  (flat_guarded k params _ .all (treeOf table a env) _ here).trans
+    (congrArg _ (funext fun ex => by cases ex <;> rfl))
+
+theorem denoteBlockB_onExit : denoteBlockB table bodies k params (.onExit a b) here env =
+    thenOpt (denoteBlockB table bodies k params a here env) (fun ex =>
+      thenOpt (denoteBlockB table bodies k params b (here.withMask false)
+        (env ++ [reifyExitVal ex])) fun fex =>
+        pure (some (Exit.restoreAfterFinalizer ex (finVoid fex)))) :=
+  thenOpt_done _
+
+/-- A mask runs its body under its flag, and changes nothing else. -/
+theorem denoteBlockB_uninterruptible :
+    denoteBlockB table bodies k params (.uninterruptible a) here env =
+      denoteBlockB table bodies k params a (here.withMask false) env := thenOpt_done _
+
+theorem denoteBlockB_interruptible :
+    denoteBlockB table bodies k params (.interruptible a) here env =
+      denoteBlockB table bodies k params a (here.withMask true) env := thenOpt_done _
+
+/-- A restore site with a saved `true` is a mask. With a saved `false` it is its body. -/
+theorem denoteBlockB_restore (saved : Term) :
+    denoteBlockB table bodies k params (.restore saved a) here env =
+      match (evalTerm env saved).bind Val.savedMask? with
+      | some true => denoteBlockB table bodies k params a (here.withMask true) env
+      | some false => denoteBlockB table bodies k params a here env
+      | none => pure (some badShapeExit) := by
+  change flat k params _ (match (evalTerm env saved).bind Val.savedMask? with
+    | some true => _ | some false => _ | none => _) here = _
+  rcases (evalTerm env saved).bind Val.savedMask? with _ | _ | _
+  · rfl
+  · rfl
+  · exact thenOpt_done _
+
+/-- The one program form that observes the mask flag. -/
+theorem denoteBlockB_getInterruptible :
+    denoteBlockB table bodies k params (.withFiber .getInterruptible) here env =
+      pure (some (.success (Val.savedMask here.interruptible))) := rfl
+
+/-- Reifying an exit sequences its body without running through a budget cut. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem cata_blockAlgB_loopedDataRows (table : RowTable) (k : Nat)
-    (params : List (ParamTreeB table))
-    (call : Nat → Val → List (ParamTreeB table) → Ctx →
-      Effects.Program (RowsSig table) (Option ExitV)) (ctx : Ctx) :
-    ∀ e, LoopedDataRows table e = true →
-      cata_eff (blockAlgB table k params call) e ctx = denoteRowsB table k e
-  | .succeed _, _ | .fail _, _ | .failCause _, _ | .sync _, _ => rfl
-  | .suspend b, h => cata_blockAlgB_loopedDataRows table k params call ctx b h
-  | .perform op _, h => by
-    cases op with
-    | call _ => exact absurd h Bool.false_ne_true
-    | param _ => exact absurd h Bool.false_ne_true
-    | _ => rfl
-  | .bind a b, h => by
-    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h
-    have haeq := cata_blockAlgB_loopedDataRows table k params call ctx a ha
-    have hbeq := cata_blockAlgB_loopedDataRows table k params call ctx b hb
-    funext env
-    change (thenOpt ((cata_eff (blockAlgB table k params call) a ctx) env) fun | .success v => (cata_eff (blockAlgB table k params call) b ctx) (env ++ [v]) | .failure cause => pure (some (.failure cause))) = (thenOpt ((denoteRowsB table k a) env) fun | .success v => (denoteRowsB table k b) (env ++ [v]) | .failure cause => pure (some (.failure cause)))
-    rw [haeq, hbeq]
-  | .catchCause a b, h => by
-    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h
-    have haeq := cata_blockAlgB_loopedDataRows table k params call ctx a ha
-    have hbeq := cata_blockAlgB_loopedDataRows table k params call ctx b hb
-    funext env
-    change (thenOpt ((cata_eff (blockAlgB table k params call) a ctx) env) fun | .success v => pure (some (.success v)) | .failure cause => (cata_eff (blockAlgB table k params call) b ctx) (env ++ [Val.exitErr cause])) = (thenOpt ((denoteRowsB table k a) env) fun | .success v => pure (some (.success v)) | .failure cause => (denoteRowsB table k b) (env ++ [Val.exitErr cause]))
-    rw [haeq, hbeq]
-  | .catchIf t a b, h => by
-    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h
-    have haeq := cata_blockAlgB_loopedDataRows table k params call ctx a ha
-    have hbeq := cata_blockAlgB_loopedDataRows table k params call ctx b hb
-    funext env
-    change (thenOpt ((cata_eff (blockAlgB table k params call) a ctx) env) fun | .success v => pure (some (.success v)) | .failure cause => match caughtErrorValue? env t cause with | some value => (cata_eff (blockAlgB table k params call) b ctx) (env ++ [value]) | none => pure (some (.failure cause))) = (thenOpt ((denoteRowsB table k a) env) fun | .success v => pure (some (.success v)) | .failure cause => match caughtErrorValue? env t cause with | some value => (denoteRowsB table k b) (env ++ [value]) | none => pure (some (.failure cause)))
-    rw [haeq, hbeq]
-  | .matchCause a b c, h => by
-    obtain ⟨hab, hc⟩ := Bool.and_eq_true_iff.mp h
-    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp hab
-    have haeq := cata_blockAlgB_loopedDataRows table k params call ctx a ha
-    have hbeq := cata_blockAlgB_loopedDataRows table k params call ctx b hb
-    have hceq := cata_blockAlgB_loopedDataRows table k params call ctx c hc
-    funext env
-    change (thenOpt ((cata_eff (blockAlgB table k params call) a ctx) env) fun | .success v => (cata_eff (blockAlgB table k params call) b ctx) (env ++ [v]) | .failure cause => (cata_eff (blockAlgB table k params call) c ctx) (env ++ [Val.exitErr cause])) = (thenOpt ((denoteRowsB table k a) env) fun | .success v => (denoteRowsB table k b) (env ++ [v]) | .failure cause => (denoteRowsB table k c) (env ++ [Val.exitErr cause]))
-    rw [haeq, hbeq, hceq]
-  | .onExit a b, h => by
-    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h
-    have haeq := cata_blockAlgB_loopedDataRows table k params call ctx a ha
-    have hbeq := cata_blockAlgB_loopedDataRows table k params call ctx b hb
-    funext env
-    change (thenOpt ((cata_eff (blockAlgB table k params call) a ctx) env) fun ex => thenOpt ((cata_eff (blockAlgB table k params call) b ctx) (env ++ [reifyExitVal ex])) fun fex => pure (some (Exit.restoreAfterFinalizer ex (finVoid fex)))) = (thenOpt ((denoteRowsB table k a) env) fun ex => thenOpt ((denoteRowsB table k b) (env ++ [reifyExitVal ex])) fun fex => pure (some (Exit.restoreAfterFinalizer ex (finVoid fex))))
-    rw [haeq, hbeq]
-  | .exit a, h => by
-    have ha := h
-    have haeq := cata_blockAlgB_loopedDataRows table k params call ctx a ha
-    funext env
-    change (thenOpt ((cata_eff (blockAlgB table k params call) a ctx) env) fun ex => pure (some (.success (reifyExitVal ex)))) = (thenOpt ((denoteRowsB table k a) env) fun ex => pure (some (.success (reifyExitVal ex))))
-    rw [haeq]
-  | .select t d a b, h => by
-    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h
-    have haeq := cata_blockAlgB_loopedDataRows table k params call ctx a ha
-    have hbeq := cata_blockAlgB_loopedDataRows table k params call ctx b hb
-    funext env
-    change (match (evalTerm env t).bind d.decide with | some (true, bound) => (cata_eff (blockAlgB table k params call) a ctx) (env ++ bound.toList) | some (false, bound) => (cata_eff (blockAlgB table k params call) b ctx) (env ++ bound.toList) | none => pure (some badShapeExit)) = (match (evalTerm env t).bind d.decide with | some (true, bound) => (denoteRowsB table k a) (env ++ bound.toList) | some (false, bound) => (denoteRowsB table k b) (env ++ bound.toList) | none => pure (some badShapeExit))
-    rw [haeq, hbeq]
-  | .iterate t initial test step result a, h => by
-    have ha := h
-    have haeq := cata_blockAlgB_loopedDataRows table k params call ctx a ha
-    funext env
-    change (match evalTerm env initial with | some c₀ => Option.join <$> iter (loopStep (cata_eff (blockAlgB table k params call) a ctx) env test step result) k c₀ | none => pure (some badShapeExit)) = (match evalTerm env initial with | some c₀ => Option.join <$> iter (loopStep (denoteRowsB table k a) env test step result) k c₀ | none => pure (some badShapeExit))
-    rw [haeq]
-  | .gen _, h | .uninterruptible _, h | .interruptible _, h | .yieldNow _, h
-  | .awaitFiber _ _, h | .withFiber _, h | .scoped _, h | .acquireRelease _ _, h
-  | .provideLayer _ _ _, h | .service _, h | .provideService _ _ _, h
-  | .restore _ _, h | .defs _ _ _ _, h | .invoke _ _ _, h | .provideContext _ _, h =>
-    absurd h Bool.false_ne_true
+theorem denoteBlockB_exit : denoteBlockB table bodies k params (.exit a) here env =
+    thenOpt (denoteBlockB table bodies k params a here env)
+      (fun ex => pure (some (.success (reifyExitVal ex)))) :=
+  flat_guarded k params _ .all (treeOf table a env) _ here
 
-/-- Step of rows-block-host (R6), consumed by the connector from the loop fragment.
-The meanings agree at every context on `LoopedDataRows`; this states no host progress. -/
+theorem denoteBlockB_select (t : Term) (d : Decision) :
+    denoteBlockB table bodies k params (.select t d a b) here env =
+      match (evalTerm env t).bind d.decide with
+      | some (true, bound) => denoteBlockB table bodies k params a here (env ++ bound.toList)
+      | some (false, bound) => denoteBlockB table bodies k params b here (env ++ bound.toList)
+      | none => pure (some badShapeExit) := by
+  change flat k params _ (match (evalTerm env t).bind d.decide with
+    | some (true, bound) => _ | some (false, bound) => _ | none => _) here = _
+  rcases (evalTerm env t).bind d.decide with _ | ⟨_ | _, bound⟩ <;> rfl
+
+theorem denoteBlockB_iterate (ty : Option Ty) (init test step result : Term) :
+    denoteBlockB table bodies k params (.iterate ty init test step result a) here env =
+      match evalTerm env init with
+      | some c => turns ⟨env, test, step, result⟩
+          (fun c => denoteBlockB table bodies k params a here (env ++ [c])) k c
+      | none => pure (some badShapeExit) := by
+  refine (flat_withValue k params _ (evalTerm env init) _ here).trans ?_
+  cases evalTerm env init with
+  | none => rfl
+  | some c => exact thenOpt_done _
+
+/-- The meaning of a call of the host's or of the stores. -/
+theorem denoteBlockB_perform {op : NativeOp} {r : Term}
+    (h : LoopedDataRows table (.perform op r) = true) :
+    denoteBlockB table bodies k params (.perform op r) here env =
+      some <$> denoteRows table (.perform op r) env := by
+  cases op with
+  | call j => exact absurd h Bool.false_ne_true
+  | param j => exact absurd h Bool.false_ne_true
+  | external j =>
+    have hj : j < table.length := lt_of_dataRow h
+    refine (flat_withValue k params _ (evalTerm env r) _ here).trans ?_
+    change _ = some <$> (match evalTerm env r with
+      | some v => if h : j < table.length then rowCall table ⟨j, h⟩ v else pure outsideExit
+      | none => pure badShapeExit)
+    cases evalTerm env r with
+    | none => rfl
+    | some v =>
+      change flat k params _ (if h : j < table.length then _ else _) here =
+        some <$> (if h : j < table.length then _ else _)
+      rw [dite_eq_left hj, dite_eq_left hj]
+      rfl
+  | deferredAwait => exact absurd h Bool.false_ne_true
+  | sleep => exact absurd h Bool.false_ne_true
+  | scopeMake strategy =>
+    cases strategy
+    all_goals
+      change flat k params _ (match (evalTerm env r).bind _ with
+        | some o => ControlTree.call (.inl o) fun v => .done (.success v)
+        | none => .done badShapeExit) here = some <$> (match (evalTerm env r).bind _ with
+        | some o => Effects.Program.vis (.inl o) fun v => pure (Exit.success v)
+        | none => pure badShapeExit)
+      cases (evalTerm env r).bind _ <;> rfl
+  | _ =>
+    change flat k params _ (match (evalTerm env r).bind _ with
+      | some o => ControlTree.call (.inl o) fun v => .done (.success v)
+      | none => .done badShapeExit) here = some <$> (match (evalTerm env r).bind _ with
+      | some o => Effects.Program.vis (.inl o) fun v => pure (Exit.success v)
+      | none => pure badShapeExit)
+    cases (evalTerm env r).bind _ <;> rfl
+
+/-- A present parameter reads the current context at every budget. -/
+@[semantics "translation-simulation" (requirement := R6)]
+theorem denoteBlockB_param (j : Nat) (r : Term) :
+    denoteBlockB table bodies k params (.perform (.param j) r) here env =
+      match evalTerm env r, params[j]? with
+      | some w, some f => f here w
+      | _, _ => pure (some badShapeExit) := by
+  refine (flat_withValue k params _ (evalTerm env r) _ here).trans ?_
+  cases evalTerm env r with
+  | none => rfl
+  | some w => exact (thenOpt_done _).trans (by cases params[j]? <;> rfl)
+
+theorem denoteBlockB_call_zero (j : Nat) (r : Term) :
+    denoteBlockB table bodies 0 params (.perform (.call j) r) here env =
+      match evalTerm env r with
+      | some _ => pure none
+      | none => pure (some badShapeExit) := by
+  refine (flat_withValue 0 params _ (evalTerm env r) _ here).trans ?_
+  cases evalTerm env r <;> rfl
+
+/-- What a definition's tree reads as, for a definition that the block holds and for one that it
+does not hold. -/
+theorem flat_definitions (j : Nat) (v : Val) :
+    flat k params (calls (definitions table bodies) k) (definitions table bodies j v) here =
+      match bodies[j]? with
+      | some body => denoteBlockB table bodies k params body here [v]
+      | none => pure (some badShapeExit) := by
+  conv => lhs; arg 4; unfold definitions nthTree
+  rw [List.getElem?_map]
+  cases bodies[j]? <;> rfl
+
+theorem denoteBlockB_call_succ (j : Nat) (r : Term) :
+    denoteBlockB table bodies (k + 1) params (.perform (.call j) r) here env =
+      match evalTerm env r with
+      | some v => match bodies[j]? with
+        | some body => denoteBlockB table bodies k [] body here [v]
+        | none => pure (some badShapeExit)
+      | none => pure (some badShapeExit) := by
+  refine (flat_withValue (k + 1) params _ (evalTerm env r) _ here).trans ?_
+  cases evalTerm env r with
+  | none => rfl
+  | some v => exact (thenOpt_done _).trans (flat_definitions table bodies k [] here j v)
+
+theorem denoteBlockB_invoke_zero (j : Nat) (r : Term) (args : Effs NativeOp) :
+    denoteBlockB table bodies 0 params (.invoke j r args) here env =
+      match evalTerm env r with
+      | some _ => pure none
+      | none => pure (some badShapeExit) := by
+  refine (flat_withValue 0 params _ (evalTerm env r) _ here).trans ?_
+  cases evalTerm env r <;> rfl
+
+/-- An invocation at a positive budget, with a malformed request and a missing body included. -/
+theorem denoteBlockB_invoke_succ (j : Nat) (r : Term) (args : Effs NativeOp) :
+    denoteBlockB table bodies (k + 1) params (.invoke j r args) here env =
+      match evalTerm env r with
+      | some v => match bodies[j]? with
+        | some body => denoteBlockB table bodies k (args.toList.map fun arg here' w =>
+            denoteBlockB table bodies (k + 1) params arg here' (env ++ [w])) body here [v]
+        | none => pure (some badShapeExit)
+      | none => pure (some badShapeExit) := by
+  refine (flat_withValue (k + 1) params _ (evalTerm env r) _ here).trans ?_
+  cases evalTerm env r with
+  | none => rfl
+  | some v =>
+    refine (thenOpt_done _).trans (.trans ?_ (flat_definitions table bodies k _ here j v))
+    refine congrArg (fun passed => calls (definitions table bodies) (k + 1) j v passed here) ?_
+    refine (flat_arguments (k + 1) params _ (treesOf table args) env).trans ?_
+    rw [treesOf_eq_map, List.map_map]
+    rfl
+
+/-- A decoded context updates the reader for its body; no scheduler agreement is claimed here. -/
+@[semantics "translation-simulation" (requirement := R6)]
+theorem denoteBlockB_provideContext (t : Term) :
+    denoteBlockB table bodies k params (.provideContext t a) here env =
+      match (evalTerm env t).bind Val.context? with
+      | some built =>
+        denoteBlockB table bodies k params a (here.provide (.provide built.services)) env
+      | none => pure (some badShapeExit) := by
+  change flat k params _ (match (evalTerm env t).bind Val.context? with
+    | some c => node (.provide (.provide c.services)) fun _ => treeOf table a env
+    | none => .done badShapeExit) here = _
+  cases (evalTerm env t).bind Val.context? with
+  | none => rfl
+  | some built => exact thenOpt_done _
+
+/-- The supplied value updates the reader; service keys and values remain unrestricted. -/
+@[semantics "translation-simulation" (requirement := R6)]
+theorem denoteBlockB_provideService (key : ServiceKey) (value : Term) :
+    denoteBlockB table bodies k params (.provideService key value a) here env =
+      match evalTerm env value with
+      | some v => denoteBlockB table bodies k params a (here.provide (.provideService key v)) env
+      | none => pure (some badShapeExit) := by
+  refine (flat_withValue k params _ (evalTerm env value) _ here).trans ?_
+  cases evalTerm env value with
+  | none => rfl
+  | some v => exact thenOpt_done _
+
+/-- A missing key dies with `missingService key`; this is only the tree equation. -/
+@[semantics "translation-simulation" (requirement := R6)]
+theorem denoteBlockB_service (key : ServiceKey) :
+    denoteBlockB table bodies k params (.service key) here env =
+      pure (some (serviceExit here.ctx key)) := rfl
+
+/-- The tree returns the whole current context, with no restriction on its scheduler fields. -/
+@[semantics "translation-simulation" (requirement := R6)]
+theorem denoteBlockB_context (row : Effect4.Row ServiceKey) :
+    denoteBlockB table bodies k params (.withFiber (.context row)) here env =
+      pure (some (.success (Val.context here.ctx))) := rfl
+
+/-- A block means its main program. The caller gives the block's definitions. -/
+theorem denoteBlockB_defs (ds : List DefDecl) (bs : Effs NativeOp) (ls : LayerTerms NativeOp) :
+    denoteBlockB table bodies k params (.defs ds bs a ls) here env =
+      denoteBlockB table bodies k params a here env := thenOpt_done _
+
+end equations
+
+/-- The turns of a loop are the older iteration, at one body. Consumer:
+`denoteBlockB_loopedDataRows`. -/
+theorem iterate_eq_turns {table : RowTable} (body : List Val → CallTree table) (env : List Val)
+    (test step result : Term) : ∀ (j : Nat) (c : Val),
+      Option.join <$> iter (loopStep body env test step result) j c =
+        turns ⟨env, test, step, result⟩ (fun c => body (env ++ [c])) j c
+  | 0, _ => rfl
+  | j + 1, c => by
+    rw [iterate_turn, funext (iterate_eq_turns body env test step result j)]
+    rfl
+
+/-- Step of rows-block-host (R6), consumed by the atoms of `compilesBlk` and by `SameTree.effEquiv`.
+The meanings agree at every context and mask flag on `LoopedDataRows`; this states no host
+progress. -/
 @[semantics "translation-simulation" (requirement := R6)]
 theorem denoteBlockB_loopedDataRows (table : RowTable) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (e : NativeEff) (ctx : Ctx) (env : List Val)
-    (he : LoopedDataRows table e = true) :
-    denoteBlockB table bodies k params e ctx env = denoteRowsB table k e env := by
-  cases k <;> exact congrFun (cata_blockAlgB_loopedDataRows table _ params _ ctx e he) env
+    (params : List (ParamTreeB table)) : ∀ (e : NativeEff) (here : Ambient) (env : List Val),
+      LoopedDataRows table e = true →
+        denoteBlockB table bodies k params e here env = denoteRowsB table k e env
+  | .succeed t, _, env, _ | .fail t, _, env, _ =>
+    (flat_withValue k params _ (evalTerm env t) _ _).trans (by
+      change _ = some <$> denoteRows table _ env
+      unfold denoteRows
+      cases evalTerm env t <;> rfl)
+  | .failCause t, _, env, _ => by
+    change pure _ = some <$> pure _
+    cases causeOf env t <;> rfl
+  | .sync _, _, _, _ => rfl
+  | .perform _ _, here, env, h => denoteBlockB_perform table bodies k params here env h
+  | .suspend a, here, env, h => denoteBlockB_loopedDataRows table bodies k params a here env h
+  | .exit a, here, env, h => by
+    rw [denoteBlockB_exit, denoteBlockB_loopedDataRows table bodies k params a here env h]; rfl
+  | .bind a b, here, env, h => by
+    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h
+    rw [denoteBlockB_bind, denoteBlockB_loopedDataRows table bodies k params a here env ha]
+    refine congrArg _ (funext fun ex => ?_)
+    cases ex with
+    | success v => exact denoteBlockB_loopedDataRows table bodies k params b here _ hb
+    | failure _ => rfl
+  | .catchCause a b, here, env, h => by
+    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h
+    rw [denoteBlockB_catchCause, denoteBlockB_loopedDataRows table bodies k params a here env ha]
+    refine congrArg _ (funext fun ex => ?_)
+    cases ex with
+    | success _ => rfl
+    | failure _ => exact denoteBlockB_loopedDataRows table bodies k params b here _ hb
+  | .catchIf t a b, here, env, h => by
+    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h
+    rw [denoteBlockB_catchIf, denoteBlockB_loopedDataRows table bodies k params a here env ha]
+    refine congrArg _ (funext fun ex => ?_)
+    cases ex with
+    | success _ => rfl
+    | failure cause =>
+      dsimp only
+      cases caughtErrorValue? env t cause with
+      | none => rfl
+      | some _ => exact denoteBlockB_loopedDataRows table bodies k params b here _ hb
+  | .matchCause a b c, here, env, h => by
+    obtain ⟨hab, hc⟩ := Bool.and_eq_true_iff.mp h
+    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp hab
+    rw [denoteBlockB_matchCause, denoteBlockB_loopedDataRows table bodies k params a here env ha]
+    refine congrArg _ (funext fun ex => ?_)
+    cases ex with
+    | success _ => exact denoteBlockB_loopedDataRows table bodies k params b here _ hb
+    | failure _ => exact denoteBlockB_loopedDataRows table bodies k params c here _ hc
+  | .onExit a b, here, env, h => by
+    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h
+    rw [denoteBlockB_onExit, denoteBlockB_loopedDataRows table bodies k params a here env ha]
+    refine congrArg _ (funext fun ex => ?_)
+    rw [denoteBlockB_loopedDataRows table bodies k params b _ _ hb]
+  | .select t d a b, here, env, h => by
+    obtain ⟨ha, hb⟩ := Bool.and_eq_true_iff.mp h
+    rw [denoteBlockB_select]
+    change _ = match (evalTerm env t).bind d.decide with
+      | some (true, bound) => denoteRowsB table k a (env ++ bound.toList)
+      | some (false, bound) => denoteRowsB table k b (env ++ bound.toList)
+      | none => pure (some badShapeExit)
+    rcases (evalTerm env t).bind d.decide with _ | ⟨_ | _, bound⟩
+    · rfl
+    · exact denoteBlockB_loopedDataRows table bodies k params b here _ hb
+    · exact denoteBlockB_loopedDataRows table bodies k params a here _ ha
+  | .iterate _ init test step result a, here, env, h => by
+    rw [denoteBlockB_iterate]
+    change _ = match evalTerm env init with
+      | some c => Option.join <$> iter (loopStep (denoteRowsB table k a) env test step result) k c
+      | none => pure (some badShapeExit)
+    cases evalTerm env init with
+    | none => rfl
+    | some c =>
+      dsimp only
+      rw [iterate_eq_turns]
+      exact congrArg (turns _ · k c) (funext fun c =>
+        denoteBlockB_loopedDataRows table bodies k params a here (env ++ [c]) h)
+  | .gen _, _, _, h | .uninterruptible _, _, _, h | .interruptible _, _, _, h | .yieldNow _, _, _, h
+  | .awaitFiber _ _, _, _, h | .withFiber _, _, _, h | .scoped _, _, _, h
+  | .acquireRelease _ _, _, _, h | .provideLayer _ _ _, _, _, h | .service _, _, _, h
+  | .provideService _ _ _, _, _, h | .restore _ _, _, _, h | .defs _ _ _ _, _, _, h
+  | .invoke _ _ _, _, _, h | .provideContext _ _, _, _, h => absurd h Bool.false_ne_true
+
+/-- **A mask is transparent around a program that reads no flag**, its definitions included. The
+premise is on the trees, so a program proves it node by node. A body that reads the flag can tell
+(`getter_sees_mask`, `Test/Program/ControlTreeContract.lean`). It says nothing of an interruption.
+Consumer: `masked_main_runs_alike`, in the same file. -/
+theorem denoteBlockB_mask {table : RowTable} {bodies : List NativeEff} {e : NativeEff}
+    {env : List Val} (hd : ∀ j v, Flagless (definitions table bodies j v))
+    (h : Flagless (treeOf table e env)) (k : Nat) (here : Ambient) :
+    denoteBlockB table bodies k [] (.uninterruptible e) here env =
+      denoteBlockB table bodies k [] e here env :=
+  (denoteBlockB_uninterruptible ..).trans
+    (flat_steady (fun _ member => absurd member List.not_mem_nil) (calls_steady hd k) _ h
+      here.ctx false here.interruptible)
 
 /-- Compatibility step of `rows-block-host`, R2, replacing the old no-block placement.
 Consumers: the cache body and invalidation readers. Reach: the admitted straight row fragment.
 This equation establishes no machine or host progress. -/
 @[semantics "translation-simulation" (requirement := R2)]
 theorem denoteBlockB_straight (table : RowTable) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (e : NativeEff) (ctx : Ctx) (env : List Val)
+    (params : List (ParamTreeB table)) (e : NativeEff) (here : Ambient) (env : List Val)
     (hl : LoopedDataRows table e = true) (hs : StraightRows table e = true) :
-    denoteBlockB table bodies k params e ctx env = some <$> denoteRows table e env := by
-  exact (denoteBlockB_loopedDataRows table bodies k params e ctx env hl).trans
+    denoteBlockB table bodies k params e here env = some <$> denoteRows table e env := by
+  exact (denoteBlockB_loopedDataRows table bodies k params e here env hl).trans
     (denoteRowsB_straight table k e env hs)
 
-/-- Step of `block-handler-monotone`, R10. Consumer: `cata_blockAlgB_approx`.
-Related parameter lists answer each lookup by related trees, including missing entries. -/
-@[semantics "translation-simulation" (requirement := R10)]
-theorem params_approx_lookup {table : RowTable} {ps qs : List (ParamTreeB table)}
-    (h : List.Forall₂ (fun f g => ∀ ctx w, Effects.Program.Approx (f ctx w) (g ctx w)) ps qs)
-    (j : Nat) (ctx : Ctx) (w : Val) :
-    Effects.Program.Approx
-      (match ps[j]? with | some f => f ctx w | none => pure (some badShapeExit))
-      (match qs[j]? with | some f => f ctx w | none => pure (some badShapeExit)) := by
-  induction h generalizing j with
-  | nil => exact .refl _
-  | cons h _ ih =>
-    cases j with
-    | zero => exact h ctx w
-    | succ j => exact ih j
-
-mutual
-/-- Step of `block-handler-monotone`, R10. Consumer: `denoteBlockB_approx`.
-The block fold respects related parameters and recursive handlers at ordered loop budgets.
-This approximation supplies no progress. -/
-@[semantics "translation-simulation" (requirement := R10)]
-theorem cata_blockAlgB_approx (table : RowTable) (k k' : Nat) (hk : k ≤ k')
-    (ps qs : List (ParamTreeB table))
-    (hp : List.Forall₂ (fun f g => ∀ ctx w, Effects.Program.Approx (f ctx w) (g ctx w)) ps qs)
-    (call call' : Nat → Val → List (ParamTreeB table) → Ctx →
-      Effects.Program (RowsSig table) (Option ExitV))
-    (hc : ∀ j v as bs, List.Forall₂ (fun f g => ∀ ctx w,
-      Effects.Program.Approx (f ctx w) (g ctx w)) as bs → ∀ ctx,
-      Effects.Program.Approx (call j v as ctx) (call' j v bs ctx)) :
-    ∀ e ctx env, Effects.Program.Approx
-      (cata_eff (blockAlgB table k ps call) e ctx env)
-      (cata_eff (blockAlgB table k' qs call') e ctx env)
-  | .succeed _, _, _ | .fail _, _, _ | .failCause _, _, _ | .sync _, _, _ => .refl _
-  | .suspend b, ctx, env => cata_blockAlgB_approx table k k' hk ps qs hp call call' hc b ctx env
-  | .perform op r, ctx, env => by
-    cases op with
-    | call j =>
-      change Effects.Program.Approx (match evalTerm env r with
-        | some v => call j v [] ctx | none => pure (some badShapeExit))
-        (match evalTerm env r with
-        | some v => call' j v [] ctx | none => pure (some badShapeExit))
-      cases evalTerm env r with
-      | none => exact .refl _
-      | some v => exact hc j v [] [] .nil ctx
-    | param j =>
-      change Effects.Program.Approx (match evalTerm env r, ps[j]? with
-        | some w, some f => f ctx w | _, _ => pure (some badShapeExit))
-        (match evalTerm env r, qs[j]? with
-        | some w, some f => f ctx w | _, _ => pure (some badShapeExit))
-      cases evalTerm env r with
-      | none => exact .refl _
-      | some w =>
-        cases ha : ps[j]? <;> cases hb : qs[j]? <;>
-          simpa only [ha, hb] using params_approx_lookup hp j ctx w
-    | _ => exact .refl _
-  | .bind a b, ctx, env => by
-    change Effects.Program.Approx (thenOpt ((cata_eff (blockAlgB table k ps call) a ctx) env) fun | .success v => (cata_eff (blockAlgB table k ps call) b ctx) (env ++ [v]) | .failure cause => pure (some (.failure cause))) (thenOpt ((cata_eff (blockAlgB table k' qs call') a ctx) env) fun | .success v => (cata_eff (blockAlgB table k' qs call') b ctx) (env ++ [v]) | .failure cause => pure (some (.failure cause)))
-    exact approx_thenOpt (cata_blockAlgB_approx table k k' hk ps qs hp call call' hc a ctx env) fun
-      | .success v => cata_blockAlgB_approx table k k' hk ps qs hp call call' hc b ctx (env ++ [v])
-      | .failure _ => .refl _
-  | .catchCause a b, ctx, env => by
-    change Effects.Program.Approx (thenOpt ((cata_eff (blockAlgB table k ps call) a ctx) env) fun | .success v => pure (some (.success v)) | .failure cause => (cata_eff (blockAlgB table k ps call) b ctx) (env ++ [Val.exitErr cause])) (thenOpt ((cata_eff (blockAlgB table k' qs call') a ctx) env) fun | .success v => pure (some (.success v)) | .failure cause => (cata_eff (blockAlgB table k' qs call') b ctx) (env ++ [Val.exitErr cause]))
-    exact approx_thenOpt (cata_blockAlgB_approx table k k' hk ps qs hp call call' hc a ctx env) fun
-      | .success _ => .refl _
-      | .failure cause => cata_blockAlgB_approx table k k' hk ps qs hp call call' hc b ctx (env ++ [Val.exitErr cause])
-  | .catchIf t a b, ctx, env => by
-    change Effects.Program.Approx (thenOpt ((cata_eff (blockAlgB table k ps call) a ctx) env) fun | .success v => pure (some (.success v)) | .failure cause => match caughtErrorValue? env t cause with | some value => (cata_eff (blockAlgB table k ps call) b ctx) (env ++ [value]) | none => pure (some (.failure cause))) (thenOpt ((cata_eff (blockAlgB table k' qs call') a ctx) env) fun | .success v => pure (some (.success v)) | .failure cause => match caughtErrorValue? env t cause with | some value => (cata_eff (blockAlgB table k' qs call') b ctx) (env ++ [value]) | none => pure (some (.failure cause)))
-    refine approx_thenOpt (cata_blockAlgB_approx table k k' hk ps qs hp call call' hc a ctx env) fun ex => ?_
-    cases ex with
-    | success _ => exact .refl _
-    | failure cause =>
-      dsimp only
-      cases caughtErrorValue? env t cause with
-      | none => exact .refl _
-      | some value => exact cata_blockAlgB_approx table k k' hk ps qs hp call call' hc b ctx (env ++ [value])
-  | .matchCause a b c, ctx, env => by
-    change Effects.Program.Approx (thenOpt ((cata_eff (blockAlgB table k ps call) a ctx) env) fun | .success v => (cata_eff (blockAlgB table k ps call) b ctx) (env ++ [v]) | .failure cause => (cata_eff (blockAlgB table k ps call) c ctx) (env ++ [Val.exitErr cause])) (thenOpt ((cata_eff (blockAlgB table k' qs call') a ctx) env) fun | .success v => (cata_eff (blockAlgB table k' qs call') b ctx) (env ++ [v]) | .failure cause => (cata_eff (blockAlgB table k' qs call') c ctx) (env ++ [Val.exitErr cause]))
-    exact approx_thenOpt (cata_blockAlgB_approx table k k' hk ps qs hp call call' hc a ctx env) fun
-      | .success v => cata_blockAlgB_approx table k k' hk ps qs hp call call' hc b ctx (env ++ [v])
-      | .failure cause => cata_blockAlgB_approx table k k' hk ps qs hp call call' hc c ctx (env ++ [Val.exitErr cause])
-  | .onExit a b, ctx, env => by
-    change Effects.Program.Approx (thenOpt ((cata_eff (blockAlgB table k ps call) a ctx) env) fun ex => thenOpt ((cata_eff (blockAlgB table k ps call) b ctx) (env ++ [reifyExitVal ex])) fun fex => pure (some (Exit.restoreAfterFinalizer ex (finVoid fex)))) (thenOpt ((cata_eff (blockAlgB table k' qs call') a ctx) env) fun ex => thenOpt ((cata_eff (blockAlgB table k' qs call') b ctx) (env ++ [reifyExitVal ex])) fun fex => pure (some (Exit.restoreAfterFinalizer ex (finVoid fex))))
-    exact approx_thenOpt (cata_blockAlgB_approx table k k' hk ps qs hp call call' hc a ctx env) fun ex =>
-      approx_thenOpt (cata_blockAlgB_approx table k k' hk ps qs hp call call' hc b ctx (env ++ [reifyExitVal ex])) fun _ => .refl _
-  | .exit a, ctx, env => by
-    change Effects.Program.Approx (thenOpt ((cata_eff (blockAlgB table k ps call) a ctx) env) fun ex => pure (some (.success (reifyExitVal ex)))) (thenOpt ((cata_eff (blockAlgB table k' qs call') a ctx) env) fun ex => pure (some (.success (reifyExitVal ex))))
-    exact approx_thenOpt (cata_blockAlgB_approx table k k' hk ps qs hp call call' hc a ctx env) fun _ => .refl _
-  | .select t d a b, ctx, env => by
-    change Effects.Program.Approx (match (evalTerm env t).bind d.decide with | some (true, bound) => (cata_eff (blockAlgB table k ps call) a ctx) (env ++ bound.toList) | some (false, bound) => (cata_eff (blockAlgB table k ps call) b ctx) (env ++ bound.toList) | none => pure (some badShapeExit)) (match (evalTerm env t).bind d.decide with | some (true, bound) => (cata_eff (blockAlgB table k' qs call') a ctx) (env ++ bound.toList) | some (false, bound) => (cata_eff (blockAlgB table k' qs call') b ctx) (env ++ bound.toList) | none => pure (some badShapeExit))
-    rcases (evalTerm env t).bind d.decide with _ | ⟨_ | _, bound⟩
-    · exact .refl _
-    · exact cata_blockAlgB_approx table k k' hk ps qs hp call call' hc b ctx (env ++ bound.toList)
-    · exact cata_blockAlgB_approx table k k' hk ps qs hp call call' hc a ctx (env ++ bound.toList)
-  | .iterate t initial test step result a, ctx, env => by
-    change Effects.Program.Approx (match evalTerm env initial with | some c₀ => Option.join <$> iter (loopStep (cata_eff (blockAlgB table k ps call) a ctx) env test step result) k c₀ | none => pure (some badShapeExit)) (match evalTerm env initial with | some c₀ => Option.join <$> iter (loopStep (cata_eff (blockAlgB table k' qs call') a ctx) env test step result) k' c₀ | none => pure (some badShapeExit))
-    cases evalTerm env initial with
-    | none => exact .refl _
-    | some c₀ => exact approx_iter_loopStep (fun env' => cata_blockAlgB_approx table k k' hk ps qs hp call call' hc a ctx env') env test step result hk c₀
-  | .defs _ _ main _, ctx, env => cata_blockAlgB_approx table k k' hk ps qs hp call call' hc main ctx env
-  | .provideContext c body, ctx, env => by
-    change Effects.Program.Approx (match (evalTerm env c).bind Val.context? with
-      | some built => _ | none => pure (some badShapeExit))
-      (match (evalTerm env c).bind Val.context? with
-      | some built => _ | none => pure (some badShapeExit))
-    cases (evalTerm env c).bind Val.context? with
-    | none => exact .refl _
-    | some built => exact cata_blockAlgB_approx table k k' hk ps qs hp call call' hc body (provided (.provide built.services) ctx) env
-  | .provideService key value body, ctx, env => by
-    change Effects.Program.Approx (match evalTerm env value with
-      | some v => _ | none => pure (some badShapeExit))
-      (match evalTerm env value with
-      | some v => _ | none => pure (some badShapeExit))
-    cases evalTerm env value with
-    | none => exact .refl _
-    | some v => exact cata_blockAlgB_approx table k k' hk ps qs hp call call' hc body (provided (.provideService key v) ctx) env
-  | .invoke j r args, ctx, env => by
-    change Effects.Program.Approx (match evalTerm env r with
-      | some v => call j v ((cata_effs (blockAlgB table k ps call) args).map
-        (fun a ctx' w => a ctx' (env ++ [w]))) ctx
-      | none => pure (some badShapeExit))
-      (match evalTerm env r with
-      | some v => call' j v ((cata_effs (blockAlgB table k' qs call') args).map
-        (fun a ctx' w => a ctx' (env ++ [w]))) ctx
-      | none => pure (some badShapeExit))
-    cases evalTerm env r with
-    | none => exact .refl _
-    | some v =>
-      apply hc j v _ _ _ ctx
-      have hargs := cata_blockAlgB_effs_approx table k k' hk ps qs hp call call' hc args
-      have hmap (as bs : List (TreeB table))
-          (hh : List.Forall₂ (fun f g => ∀ ctx env,
-            Effects.Program.Approx (f ctx env) (g ctx env)) as bs) :
-          List.Forall₂ (fun f g => ∀ ctx w, Effects.Program.Approx (f ctx w) (g ctx w))
-            (as.map (fun a ctx' w => a ctx' (env ++ [w])))
-            (bs.map (fun a ctx' w => a ctx' (env ++ [w]))) := by
-        induction hh with
-        | nil => exact .nil
-        | cons h _ ih => exact .cons (fun ctx' w => h ctx' (env ++ [w])) ih
-      exact hmap _ _ hargs
-  | .withFiber action, ctx, env => by
-    cases action <;> exact .refl _
-  | .service _, _, _ | .gen _, _, _ | .uninterruptible _, _, _ | .interruptible _, _, _
-  | .yieldNow _, _, _ | .awaitFiber _ _, _, _ | .scoped _, _, _ | .acquireRelease _ _, _, _
-  | .provideLayer _ _ _, _, _ | .restore _ _, _, _ => .refl _
-
-/-- Step of `block-handler-monotone`, R10. Consumer: `cata_blockAlgB_approx` at invocation.
-The argument spine relates its children pointwise; it establishes no progress. -/
-@[semantics "translation-simulation" (requirement := R10)]
-theorem cata_blockAlgB_effs_approx (table : RowTable) (k k' : Nat) (hk : k ≤ k')
-    (ps qs : List (ParamTreeB table))
-    (hp : List.Forall₂ (fun f g => ∀ ctx w, Effects.Program.Approx (f ctx w) (g ctx w)) ps qs)
-    (call call' : Nat → Val → List (ParamTreeB table) → Ctx →
-      Effects.Program (RowsSig table) (Option ExitV))
-    (hc : ∀ j v as bs, List.Forall₂ (fun f g => ∀ ctx w,
-      Effects.Program.Approx (f ctx w) (g ctx w)) as bs → ∀ ctx,
-      Effects.Program.Approx (call j v as ctx) (call' j v bs ctx)) :
-    ∀ args, List.Forall₂ (fun f g => ∀ ctx env, Effects.Program.Approx (f ctx env) (g ctx env))
-      (cata_effs (blockAlgB table k ps call) args)
-      (cata_effs (blockAlgB table k' qs call') args)
-  | .nil => .nil
-  | .cons head tail => .cons
-      (fun ctx env => cata_blockAlgB_approx table k k' hk ps qs hp call call' hc head ctx env)
-      (cata_blockAlgB_effs_approx table k k' hk ps qs hp call call' hc tail)
-end
+/-- Step of `block-handler-monotone`, R10. Consumer: `denoteBlockB_approx`, at the definitions. -/
+theorem calls_approx {table : RowTable} (bodies : Nat → Val → ControlTree table) :
+    ∀ (k : Nat) (j : Nat) (v : Val) (as bs : List (ParamTreeB table)), ParamsBelow as bs → ∀ here,
+      Effects.Program.Approx (calls bodies k j v as here) (calls bodies (k + 1) j v bs here)
+  | 0, _, _, _, _, _, _ => .cut _
+  | k + 1, _, _, _, _, below, here =>
+    flat_approx (Nat.le_succ k) below (calls_approx bodies k) _ here
 
 /-- The monotonicity claim block-handler-monotone (R10), consumed by `hostRunBlockB_stable`.
-Parameters approximate pointwise at every context and request; a budget cut supplies no progress. -/
+Parameters approximate pointwise at every context, mask flag and request; a budget cut supplies no
+progress. -/
 @[semantics "translation-simulation" (requirement := R10)]
 theorem denoteBlockB_approx (table : RowTable) (bodies : List NativeEff) (k : Nat)
     (params params' : List (ParamTreeB table))
     (hparams : params.length = params'.length ∧
       ∀ (j : Nat) (f g : ParamTreeB table), params[j]? = some f → params'[j]? = some g →
-        ∀ ctx w, Effects.Program.Approx (f ctx w) (g ctx w)) (e : NativeEff) (ctx : Ctx) (env : List Val) :
-    Effects.Program.Approx (denoteBlockB table bodies k params e ctx env)
-      (denoteBlockB table bodies (k + 1) params' e ctx env) := by
-  have hrel : List.Forall₂ (fun f g => ∀ ctx w, Effects.Program.Approx (f ctx w) (g ctx w))
-      params params' := by
-    induction params generalizing params' with
-    | nil =>
-      cases params' with
-      | nil => exact .nil
-      | cons g gs => cases hparams.1
-    | cons f fs ih =>
-      cases params' with
-      | nil => cases hparams.1
-      | cons g gs =>
-        refine .cons (hparams.2 0 f g rfl rfl) (ih gs ?_)
-        refine ⟨Nat.succ.inj hparams.1, ?_⟩
-        intro j f' g' hf hg
-        exact hparams.2 (j + 1) f' g' hf hg
-  clear hparams
-  induction k generalizing params params' e ctx env with
-  | zero =>
-    apply cata_blockAlgB_approx table 0 1 (Nat.zero_le _) params params' hrel _ _ _ e ctx env
-    intro j v as bs hargs ctx'
-    exact .cut _
-  | succ k ih =>
-    apply cata_blockAlgB_approx table (k + 1) (k + 1 + 1) (Nat.le_succ _) params params' hrel
-      _ _ _ e ctx env
-    intro j v as bs hargs ctx'
-    cases bodies[j]? with
-    | none => exact .refl _
-    | some body => exact ih as bs body ctx' [v] hargs
-
+        ∀ here w, Effects.Program.Approx (f here w) (g here w)) (e : NativeEff) (here : Ambient)
+    (env : List Val) :
+    Effects.Program.Approx (denoteBlockB table bodies k params e here env)
+      (denoteBlockB table bodies (k + 1) params' e here env) :=
+  flat_approx (Nat.le_succ k) hparams (calls_approx _ k) _ here
 
 /-- Step of `ref-cache-invalidated-reads-through`, R10.
 Consumer: `Cached.cached_list_after_add`. Mapping completion retains the host observation. -/
@@ -490,40 +475,29 @@ theorem runRowsH_map_some {σ : Type} {table : RowTable}
   cases runRowsH host p s st <;> rfl
 
 /-- Step of `ref-cache-invalidated-reads-through`, R10.
-Consumer: `Cached.cached_list_after_add`. Sequencing retains the outer context and propagates cuts. -/
-@[semantics "translation-simulation" (requirement := R10)]
-theorem denoteBlockB_bind (table : RowTable) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (a b : NativeEff) (ctx : Ctx) (env : List Val) :
-    denoteBlockB table bodies k params (.bind a b) ctx env =
-      thenOpt (denoteBlockB table bodies k params a ctx env) (fun ex => match ex with
-        | .success v => denoteBlockB table bodies k params b ctx (env ++ [v])
-        | .failure cause => pure (some (.failure cause))) := by
-  cases k <;> rfl
-
-/-- Step of `ref-cache-invalidated-reads-through`, R10.
 Consumer: `Cached.cached_list_after_add`. The observation retains stores before failure or a cut.
 This statement establishes no scheduler progress. -/
 @[semantics "translation-simulation" (requirement := R10)]
 theorem hostRunBlockB_bind {σ : Type} {table : RowTable}
     (host : Effects.Comodel (RowSig table) σ) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (a b : NativeEff) (ctx : Ctx) (env : List Val)
+    (params : List (ParamTreeB table)) (a b : NativeEff) (here : Ambient) (env : List Val)
     (s : Stores) (st : σ) :
-    hostRunBlockB host bodies k params (.bind a b) ctx env s st =
-      (hostRunBlockB host bodies k params a ctx env s st).bind (fun r =>
+    hostRunBlockB host bodies k params (.bind a b) here env s st =
+      (hostRunBlockB host bodies k params a here env s st).bind (fun r =>
         match r.1 with
         | none => some (none, r.2)
-        | some (.success v) => hostRunBlockB host bodies k params b ctx (env ++ [v]) r.2.1 r.2.2
+        | some (.success v) => hostRunBlockB host bodies k params b here (env ++ [v]) r.2.1 r.2.2
         | some (.failure cause) => some (some (.failure cause), r.2)) := by
   unfold hostRunBlockB
   rw [denoteBlockB_bind]
-  change runRowsH host ((denoteBlockB table bodies k params a ctx env).bind
+  change runRowsH host ((denoteBlockB table bodies k params a here env).bind
     (fun o => match o with
       | none => pure none
       | some ex => match ex with
-        | .success v => denoteBlockB table bodies k params b ctx (env ++ [v])
+        | .success v => denoteBlockB table bodies k params b here (env ++ [v])
         | .failure cause => pure (some (.failure cause)))) s st = _
   rw [runRowsH_bind]
-  cases runRowsH host (denoteBlockB table bodies k params a ctx env) s st with
+  cases runRowsH host (denoteBlockB table bodies k params a here env) s st with
   | none => rfl
   | some r =>
     rcases r with ⟨o, s', st'⟩
@@ -531,299 +505,145 @@ theorem hostRunBlockB_bind {σ : Type} {table : RowTable}
     | none => rfl
     | some ex => cases ex <;> rfl
 
-/-- Step of `rows-block-host`, R6. Consumer: `denoteBlockB_of_asExit`.
-Reifying an exit sequences its body without running through a budget cut. -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem denoteBlockB_exit (table : RowTable) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (body : NativeEff) (ctx : Ctx) (env : List Val) :
-    denoteBlockB table bodies k params (.exit body) ctx env =
-      thenOpt (denoteBlockB table bodies k params body ctx env)
-        (fun ex => pure (some (.success (reifyExitVal ex)))) := by
-  cases k <;> rfl
-
-/-- Step of rows-block-host (R6), consumed by `compilesBlk` at `exit`.
+/-- Step of rows-block-host (R6), consumed by `compilesBlk` at `exit` and at a supplied context.
 An admitted body already compiled as an exit has that tree at every context and budget. -/
 @[semantics "translation-simulation" (requirement := R6)]
-theorem denoteBlockB_of_asExit (table : RowTable) (bodies : List NativeEff)
-    (e : NativeEff) (p : Point) (ex : ExitV) (he : BodyRows table e = true)
-    (hex : (compileEff e p).asExit? = some ex) (k : Nat) (params : List (ParamTreeB table))
-    (ctx : Ctx) : denoteBlockB table bodies k params e ctx p.env = pure (some ex) := by
-  cases hf : p.fuel with
-  | zero =>
-    rw [Agreement.compileEff_at_zero e hf] at hex
+theorem denoteBlockB_of_asExit (table : RowTable) (bodies : List NativeEff) :
+    ∀ (e : NativeEff) (p : Point) (ex : ExitV), BodyRows table e = true →
+      (compileEff e p).asExit? = some ex →
+      ∀ (k : Nat) (params : List (ParamTreeB table)) (here : Ambient),
+        denoteBlockB table bodies k params e here p.env = pure (some ex) := by
+  intro e p ex he hex k params here
+  rcases hf : p.fuel with _ | f
+  · rw [Agreement.compileEff_at_zero e hf] at hex
     cases hex
-  | succ f =>
-    cases e with
-    | succeed t =>
-      rw [Agreement.compileEff_succeed t hf] at hex
-      cases hv : evalTerm p.env t <;>
-        simp only [hv, badShape, Prim.asExit?, Option.some.injEq] at hex
-      all_goals subst ex
-      all_goals cases k <;> simp only [denoteBlockB, cata_eff, blockAlgB]
-      all_goals change (some <$> pure _) = _
-      all_goals simp only [hv]
-      all_goals rfl
-    | fail t =>
-      rw [Agreement.compileEff_fail t hf] at hex
-      cases hv : evalTerm p.env t <;>
-        simp only [hv, badShape, Prim.asExit?, Option.some.injEq] at hex
-      all_goals subst ex
-      all_goals cases k <;> simp only [denoteBlockB, cata_eff, blockAlgB]
-      all_goals change (some <$> pure _) = _
-      all_goals simp only [hv]
-      all_goals rfl
-    | failCause t =>
-      rw [Agreement.compileEff_failCause t hf] at hex
-      cases hv : causeOf p.env t <;>
-        simp only [hv, badShape, Prim.asExit?, Option.some.injEq] at hex
-      all_goals subst ex
-      all_goals cases k <;> simp only [denoteBlockB, cata_eff, blockAlgB]
-      all_goals change (some <$> pure _) = _
-      all_goals simp only [hv]
-      all_goals rfl
-    | exit body =>
-      rw [Agreement.compileEff_exit body hf] at hex
+  cases e with
+  | succeed t =>
+    rw [Agreement.compileEff_succeed t hf] at hex
+    refine (flat_withValue k params _ (evalTerm p.env t) _ here).trans ?_
+    cases hv : evalTerm p.env t <;> rw [hv] at hex <;> cases hex <;> rfl
+  | fail t =>
+    rw [Agreement.compileEff_fail t hf] at hex
+    refine (flat_withValue k params _ (evalTerm p.env t) _ here).trans ?_
+    cases hv : evalTerm p.env t <;> rw [hv] at hex <;> cases hex <;> rfl
+  | failCause t =>
+    rw [Agreement.compileEff_failCause t hf] at hex
+    change pure (some (match causeOf p.env t with | some c => _ | none => _)) = _
+    cases hv : causeOf p.env t <;> rw [hv] at hex <;> cases hex <;> rfl
+  | exit body =>
+    rw [Agreement.compileEff_exit body hf] at hex
+    cases hb : (compileEff body (p.child 0)).asExit? with
+    | none => rw [hb] at hex; cases hex
+    | some inner =>
+      rw [hb] at hex
+      cases hex
+      rw [denoteBlockB_exit, show p.env = (p.child 0).env from rfl,
+        denoteBlockB_of_asExit table bodies body (p.child 0) inner he hb k params here]
+      rfl
+  | perform op r =>
+    have row : LoopedDataRows table (.perform op r) = true := by
+      cases op with
+      | call j => rw [Agreement.compileEff_perform (.call j) r hf] at hex; cases hex
+      | param j => rw [Agreement.compileEff_perform (.param j) r hf] at hex; cases hex
+      | _ => exact he
+    rw [denoteBlockB_perform table bodies k params here p.env row]
+    have route : (∃ j, op = .external j) ∨ ∀ j, op ≠ .external j := by
+      cases op with
+      | external j => exact .inl ⟨j, rfl⟩
+      | _ => exact .inr nofun
+    rcases route with ⟨j, rfl⟩ | native
+    · rw [Agreement.compileEff_perform (.external j) r hf] at hex
+      dsimp only [asyncRoute] at hex
+      unfold denoteRows
+      cases hv : evalTerm p.env r <;> rw [hv] at hex <;> cases hex
+      rfl
+    · have sync := StraightRows.perform_sync (r := r) row native
+      rw [Agreement.compileEff_perform_sync op r hf sync] at hex
+      rw [denoteRows_perform_sync table op r p.env sync]
+      cases hv : evalTerm p.env r with
+      | none => rw [hv] at hex; cases hex; rfl
+      | some v =>
+        rw [hv] at hex
+        dsimp only at hex
+        rw [Option.bind_some]
+        cases hs : NativeOp.syncOpOf op p.env v <;> rw [hs] at hex <;> cases hex
+        rfl
+  | provideService key value body =>
+    rw [Agreement.compileEff_provideService key value body hf] at hex
+    rw [denoteBlockB_provideService]
+    cases hv : evalTerm p.env value <;> rw [hv] at hex <;> cases hex
+    rfl
+  | provideContext context body =>
+    rw [Agreement.compileEff_provideContext context body hf] at hex
+    rw [denoteBlockB_provideContext]
+    cases hc : (evalTerm p.env context).bind Val.context? with
+    | none => rw [hc] at hex; cases hex; rfl
+    | some built =>
+      rw [hc] at hex
+      dsimp only at hex
       cases hb : (compileEff body (p.child 0)).asExit? with
       | none => rw [hb] at hex; cases hex
       | some inner =>
         rw [hb] at hex
-        change some (.success (reifyExitVal inner)) = some ex at hex
+        dsimp only at hex
+        rw [Prim.ofExit_asExit?] at hex
         cases hex
-        have hbody : BodyRows table body = true := he
-        have hm := denoteBlockB_of_asExit table bodies body (p.child 0) inner hbody hb k params ctx
-        rw [denoteBlockB_exit, show p.env = (p.child 0).env from rfl, hm]
-        rfl
-    | perform op request =>
-      have hcall : ∀ j, op ≠ .call j := by
-        intro j hj
-        subst op
-        rw [Agreement.compileEff_perform (.call j) request hf] at hex
-        cases hex
-      have hparam : ∀ j, op ≠ .param j := by
-        intro j hj
-        subst op
-        rw [Agreement.compileEff_perform (.param j) request hf] at hex
-        cases hex
-      have hloop : LoopedDataRows table (.perform op request) = true := by
-        cases op with
-        | call j => exact absurd rfl (hcall j)
-        | param j => exact absurd rfl (hparam j)
-        | _ => exact he
-      rw [denoteBlockB_loopedDataRows table bodies k params (.perform op request) ctx p.env hloop]
-      change (some <$> denoteRows table (.perform op request) p.env) = _
-      have hexternal : (∃ j, op = .external j) ∨ (∀ j, op ≠ .external j) := by
-        cases op with
-        | external j => exact .inl ⟨j, rfl⟩
-        | _ => exact .inr (fun j h => by cases h)
-      rcases hexternal with ⟨j, rfl⟩ | hext
-      ·
-        rw [Agreement.compileEff_perform (.external j) request hf] at hex
-        cases hv : evalTerm p.env request with
-        | none =>
-          simp only [asyncRoute, hv, badShape, Prim.asExit?, Option.some.injEq] at hex
-          subst ex
-          rw [denoteRows, hv]
-          rfl
-        | some value => simp only [asyncRoute, hv, Prim.asExit?] at hex; cases hex
-      · have hrow : StraightRows table (.perform op request) = true := hloop
-        have hk := StraightRows.perform_sync hrow hext
-        rw [Agreement.compileEff_perform_sync op request hf hk] at hex
-        rw [denoteRows_perform_sync table op request p.env hk]
-        cases hv : evalTerm p.env request with
-        | none =>
-          simp only [hv, badShape, Prim.asExit?, Option.some.injEq] at hex
-          subst ex
-          rfl
-        | some value =>
-          cases ho : NativeOp.syncOpOf op p.env value with
-          | none =>
-            simp only [hv, ho, badShape, Prim.asExit?, Option.some.injEq] at hex
-            subst ex
-            simp only [Option.bind_some, ho]
-            rfl
-          | some operation => simp only [hv, ho, Prim.asExit?] at hex; cases hex
-    | sync t => rw [Agreement.compileEff_sync t hf] at hex; cases hex
-    | suspend body => rw [Agreement.compileEff_suspend body hf] at hex; cases hex
-    | bind a b => rw [Agreement.compileEff_bind a b hf] at hex; cases hex
-    | catchCause a b => rw [Agreement.compileEff_catchCause a b hf] at hex; cases hex
-    | catchIf t a b => rw [Agreement.compileEff_catchIf t a b hf] at hex; cases hex
-    | matchCause a b c => rw [Agreement.compileEff_matchCause a b c hf] at hex; cases hex
-    | onExit a b => rw [Agreement.compileEff_onExit a b hf] at hex; cases hex
-    | select t d a b => rw [Agreement.compileEff_select t d a b hf] at hex; cases hex
-    | iterate t initial test step result body => rw [Agreement.compileEff_iterate t initial test step result body hf] at hex; cases hex
-    | invoke j request args => rw [Agreement.compileEff_invoke j request args hf] at hex; cases hex
-    | gen stmts => change false = true at he; cases he
-    | uninterruptible body => change false = true at he; cases he
-    | interruptible body => change false = true at he; cases he
-    | yieldNow priority => change false = true at he; cases he
-    | awaitFiber fiber mode => change false = true at he; cases he
-    | withFiber action =>
-      cases action
-      case context keys =>
-        rw [Agreement.compileEff_withFiber (.context keys) hf (by intros; intro h; cases h)] at hex
-        cases hex
-      all_goals change false = true at he; cases he
-    | «scoped» body => change false = true at he; cases he
-    | acquireRelease a b => change false = true at he; cases he
-    | provideLayer layer flag body => change false = true at he; cases he
-    | service key => rw [Agreement.compileEff_service key hf] at hex; cases hex
-    | provideService key value body =>
-      rw [Agreement.compileEff_provideService key value body hf] at hex
-      cases hv : evalTerm p.env value with
-      | some v => simp only [hv, updateContextAt, Prim.asExit?] at hex; cases hex
-      | none =>
-        simp only [hv, badShape, Prim.asExit?, Option.some.injEq] at hex
-        subst ex
-        cases k <;> change (match evalTerm p.env value with
-          | some v => _
-          | none => pure (some badShapeExit)) = _
-        all_goals rw [hv]; rfl
-    | restore mask body => change false = true at he; cases he
-    | defs decls bs main layers => change false = true at he; cases he
-    | provideContext context body =>
-      rw [Agreement.compileEff_provideContext context body hf] at hex
-      cases hc : (evalTerm p.env context).bind Val.context? with
-      | none =>
-        simp only [hc, badShape, Prim.asExit?, Option.some.injEq] at hex
-        subst ex
-        cases k <;> change (match (evalTerm p.env context).bind Val.context? with
-          | some built => _
-          | none => pure (some badShapeExit)) = _
-        all_goals rw [hc]; rfl
-      | some built =>
-        cases hb : (compileEff body (p.child 0)).asExit? with
-        | none =>
-          simp only [hc, hb] at hex
-          change none = some ex at hex
-          cases hex
-        | some inner =>
-          simp only [hc, hb, Prim.ofExit_asExit?, Option.some.injEq] at hex
-          subst ex
-          have hbody : BodyRows table body = true := he
-          have hm := denoteBlockB_of_asExit table bodies body (p.child 0) inner hbody hb k params
-            (provided (.provide built.services) ctx)
-          cases k <;> change (match (evalTerm p.env context).bind Val.context? with
-            | some built => _
-            | none => pure (some badShapeExit)) = _
-          all_goals rw [hc]
-          all_goals exact hm
+        exact denoteBlockB_of_asExit table bodies body (p.child 0) ex he hb k params _
+  | restore saved body =>
+    rw [Agreement.compileEff_restore saved body hf] at hex
+    rw [denoteBlockB_restore]
+    rcases hs : (evalTerm p.env saved).bind Val.savedMask? with _ | _ | _ <;> rw [hs] at hex
+    · cases hex; rfl
+    · exact denoteBlockB_of_asExit table bodies body (p.child 0) ex he hex k params here
+    · cases hex
+  | uninterruptible body => rw [Agreement.compileEff_uninterruptible body hf] at hex; cases hex
+  | interruptible body => rw [Agreement.compileEff_interruptible body hf] at hex; cases hex
+  | withFiber action =>
+    cases action
+    case getInterruptible =>
+      rw [Agreement.compileEff_withFiber .getInterruptible hf (by intros; intro h; cases h)] at hex
+      cases hex
+    case context keys =>
+      rw [Agreement.compileEff_withFiber (.context keys) hf (by intros; intro h; cases h)] at hex
+      cases hex
+    all_goals exact absurd he Bool.false_ne_true
+  | sync t => rw [Agreement.compileEff_sync t hf] at hex; cases hex
+  | suspend body => rw [Agreement.compileEff_suspend body hf] at hex; cases hex
+  | bind a b => rw [Agreement.compileEff_bind a b hf] at hex; cases hex
+  | catchCause a b => rw [Agreement.compileEff_catchCause a b hf] at hex; cases hex
+  | catchIf t a b => rw [Agreement.compileEff_catchIf t a b hf] at hex; cases hex
+  | matchCause a b c => rw [Agreement.compileEff_matchCause a b c hf] at hex; cases hex
+  | onExit a b => rw [Agreement.compileEff_onExit a b hf] at hex; cases hex
+  | select t d a b => rw [Agreement.compileEff_select t d a b hf] at hex; cases hex
+  | iterate t i s r u b => rw [Agreement.compileEff_iterate t i s r u b hf] at hex; cases hex
+  | invoke j request args => rw [Agreement.compileEff_invoke j request args hf] at hex; cases hex
+  | service key => rw [Agreement.compileEff_service key hf] at hex; cases hex
+  | _ => exact absurd he Bool.false_ne_true
 
-
-
-/-- Step of `block-handler-unfolds`, R10. Consumer: `denoteBlockB_invoke`.
-The argument spine folds to its ordered list of trees. No execution claim follows. -/
-@[semantics "translation-simulation" (requirement := R10)]
-theorem cata_blockAlgB_effs (table : RowTable) (k : Nat) (params : List (ParamTreeB table))
-    (call : Nat → Val → List (ParamTreeB table) → Ctx →
-      Effects.Program (RowsSig table) (Option ExitV)) :
-    ∀ args, cata_effs (blockAlgB table k params call) args =
-      args.toList.map (cata_eff (blockAlgB table k params call))
-  | .nil => rfl
-  | .cons head tail => by
-    change cata_eff (blockAlgB table k params call) head ::
-      cata_effs (blockAlgB table k params call) tail =
-      cata_eff (blockAlgB table k params call) head ::
-        tail.toList.map (cata_eff (blockAlgB table k params call))
-    rw [cata_blockAlgB_effs table k params call tail]
-
-/-- Step of block-handler-unfolds (R10), consumed by the call convergence goal and `compilesBlk`.
+/-- Step of block-handler-unfolds (R10), consumed by the call convergence below and the cache laws.
 A valid call runs its body with an empty parameter frame and one less budget. -/
 @[semantics "translation-simulation" (requirement := R10)]
 theorem denoteBlockB_call (table : RowTable) (bodies : List NativeEff) (k : Nat)
     (params : List (ParamTreeB table)) (j : Nat) (r : Term) (body : NativeEff)
-    (ctx : Ctx) (env : List Val) (v : Val) (hb : bodies[j]? = some body)
+    (here : Ambient) (env : List Val) (v : Val) (hb : bodies[j]? = some body)
     (hr : evalTerm env r = some v) :
-    denoteBlockB table bodies (k + 1) params (.perform (.call j) r) ctx env =
-      denoteBlockB table bodies k [] body ctx [v] := by
-  change (match evalTerm env r with
-    | some v => match bodies[j]? with
-      | some body => denoteBlockB table bodies k [] body ctx [v]
-      | none => pure (some badShapeExit)
-    | none => pure (some badShapeExit)) = _
-  rw [hr, hb]
+    denoteBlockB table bodies (k + 1) params (.perform (.call j) r) here env =
+      denoteBlockB table bodies k [] body here [v] := by
+  rw [denoteBlockB_call_succ, hr, hb]
 
-/-- Step of block-handler-unfolds (R10), consumed by invocation convergence and `compilesBlk`.
+/-- Step of block-handler-unfolds (R10), consumed by invocation convergence and the cache laws.
 The body has budget `k`; each captured argument retains the caller's budget `k + 1`. -/
 @[semantics "translation-simulation" (requirement := R10)]
 theorem denoteBlockB_invoke (table : RowTable) (bodies : List NativeEff) (k : Nat)
     (params : List (ParamTreeB table)) (j : Nat) (r : Term) (args : Effs NativeOp)
-    (body : NativeEff) (ctx : Ctx) (env : List Val) (v : Val)
+    (body : NativeEff) (here : Ambient) (env : List Val) (v : Val)
     (hb : bodies[j]? = some body) (hr : evalTerm env r = some v) :
-    denoteBlockB table bodies (k + 1) params (.invoke j r args) ctx env =
+    denoteBlockB table bodies (k + 1) params (.invoke j r args) here env =
       denoteBlockB table bodies k
-        (args.toList.map fun arg ctx' w => denoteBlockB table bodies (k + 1) params arg ctx' (env ++ [w]))
-        body ctx [v] := by
-  change (blockAlgB table (k + 1) params (fun j v args ctx =>
-    match bodies[j]? with
-    | some body => denoteBlockB table bodies k args body ctx [v]
-    | none => pure (some badShapeExit))).eff_invoke j r
-      (cata_effs (blockAlgB table (k + 1) params (fun j v args ctx =>
-        match bodies[j]? with
-        | some body => denoteBlockB table bodies k args body ctx [v]
-        | none => pure (some badShapeExit))) args) ctx env = _
-  rw [cata_blockAlgB_effs]
-  simp only [blockAlgB, hr, hb, List.map_map]
-  rfl
-
-/-- Step of rows-block-host (R6), consumed by `compilesBlk` at a parameter call.
-A present parameter reads the current context at every budget. -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem denoteBlockB_param (table : RowTable) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (j : Nat) (r : Term) (f : ParamTreeB table)
-    (ctx : Ctx) (env : List Val) (w : Val) (hf : params[j]? = some f)
-    (hr : evalTerm env r = some w) :
-    denoteBlockB table bodies k params (.perform (.param j) r) ctx env = f ctx w := by
-  cases k <;> change (match evalTerm env r, params[j]? with
-    | some w, some f => f ctx w
-    | _, _ => pure (some badShapeExit)) = _
-  all_goals rw [hr, hf]
-
-/-- Step of rows-block-host (R6), consumed by stage 4's context bracket proof.
-A decoded context updates the reader for its body; no scheduler agreement is claimed here. -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem denoteBlockB_provideContext (table : RowTable) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (c : Term) (body : NativeEff)
-    (ctx built : Ctx) (env : List Val) (hc : (evalTerm env c).bind Val.context? = some built) :
-    denoteBlockB table bodies k params (.provideContext c body) ctx env =
-      denoteBlockB table bodies k params body (provided (.provide built.services) ctx) env := by
-  cases k <;> change (match (evalTerm env c).bind Val.context? with
-    | some built => _
-    | none => pure (some badShapeExit)) = _
-  all_goals rw [hc]; rfl
-
-/-- Step of rows-block-host (R6), consumed by stage 4's service bracket proof.
-The supplied value updates the reader; service keys and values remain unrestricted. -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem denoteBlockB_provideService (table : RowTable) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (key : ServiceKey) (value : Term) (body : NativeEff)
-    (ctx : Ctx) (env : List Val) (v : Val) (hv : evalTerm env value = some v) :
-    denoteBlockB table bodies k params (.provideService key value body) ctx env =
-      denoteBlockB table bodies k params body (provided (.provideService key v) ctx) env := by
-  cases k <;> change (match evalTerm env value with
-    | some v => _
-    | none => pure (some badShapeExit)) = _
-  all_goals rw [hv]; rfl
-
-/-- Step of rows-block-host (R6), consumed by stage 4's service lookup arm.
-A missing key dies with `missingService key`; this is only the tree equation. -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem denoteBlockB_service (table : RowTable) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (key : ServiceKey) (ctx : Ctx) (env : List Val) :
-    denoteBlockB table bodies k params (.service key) ctx env =
-      pure (some (match ctx.services.getV key with
-        | some v => .success v
-        | none => .failure (Cause.die (Defect.missingService key)))) := by
-  cases h : ctx.services.getV key <;> cases k <;>
-    simp only [denoteBlockB, cata_eff, blockAlgB, h]
-
-/-- Step of rows-block-host (R6), consumed by stage 4's context read arm.
-The tree returns the whole current context, with no restriction on its scheduler fields. -/
-@[semantics "translation-simulation" (requirement := R6)]
-theorem denoteBlockB_context (table : RowTable) (bodies : List NativeEff) (k : Nat)
-    (params : List (ParamTreeB table)) (row : Effect4.Row ServiceKey) (ctx : Ctx) (env : List Val) :
-    denoteBlockB table bodies k params (.withFiber (.context row)) ctx env =
-      pure (some (.success (Val.context ctx))) := by
-  cases k <;> rfl
+        (args.toList.map fun arg here' w =>
+          denoteBlockB table bodies (k + 1) params arg here' (env ++ [w]))
+        body here [v] := by
+  rw [denoteBlockB_invoke_succ, hr, hb]
 
 /-- The call part of block-handler-unfolds (R10), consumed by application meaning proofs.
 Convergence observes the exit, stores and host state; the host remains a premise. -/
@@ -831,29 +651,27 @@ Convergence observes the exit, stores and host state; the host remains a premise
 theorem call_unfolds_at_limitB {σ : Type} {table : RowTable}
     (host : Effects.Comodel (RowSig table) σ) (bodies : List NativeEff)
     (params : List (ParamTreeB table)) (j : Nat) (r : Term) (body : NativeEff)
-    (ctx : Ctx) (env : List Val) (v : Val) (hb : bodies[j]? = some body)
+    (here : Ambient) (env : List Val) (v : Val) (hb : bodies[j]? = some body)
     (hr : evalTerm env r = some v) (s : Stores) (st : σ) (ex : ExitV) (out : Stores × σ) :
-    (∃ k, hostRunBlockB host bodies k params (.perform (.call j) r) ctx env s st = some (some ex, out)) ↔
-      ∃ k, hostRunBlockB host bodies k [] body ctx [v] s st = some (some ex, out) := by
+    (∃ k, hostRunBlockB host bodies k params (.perform (.call j) r) here env s st =
+        some (some ex, out)) ↔
+      ∃ k, hostRunBlockB host bodies k [] body here [v] s st = some (some ex, out) := by
   constructor
   · rintro ⟨k, hk⟩
     cases k with
     | zero =>
-      change runRowsH host (match evalTerm env r with
-        | some _ => pure none
-        | none => pure (some badShapeExit)) s st = _ at hk
-      rw [hr] at hk
-      change some (none, (s, st)) = some (some ex, out) at hk
+      unfold hostRunBlockB at hk
+      rw [denoteBlockB_call_zero, hr] at hk
       cases hk
     | succ k =>
       refine ⟨k, ?_⟩
       unfold hostRunBlockB at hk ⊢
-      rw [denoteBlockB_call table bodies k params j r body ctx env v hb hr] at hk
+      rw [denoteBlockB_call table bodies k params j r body here env v hb hr] at hk
       exact hk
   · rintro ⟨k, hk⟩
     refine ⟨k + 1, ?_⟩
     unfold hostRunBlockB at hk ⊢
-    rw [denoteBlockB_call table bodies k params j r body ctx env v hb hr]
+    rw [denoteBlockB_call table bodies k params j r body here env v hb hr]
     exact hk
 
 /-- The invocation part of block-handler-unfolds (R10), consumed by the cached application claim.
@@ -862,32 +680,31 @@ The existential budget keeps argument closures at the caller's budget, for any a
 theorem invoke_unfolds_at_limitB {σ : Type} {table : RowTable}
     (host : Effects.Comodel (RowSig table) σ) (bodies : List NativeEff)
     (params : List (ParamTreeB table)) (j : Nat) (r : Term) (args : Effs NativeOp)
-    (body : NativeEff) (ctx : Ctx) (env : List Val) (v : Val)
+    (body : NativeEff) (here : Ambient) (env : List Val) (v : Val)
     (hb : bodies[j]? = some body) (hr : evalTerm env r = some v)
     (s : Stores) (st : σ) (ex : ExitV) (out : Stores × σ) :
-    (∃ k, hostRunBlockB host bodies k params (.invoke j r args) ctx env s st = some (some ex, out)) ↔
+    (∃ k, hostRunBlockB host bodies k params (.invoke j r args) here env s st =
+        some (some ex, out)) ↔
       ∃ k, hostRunBlockB host bodies k
-        (args.toList.map fun arg ctx' w => denoteBlockB table bodies (k + 1) params arg ctx' (env ++ [w]))
-        body ctx [v] s st = some (some ex, out)
+        (args.toList.map fun arg here' w =>
+          denoteBlockB table bodies (k + 1) params arg here' (env ++ [w]))
+        body here [v] s st = some (some ex, out)
  := by
   constructor
   · rintro ⟨k, hk⟩
     cases k with
     | zero =>
-      change runRowsH host (match evalTerm env r with
-        | some _ => pure none
-        | none => pure (some badShapeExit)) s st = _ at hk
-      rw [hr] at hk
-      change some (none, (s, st)) = some (some ex, out) at hk
+      unfold hostRunBlockB at hk
+      rw [denoteBlockB_invoke_zero, hr] at hk
       cases hk
     | succ k =>
       refine ⟨k, ?_⟩
       unfold hostRunBlockB at hk ⊢
-      rw [denoteBlockB_invoke table bodies k params j r args body ctx env v hb hr] at hk
+      rw [denoteBlockB_invoke table bodies k params j r args body here env v hb hr] at hk
       exact hk
   · rintro ⟨k, hk⟩
     refine ⟨k + 1, ?_⟩
     unfold hostRunBlockB at hk ⊢
-    rw [denoteBlockB_invoke table bodies k params j r args body ctx env v hb hr]
+    rw [denoteBlockB_invoke table bodies k params j r args body here env v hb hr]
     exact hk
 end Effect4.Program.Denote

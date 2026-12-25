@@ -166,7 +166,7 @@ def forgetting : Application NativeOp :=
 -- and the cache holds `milk`, `addThenList` answers the stale `milk` instead of `both`
 #guard ((built? forgetting).bind fun b =>
   (hostRunBlockB modelHost (bodiesOf b.program) 2 [] addThenList
-      emptyCtx
+      .root
     [Val.list [Val.context { services := .empty, maxOpsBeforeYield := 0, preventYield := false },
       Val.cell ⟨0⟩], .str "tea"]
     { Stores.empty with refs := [Store.Val.some milk] }

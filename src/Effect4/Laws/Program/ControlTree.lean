@@ -1,4 +1,4 @@
-import Effect4.Laws.Program.BlockMeaning
+import Effect4.Laws.Program.DenoteRowsB
 import Effect4.Laws.Program.Sched
 
 /-!
@@ -16,7 +16,7 @@ on a fragment, and it goes when its last caller moves. The block meaning is the 
 
 The budgets stay out of the meaning. A loop node holds its header, its cursor and its body, and a
 call node holds the definition's index, the request and the arguments. The reading at one fiber
-(`src/Effect4/Laws/Program/ControlTree/Blocks.lean`) spends the budget.
+(`src/Effect4/Laws/Program/ControlTree/OneFiber.lean`) spends the budget.
 
 Placement (`AGENTS.md`, five points), shared by the declarations below:
 
@@ -25,9 +25,10 @@ Placement (`AGENTS.md`, five points), shared by the declarations below:
 2. Question: the claims `control-tree-congruence` (R10), `control-tree-blocks` (R6) and
    `control-tree-runs` (R10).
 3. Reach: every row table, program and environment, for the definition.
-4. Does not establish: anything of a machine. Completed runs of a definition block agree with the
-   tree on the block fragment (`flatProgram_treeOf`, `SameTree.completed_blocks`). For a scope, a
-   mask, a race, a fork, an await or a layer, no theorem connects the tree to a run yet. Two sorts
+4. Does not establish: anything of a machine. Completed runs of a program agree with the tree on
+   the block fragment (`flatProgram_treeOf`, `SameTree.completed_blocks`), masks included.
+   For a scope, a race, a fork, an await or a layer, no theorem connects the tree to a run yet, and
+   none does for a run with an interruption. Two sorts
    have no meaning of their own here and are held as data: the layers, and the statements of `gen`.
    A layer reference in that data is an absolute path into the program, so what it names is not a
    part of the tree. The types of a program are not a part of it either, so a session can admit a
@@ -35,8 +36,8 @@ Placement (`AGENTS.md`, five points), shared by the declarations below:
    environment says less than equality at every environment: `bind X (succeed answer)` and `X` have
    one tree there, and an interruption can separate them (`one_tree_here`,
    `Test/Program/ControlTreeContract.lean`).
-5. Unlocks: program equality that is a congruence (R10), and the meaning of scopes, masks and
-   forks outside a machine (R11).
+5. Unlocks: program equality that is a congruence (R10), and the meaning of scopes and forks
+   outside a machine (R11).
 -/
 
 set_option autoImplicit false
