@@ -415,6 +415,7 @@ import Test.Dogfood.Scenario.Todo.Scenario
 import Test.Counterexamples.Machine.Runtime.DriveRounds
 import Test.Counterexamples.Machine.Runtime.DriveRefusal
 import Test.Counterexamples.Machine.Runtime.DelayedRead
+import Test.Api.RunLaws
 
 /-!
 # Effect4 test battery

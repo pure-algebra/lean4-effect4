@@ -522,6 +522,39 @@ def placeClaims (plan : ProofGraph.Plan) (claims : List Claim) :
           s!"{location}: no proof of a headline or beside one uses its theorem; put it beside one"
   return (errors, serves)
 
+/-- The names of `among` whose types speak of `target`, also behind the definitions that they use.
+A definition gives its type and its body, and an inductive type gives its constructors. A theorem
+gives its type alone, because a proof is no part of a statement. The walk visits a constant once. -/
+def speakingOf (env : Environment) (target : Name) (among : Array Name) :
+    Std.HashSet Name := Id.run do
+  let below (n : Name) : Array Name := match env.find? n with
+    | some (.defnInfo d) => d.type.getUsedConstants ++ d.value.getUsedConstants
+    | some (.opaqueInfo d) => d.type.getUsedConstants ++ d.value.getUsedConstants
+    | some (.inductInfo d) => d.type.getUsedConstants ++ d.ctors
+    | some d => d.type.getUsedConstants
+    | none => #[]
+  let mut seen : Std.HashSet Name := .ofArray among
+  let mut users : Std.HashMap Name (Array Name) := {}
+  let mut todo := among
+  while !todo.isEmpty do
+    let n := todo.back!
+    todo := todo.pop
+    for used in below n do
+      users := users.insert used (users.getD used #[] |>.push n)
+      unless seen.contains used do
+        seen := seen.insert used
+        todo := todo.push used
+  let mut speaks : Std.HashSet Name := {target}
+  todo := #[target]
+  while !todo.isEmpty do
+    let n := todo.back!
+    todo := todo.pop
+    for user in users.getD n #[] do
+      unless speaks.contains user do
+        speaks := speaks.insert user
+        todo := todo.push user
+  return speaks
+
 /-! ## The acceptance programs (decisions row 206)
 
 Each battery of `Test/Dogfood` declares the stage its program reaches (`stage : Reach`, tied to
@@ -695,6 +728,18 @@ def buildReport (registry : Registry) (registers : Registers) (toolchain : Strin
   for pre in registry.planScope do
     unless memo.modules.any (pre.isPrefixOf ·) do
       errors := errors.push s!"plan scope {pre}: matches no loaded module"
+  -- A statement that speaks of a stand-in says so in its title: it says nothing of a run.
+  let stated := registry.claims.filterMap fun c => match c.pointer with
+    | .witness w => some (s!"claim {c.id}", c.title, w)
+    | _ => none
+  let tops := registry.requirements.flatMap fun r => r.top.map (s!"requirement {r.id}", r.title, ·)
+  for (name, words) in registry.standIns do
+    unless env.contains name do errors := errors.push s!"stand-in {name}: unknown constant"
+    let speaks := speakingOf env name ((stated ++ tops).map (·.2.2)).toArray
+    for (location, title, w) in stated ++ tops do
+      if speaks.contains w && !title.contains words then
+        errors := errors.push s!"{location}: the statement of {w} speaks of {name}, \
+          and the title does not say \"{words}\""
   -- The plan (`ProofGraph.Plan`): the requirements' top and placed nodes, the claims' witnesses
   -- and every planned goal of the plan scope are the nodes; the edges are read from their proofs.
   let mut plan : PlanEntry := default

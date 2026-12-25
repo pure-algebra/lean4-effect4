@@ -4,6 +4,7 @@ import Effect4.Laws.Program.Means
 import Effect4.Laws.Program.Simulation.Drive
 import Effect4.Laws.Program.Agreement.Segment
 import Effect4.Api
+import Effect4.Laws.Api.Frontier
 
 /-!
 # Running terms on the shared scheduler
@@ -153,14 +154,6 @@ theorem replay_outcome (e : NativeEff) (fuel : Nat) (tape : List Api.Decision) (
   unfold Api.replay
   split <;> rename_i heq <;> rw [heq] <;> rfl
 
-theorem replay_machine (e : NativeEff) (fuel : Nat) (tape : List Api.Decision) (table : RowTable)
-    (compileFuel : Nat) :
-    (Api.replay e fuel tape table compileFuel).machine =
-      (replayEval (evaluator := evaluatorFor e table) (interpOf e table) fuel tape
-        (Api.load e compileFuel)).machine := by
-  unfold Api.replay
-  split <;> rename_i heq <;> rw [heq] <;> rfl
-
 /-- **`run_eq_ref`.** The frame machine's replay and the term reference's replay of the
 same program, at the same compile and command budget, on the same `Completion` tape, end
 the same way and observe the same thing: every fiber's exit and the whole
@@ -175,7 +168,7 @@ theorem run_eq_ref (e : NativeEff) (fuel : Nat) (tape : List Api.Decision)
  :
     (Api.replay e fuel tape).outcome = classify (replayR e fuel tape) ∧
       obs (Api.replay e fuel tape).machine = obsR (replayR e fuel tape).machine := by
-  rw [replay_outcome, replay_machine]
+  rw [replay_outcome, Api.replay_machine]
   exact replayRel_classify_obs (replay_rel (table := []) e fuel fuel tape)
 
 /-- The frame replay keeps the frame instance's store invariant (`StoresOk`) to the end of the
@@ -194,7 +187,7 @@ fall back without minting (`StoresOk.externals`). The exit connector's allocatio
 (`exitHasTy_of_fitsExit`). -/
 theorem replay_externals (e : NativeEff) (fuel : Nat) (tape : List Api.Decision) :
     (Api.replay e fuel tape).machine.state.externals.allocated = [] := by
-  rw [replay_machine]
+  rw [Api.replay_machine]
   exact (replay_ok (table := []) e fuel fuel tape).state.externals rfl
 
 /-- Both sufficiency receipts agree, at any compile budget and any command budget. -/
@@ -232,7 +225,7 @@ theorem run_eq_ref_exit (e : NativeEff) (fuel : Nat) (tape : List Api.Decision)
     (Api.replay e fuel tape).exit =
       ((replayR e fuel tape).machine.fiber? Api.root).bind RunFiber.exit := by
   unfold Api.Inspection.exit
-  rw [replay_machine]
+  rw [Api.replay_machine]
   exact BMeans.exitOf (ReplayRel.machine (replay_rel (table := []) e fuel fuel tape)) Api.root
 
 /-! ## P4: the straight fragment on the reference, at the fixed budget

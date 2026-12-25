@@ -166,7 +166,7 @@ theorem origin_addresses_call (s : Run) (recorded : Run.Reached s) (h : funded s
   have hm : s.machine = (replayEval (evaluator := evaluatorFor s.built.program s.built.table)
       (interpOf s.built.program s.built.table) s.budget.fuel (tapeOf s)
       (Api.load s.built.program s.budget.compileFuel)).machine := by
-    rw [funded_replays s recorded h, ← Run.replay_machine, Sched.replay_machine]
+    rw [funded_replays s recorded h, ← Run.replay_machine, Api.replay_machine]
   have hmem : f ∈ s.machine.fibers := List.mem_of_find?_eq_some hf
   rw [hm] at hmem
   exact replay_origin s.built.program s.built.table _ _ _ f hmem hcur

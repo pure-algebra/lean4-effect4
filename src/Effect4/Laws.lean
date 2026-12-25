@@ -111,7 +111,6 @@ import Effect4.Laws.Program.ScopeMarkers
 import Effect4.Laws.Program.StoreComodel
 import Effect4.Laws.Program.Typed.Results
 import Effect4.Laws.Program.TypedRun
-import Effect4.Laws.Program.ValidatedBlocks
 import Effect4.Laws.Run.CallTree
 import Effect4.Laws.Store.Recovery
 
@@ -124,6 +123,7 @@ import Effect4.Laws.Auto.Exhaustive
 import Effect4.Laws.Auto.KernelRfl
 import Effect4.Laws.Machine.Clock
 import Effect4.Laws.Library.Stream.Model
+import Effect4.Laws.Api.Fairness
 
 /-!
 # Effect4 proof graph

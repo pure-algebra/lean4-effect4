@@ -49,6 +49,20 @@ theorem round_bound_alone_false :
   rw [no] at bad
   cases bad
 
+-- The premise on the evaluator: one that empties the queue breaks the law's conclusion while
+-- `FlushReady` holds.
+@[instance_reducible] def dropsQueue : FiberEvaluator Name Thunk Val Err Defect FiberId Ann Ctx
+    Stores (Prim Name Thunk Val Err Defect FiberId Ann)
+    (FrameFiber Name Thunk Val Err Defect FiberId Ann)
+    (FrameEvent Name Thunk Val Err Defect FiberId Ann) where
+  evaluate := fun _ m f yielding => ⟨{ m with armed := [] }, f, yielding, .parked, [], []⟩
+
+#guard FlushReady (evaluator := dropsQueue) stores 40 2 twoOwners
+#guard !(FiredWithin (evaluator := dropsQueue) stores 40 2 twoOwners ⟨1⟩)
+
+theorem dropsQueue_not_keepsQueue : ¬ dropsQueue.KeepsQueue := fun keeps =>
+  absurd (keeps.evaluate_queue stores twoOwners (ownerFiber ⟨0⟩) false).length_le (by decide)
+
 -- E4-LIVE-CE-002: an unknown queue head cannot drain or move out of the way.
 def unknownHead : M := { twoOwners with armed := [⟨7⟩, ⟨0⟩, ⟨1⟩] }
 #guard !(FlushReady stores 40 3 unknownHead)

@@ -1706,7 +1706,7 @@ theorem obsTyped_of_machineTyped {root : ProgramSource} {rootTy : EffTy} {w : Wo
 does: `run_eq_ref`'s relation equates `stuck` (`BookMeans.stuck`). -/
 theorem replay_stuck_eq (e : NativeEff) (fuel : Nat) (tape : List Api.Decision) :
     (Api.replay e fuel tape).machine.stuck = (replayR e fuel tape).machine.stuck := by
-  rw [replay_machine]
+  rw [Api.replay_machine]
   exact (ReplayRel.machine (replay_rel e fuel fuel tape)).stuck
 
 /-- **M7's route at every admitted tape.** `J` on the reference replay (`admitted_typed`) crosses
@@ -1722,7 +1722,7 @@ theorem obsTyped_admitted (root : ProgramSource) (rootTy : EffTy) (fuel : Nat)
   obtain ⟨w, typed⟩ := admitted_typed root rootTy fuel load decisions tape admitted
   have sameObs : obs (Api.replay root.program fuel tape).machine =
       obs (replayR root.program fuel tape).machine := by
-    rw [replay_machine]
+    rw [Api.replay_machine]
     exact bookMeans_obs (ReplayRel.machine (replay_rel root.program fuel fuel tape))
   rw [sameObs, replay_stuck_eq]
   exact ⟨w, typed, (obsTyped_of_machineTyped typed).1, (obsTyped_of_machineTyped typed).2,
@@ -1783,9 +1783,9 @@ theorem replayR_bmeans_reachable (e : NativeEff) (fuel : Nat) (tape : List Api.D
   letI := evaluatorFor e
   obtain ⟨k, prefixFold⟩ := replayEval_machine_prefix e fuel tape (Api.load e fuel)
   refine ⟨(Api.replay e fuel tape).machine, ⟨(tape.take k).map fun d => (fuel, d), ?_⟩, ?_⟩
-  · rw [replay_machine, prefixFold]
+  · rw [Api.replay_machine, prefixFold]
     simp only [Guard.executePrefix, List.foldl_map]
-  · rw [replay_machine]
+  · rw [Api.replay_machine]
     exact ReplayRel.machine (replay_rel e fuel fuel tape)
 
 /-! ## Declared obligations

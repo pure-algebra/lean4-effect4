@@ -191,6 +191,28 @@ def answer (token : Nat) : D := .answerAsync ⟨0⟩ token (.ofExit (.success 42
 #guard (drive (evaluator := erasesTrace) interp 1 initial cmds).trace.length = 1
 #guard (drive (evaluator := erasesTrace) interp 2 initial cmds).trace.length = 0
 
+/-- So the evaluator that erases the trace fails the premise of the fuel laws. -/
+theorem erasesTrace_not_keepsTrace : ¬ erasesTrace.KeepsTrace := by
+  intro keeps
+  let started : M := (driveState interp 1 initial cmds).1
+  have shorter := (keeps.evaluate_extends interp started
+    (RunFiber.make ⟨0⟩ readNext true (2048, false) ()) false).length_le
+  exact absurd shorter (by decide)
+
+/-- The algebra's own evaluator keeps the trace, so the fuel laws hold at this code carrier. -/
+instance algebraEvaluator_keepsTrace : algebraEvaluator.KeepsTrace where
+  evaluate_extends i m f y := by
+    unfold algebraEvaluator
+    dsimp only
+    repeat' split
+    all_goals first
+      | exact List.prefix_rfl
+      | exact List.prefix_append _ _
+
+theorem refinedTape (n k : Nat) :
+    (replayEval interp n tape initial).le (replayEval interp (n + k) tape initial) :=
+  replay_obs_mono interp (Nat.le_add_right n k) tape initial
+
 /-! ## The wake protocol's fixtures (the scheduler surface, 2026-09-08)
 
 The fixtures the dispatch names (`docs/research/2026-09-08-scheduler-surface-dispatch.md` §3),

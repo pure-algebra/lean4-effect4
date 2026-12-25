@@ -70,9 +70,13 @@ simulation obligations for later slices.
 `CORE-FB-TRACE`: an arbitrary evaluator may erase the trace. A checked fixture
 does so, making the trace shorter at a larger budget. Generic trace growth is
 therefore conditional on a command-step trace premise in
-`drive_extends_of_step` and `drive_trace_mono_of_step`. The frame instance proves
-that premise in `driveStep_grows`; its unconditional replay-order theorem remains
-`replay_obs_mono`.
+`drive_extends_of_step` and `drive_trace_mono_of_step`. Since the amendment of
+2026-12-25 the premise on the evaluator has a name, `FiberEvaluator.KeepsTrace`:
+one evaluation extends the trace. `driveStep_grows` proves the command-step premise
+from it, and `replay_obs_mono` holds for each evaluator that has it. The frame
+instance has it (`frameEvaluator_keepsTrace`), so its replay-order theorem stays
+unconditional. The algebra fixture's own evaluator has it, and the erasing one does
+not (`erasesTrace_not_keepsTrace`).
 
 No new trust
 exceptions, host claims, serialized algebra programs or second scheduler.

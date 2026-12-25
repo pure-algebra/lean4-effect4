@@ -123,7 +123,7 @@ theorem fiber_exit_agreement (program : NativeEff) (fuel : Nat)
     (decisions : List Api.Decision) (id : FiberId) :
     ((Api.replay program fuel decisions).machine.fiber? id).bind RunFiber.exit =
       ((replayR program fuel decisions).machine.fiber? id).bind RunFiber.exit := by
-  rw [replay_machine]
+  rw [Api.replay_machine]
   exact BMeans.exitOf (ReplayRel.machine (replay_rel program fuel fuel decisions)) id
 
 -- The former outer number is replaced by the layer's declared string failure.
